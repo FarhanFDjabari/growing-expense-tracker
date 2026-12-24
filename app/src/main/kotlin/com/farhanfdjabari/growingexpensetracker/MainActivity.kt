@@ -11,21 +11,13 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.farhanfdjabari.growingexpensetracker.ui.ExpenseTrackerScreen
-import com.farhanfdjabari.growingexpensetracker.ui.FormActions
-import com.farhanfdjabari.growingexpensetracker.ui.Money
+import com.farhanfdjabari.growingexpensetracker.ui.ExpenseTracker
 import java.time.LocalDate
-import java.util.Currency
 import kotlinx.coroutines.launch
-
-// Placeholder until the user can choose. It must not follow the phone's region: changing the region
-// would then change what the stored amounts mean.
-private val currency = Currency.getInstance("USD")
 
 class MainActivity : ComponentActivity() {
     private var today by mutableStateOf(LocalDate.now())
@@ -41,16 +33,10 @@ class MainActivity : ComponentActivity() {
                 store.addDueRepeats(today)
             }
         }
-        val actions = FormActions(
-            addTransaction = { store.addTransaction(it) },
-            addSource = { store.addSource(it) },
-            addCategory = { store.addCategory(it) },
-        )
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 val book by store.book.collectAsState()
-                val money = remember { Money(currency) }
-                book?.let { ExpenseTrackerScreen(it, money, today, actions) }
+                book?.let { ExpenseTracker(it, store, today) }
             }
         }
     }

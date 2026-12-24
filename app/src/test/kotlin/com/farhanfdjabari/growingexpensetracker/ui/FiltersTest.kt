@@ -45,4 +45,22 @@ class FiltersTest {
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(sourceId = 2)))
         assertEquals(listOf<Long>(1), ids(TransactionFilter(Period.THIS_MONTH, Direction.EXPENSE)))
     }
+
+    @Test
+    fun `net worth points cover the period up to today`() {
+        val today = date("2027-01-03")
+        val ledger = (
+            Ledger.load(
+                listOf(Source(1, 100)), emptyList(), emptyList(),
+                listOf(Transaction(1, 30, Direction.EXPENSE, 1, date("2026-10-10"))),
+            ) as Change.Accepted
+            ).ledger
+        val points = netWorthPoints(ledger, Period.LAST_6_MONTHS, today)
+        assertEquals(60, points.size)
+        assertEquals(NetWorthPoint(date("2026-08-01"), 100), points.first())
+        assertEquals(NetWorthPoint(today, 70), points.last())
+        assertEquals(3, netWorthPoints(ledger, Period.THIS_MONTH, today).size)
+        assertEquals(date("2026-12-31"), netWorthPoints(ledger, Period.LAST_MONTH, today).last().date)
+        assertEquals(listOf(NetWorthPoint(today, 0)), netWorthPoints(Ledger.EMPTY, Period.ALL_TIME, today))
+    }
 }

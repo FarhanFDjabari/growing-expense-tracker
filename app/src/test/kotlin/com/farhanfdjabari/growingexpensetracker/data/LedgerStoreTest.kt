@@ -1,6 +1,7 @@
 package com.farhanfdjabari.growingexpensetracker.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -11,6 +12,7 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Refusal
 import calculation.Transaction
+import java.io.File
 import java.time.LocalDate
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -22,6 +24,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -186,6 +189,67 @@ class LedgerStoreTest {
     }
 
     @Test
+    fun `deleting the newest can keep the series going without adding it again`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        store.addTransaction(
+            Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        )
+        store.addDueRepeats(LocalDate.parse("2027-03-31"))
+        val (january, february, march) = book.ledger.transactions.map { it.id }
+        assertEquals(february, book.successorOf(march))
+        assertNull(book.successorOf(february))
+
+        store.deleteTransaction(march, keepRepeating = true)
+        store.addDueRepeats(LocalDate.parse("2027-04-29"))
+        assertEquals(listOf(january, february), book.ledger.transactions.map { it.id })
+        store.addDueRepeats(LocalDate.parse("2027-04-30"))
+        assertEquals("2027-04-30", book.ledger.transactions.last().date.toString())
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `the currency can be chosen only once`() = runBlocking {
+        store.load()
+        assertNull(book.settings)
+        assertEquals(false, store.setCountLoansInTotals(true))
+        assertTrue(store.chooseCurrency("JPY", 0))
+        assertEquals(false, store.chooseCurrency("USD", 2))
+        assertTrue(store.setCountLoansInTotals(true))
+        assertEquals(Settings("JPY", 0, countLoansInTotals = true), book.settings)
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `data from version 1 is kept`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
+        val schema = JSONObject(File("schemas/${AppDatabase::class.qualifiedName}/1.json").readText())
+            .getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            val tables = schema.getJSONArray("entities")
+            for (i in 0 until tables.length()) {
+                val table = tables.getJSONObject(i)
+                old.execSQL(table.getString("createSql").replace("\${TABLE_NAME}", table.getString("tableName")))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
+            old.execSQL("INSERT INTO sources (id, name, openingBalance) VALUES (3, 'Bank', 500)")
+            old.execSQL(
+                "INSERT INTO transactions (id, amount, direction, kind, sourceId, date, paid, notes) " +
+                    "VALUES (7, 120, 'EXPENSE', 'DEFAULT', 3, '2026-12-24', 1, 'Lunch')",
+            )
+            old.version = 1
+        }
+        val updated = Room.databaseBuilder<AppDatabase>(context, "old.db").setDriver(AndroidSQLiteDriver()).build()
+        val migrated = LedgerStore(updated).run { load(); this.book.value!! }
+        updated.close()
+        assertEquals(380, migrated.ledger.balance(3))
+        assertEquals(Details("Lunch"), migrated.details[7])
+        assertNull(migrated.settings)
+    }
+
+    @Test
     fun `person and schedule are dropped when the kind no longer has them`() = runBlocking {
         val bank = store.addSource("Bank").id()
         val id = store.addTransaction(
@@ -196,6 +260,21 @@ class LedgerStoreTest {
             book.details.getValue(id).copy(repeat = Repeat.startingOn(day, RepeatEvery.DAY)),
         )
         assertEquals(Details("Trip"), book.details.getValue(id))
+    }
+
+    @Test
+    fun `a paid bill counts on the day it was paid`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val bill = store.addTransaction(
+            Transaction(0, 70, Direction.EXPENSE, bank, day, Kind.UPCOMING, dueDate = day.plusDays(3), paid = false),
+        ).id()
+        assertEquals(0, book.ledger.balance(bank))
+        store.payBill(bill, day.plusDays(5))
+        assertEquals(-70, book.ledger.balance(bank))
+        val paid = book.ledger.transactions.single()
+        assertEquals(listOf(day.plusDays(5), day.plusDays(3)), listOf(paid.date, paid.dueDate))
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.payBill(99, day))
+        assertSame(book, reloaded())
     }
 
     @Test
@@ -256,7 +335,7 @@ class LedgerStoreTest {
                 6 -> store.addBudgetPost("b$step", BudgetPost(0, random.nextLong(3), day, rule = rule()))
                 7 -> store.updateBudgetPost("b$step", BudgetPost(id(), random.nextLong(3), day, rule = rule()))
                 8 -> store.deleteBudgetPost(id(), random.nextBoolean())
-                9 -> store.deleteTransaction(id())
+                9 -> store.deleteTransaction(id(), random.nextBoolean())
                 10 -> store.updateTransaction(transaction(id()), details())
                 else -> store.addTransaction(transaction(0), details())
             }
@@ -271,7 +350,7 @@ class LedgerStoreTest {
     private fun assertSame(expected: Book, actual: Book) {
         fun Book.content() = listOf(
             ledger.sources, ledger.categories, ledger.budgets, ledger.transactions,
-            sourceNames, categoryNames, budgetPostNames, details,
+            sourceNames, categoryNames, budgetPostNames, details, settings,
         )
         assertEquals(expected.content(), actual.content())
     }

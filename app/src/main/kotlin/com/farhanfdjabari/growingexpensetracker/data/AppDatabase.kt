@@ -1,5 +1,6 @@
 package com.farhanfdjabari.growingexpensetracker.data
 
+import androidx.room3.AutoMigration
 import androidx.room3.ColumnTypeConverter
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Dao
@@ -68,6 +69,18 @@ data class TransactionRow(
     val repeatEvery: RepeatEvery?,
     val repeatStart: LocalDate?,
     val repeatNext: LocalDate?,
+    /** The first transaction of the series this one was copied from. Added in version 2. */
+    val repeatSeries: Long?,
+)
+
+/** App-wide settings. There is one row, created when the currency is chosen. Added in version 2. */
+@Entity(tableName = "settings")
+data class SettingsRow(
+    @PrimaryKey val id: Int = 1,
+    val currency: String,
+    /** Kept with the code, so an Android update that changes a currency can't change what stored amounts mean. */
+    val decimals: Int,
+    val countLoansInTotals: Boolean,
 )
 
 /** Dates are stored as text such as 2026-12-24. */
@@ -97,6 +110,12 @@ interface LedgerDao {
     @Query("SELECT * FROM transactions ORDER BY id")
     suspend fun transactions(): List<TransactionRow>
 
+    @Query("SELECT * FROM settings")
+    suspend fun settings(): SettingsRow?
+
+    @Insert suspend fun insert(row: SettingsRow)
+    @Update suspend fun update(row: SettingsRow)
+
     @Insert suspend fun insert(row: SourceRow): Long
     @Insert suspend fun insert(row: CategoryRow): Long
     @Insert suspend fun insert(row: BudgetPostRow): Long
@@ -125,13 +144,15 @@ interface LedgerDao {
 }
 
 @Database(
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
     entities = [
         SourceRow::class,
         CategoryRow::class,
         BudgetPostRow::class,
         BudgetPostCategoryRow::class,
         TransactionRow::class,
+        SettingsRow::class,
     ],
 )
 @ColumnTypeConverters(DateConverter::class)

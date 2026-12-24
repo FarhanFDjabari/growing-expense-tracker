@@ -5,6 +5,7 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
 import calculation.Transaction
+import java.io.Serializable
 import java.time.LocalDate
 
 /** The periods a component can show, as in SPEC_FORMAT.md. */
@@ -36,7 +37,7 @@ data class TransactionFilter(
     val budgetPostId: Long? = null,
     val categoryId: Long? = null,
     val limit: Int? = null,
-) {
+) : Serializable {
     /** Newest first. */
     fun apply(ledger: Ledger, today: LocalDate): List<Transaction> {
         val range = period.range(today)

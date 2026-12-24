@@ -1,0 +1,16 @@
+package com.farhanfdjabari.growingexpensetracker.ui.form
+
+/** The form fields of the component catalog in SPEC_FORMAT.md. */
+enum class Field {
+    // Transactions
+    AMOUNT, DIRECTION, KIND, CATEGORY, SOURCE, DESTINATION, BUDGET, DATE, DUE_DATE, REPEAT, PERSON, LOAN, NOTES,
+
+    // Sources, categories and budget posts
+    NAME, STARTING_BALANCE, SPENDING_LIMIT, BUDGET_PERIOD, DATE_RANGE, CATEGORY_RULES,
+}
+
+/** A valid item ready to save, or the fields the user still has to correct. */
+sealed interface Built<out T> {
+    data class Ready<T>(val item: T) : Built<T>
+    data class Incomplete(val fields: Set<Field>) : Built<Nothing>
+}

@@ -42,6 +42,29 @@ class LedgerStore(private val database: AppDatabase) {
         oneAtATime.withLock { loaded() }
     }
 
+    // ---------- Settings ----------
+
+    /** Works once. Returns false, and changes nothing, if a currency was already chosen. */
+    suspend fun chooseCurrency(code: String, decimals: Int): Boolean = settings { current ->
+        if (current != null) return@settings null
+        Settings(code, decimals).also { dao.insert(it.toRow()) }
+    }
+
+    /** Returns false if no currency was chosen yet. */
+    suspend fun setCountLoansInTotals(count: Boolean): Boolean = settings { current ->
+        current?.copy(countLoansInTotals = count)?.also { dao.update(it.toRow()) }
+    }
+
+    // Settings aren't money, so the Ledger has nothing to check.
+    private suspend fun settings(change: suspend (Settings?) -> Settings?): Boolean = withContext(NonCancellable) {
+        oneAtATime.withLock {
+            val book = loaded()
+            val changed = change(book.settings)
+            if (changed != null) current.value = book.copy(settings = changed)
+            changed != null
+        }
+    }
+
     // ---------- Sources ----------
 
     suspend fun addSource(name: String, openingBalance: Long = 0): SaveResult = change {
@@ -140,8 +163,25 @@ class LedgerStore(private val database: AppDatabase) {
         transaction.id
     }
 
-    /** Deleting the newest transaction of a repeating series also ends the series. */
-    suspend fun deleteTransaction(id: Long): SaveResult = change {
+    /** Marks a bill as paid. Its date becomes [today], so it counts in the month and budget period it was paid in. */
+    suspend fun payBill(id: Long, today: LocalDate): SaveResult = change {
+        val bill = ledger.transactions.find { it.id == id } ?: throw RefusedException(Refusal.NOT_FOUND)
+        save(bill.copy(paid = true, date = today))
+        id
+    }
+
+    /**
+     * The newest transaction of a repeating series holds its schedule. Deleting it ends the series, unless
+     * [keepRepeating] passes the schedule on to [Book.successorOf]. The deleted one isn't added again.
+     */
+    suspend fun deleteTransaction(id: Long, keepRepeating: Boolean = false): SaveResult = change {
+        val successor = if (keepRepeating) book.successorOf(id) else null
+        if (successor != null) {
+            save(
+                ledger.transactions.first { it.id == successor },
+                book.details.getValue(successor).copy(repeat = book.details.getValue(id).repeat),
+            )
+        }
         apply(ledger.delete(id))
         dao.deleteTransaction(id)
         book = book.copy(details = book.details - id)
@@ -175,7 +215,7 @@ class LedgerStore(private val database: AppDatabase) {
         val details = book.details.getValue(id)
         val repeat = details.repeat!!
         save(previous, details.copy(repeat = null))
-        return add(previous.copy(date = repeat.next), details.copy(repeat = repeat.afterNext()))
+        return add(previous.copy(date = repeat.next), details.copy(repeat = repeat.afterNext(), series = details.series ?: id))
     }
 
     // ---------- Saving ----------
@@ -252,6 +292,7 @@ class LedgerStore(private val database: AppDatabase) {
                 categories.associate { it.id to it.name },
                 posts.associate { it.id to it.name },
                 transactions.associate { it.id to it.toDetails() },
+                dao.settings()?.toSettings(),
             )
             is Change.Refused -> error("The stored data breaks a rule: ${change.reason}")
         }

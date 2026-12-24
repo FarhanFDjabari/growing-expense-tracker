@@ -9,6 +9,7 @@ import calculation.Transaction
 internal fun Details.fittingTo(transaction: Transaction) = copy(
     person = person.takeIf { transaction.kind == Kind.LENT || transaction.kind == Kind.BORROWED },
     repeat = repeat.takeIf { transaction.kind == Kind.REPEATING },
+    series = series.takeIf { transaction.kind == Kind.REPEATING },
 )
 
 internal fun Transaction.toRow(details: Details) = TransactionRow(
@@ -29,6 +30,7 @@ internal fun Transaction.toRow(details: Details) = TransactionRow(
     repeatEvery = details.repeat?.every,
     repeatStart = details.repeat?.start,
     repeatNext = details.repeat?.next,
+    repeatSeries = details.series,
 )
 
 internal fun TransactionRow.toTransaction() = Transaction(
@@ -54,6 +56,7 @@ internal fun TransactionRow.toDetails() = Details(
     } else {
         null
     },
+    series = repeatSeries,
 )
 
 internal fun BudgetPost.toRow(name: String) = BudgetPostRow(
@@ -82,3 +85,8 @@ internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
         RuleType.EXCEPT -> CategoryRule.Except(categoryIds)
     },
 )
+
+internal fun Settings.toRow() =
+    SettingsRow(currency = currency, decimals = decimals, countLoansInTotals = countLoansInTotals)
+
+internal fun SettingsRow.toSettings() = Settings(currency, decimals, countLoansInTotals)
