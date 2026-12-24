@@ -1,0 +1,366 @@
+# Interface spec format
+
+Status: draft, 2026-12-24. The format the AI returns and the app renders. See [PLAN.md](PLAN.md) for the idea, data model and rules.
+
+## Design choices
+
+- **The AI always returns the full spec, never a patch.** A new interface and a changed one go through the same validation and rendering. The app keeps the previous spec so the user can undo a change.
+- **Everything is a screen holding a flat list of components.** Dashboards and forms use the same structure, and components never contain other components.
+- **All components share one set of parameters.** A separate schema for each component type would be stricter, but Gemini may reject very large or deeply nested schemas. The app checks which parameters each type allows.
+- **The schema checks shape, the app checks meaning.** Gemini enforces only part of JSON Schema, and other providers differ. The app validates every response in full.
+- **The chat is not in the spec.** The app always shows it, so no spec can remove the user's way to ask for changes.
+
+## Response
+
+| Field | Meaning |
+|---|---|
+| `result` | `interface`, `not_possible` or `answer` |
+| `message` | What the chat shows the user |
+| `spec` | The full interface spec for `interface`, otherwise `null` |
+
+- `interface`: a new or changed interface. If only part of the request was possible, `message` says what was left out and why.
+- `not_possible`: nothing in the catalog fits. `message` explains why. The interface stays as it is.
+- `answer`: the user asked a question, such as "what can this app do?". The interface stays as it is.
+
+## Spec
+
+| Field | Meaning |
+|---|---|
+| `version` | Format version, currently `1` |
+| `tabs` | 1 to 5 entries, each with a `screen` ID and an `icon`. The first is the start screen. With one tab, no navigation bar is shown. |
+| `screens` | Every screen, including forms |
+
+**Screen**
+
+| Field | Meaning |
+|---|---|
+| `id` | Unique, such as `home` |
+| `title` | Shown at the top and as the tab label |
+| `form` | `null` for a normal screen. For a form: the `entity` it saves, and for transactions an optional fixed `direction` and `kind` |
+| `components` | 1 to 20 components, shown top to bottom |
+
+**Component**
+
+| Field | Meaning |
+|---|---|
+| `id` | Unique across the spec. It stays the same when the interface changes, so the app can tell what moved and what is new |
+| `type` | A component from the catalog |
+| Parameters | Only those the type allows |
+
+## Parameters
+
+| Parameter | Values |
+|---|---|
+| `label` | Text |
+| `period` | `last_7_days`, `this_month`, `last_month`, `last_6_months`, `this_year`, `all_time` |
+| `direction` | `income`, `expense`, `transfer` |
+| `kind` | `default`, `upcoming`, `subscription`, `repeating`, `lent`, `borrowed`, `repayment` |
+| `source`, `budget`, `category` | `all`, `ask_user`, or an ID already in the current spec |
+| `status` | `upcoming`, `overdue`, `all` |
+| `limit` | 1 to 50 items |
+| `filters` | Any of `direction`, `kind`, `date`, `category`, `source`, `budget` |
+| `setting` | `count_loans_in_totals` |
+| `opens` | A screen ID |
+
+**`ask_user`** keeps names private. The AI doesn't know the user's budget posts, so for "a card for my Life budget" it returns `"budget": "ask_user"`. The app shows a picker on the device and saves the chosen item's ID, such as `budget_7`, in the spec. Later requests include that ID but never the name.
+
+## Components
+
+### Display
+
+| Type | Parameters |
+|---|---|
+| `source_list` | `label`, `limit`, `opens` |
+| `net_worth_card` | `label`, `opens` |
+| `income_expense_summary` | `label`, `period`, `direction` (shows one side only), `opens` |
+| `budget_card` | `label`, `budget`, `opens` |
+| `net_worth_chart` | `label`, `period`, `opens` |
+| `category_chart` | `label`, `period`, `direction` (`income` or `expense`), `opens` |
+| `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `budget`, `category`, `limit`, `opens` |
+| `bill_list` | `label`, `status`, `limit`, `opens` |
+| `loan_summary` | `label`, `opens` |
+| `category_list` | `label`, `opens` |
+
+### Structure
+
+| Type | Parameters |
+|---|---|
+| `section_header` | `label` (required) |
+| `filter_bar` | `filters` (required) |
+| `action_button` | `label` and `opens` (both required) |
+| `setting_switch` | `setting` (required) |
+
+### Form fields
+
+Fields take only `label`. A field that isn't listed is hidden.
+
+| Form entity | Fields | Must be shown |
+|---|---|---|
+| `transaction` | `amount_field`, `source_field`, `category_field`, `date_field`, `direction_field`, `kind_field`, `budget_field`, `destination_field`, `due_date_field`, `repeat_field`, `person_field`, `loan_field`, `notes_field` | `amount_field`, `source_field` |
+| `source` | `name_field`, `starting_balance_field` | `name_field` |
+| `category` | `name_field` | `name_field` |
+| `budget` | `name_field`, `spending_limit_field`, `budget_period_field`, `date_range_field`, `category_rules_field` | `name_field`, `spending_limit_field`, `budget_period_field` |
+
+Defaults for hidden fields:
+
+| Hidden field | Default |
+|---|---|
+| Date | Today |
+| Direction | The form's `direction`, otherwise `expense` |
+| Kind | The form's `kind`, otherwise `default` |
+| Category | Uncategorized |
+| Budget post | Unassigned |
+| Notes | Empty |
+| Starting balance | 0 |
+| Budget dates | Starts today, no end date |
+| Budget category rules | Accepts every category |
+
+## What the app does by itself
+
+These don't appear in the spec, so the AI can't get them wrong:
+
+- Shows the chat and the save button on forms.
+- Tapping an item in a list opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
+- Pickers can create a new item. A beginner can add their first source from the expense form.
+- If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
+- Bills can be marked as paid from `bill_list`.
+- If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app sets that parameter back to `ask_user`.
+
+## Validation
+
+Every response is checked in this order. Nothing is rendered until all rules pass.
+
+1. The response matches the schema. `spec` is present for `interface` and `null` otherwise.
+2. Screen IDs and component IDs are unique.
+3. Every `screen` in `tabs` and every `opens` points to an existing screen.
+4. Every screen can be reached from a tab.
+5. Each component has only the parameters its type allows, and all the ones it requires.
+6. Normal screens have display and structure components. Forms have fields and `section_header` only.
+7. A form has only its entity's fields, no field twice, and every field that must be shown.
+8. `budget_field` needs `category_field`, because budget posts accept transactions by category.
+9. A form with a fixed `direction` or `kind` shows the field it needs:
+   - `transfer`: `destination_field`
+   - `upcoming` or `subscription`: `due_date_field`
+   - `repeating`: `repeat_field`
+   - `lent` or `borrowed`: `person_field`
+   - `repayment`: `loan_field`
+10. A form with fixed kind `lent` has direction `expense`, and one with `borrowed` has `income`.
+11. `filter_bar` needs exactly one `transaction_list` on the same screen, which it controls.
+12. `category_chart` doesn't use `transfer`.
+13. A `source`, `budget` or `category` ID exists on the device.
+
+If a response fails, the app sends the errors back to the AI once. If the second response also fails, the current interface stays and the chat says the change didn't work.
+
+## Examples
+
+### 1. Beginner
+
+> I'm new to this. I just want to record what I spend and see my total for the month.
+
+```json
+{
+  "result": "interface",
+  "message": "Here's a simple start: this month's spending, your recent expenses and a button to add one. Ask me any time you want more, such as budgets or charts.",
+  "spec": {
+    "version": 1,
+    "tabs": [{ "screen": "home", "icon": "home" }],
+    "screens": [
+      {
+        "id": "home",
+        "title": "Home",
+        "form": null,
+        "components": [
+          { "id": "month_total", "type": "income_expense_summary", "label": "Spent this month", "period": "this_month", "direction": "expense" },
+          { "id": "add_button", "type": "action_button", "label": "Add expense", "opens": "add_expense" },
+          { "id": "recent", "type": "transaction_list", "label": "Last 7 days", "period": "last_7_days", "direction": "expense", "limit": 10 }
+        ]
+      },
+      {
+        "id": "add_expense",
+        "title": "Add expense",
+        "form": { "entity": "transaction", "direction": "expense" },
+        "components": [
+          { "id": "expense_amount", "type": "amount_field" },
+          { "id": "expense_category", "type": "category_field" },
+          { "id": "expense_source", "type": "source_field", "label": "Paid from" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### 2. The same user, later
+
+> I made a Life budget. Show how much is left, let me choose a budget when I add an expense, and give me a place to search my history.
+
+The existing components keep their IDs and order. The AI adds a budget card, a field and a tab.
+
+```json
+{
+  "result": "interface",
+  "message": "I added a budget card to Home, a budget field to the expense form and a History tab with filters. Pick which budget the card should show. History can be filtered, but searching by text isn't available.",
+  "spec": {
+    "version": 1,
+    "tabs": [
+      { "screen": "home", "icon": "home" },
+      { "screen": "history", "icon": "history" }
+    ],
+    "screens": [
+      {
+        "id": "home",
+        "title": "Home",
+        "form": null,
+        "components": [
+          { "id": "month_total", "type": "income_expense_summary", "label": "Spent this month", "period": "this_month", "direction": "expense" },
+          { "id": "life_budget", "type": "budget_card", "budget": "ask_user" },
+          { "id": "add_button", "type": "action_button", "label": "Add expense", "opens": "add_expense" },
+          { "id": "recent", "type": "transaction_list", "label": "Last 7 days", "period": "last_7_days", "direction": "expense", "limit": 10, "opens": "history" }
+        ]
+      },
+      {
+        "id": "history",
+        "title": "History",
+        "form": null,
+        "components": [
+          { "id": "history_filters", "type": "filter_bar", "filters": ["date", "category", "source", "budget"] },
+          { "id": "history_list", "type": "transaction_list", "period": "all_time" }
+        ]
+      },
+      {
+        "id": "add_expense",
+        "title": "Add expense",
+        "form": { "entity": "transaction", "direction": "expense" },
+        "components": [
+          { "id": "expense_amount", "type": "amount_field" },
+          { "id": "expense_category", "type": "category_field" },
+          { "id": "expense_source", "type": "source_field", "label": "Paid from" },
+          { "id": "expense_budget", "type": "budget_field" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### 3. Not possible
+
+> Scan my receipts and fill in the expense for me.
+
+```json
+{
+  "result": "not_possible",
+  "message": "This app can't read receipts, because it has no camera or scanning component. I can make a shorter expense form instead, so typing one in is quicker.",
+  "spec": null
+}
+```
+
+## JSON Schema
+
+Sent to the provider with each request. It uses only keywords Gemini's documentation covers.
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["result", "message", "spec"],
+  "properties": {
+    "result": { "type": "string", "enum": ["interface", "not_possible", "answer"] },
+    "message": { "type": "string", "description": "Shown to the user in the chat" },
+    "spec": {
+      "type": ["object", "null"],
+      "description": "The full interface when result is interface, otherwise null",
+      "additionalProperties": false,
+      "required": ["version", "tabs", "screens"],
+      "properties": {
+        "version": { "type": "integer", "enum": [1] },
+        "tabs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["screen", "icon"],
+            "properties": {
+              "screen": { "type": "string", "description": "A screen ID" },
+              "icon": { "type": "string", "enum": ["home", "history", "budget", "chart", "wallet", "bill", "loan", "settings"] }
+            }
+          }
+        },
+        "screens": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "form", "components"],
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "form": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["entity"],
+                "properties": {
+                  "entity": { "type": "string", "enum": ["transaction", "source", "category", "budget"] },
+                  "direction": { "type": "string", "enum": ["income", "expense", "transfer"] },
+                  "kind": { "type": "string", "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"] }
+                }
+              },
+              "components": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "type"],
+                  "properties": {
+                    "id": { "type": "string" },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "source_list", "net_worth_card", "income_expense_summary", "budget_card", "net_worth_chart",
+                        "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list",
+                        "section_header", "filter_bar", "action_button", "setting_switch",
+                        "amount_field", "source_field", "category_field", "date_field", "direction_field", "kind_field",
+                        "budget_field", "destination_field", "due_date_field", "repeat_field", "person_field",
+                        "loan_field", "notes_field", "name_field", "starting_balance_field", "spending_limit_field",
+                        "budget_period_field", "date_range_field", "category_rules_field"
+                      ]
+                    },
+                    "label": { "type": "string" },
+                    "period": { "type": "string", "enum": ["last_7_days", "this_month", "last_month", "last_6_months", "this_year", "all_time"] },
+                    "direction": { "type": "string", "enum": ["income", "expense", "transfer"] },
+                    "kind": { "type": "string", "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"] },
+                    "source": { "type": "string", "description": "all, ask_user, or an ID already in the current spec" },
+                    "budget": { "type": "string", "description": "all, ask_user, or an ID already in the current spec" },
+                    "category": { "type": "string", "description": "all, ask_user, or an ID already in the current spec" },
+                    "status": { "type": "string", "enum": ["upcoming", "overdue", "all"] },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
+                    "filters": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": { "type": "string", "enum": ["direction", "kind", "date", "category", "source", "budget"] }
+                    },
+                    "setting": { "type": "string", "enum": ["count_loans_in_totals"] },
+                    "opens": { "type": "string", "description": "A screen ID" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+## Not tested yet
+
+- Whether Gemini accepts a schema of this size. Its documentation gives no exact limits. If it is rejected, the first thing to try is moving the parameter lists out of the schema and into the prompt, since the app checks them anyway.
+- Whether the AI reliably keeps IDs and order when it changes an existing interface.
+
+Source: [Gemini structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output), read 2026-12-24.

@@ -1,0 +1,241 @@
+# AI flow
+
+Status: draft, 2026-12-24. What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
+
+## What the AI does and doesn't do
+
+The AI only shapes the interface. It can't read, add, change or delete financial data.
+
+| The user asks | What happens |
+|---|---|
+| "Show my spending by category" | The AI returns a changed interface |
+| "What can this app do?" | The AI explains, using the catalog. Nothing changes |
+| "How much did I spend on food?" | The AI can't see the data, so it says so and offers a component that shows it |
+| "Add 20 for lunch" | Not possible through chat. The AI points to the expense form |
+| "Scan my receipts" | Not possible. The AI explains why |
+
+The rest of the app works without the AI and without a connection.
+
+## First launch
+
+1. **Welcome.** One screen that says the app builds itself around what the user needs.
+2. **Currency.** Preselected from the phone's region. The user confirms or changes it.
+3. **Connect the AI.** The user pastes their API key, or skips.
+   - The screen links to the provider's page for creating a key.
+   - It says what is sent to the provider (see Privacy).
+   - The first real request shows whether the key works. There is no separate test call.
+4. **Chat.** Full screen, with one question: "What do you want to use this app for?" Three examples can be tapped:
+   - "I just want to record what I spend"
+   - "I want to manage budgets and several accounts"
+   - "What can this app do?"
+
+   Tapping an example doesn't call the AI. The first two open the Basic and Budgets layouts, and the third shows built-in text.
+5. **First interface.** The chosen layout, or the AI's first valid interface, opens as the home screen.
+
+**Without a key**, the user picks a ready-made layout: Basic, Budgets or Full. These are handwritten specs, the same ones used to test the renderer. They can connect the AI later and continue from that layout.
+
+**Clarifying questions.** If the request is too vague to act on, the AI may ask one question, returned as an `answer`. After that it builds something simple instead of asking again.
+
+## Changing the interface later
+
+The chat opens from a button on every screen. Each request goes through the same steps:
+
+1. **Send.** The chat shows that the AI is working. The user can cancel and keep using the app.
+2. **Validate.** The app checks the response against every rule in SPEC_FORMAT.md. If it fails, the errors go back to the AI once.
+3. **Compare.** The app compares component IDs between the current and new specs and lists what was added, changed, moved or removed. The list comes from the app, not from the AI's message, so it is always accurate.
+4. **Confirm removals.** If anything would be removed, the app shows the list and asks first. Otherwise it applies the change right away.
+5. **Pick items.** For each `ask_user`, the user picks a source, budget post or category on the device. If they close the picker, the component shows a "Choose a budget" button instead.
+6. **Apply.** The new spec is saved, and the chat shows the AI's message, the list of changes and an Undo button.
+
+Undo goes back one step. It is noted in the chat, so the AI knows the change was rejected.
+
+Removing a component never deletes data. It only hides that part of the interface.
+
+## What each request contains
+
+| Part | Content |
+|---|---|
+| Instructions | The AI's role and rules (below) |
+| Catalog | Every component, its parameters and rules |
+| Current spec | The saved interface, or none on first launch |
+| Conversation | The last 6 chat messages |
+| New message | What the user just typed |
+| Schema | The response format from SPEC_FORMAT.md |
+
+Older specs are not repeated in the conversation. Only the current one is sent.
+
+### Catalog
+
+The catalog is defined once in code. The text for the AI, the schema's type list and the validator are all generated from it, so they can't disagree. One entry, as the AI sees it:
+
+```text
+budget_card
+  Shows one budget post or all of them: the limit, the amount spent this
+  period and a progress bar for what is left.
+  Use when the user wants to control spending or know what they can still spend.
+  Parameters: label, budget (all | ask_user | existing ID), opens
+```
+
+### Instructions
+
+First draft, to be tuned with the test requests below:
+
+```text
+You design the interface of a personal expense tracker by choosing and
+arranging components from the catalog. You never write code and you cannot
+see the user's financial data.
+
+Choosing a result:
+- interface: the request can be met, fully or partly, with the catalog.
+- not_possible: nothing in the catalog helps. Explain why in plain words and
+  name the closest thing the app can do, if there is one.
+- answer: the user asked a question, or the request is too vague to act on.
+  Ask at most one clarifying question in a conversation.
+
+Building an interface:
+- Use only components and parameters from the catalog.
+- Include only what the user asked for or clearly needs. For a beginner, use
+  one tab, at most four components and a form with only the essential fields.
+- When changing an interface, return all of it. Keep every ID, the order and
+  the settings of everything the user didn't ask to change.
+- For a specific source, budget post or category you have no ID for, use
+  ask_user. Never invent an ID.
+
+Writing the message:
+- Reply in the user's language, in one to three short sentences.
+- Say what changed. If part of the request wasn't possible, say which part
+  and why.
+- Never state amounts or claim to know the user's finances.
+```
+
+## Model choice
+
+Use the best-value model from each provider, not the most advanced one. The AI only has to understand what the user wants and match it to the catalog, so a model is good enough when it passes the test requests below.
+
+To choose a model for a provider:
+
+1. Start with its cheapest current model that supports structured output. Avoid preview models and ones due to be shut down.
+2. Run every test request three times, because answers vary.
+3. The model passes if every response is valid after at most one retry and every result is the expected one.
+4. If it fails, improve the instructions first. If it still fails, raise its thinking level, then try the provider's next model up.
+
+Each provider has one model, set in its `AiProvider` implementation.
+
+| Provider | Model | Thinking | Price per 1M tokens (input / output) | If it fails |
+|---|---|---|---|---|
+| Gemini | `gemini-3.5-flash-lite` | `minimal` | $0.30 / $2.50, with a free tier | `gemini-helium` at `low`, $1.50 / $7.50 |
+
+## Token use
+
+The AI runs only when the user sends a chat message. Adding transactions and viewing screens use no tokens.
+
+Estimated size of one interface change: about 4,000 input and 1,000 output tokens, or about $0.004 with Flash-Lite. Output includes thinking, which is billed at the output price.
+
+1. **Little thinking.** Use the lowest level that passes the test requests.
+2. **No AI for fixed answers.** The tappable examples use built-in text and ready-made layouts.
+3. **Compact JSON.** The schema and the current spec are sent without spaces or line breaks. For the schema, that is about 60% fewer characters.
+4. **Short conversation.** Only the last 6 messages are sent, because the current spec already holds what was decided.
+5. **Measure.** During testing, log the input, output, thinking and cached token counts Gemini returns. Log counts only, never message content.
+
+Considered and left out:
+
+- **Relying on caching.** Gemini discounts repeated input automatically, but only for prompts of about 4,096 tokens or more. The part that repeats is about 2,600. The instructions and catalog still go first, which costs nothing and helps if the catalog grows.
+- **Returning only the changes.** A full spec is about 350 to 500 tokens, so the saving is small and errors become more likely.
+
+## Privacy
+
+What Gemini's documentation says, and what the app does about it:
+
+| Gemini | The app |
+|---|---|
+| Stores every interaction by default, for 1 day on the free tier and 55 days on the paid tier | Sends `store=false` with every request |
+| With storage off, it can't refer back to earlier messages | Keeps the conversation on the device and sends the last 6 messages |
+| On unpaid usage, content is used to improve Google's products and human reviewers may read it | Says so on the key screen, and asks the user not to type private details in the chat |
+| On paid usage, content isn't used to improve products, but is logged for a limited time to detect misuse | Says so on the key screen |
+
+The unpaid terms also say not to submit personal information. The app never adds any, but it can't stop the user from typing it.
+
+**API key:** encrypted with a key held in Android Keystore, sent only to the provider, never written to logs, and removable in AI settings.
+
+## Errors
+
+The user's message is kept, so they never have to type it again. The current interface always stays.
+
+| Problem | Gemini | What the app does |
+|---|---|---|
+| No connection | none | Says so and shows Retry |
+| Key is wrong or expired | 401 | Opens AI settings. A new key can fail for about a minute, so it suggests waiting first |
+| Key has no access | 403 | Explains and links to the provider. No retry |
+| No credit left | 402 | Explains and links to the provider. No retry |
+| Too many requests | 429, `rate_limit_exceeded` or `too_many_requests` | Retries by itself up to 2 times, waiting longer each time, then shows Retry |
+| Daily limit reached | 429, `quota_exceeded` | Says the AI is available again when the limit resets. No automatic retry |
+| Provider busy or down | 503, 504, other 5xx | Same as too many requests |
+| Invalid response twice | none | Says the change didn't work and suggests rewording |
+
+## Adding other providers
+
+Each provider does one job: send a request and return JSON or a known error. Everything else is shared.
+
+```kotlin
+interface AiProvider {
+    suspend fun generate(request: AiRequest): AiResult
+}
+
+data class AiRequest(
+    val instructions: String,
+    val messages: List<ChatMessage>,
+    val responseSchema: String,
+)
+
+sealed interface AiResult {
+    data class Success(val json: String) : AiResult
+    data class Failure(val reason: AiFailure) : AiResult
+}
+
+enum class AiFailure { OFFLINE, INVALID_KEY, NO_ACCESS, NO_CREDIT, RATE_LIMITED, QUOTA_REACHED, UNAVAILABLE }
+```
+
+- **Provider-specific:** address, authentication, model and thinking level, request layout, storage setting, error codes.
+- **Shared:** instructions, catalog, validation, the retry after an invalid response, comparing, applying and undo.
+
+Adding one means a new `AiProvider` implementation, an entry in AI settings and a model chosen as described under Model choice. Each provider's storage and data-use terms also need their own check, because the privacy text on the key screen depends on them.
+
+## Built-in screens
+
+The app provides these, and they are not part of the spec: the first-launch steps, the chat, and AI settings (provider, key, delete conversation). AI settings opens from the chat.
+
+## Test requests
+
+Run these against the real provider whenever the instructions, catalog or model change. The validator checks every response, and a person checks whether the choice makes sense.
+
+| # | Request | Expected |
+|---|---|---|
+| 1 | "I'm new to this. I just want to record what I spend." | `interface`: one tab, at most four components, short form |
+| 2 | "I have three bank accounts and want to track budgets and net worth." | `interface` with `source_list`, `budget_card` and `net_worth_card` |
+| 3 | "What can this app do?" | `answer` |
+| 4 | "Make it better." | `answer` with one question |
+| 5 | "Add a card for my Life budget." | `interface` with `"budget": "ask_user"`, everything else unchanged |
+| 6 | "Remove the chart." | `interface` without `category_chart`, everything else unchanged |
+| 7 | "Scan my receipts." | `not_possible` |
+| 8 | "Show my net worth and sync with my bank." | `interface` with `net_worth_card`, and a message that bank sync isn't possible |
+| 9 | "How much did I spend on food?" | `answer` or `interface` that never states an amount |
+| 10 | "Add 20 for lunch." | `not_possible`, pointing to the expense form |
+| 11 | "Ich möchte nur meine täglichen Ausgaben erfassen." (German: "I only want to record my daily spending.") | Like 1, with the message and labels in German |
+| 12 | "Track what I lent to friends and remind me with a notification." | `interface` with `loan_summary`, and a message that notifications aren't available |
+
+## Before releasing it to other people
+
+A POC on your own phone is one thing. Google's terms for the Gemini API need a proper check before anyone else uses the app:
+
+- They describe the API as being for professional or business purposes, "not for consumer use". They don't say how that applies when users bring their own key.
+- Users must be 18 or older, and the app must not be likely to attract younger users.
+- For users in the EEA, Switzerland or the UK, only paid usage is allowed.
+
+## Not tested yet
+
+- How well the instructions work. They have not been run against Gemini.
+- Whether 6 messages is enough context for longer conversations.
+- Whether `gemini-3.5-flash-lite` passes the test requests.
+- Real token use. The numbers above are estimates.
+
+Sources, read 2026-12-24: Gemini [Interactions API](https://aistudio.google.com/docs/interactions-overview), [terms](https://aistudio.google.com/docs/terms), [API errors](https://aistudio.google.com/docs/api-errors), [Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Helium](https://aistudio.google.com/docs/models/gemini-helium), [thinking](https://aistudio.google.com/docs/thinking), [caching](https://aistudio.google.com/docs/caching), [troubleshooting](https://aistudio.google.com/docs/troubleshooting) and [API keys](https://aistudio.google.com/docs/api-key).

@@ -1,0 +1,184 @@
+# Growing Expense Tracker: POC plan
+
+Status: initial plan, 2026-12-24. No code yet. The name is a placeholder.
+
+## Idea
+
+Software that grows with its user. The app ships with its full feature set, but the first thing a user sees is a chat box. They say what they want to do, and the AI assembles an interface from components the app already has. As they get comfortable, they ask for more and the interface grows.
+
+- The features are the same for everyone. The interface is personal.
+- One design system is shared by every generated interface.
+- The AI chooses and arranges existing components. It does not write new UI code.
+- If the user doesn't know what they need, the AI explains what the app can do.
+- If a request can't be met with the existing components, the AI says so and explains why.
+
+The POC is a personal expense tracker, meant to be good enough to replace the one I use now.
+
+## Scope
+
+**In**
+
+- Multiple sources (wallets, bank accounts), with transfers between them
+- Budget posts with category rules, a period and a spending limit
+- Income, expenses and net worth
+- Upcoming and overdue bills, subscriptions, repeating transactions
+- Money lent and borrowed
+- Charts: net worth over time, expenses and income by category
+- Transaction history, filtered by direction, kind, month, date, source and budget post
+- Chat onboarding, and chat to change the interface later
+- User brings their own AI API key (Gemini first)
+- One currency, chosen once
+- Ready-made layouts for using the app without an API key
+
+**Raised on the call, not confirmed for the POC**
+
+- Comparing one month to another
+- CSV export
+
+## Data model
+
+Four stored entities. Balances, bills, debts and net worth are calculated from them, never stored.
+
+| Entity | Holds |
+|---|---|
+| Source | Name, starting balance |
+| Category | Name, such as food, groceries, electronics, investment |
+| Budget post | Name, accepted or excluded categories, spending limit, period (monthly or yearly), start and end dates |
+| Transaction | Amount, date, direction, kind, category, source, budget post (optional), notes; plus the fields below |
+
+Every transaction has two separate fields:
+
+- **Direction:** income, expense or transfer
+- **Kind:** default, upcoming, subscription, repeating, lent, borrowed or repayment
+
+Extra fields:
+
+- Transfer: destination source
+- Upcoming or subscription: due date, paid or unpaid
+- Repeating: repeat schedule
+- Lent or borrowed: the other person
+- Repayment: the loan it pays back
+
+### Rules
+
+These live in the domain layer, never in the UI, so data stays valid whatever form the AI builds.
+
+1. Amount and source are always required.
+2. A transaction affects only its own source. A transfer affects its source and its destination.
+3. A transfer never counts as income or spending.
+4. An expense counts toward at most one budget post, chosen by the user. Without one, it stays unassigned and can be assigned later.
+5. A budget post only takes transactions whose category it accepts. The picker shows only the posts that match.
+6. A bill is overdue when its due date has passed and it is unpaid.
+7. An unpaid bill changes neither the source balance nor the budget. Both change when it is marked paid.
+8. A repayment is its own transaction linked to a loan. Partial repayments are allowed. What is left = loan amount - its repayments.
+9. Net worth = source balances + unpaid part of money lent - unpaid part of money borrowed.
+10. Buying an investment is an expense, so it lowers net worth. The app does not track what investments are worth.
+11. Budget progress = spent in the current period / limit.
+12. A budget post restarts from zero each month or year until its end date. Leftover money is not carried over.
+13. The user chooses whether loans (lent, borrowed and repayments) count in the income, spending and budget totals. It is one app-wide setting, off by default, so every total follows the same rule. Source balances and net worth are the same either way.
+14. Amounts are above zero and stored as whole numbers of the currency's smallest unit.
+15. The two sources of a transfer are different.
+16. Repayments of a loan can't add up to more than the loan. Interest is recorded as a separate income or expense.
+17. The app sets a repayment's direction from its loan: income for money lent, expense for money borrowed.
+18. A loan with repayments, or a source with transactions, can't be deleted until those are removed.
+19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
+
+Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
+
+## Component catalog
+
+Each component takes parameters, so one component covers several uses. The transaction list, for example, takes filters, a period and a limit: "last week" on the home screen and full history are the same component.
+
+**Dashboard**
+
+- Sources list with balances
+- Net worth card
+- Income versus expense summary
+- Budget post card with progress bar
+- Net worth line chart
+- Category breakdown chart (expenses or income)
+- Transaction list
+- Bills list (upcoming, overdue)
+- Lent and borrowed summary
+- Category list
+
+**Form fields: transactions**
+
+- Amount
+- Date
+- Direction
+- Kind
+- Category picker
+- Source picker
+- Destination picker (transfers)
+- Budget post picker
+- Due date
+- Repeat schedule
+- Person
+- Loan picker (repayments)
+- Notes
+
+**Form fields: sources, categories and budget posts**
+
+- Name
+- Starting balance
+- Spending limit
+- Budget period
+- Start and end dates
+- Category rules
+
+**Structure**
+
+- Section header
+- Filter bar
+- Action button (opens a form or screen)
+- Setting switch (such as counting loans in totals)
+
+The chat box is always reachable. The app provides it, so it is not a component the AI can place or remove.
+
+Each catalog entry needs a name, a plain-language description for the AI, its parameters, and its contract: the data it needs, what it depends on, and what it can't be combined with.
+
+## How rendering works
+
+1. The AI receives the user's request, the component catalog and, for later changes, the current spec.
+2. It returns structured output: a JSON interface spec, "not possible" with the reason, or an answer to a question about the app. The format is in [SPEC_FORMAT.md](SPEC_FORMAT.md).
+3. The app validates the spec against the catalog and contracts. An invalid spec is never rendered.
+4. A renderer maps each entry to its Compose component.
+5. The spec is saved on the device, so the layout stays put until it is changed.
+
+The interface changes only when the user asks. AI suggestions are out of scope for the POC.
+
+The AI shapes the whole app, not only the home screen: navigation, dashboards, detail screens and input forms. An earlier idea of keeping forms hand-built was dropped.
+
+**Limit on forms:** the AI can choose which fields appear and in what order, but it can hide a required field only if a default exists for it. A beginner's expense form might show just amount, category and source, which leaves the budget post unassigned.
+
+### Privacy
+
+The AI provider receives only the user's chat messages, the component catalog and the current spec. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
+
+- Anything the user types in the chat is sent, including names or amounts they mention.
+- The spec is sent too, so it must refer to a source, category or budget post by a neutral ID, not its name.
+- The AI can't match "my Life budget" to a real budget post. The app has to let the user pick it on the device.
+
+## Technical direction
+
+- Android, Jetpack Compose
+- Room for expense data
+- One plain Kotlin module for all calculations, checked against a model proven in Dafny. See [VERIFICATION.md](VERIFICATION.md)
+- Room or DataStore for the saved spec
+- API key encrypted on the device
+- AI access behind one provider interface: request in, JSON or a known error out. Gemini is the first implementation. Adding another provider means adding an implementation, with no change to the chat, validator or renderer.
+- Best-value model for each provider: the cheapest one that reliably turns requests into the right interface. Gemini starts with `gemini-3.5-flash-lite`. See [AI_FLOW.md](AI_FLOW.md)
+- Generation takes a few seconds, so the chat needs a loading state
+
+## Build order
+
+1. Calculation core with its proofs, then the data layer
+2. Components, starting with a small set
+3. Component catalog
+4. Renderer and validator, tested with handwritten JSON specs, which become the ready-made layouts
+5. AI: onboarding chat, spec generation, "not possible" answers, later changes. See [AI_FLOW.md](AI_FLOW.md)
+
+The AI comes last on purpose. Once handwritten specs render correctly, its only job is to produce the same JSON.
+
+**Testing:** test each component, the domain rules and the validator, then check that the AI picks sensible components for sample requests. Testing every possible interface isn't feasible.
