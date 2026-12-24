@@ -1,4 +1,30 @@
 <resources>
     <string name="app_name">Expense Tracker</string>
-    <string name="net_worth">Net worth: %1$d</string>
+    <string name="this_month">This month</string>
+    <string name="income">Income</string>
+    <string name="expenses">Expenses</string>
+    <string name="sources">Sources</string>
+    <string name="no_sources">No sources yet</string>
+    <string name="transactions">Transactions</string>
+    <string name="no_transactions">No transactions yet</string>
+    <string name="transfer">Transfer</string>
+    <string name="lent">Lent</string>
+    <string name="borrowed">Borrowed</string>
+    <string name="repayment">Repayment</string>
+    <string name="uncategorized">Uncategorized</string>
+    <string name="unpaid">Unpaid</string>
+    <string name="add_expense">Add expense</string>
+    <string name="amount">Amount</string>
+    <string name="amount_error">Enter an amount above zero, without thousands separators</string>
+    <string name="amount_too_large">This amount is too large</string>
+    <string name="category">Category</string>
+    <string name="new_category">New category</string>
+    <string name="source">Source</string>
+    <string name="new_source">New source</string>
+    <string name="source_error">Choose a source</string>
+    <string name="name">Name</string>
+    <string name="add">Add</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="not_saved">Not saved: %1$s</string>
 </resources>

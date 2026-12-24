@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: the calculation core is built and proven, 2026-12-24. The app is not started. The name is a placeholder.
+Status: the calculation core is built and proven, and the app has its data layer and first four components, 2026-12-24. The name is a placeholder.
 
 ## Idea
 
@@ -55,7 +55,7 @@ Extra fields:
 
 - Transfer: destination source
 - Upcoming or subscription: due date, paid or unpaid
-- Repeating: repeat schedule
+- Repeating: repeat schedule (daily, weekly, monthly or yearly)
 - Lent or borrowed: the other person
 - Repayment: the loan it pays back
 
@@ -82,6 +82,8 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 17. The app sets a repayment's direction from its loan: income for money lent, expense for money borrowed.
 18. A loan with repayments, or a source with transactions, can't be deleted until those are removed.
 19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
+20. When the app opens, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one ends the series. Dates follow rule 19. Subscriptions are not added by themselves.
+21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
 
 Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
 

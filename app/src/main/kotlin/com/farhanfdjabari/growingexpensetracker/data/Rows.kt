@@ -1,0 +1,84 @@
+package com.farhanfdjabari.growingexpensetracker.data
+
+import calculation.BudgetPost
+import calculation.CategoryRule
+import calculation.Kind
+import calculation.Transaction
+
+/** Drops a person or schedule left over from another kind, such as after changing a loan to an expense. */
+internal fun Details.fittingTo(transaction: Transaction) = copy(
+    person = person.takeIf { transaction.kind == Kind.LENT || transaction.kind == Kind.BORROWED },
+    repeat = repeat.takeIf { transaction.kind == Kind.REPEATING },
+)
+
+internal fun Transaction.toRow(details: Details) = TransactionRow(
+    id = id,
+    amount = amount,
+    direction = direction,
+    kind = kind,
+    sourceId = sourceId,
+    date = date,
+    categoryId = categoryId,
+    toSourceId = toSourceId,
+    loanId = loanId,
+    budgetPostId = budgetPostId,
+    dueDate = dueDate,
+    paid = paid,
+    notes = details.notes,
+    person = details.person,
+    repeatEvery = details.repeat?.every,
+    repeatStart = details.repeat?.start,
+    repeatNext = details.repeat?.next,
+)
+
+internal fun TransactionRow.toTransaction() = Transaction(
+    id = id,
+    amount = amount,
+    direction = direction,
+    sourceId = sourceId,
+    date = date,
+    kind = kind,
+    categoryId = categoryId,
+    toSourceId = toSourceId,
+    loanId = loanId,
+    budgetPostId = budgetPostId,
+    dueDate = dueDate,
+    paid = paid,
+)
+
+internal fun TransactionRow.toDetails() = Details(
+    notes = notes,
+    person = person,
+    repeat = if (repeatEvery != null && repeatStart != null && repeatNext != null) {
+        Repeat(repeatEvery, repeatStart, repeatNext)
+    } else {
+        null
+    },
+)
+
+internal fun BudgetPost.toRow(name: String) = BudgetPostRow(
+    id = id,
+    name = name,
+    spendingLimit = limit,
+    startDate = start,
+    endDate = end,
+    cycle = cycle,
+    rule = when (rule) {
+        CategoryRule.Every -> RuleType.EVERY
+        is CategoryRule.Only -> RuleType.ONLY
+        is CategoryRule.Except -> RuleType.EXCEPT
+    },
+)
+
+internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
+    id = id,
+    limit = spendingLimit,
+    start = startDate,
+    end = endDate,
+    cycle = cycle,
+    rule = when (rule) {
+        RuleType.EVERY -> CategoryRule.Every
+        RuleType.ONLY -> CategoryRule.Only(categoryIds)
+        RuleType.EXCEPT -> CategoryRule.Except(categoryIds)
+    },
+)
