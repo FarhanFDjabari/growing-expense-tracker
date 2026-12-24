@@ -4,7 +4,7 @@ import java.time.LocalDate
 
 public enum class Direction { INCOME, EXPENSE, TRANSFER }
 
-public enum class Kind { DEFAULT, UPCOMING, SUBSCRIPTION, LENT, BORROWED, REPAYMENT }
+public enum class Kind { DEFAULT, UPCOMING, SUBSCRIPTION, REPEATING, LENT, BORROWED, REPAYMENT }
 
 /** Where money is kept: a bank account, cash, a wallet. */
 public data class Source(val id: Long, val openingBalance: Long)
@@ -18,15 +18,22 @@ public data class Transaction(
     val sourceId: Long,
     val date: LocalDate,
     val kind: Kind = Kind.DEFAULT,
+    /** Null means Uncategorized. */
+    val categoryId: Long? = null,
     /** Transfers only. */
     val toSourceId: Long? = null,
     /** Repayments only: the lent or borrowed transaction being repaid. */
     val loanId: Long? = null,
     /** Expenses only. Null means unassigned. */
     val budgetPostId: Long? = null,
-    /** Only an upcoming bill can be unpaid. Unpaid bills change no number. */
+    /** Bills only (upcoming and subscription), and required for them. */
+    val dueDate: LocalDate? = null,
+    /** Only a bill can be unpaid. Unpaid bills change no number. */
     val paid: Boolean = true,
 ) {
+    public fun isOverdue(today: LocalDate): Boolean = !paid && dueDate != null && dueDate < today
+
+    internal val isBill: Boolean get() = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
     internal val isLoan: Boolean get() = kind == Kind.LENT || kind == Kind.BORROWED
     internal val isLoanRelated: Boolean get() = isLoan || kind == Kind.REPAYMENT
 }
@@ -38,6 +45,10 @@ public enum class Refusal {
     INVALID_FIELDS,
     AMOUNT_TOO_LARGE,
     UNKNOWN_SOURCE,
+    UNKNOWN_CATEGORY,
+    UNKNOWN_BUDGET,
+    /** The budget post doesn't accept the category of an expense assigned to it. */
+    CATEGORY_NOT_ACCEPTED,
     /** The repaid loan is missing, is not a loan, or runs the wrong way. */
     INVALID_LOAN_LINK,
     /** Repayments would add up to more than the loan. */
@@ -45,6 +56,8 @@ public enum class Refusal {
     /** A loan with repayments can't be deleted or turned into something else. */
     LOAN_HAS_REPAYMENTS,
     SOURCE_IN_USE,
+    CATEGORY_IN_USE,
+    BUDGET_IN_USE,
 }
 
 public sealed interface Change {

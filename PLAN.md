@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: initial plan, 2026-12-24. No code yet. The name is a placeholder.
+Status: the calculation core is built and proven, 2026-12-24. The app is not started. The name is a placeholder.
 
 ## Idea
 

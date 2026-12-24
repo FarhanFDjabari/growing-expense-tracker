@@ -34,30 +34,62 @@ public class __default {
   {
     return (!(__default.Before(d, start))) && (__default.Before(d, end));
   }
-  public static Date BudgetDateIn(java.math.BigInteger y, java.math.BigInteger m, java.math.BigInteger startDay)
-  {
-    java.math.BigInteger _0_last = __default.DaysInMonth(y, m);
-    return Date.create(y, m, (((startDay).compareTo(_0_last) <= 0) ? (startDay) : (_0_last)));
-  }
-  public static Date PeriodStart(Date d, java.math.BigInteger startDay)
-  {
-    Date _0_s = __default.BudgetDateIn((d).dtor_year(), (d).dtor_month(), startDay);
-    if (!(__default.Before(d, _0_s))) {
-      return _0_s;
-    } else if (java.util.Objects.equals((d).dtor_month(), java.math.BigInteger.ONE)) {
-      return __default.BudgetDateIn(((d).dtor_year()).subtract(java.math.BigInteger.ONE), java.math.BigInteger.valueOf(12L), startDay);
+  public static Date NextDay(Date d) {
+    if (((d).dtor_day()).compareTo(__default.DaysInMonth((d).dtor_year(), (d).dtor_month())) < 0) {
+      return Date.create((d).dtor_year(), (d).dtor_month(), ((d).dtor_day()).add(java.math.BigInteger.ONE));
+    } else if (((d).dtor_month()).compareTo(java.math.BigInteger.valueOf(12L)) < 0) {
+      return Date.create((d).dtor_year(), ((d).dtor_month()).add(java.math.BigInteger.ONE), java.math.BigInteger.ONE);
     } else {
-      return __default.BudgetDateIn((d).dtor_year(), ((d).dtor_month()).subtract(java.math.BigInteger.ONE), startDay);
+      return Date.create(((d).dtor_year()).add(java.math.BigInteger.ONE), java.math.BigInteger.ONE, java.math.BigInteger.ONE);
     }
   }
-  public static Date PeriodEnd(Date d, java.math.BigInteger startDay)
+  public static java.math.BigInteger MonthOf(Date d) {
+    return ((((d).dtor_year()).multiply(java.math.BigInteger.valueOf(12L))).add((d).dtor_month())).subtract(java.math.BigInteger.ONE);
+  }
+  public static Date DayIn(java.math.BigInteger month, java.math.BigInteger day)
   {
-    Date _0_s = __default.PeriodStart(d, startDay);
-    if (java.util.Objects.equals((_0_s).dtor_month(), java.math.BigInteger.valueOf(12L))) {
-      return __default.BudgetDateIn(((_0_s).dtor_year()).add(java.math.BigInteger.ONE), java.math.BigInteger.ONE, startDay);
+    java.math.BigInteger _0_y = dafny.DafnyEuclidean.EuclideanDivision(month, java.math.BigInteger.valueOf(12L));
+    java.math.BigInteger _1_m = (dafny.DafnyEuclidean.EuclideanModulus(month, java.math.BigInteger.valueOf(12L))).add(java.math.BigInteger.ONE);
+    java.math.BigInteger _2_last = __default.DaysInMonth(_0_y, _1_m);
+    return Date.create(_0_y, _1_m, (((day).compareTo(_2_last) <= 0) ? (day) : (_2_last)));
+  }
+  public static Date NthStart(Budget b, java.math.BigInteger k)
+  {
+    return __default.DayIn((__default.MonthOf((b).dtor_start())).add((((b).dtor_yearly()) ? ((java.math.BigInteger.valueOf(12L)).multiply(k)) : (k))), ((b).dtor_start()).dtor_day());
+  }
+  public static boolean Runs(Budget b, Date d)
+  {
+    return (!(__default.Before(d, (b).dtor_start()))) && (!(((b).dtor_end()).is_Some()) || (!(__default.Before(((b).dtor_end()).dtor_value(), d))));
+  }
+  public static java.math.BigInteger PeriodIndex(Budget b, Date d)
+  {
+    java.math.BigInteger _0_months = (__default.MonthOf(d)).subtract(__default.MonthOf((b).dtor_start()));
+    java.math.BigInteger _1_k = (((b).dtor_yearly()) ? (dafny.DafnyEuclidean.EuclideanDivision(_0_months, java.math.BigInteger.valueOf(12L))) : (_0_months));
+    if (__default.Before(d, __default.NthStart(b, _1_k))) {
+      return (_1_k).subtract(java.math.BigInteger.ONE);
     } else {
-      return __default.BudgetDateIn((_0_s).dtor_year(), ((_0_s).dtor_month()).add(java.math.BigInteger.ONE), startDay);
+      return _1_k;
     }
+  }
+  public static Date PeriodStart(Budget b, Date d)
+  {
+    return __default.NthStart(b, __default.PeriodIndex(b, d));
+  }
+  public static Date PeriodEnd(Budget b, Date d)
+  {
+    Date _0_next = __default.NthStart(b, (__default.PeriodIndex(b, d)).add(java.math.BigInteger.ONE));
+    if ((((b).dtor_end()).is_Some()) && (__default.Before(__default.NextDay(((b).dtor_end()).dtor_value()), _0_next))) {
+      return __default.NextDay(((b).dtor_end()).dtor_value());
+    } else {
+      return _0_next;
+    }
+  }
+  public static boolean IsBill(Tx t) {
+    return (java.util.Objects.equals((t).dtor_kind(), Kind.create_Upcoming())) || (java.util.Objects.equals((t).dtor_kind(), Kind.create_Subscription()));
+  }
+  public static boolean Overdue(Tx t, Date today)
+  {
+    return ((!((t).dtor_paid())) && (((t).dtor_due()).is_Some())) && (__default.Before(((t).dtor_due()).dtor_value(), today));
   }
   public static java.math.BigInteger SumBy(dafny.DafnySequence<? extends Tx> txs, java.util.function.Function<Tx, java.math.BigInteger> f)
   {
@@ -71,6 +103,24 @@ public class __default {
         java.util.function.Function<Tx, java.math.BigInteger> _in1 = f;
         txs = _in0;
         f = _in1;
+        continue TAIL_CALL_START;
+      }
+    }
+  }
+  public static dafny.DafnySequence<? extends Tx> During(dafny.DafnySequence<? extends Tx> txs, Date start, Date end)
+  {
+    dafny.DafnySequence<? extends Tx> _0___accumulator = dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor());
+    TAIL_CALL_START: while (true) {
+      if ((java.math.BigInteger.valueOf((txs).length())).signum() == 0) {
+        return dafny.DafnySequence.<Tx>concatenate(_0___accumulator, dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor()));
+      } else {
+        _0___accumulator = dafny.DafnySequence.<Tx>concatenate(_0___accumulator, ((__default.InRange((((Tx)(java.lang.Object)((txs).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))).dtor_date(), start, end)) ? (dafny.DafnySequence.<Tx> of(Tx._typeDescriptor(), ((Tx)(java.lang.Object)((txs).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO))))))) : (dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor()))));
+        dafny.DafnySequence<? extends Tx> _in0 = (txs).drop(java.math.BigInteger.ONE);
+        Date _in1 = start;
+        Date _in2 = end;
+        txs = _in0;
+        start = _in1;
+        end = _in2;
         continue TAIL_CALL_START;
       }
     }
@@ -144,6 +194,26 @@ public class __default {
       return __default.InBudget(_4_t, _0_post, _1_start, _2_end, _3_includeLoans);
     });}).apply(post, start, end, includeLoans);
   }
+  public static Option<java.math.BigInteger> Key(Tx t, Grouping g)
+  {
+    if (java.util.Objects.equals(g, Grouping.create_ByCategory())) {
+      return (t).dtor_category();
+    } else {
+      return (t).dtor_post();
+    }
+  }
+  public static java.util.function.Function<Tx, java.math.BigInteger> InGroup(Grouping g, Option<java.math.BigInteger> key, Direction d, boolean includeLoans)
+  {
+    return ((dafny.Function4<Grouping, Option<java.math.BigInteger>, Direction, Boolean, java.util.function.Function<Tx, java.math.BigInteger>>)(_0_g, _1_key, _2_d, __3_includeLoans0) -> {boolean _3_includeLoans = ((boolean)(java.lang.Object)(__3_includeLoans0));
+    return ((java.util.function.Function<Tx, java.math.BigInteger>)(_4_t_boxed0) -> {
+      Tx _4_t = ((Tx)(java.lang.Object)(_4_t_boxed0));
+      return ((java.util.Objects.equals(__default.Key(_4_t, _0_g), _1_key)) ? (__default.Counted(_4_t, _2_d, _3_includeLoans)) : (java.math.BigInteger.ZERO));
+    });}).apply(g, key, d, includeLoans);
+  }
+  public static java.math.BigInteger GroupTotal(dafny.DafnySequence<? extends Tx> txs, Grouping g, Option<java.math.BigInteger> key, Direction d, boolean includeLoans)
+  {
+    return __default.SumBy(txs, __default.InGroup(g, key, d, includeLoans));
+  }
   public static java.util.function.Function<Tx, java.math.BigInteger> RepaidBy(java.math.BigInteger loan) {
     return ((java.util.function.Function<java.math.BigInteger, java.util.function.Function<Tx, java.math.BigInteger>>)(_0_loan) -> {return ((java.util.function.Function<Tx, java.math.BigInteger>)(_1_t_boxed0) -> {
       Tx _1_t = ((Tx)(java.lang.Object)(_1_t_boxed0));
@@ -211,6 +281,40 @@ public class __default {
   public static java.math.BigInteger NetWorth(Ledger l) {
     return (__default.SourcesTotal((l).dtor_sources(), (l).dtor_txs())).add(__default.Owed((l).dtor_txs(), (l).dtor_txs()));
   }
+  public static java.math.BigInteger Openings(dafny.DafnySequence<? extends Source> sources) {
+    java.math.BigInteger _0___accumulator = java.math.BigInteger.ZERO;
+    TAIL_CALL_START: while (true) {
+      if ((java.math.BigInteger.valueOf((sources).length())).signum() == 0) {
+        return (java.math.BigInteger.ZERO).add(_0___accumulator);
+      } else {
+        _0___accumulator = (_0___accumulator).add((((Source)(java.lang.Object)((sources).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))).dtor_opening());
+        dafny.DafnySequence<? extends Source> _in0 = (sources).drop(java.math.BigInteger.ONE);
+        sources = _in0;
+        continue TAIL_CALL_START;
+      }
+    }
+  }
+  public static dafny.DafnySequence<? extends Tx> UpTo(dafny.DafnySequence<? extends Tx> txs, Date after)
+  {
+    dafny.DafnySequence<? extends Tx> _0___accumulator = dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor());
+    TAIL_CALL_START: while (true) {
+      if ((java.math.BigInteger.valueOf((txs).length())).signum() == 0) {
+        return dafny.DafnySequence.<Tx>concatenate(_0___accumulator, dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor()));
+      } else {
+        _0___accumulator = dafny.DafnySequence.<Tx>concatenate(_0___accumulator, ((__default.Before((((Tx)(java.lang.Object)((txs).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))).dtor_date(), after)) ? (dafny.DafnySequence.<Tx> of(Tx._typeDescriptor(), ((Tx)(java.lang.Object)((txs).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO))))))) : (dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor()))));
+        dafny.DafnySequence<? extends Tx> _in0 = (txs).drop(java.math.BigInteger.ONE);
+        Date _in1 = after;
+        txs = _in0;
+        after = _in1;
+        continue TAIL_CALL_START;
+      }
+    }
+  }
+  public static java.math.BigInteger NetWorthAt(Ledger l, Date after)
+  {
+    dafny.DafnySequence<? extends Tx> _0_txs = __default.UpTo((l).dtor_txs(), after);
+    return ((__default.Openings((l).dtor_sources())).add(__default.IncomeTotal(_0_txs, false))).subtract(__default.SpendingTotal(_0_txs, false));
+  }
   public static Option<java.math.BigInteger> Find(dafny.DafnySequence<? extends Tx> txs, java.math.BigInteger id)
   {
     if ((java.math.BigInteger.valueOf((txs).length())).signum() == 0) {
@@ -237,11 +341,88 @@ public class __default {
     }));}).apply(sources, id);
   }
   public static boolean Shape(Tx t) {
-    return (((((((((((t).dtor_amount()).signum() == 1) && (__default.ValidDate((t).dtor_date()))) && (((t).dtor_paid()) || (java.util.Objects.equals((t).dtor_kind(), Kind.create_Upcoming())))) && ((java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())) == (((t).dtor_toSource()).is_Some()))) && (!java.util.Objects.equals((t).dtor_toSource(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (t).dtor_source())))) && ((java.util.Objects.equals((t).dtor_kind(), Kind.create_Repayment())) == (((t).dtor_loan()).is_Some()))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Lent())) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Expense())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Borrowed())) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Income())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Repayment())) || (!java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())))) && (!(((t).dtor_post()).is_Some()) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Expense())));
+    return (((((((((((((t).dtor_amount()).signum() == 1) && (__default.ValidDate((t).dtor_date()))) && (((t).dtor_paid()) || (__default.IsBill(t)))) && ((((t).dtor_due()).is_Some()) == (__default.IsBill(t)))) && (!(((t).dtor_due()).is_Some()) || (__default.ValidDate(((t).dtor_due()).dtor_value())))) && ((java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())) == (((t).dtor_toSource()).is_Some()))) && (!java.util.Objects.equals((t).dtor_toSource(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (t).dtor_source())))) && ((java.util.Objects.equals((t).dtor_kind(), Kind.create_Repayment())) == (((t).dtor_loan()).is_Some()))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Lent())) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Expense())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Borrowed())) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Income())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Repayment())) || (!java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())))) && (!(((t).dtor_post()).is_Some()) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Expense())));
   }
   public static boolean Refs(dafny.DafnySequence<? extends Source> sources, Tx t)
   {
     return (__default.HasSource(sources, (t).dtor_source())) && (!(((t).dtor_toSource()).is_Some()) || (__default.HasSource(sources, ((t).dtor_toSource()).dtor_value())));
+  }
+  public static Option<java.math.BigInteger> FindBudget(dafny.DafnySequence<? extends Budget> budgets, java.math.BigInteger id)
+  {
+    if ((java.math.BigInteger.valueOf((budgets).length())).signum() == 0) {
+      return Option.<java.math.BigInteger>create_None(dafny.TypeDescriptor.BIG_INTEGER);
+    } else if (java.util.Objects.equals((((Budget)(java.lang.Object)((budgets).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))).dtor_id(), id)) {
+      return Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, java.math.BigInteger.ZERO);
+    } else {
+      Option<java.math.BigInteger> _source0 = __default.FindBudget((budgets).drop(java.math.BigInteger.ONE), id);
+      if (_source0.is_None()) {
+        return Option.<java.math.BigInteger>create_None(dafny.TypeDescriptor.BIG_INTEGER);
+      } else {
+        java.math.BigInteger _0___mcc_h0 = ((LedgerModel.Option_Some<java.math.BigInteger>)_source0)._value;
+        java.math.BigInteger _1_i = _0___mcc_h0;
+        return Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (_1_i).add(java.math.BigInteger.ONE));
+      }
+    }
+  }
+  public static boolean Accepts(Rule rule, Option<java.math.BigInteger> category)
+  {
+    Rule _source0 = rule;
+    if (_source0.is_Every()) {
+      return true;
+    } else if (_source0.is_Only()) {
+      dafny.DafnySequence<? extends java.math.BigInteger> _0___mcc_h0 = ((LedgerModel.Rule_Only)_source0)._ids;
+      dafny.DafnySequence<? extends java.math.BigInteger> _1_ids = _0___mcc_h0;
+      return ((category).is_Some()) && ((_1_ids).contains((category).dtor_value()));
+    } else {
+      dafny.DafnySequence<? extends java.math.BigInteger> _2___mcc_h1 = ((LedgerModel.Rule_Except)_source0)._ids;
+      dafny.DafnySequence<? extends java.math.BigInteger> _3_ids = _2___mcc_h1;
+      return ((category).is_None()) || (!(_3_ids).contains((category).dtor_value()));
+    }
+  }
+  public static boolean Filed(dafny.DafnySequence<? extends java.math.BigInteger> categories, dafny.DafnySequence<? extends Budget> budgets, Tx t)
+  {
+    dafny.DafnySequence<? extends Budget> _pat_let_tv0 = budgets;
+    Tx _pat_let_tv1 = t;
+    return (!(((t).dtor_category()).is_Some()) || ((categories).contains(((t).dtor_category()).dtor_value()))) && (!(((t).dtor_post()).is_Some()) || (((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(__default.FindBudget(budgets, ((t).dtor_post()).dtor_value()), boxed0 -> {
+      Option<java.math.BigInteger> _pat_let0_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed0));
+      return ((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(_pat_let0_0, boxed1 -> {
+        Option<java.math.BigInteger> _0_i = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed1));
+        return ((_0_i).is_Some()) && (__default.Accepts((((Budget)(java.lang.Object)((_pat_let_tv0).select(dafny.Helpers.toInt(((_0_i).dtor_value())))))).dtor_rule(), (_pat_let_tv1).dtor_category()));
+      }
+      )));
+    }
+    )))));
+  }
+  public static dafny.DafnySequence<? extends java.math.BigInteger> RuleIds(Rule rule) {
+    Rule _source0 = rule;
+    if (_source0.is_Every()) {
+      return dafny.DafnySequence.<java.math.BigInteger> empty(dafny.TypeDescriptor.BIG_INTEGER);
+    } else if (_source0.is_Only()) {
+      dafny.DafnySequence<? extends java.math.BigInteger> _0___mcc_h0 = ((LedgerModel.Rule_Only)_source0)._ids;
+      dafny.DafnySequence<? extends java.math.BigInteger> _1_ids = _0___mcc_h0;
+      return _1_ids;
+    } else {
+      dafny.DafnySequence<? extends java.math.BigInteger> _2___mcc_h1 = ((LedgerModel.Rule_Except)_source0)._ids;
+      dafny.DafnySequence<? extends java.math.BigInteger> _3_ids = _2___mcc_h1;
+      return _3_ids;
+    }
+  }
+  public static boolean BudgetOk(dafny.DafnySequence<? extends java.math.BigInteger> categories, Budget b)
+  {
+    dafny.DafnySequence<? extends java.math.BigInteger> _pat_let_tv0 = categories;
+    return (((((b).dtor_limit()).signum() == 1) && (__default.ValidDate((b).dtor_start()))) && (!(((b).dtor_end()).is_Some()) || ((__default.ValidDate(((b).dtor_end()).dtor_value())) && (!(__default.Before(((b).dtor_end()).dtor_value(), (b).dtor_start())))))) && (((boolean)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Boolean>Let(__default.RuleIds((b).dtor_rule()), boxed2 -> {
+      dafny.DafnySequence<? extends java.math.BigInteger> _pat_let1_0 = ((dafny.DafnySequence<? extends java.math.BigInteger>)(java.lang.Object)(boxed2));
+      return ((boolean)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Boolean>Let(_pat_let1_0, boxed3 -> {
+        dafny.DafnySequence<? extends java.math.BigInteger> _0_ids = ((dafny.DafnySequence<? extends java.math.BigInteger>)(java.lang.Object)(boxed3));
+        return ((dafny.Function2<dafny.DafnySequence<? extends java.math.BigInteger>, dafny.DafnySequence<? extends java.math.BigInteger>, Boolean>)(_1_ids, _2_categories) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf((_1_ids).length())), true, ((_forall_var_0_boxed0) -> {
+          java.math.BigInteger _forall_var_0 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_0_boxed0));
+          java.math.BigInteger _3_i = (java.math.BigInteger)_forall_var_0;
+          return !(((_3_i).signum() != -1) && ((_3_i).compareTo(java.math.BigInteger.valueOf((_1_ids).length())) < 0)) || ((_2_categories).contains(((java.math.BigInteger)(java.lang.Object)((_1_ids).select(dafny.Helpers.toInt((_3_i)))))));
+        }));}).apply(_0_ids, _pat_let_tv0);
+      }
+      )));
+    }
+    ))));
   }
   public static boolean Repays(Tx t, Tx loan)
   {
@@ -251,10 +432,10 @@ public class __default {
   {
     Tx _pat_let_tv0 = t;
     dafny.DafnySequence<? extends Tx> _pat_let_tv1 = txs;
-    return !(((t).dtor_loan()).is_Some()) || (((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(__default.Find(txs, ((t).dtor_loan()).dtor_value()), boxed0 -> {
-      Option<java.math.BigInteger> _pat_let0_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed0));
-      return ((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(_pat_let0_0, boxed1 -> {
-        Option<java.math.BigInteger> _0_i = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed1));
+    return !(((t).dtor_loan()).is_Some()) || (((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(__default.Find(txs, ((t).dtor_loan()).dtor_value()), boxed4 -> {
+      Option<java.math.BigInteger> _pat_let2_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed4));
+      return ((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(_pat_let2_0, boxed5 -> {
+        Option<java.math.BigInteger> _0_i = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed5));
         return ((_0_i).is_Some()) && (__default.Repays(_pat_let_tv0, ((Tx)(java.lang.Object)((_pat_let_tv1).select(dafny.Helpers.toInt(((_0_i).dtor_value())))))));
       }
       )));
@@ -263,7 +444,7 @@ public class __default {
   }
   public static boolean TxOk(Ledger l, Tx t)
   {
-    return (((__default.Shape(t)) && (__default.Refs((l).dtor_sources(), t))) && (__default.LinkOk((l).dtor_txs(), t))) && (!(__default.IsLoan(t)) || ((__default.Repaid((l).dtor_txs(), (t).dtor_id())).compareTo((t).dtor_amount()) <= 0));
+    return ((((__default.Shape(t)) && (__default.Refs((l).dtor_sources(), t))) && (__default.Filed((l).dtor_categories(), (l).dtor_budgets(), t))) && (__default.LinkOk((l).dtor_txs(), t))) && (!(__default.IsLoan(t)) || ((__default.Repaid((l).dtor_txs(), (t).dtor_id())).compareTo((t).dtor_amount()) <= 0));
   }
   public static boolean UniqueSources(dafny.DafnySequence<? extends Source> s) {
     return ((java.util.function.Function<dafny.DafnySequence<? extends Source>, Boolean>)(_0_s) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf((_0_s).length())), true, ((_forall_var_0_boxed0) -> {
@@ -287,19 +468,63 @@ public class __default {
       }));
     }));}).apply(t);
   }
-  public static boolean Valid(Ledger l) {
-    return ((__default.UniqueSources((l).dtor_sources())) && (__default.UniqueTxs((l).dtor_txs()))) && (((java.util.function.Function<Ledger, Boolean>)(_0_l) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_0_l).dtor_txs()).length())), true, ((_forall_var_0_boxed0) -> {
+  public static boolean UniqueIds(dafny.DafnySequence<? extends java.math.BigInteger> s) {
+    return ((java.util.function.Function<dafny.DafnySequence<? extends java.math.BigInteger>, Boolean>)(_0_s) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf((_0_s).length())), true, ((_forall_var_0_boxed0) -> {
       java.math.BigInteger _forall_var_0 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_0_boxed0));
       java.math.BigInteger _1_i = (java.math.BigInteger)_forall_var_0;
-      return !(((_1_i).signum() != -1) && ((_1_i).compareTo(java.math.BigInteger.valueOf(((_0_l).dtor_txs()).length())) < 0)) || (__default.TxOk(_0_l, ((Tx)(java.lang.Object)(((_0_l).dtor_txs()).select(dafny.Helpers.toInt((_1_i)))))));
+      return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange((_1_i).add(java.math.BigInteger.ONE), java.math.BigInteger.valueOf((_0_s).length())), true, ((_forall_var_1_boxed0) -> {
+        java.math.BigInteger _forall_var_1 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_1_boxed0));
+        java.math.BigInteger _2_j = (java.math.BigInteger)_forall_var_1;
+        return !((((_1_i).signum() != -1) && ((_1_i).compareTo(_2_j) < 0)) && ((_2_j).compareTo(java.math.BigInteger.valueOf((_0_s).length())) < 0)) || (!java.util.Objects.equals(((java.math.BigInteger)(java.lang.Object)((_0_s).select(dafny.Helpers.toInt((_1_i))))), ((java.math.BigInteger)(java.lang.Object)((_0_s).select(dafny.Helpers.toInt((_2_j)))))));
+      }));
+    }));}).apply(s);
+  }
+  public static boolean UniqueBudgets(dafny.DafnySequence<? extends Budget> b) {
+    return ((java.util.function.Function<dafny.DafnySequence<? extends Budget>, Boolean>)(_0_b) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf((_0_b).length())), true, ((_forall_var_0_boxed0) -> {
+      java.math.BigInteger _forall_var_0 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_0_boxed0));
+      java.math.BigInteger _1_i = (java.math.BigInteger)_forall_var_0;
+      return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange((_1_i).add(java.math.BigInteger.ONE), java.math.BigInteger.valueOf((_0_b).length())), true, ((_forall_var_1_boxed0) -> {
+        java.math.BigInteger _forall_var_1 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_1_boxed0));
+        java.math.BigInteger _2_j = (java.math.BigInteger)_forall_var_1;
+        return !((((_1_i).signum() != -1) && ((_1_i).compareTo(_2_j) < 0)) && ((_2_j).compareTo(java.math.BigInteger.valueOf((_0_b).length())) < 0)) || (!java.util.Objects.equals((((Budget)(java.lang.Object)((_0_b).select(dafny.Helpers.toInt((_1_i)))))).dtor_id(), (((Budget)(java.lang.Object)((_0_b).select(dafny.Helpers.toInt((_2_j)))))).dtor_id()));
+      }));
+    }));}).apply(b);
+  }
+  public static boolean Valid(Ledger l) {
+    return (((((__default.UniqueSources((l).dtor_sources())) && (__default.UniqueIds((l).dtor_categories()))) && (__default.UniqueBudgets((l).dtor_budgets()))) && (__default.UniqueTxs((l).dtor_txs()))) && (((java.util.function.Function<Ledger, Boolean>)(_0_l) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_0_l).dtor_budgets()).length())), true, ((_forall_var_0_boxed0) -> {
+      java.math.BigInteger _forall_var_0 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_0_boxed0));
+      java.math.BigInteger _1_i = (java.math.BigInteger)_forall_var_0;
+      return !(((_1_i).signum() != -1) && ((_1_i).compareTo(java.math.BigInteger.valueOf(((_0_l).dtor_budgets()).length())) < 0)) || (__default.BudgetOk((_0_l).dtor_categories(), ((Budget)(java.lang.Object)(((_0_l).dtor_budgets()).select(dafny.Helpers.toInt((_1_i)))))));
+    }));}).apply(l))) && (((java.util.function.Function<Ledger, Boolean>)(_2_l) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_2_l).dtor_txs()).length())), true, ((_forall_var_1_boxed0) -> {
+      java.math.BigInteger _forall_var_1 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_1_boxed0));
+      java.math.BigInteger _3_i = (java.math.BigInteger)_forall_var_1;
+      return !(((_3_i).signum() != -1) && ((_3_i).compareTo(java.math.BigInteger.valueOf(((_2_l).dtor_txs()).length())) < 0)) || (__default.TxOk(_2_l, ((Tx)(java.lang.Object)(((_2_l).dtor_txs()).select(dafny.Helpers.toInt((_3_i)))))));
     }));}).apply(l));
   }
   public static Option<Ledger> AddSource(Ledger l, Source s)
   {
+    Ledger _pat_let_tv0 = l;
+    Source _pat_let_tv1 = s;
     if (__default.HasSource((l).dtor_sources(), (s).dtor_id())) {
       return Option.<Ledger>create_None(Ledger._typeDescriptor());
     } else {
-      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), Ledger.create(dafny.DafnySequence.<Source>concatenate((l).dtor_sources(), dafny.DafnySequence.<Source> of(Source._typeDescriptor(), s)), (l).dtor_txs()));
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed6 -> {
+  Ledger _pat_let3_0 = ((Ledger)(java.lang.Object)(boxed6));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let3_0, boxed7 -> {
+    Ledger _0_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed7));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Source>, Ledger>Let(dafny.DafnySequence.<Source>concatenate((_pat_let_tv0).dtor_sources(), dafny.DafnySequence.<Source> of(Source._typeDescriptor(), _pat_let_tv1)), boxed8 -> {
+      dafny.DafnySequence<? extends Source> _pat_let4_0 = ((dafny.DafnySequence<? extends Source>)(java.lang.Object)(boxed8));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Source>, Ledger>Let(_pat_let4_0, boxed9 -> {
+        dafny.DafnySequence<? extends Source> _1_dt__update_hsources_h0 = ((dafny.DafnySequence<? extends Source>)(java.lang.Object)(boxed9));
+        return Ledger.create(_1_dt__update_hsources_h0, (_0_dt__update__tmp_h0).dtor_categories(), (_0_dt__update__tmp_h0).dtor_budgets(), (_0_dt__update__tmp_h0).dtor_txs());
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
     }
   }
   public static boolean Uses(Tx t, java.math.BigInteger s)
@@ -308,6 +533,8 @@ public class __default {
   }
   public static Option<Ledger> DeleteSource(Ledger l, java.math.BigInteger id)
   {
+    Ledger _pat_let_tv0 = l;
+    java.math.BigInteger _pat_let_tv1 = id;
     if ((!(__default.HasSource((l).dtor_sources(), id))) || (((dafny.Function2<Ledger, java.math.BigInteger, Boolean>)(_0_l, _1_id) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_0_l).dtor_txs()).length())), false, ((_exists_var_0_boxed0) -> {
       java.math.BigInteger _exists_var_0 = ((java.math.BigInteger)(java.lang.Object)(_exists_var_0_boxed0));
       java.math.BigInteger _2_i = (java.math.BigInteger)_exists_var_0;
@@ -315,7 +542,23 @@ public class __default {
     }));}).apply(l, id))) {
       return Option.<Ledger>create_None(Ledger._typeDescriptor());
     } else {
-      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), Ledger.create(__default.WithoutSource((l).dtor_sources(), id), (l).dtor_txs()));
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed10 -> {
+  Ledger _pat_let5_0 = ((Ledger)(java.lang.Object)(boxed10));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let5_0, boxed11 -> {
+    Ledger _3_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed11));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Source>, Ledger>Let(__default.WithoutSource((_pat_let_tv0).dtor_sources(), _pat_let_tv1), boxed12 -> {
+      dafny.DafnySequence<? extends Source> _pat_let6_0 = ((dafny.DafnySequence<? extends Source>)(java.lang.Object)(boxed12));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Source>, Ledger>Let(_pat_let6_0, boxed13 -> {
+        dafny.DafnySequence<? extends Source> _4_dt__update_hsources_h0 = ((dafny.DafnySequence<? extends Source>)(java.lang.Object)(boxed13));
+        return Ledger.create(_4_dt__update_hsources_h0, (_3_dt__update__tmp_h0).dtor_categories(), (_3_dt__update__tmp_h0).dtor_budgets(), (_3_dt__update__tmp_h0).dtor_txs());
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
     }
   }
   public static dafny.DafnySequence<? extends Source> WithoutSource(dafny.DafnySequence<? extends Source> s, java.math.BigInteger id)
@@ -336,6 +579,212 @@ public class __default {
       }
     }
   }
+  public static Option<Ledger> UpdateSource(Ledger l, Source s)
+  {
+    Ledger _pat_let_tv0 = l;
+    Source _pat_let_tv1 = s;
+    if (!(__default.HasSource((l).dtor_sources(), (s).dtor_id()))) {
+      return Option.<Ledger>create_None(Ledger._typeDescriptor());
+    } else {
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed14 -> {
+  Ledger _pat_let7_0 = ((Ledger)(java.lang.Object)(boxed14));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let7_0, boxed15 -> {
+    Ledger _0_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed15));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Source>, Ledger>Let(__default.Reopened((_pat_let_tv0).dtor_sources(), _pat_let_tv1), boxed16 -> {
+      dafny.DafnySequence<? extends Source> _pat_let8_0 = ((dafny.DafnySequence<? extends Source>)(java.lang.Object)(boxed16));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Source>, Ledger>Let(_pat_let8_0, boxed17 -> {
+        dafny.DafnySequence<? extends Source> _1_dt__update_hsources_h0 = ((dafny.DafnySequence<? extends Source>)(java.lang.Object)(boxed17));
+        return Ledger.create(_1_dt__update_hsources_h0, (_0_dt__update__tmp_h0).dtor_categories(), (_0_dt__update__tmp_h0).dtor_budgets(), (_0_dt__update__tmp_h0).dtor_txs());
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
+    }
+  }
+  public static dafny.DafnySequence<? extends Source> Reopened(dafny.DafnySequence<? extends Source> all, Source s)
+  {
+    dafny.DafnySequence<? extends Source> _0___accumulator = dafny.DafnySequence.<Source> empty(Source._typeDescriptor());
+    TAIL_CALL_START: while (true) {
+      if ((java.math.BigInteger.valueOf((all).length())).signum() == 0) {
+        return dafny.DafnySequence.<Source>concatenate(_0___accumulator, dafny.DafnySequence.<Source> empty(Source._typeDescriptor()));
+      } else {
+        _0___accumulator = dafny.DafnySequence.<Source>concatenate(_0___accumulator, dafny.DafnySequence.<Source> of(Source._typeDescriptor(), ((java.util.Objects.equals((((Source)(java.lang.Object)((all).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))).dtor_id(), (s).dtor_id())) ? (s) : (((Source)(java.lang.Object)((all).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))))));
+        dafny.DafnySequence<? extends Source> _in0 = (all).drop(java.math.BigInteger.ONE);
+        Source _in1 = s;
+        all = _in0;
+        s = _in1;
+        continue TAIL_CALL_START;
+      }
+    }
+  }
+  public static Option<Ledger> AddCategory(Ledger l, java.math.BigInteger id)
+  {
+    Ledger _pat_let_tv0 = l;
+    java.math.BigInteger _pat_let_tv1 = id;
+    if (((l).dtor_categories()).contains(id)) {
+      return Option.<Ledger>create_None(Ledger._typeDescriptor());
+    } else {
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed18 -> {
+  Ledger _pat_let9_0 = ((Ledger)(java.lang.Object)(boxed18));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let9_0, boxed19 -> {
+    Ledger _0_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed19));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Ledger>Let(dafny.DafnySequence.<java.math.BigInteger>concatenate((_pat_let_tv0).dtor_categories(), dafny.DafnySequence.<java.math.BigInteger> of(dafny.TypeDescriptor.BIG_INTEGER, _pat_let_tv1)), boxed20 -> {
+      dafny.DafnySequence<? extends java.math.BigInteger> _pat_let10_0 = ((dafny.DafnySequence<? extends java.math.BigInteger>)(java.lang.Object)(boxed20));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Ledger>Let(_pat_let10_0, boxed21 -> {
+        dafny.DafnySequence<? extends java.math.BigInteger> _1_dt__update_hcategories_h0 = ((dafny.DafnySequence<? extends java.math.BigInteger>)(java.lang.Object)(boxed21));
+        return Ledger.create((_0_dt__update__tmp_h0).dtor_sources(), _1_dt__update_hcategories_h0, (_0_dt__update__tmp_h0).dtor_budgets(), (_0_dt__update__tmp_h0).dtor_txs());
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
+    }
+  }
+  public static dafny.DafnySequence<? extends java.math.BigInteger> WithoutId(dafny.DafnySequence<? extends java.math.BigInteger> s, java.math.BigInteger id)
+  {
+    dafny.DafnySequence<? extends java.math.BigInteger> _0___accumulator = dafny.DafnySequence.<java.math.BigInteger> empty(dafny.TypeDescriptor.BIG_INTEGER);
+    TAIL_CALL_START: while (true) {
+      if ((java.math.BigInteger.valueOf((s).length())).signum() == 0) {
+        return dafny.DafnySequence.<java.math.BigInteger>concatenate(_0___accumulator, dafny.DafnySequence.<java.math.BigInteger> empty(dafny.TypeDescriptor.BIG_INTEGER));
+      } else {
+        _0___accumulator = dafny.DafnySequence.<java.math.BigInteger>concatenate(_0___accumulator, ((java.util.Objects.equals(((java.math.BigInteger)(java.lang.Object)((s).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO))))), id)) ? (dafny.DafnySequence.<java.math.BigInteger> empty(dafny.TypeDescriptor.BIG_INTEGER)) : (dafny.DafnySequence.<java.math.BigInteger> of(dafny.TypeDescriptor.BIG_INTEGER, ((java.math.BigInteger)(java.lang.Object)((s).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))))));
+        dafny.DafnySequence<? extends java.math.BigInteger> _in0 = (s).drop(java.math.BigInteger.ONE);
+        java.math.BigInteger _in1 = id;
+        s = _in0;
+        id = _in1;
+        continue TAIL_CALL_START;
+      }
+    }
+  }
+  public static Option<Ledger> DeleteCategory(Ledger l, java.math.BigInteger id)
+  {
+    Ledger _pat_let_tv0 = l;
+    java.math.BigInteger _pat_let_tv1 = id;
+    if (((!((l).dtor_categories()).contains(id)) || (((dafny.Function2<Ledger, java.math.BigInteger, Boolean>)(_0_l, _1_id) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_0_l).dtor_txs()).length())), false, ((_exists_var_0_boxed0) -> {
+      java.math.BigInteger _exists_var_0 = ((java.math.BigInteger)(java.lang.Object)(_exists_var_0_boxed0));
+      java.math.BigInteger _2_i = (java.math.BigInteger)_exists_var_0;
+      return (((_2_i).signum() != -1) && ((_2_i).compareTo(java.math.BigInteger.valueOf(((_0_l).dtor_txs()).length())) < 0)) && (java.util.Objects.equals((((Tx)(java.lang.Object)(((_0_l).dtor_txs()).select(dafny.Helpers.toInt((_2_i)))))).dtor_category(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, _1_id)));
+    }));}).apply(l, id))) || (((dafny.Function2<Ledger, java.math.BigInteger, Boolean>)(_3_l, _4_id) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_3_l).dtor_budgets()).length())), false, ((_exists_var_1_boxed0) -> {
+      java.math.BigInteger _exists_var_1 = ((java.math.BigInteger)(java.lang.Object)(_exists_var_1_boxed0));
+      java.math.BigInteger _5_i = (java.math.BigInteger)_exists_var_1;
+      return (((_5_i).signum() != -1) && ((_5_i).compareTo(java.math.BigInteger.valueOf(((_3_l).dtor_budgets()).length())) < 0)) && ((__default.RuleIds((((Budget)(java.lang.Object)(((_3_l).dtor_budgets()).select(dafny.Helpers.toInt((_5_i)))))).dtor_rule())).contains(_4_id));
+    }));}).apply(l, id))) {
+      return Option.<Ledger>create_None(Ledger._typeDescriptor());
+    } else {
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed22 -> {
+  Ledger _pat_let11_0 = ((Ledger)(java.lang.Object)(boxed22));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let11_0, boxed23 -> {
+    Ledger _6_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed23));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Ledger>Let(__default.WithoutId((_pat_let_tv0).dtor_categories(), _pat_let_tv1), boxed24 -> {
+      dafny.DafnySequence<? extends java.math.BigInteger> _pat_let12_0 = ((dafny.DafnySequence<? extends java.math.BigInteger>)(java.lang.Object)(boxed24));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Ledger>Let(_pat_let12_0, boxed25 -> {
+        dafny.DafnySequence<? extends java.math.BigInteger> _7_dt__update_hcategories_h0 = ((dafny.DafnySequence<? extends java.math.BigInteger>)(java.lang.Object)(boxed25));
+        return Ledger.create((_6_dt__update__tmp_h0).dtor_sources(), _7_dt__update_hcategories_h0, (_6_dt__update__tmp_h0).dtor_budgets(), (_6_dt__update__tmp_h0).dtor_txs());
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
+    }
+  }
+  public static Option<Ledger> AddBudget(Ledger l, Budget b)
+  {
+    Ledger _pat_let_tv0 = l;
+    Budget _pat_let_tv1 = b;
+    if (((__default.FindBudget((l).dtor_budgets(), (b).dtor_id())).is_Some()) || (!(__default.BudgetOk((l).dtor_categories(), b)))) {
+      return Option.<Ledger>create_None(Ledger._typeDescriptor());
+    } else {
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed26 -> {
+  Ledger _pat_let13_0 = ((Ledger)(java.lang.Object)(boxed26));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let13_0, boxed27 -> {
+    Ledger _0_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed27));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Budget>, Ledger>Let(dafny.DafnySequence.<Budget>concatenate((_pat_let_tv0).dtor_budgets(), dafny.DafnySequence.<Budget> of(Budget._typeDescriptor(), _pat_let_tv1)), boxed28 -> {
+      dafny.DafnySequence<? extends Budget> _pat_let14_0 = ((dafny.DafnySequence<? extends Budget>)(java.lang.Object)(boxed28));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Budget>, Ledger>Let(_pat_let14_0, boxed29 -> {
+        dafny.DafnySequence<? extends Budget> _1_dt__update_hbudgets_h0 = ((dafny.DafnySequence<? extends Budget>)(java.lang.Object)(boxed29));
+        return Ledger.create((_0_dt__update__tmp_h0).dtor_sources(), (_0_dt__update__tmp_h0).dtor_categories(), _1_dt__update_hbudgets_h0, (_0_dt__update__tmp_h0).dtor_txs());
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
+    }
+  }
+  public static Option<Ledger> UpdateBudget(Ledger l, Budget b)
+  {
+    Ledger _pat_let_tv0 = l;
+    Budget _pat_let_tv1 = b;
+    Option<java.math.BigInteger> _0_i = __default.FindBudget((l).dtor_budgets(), (b).dtor_id());
+    if ((((_0_i).is_None()) || (!(__default.BudgetOk((l).dtor_categories(), b)))) || (((dafny.Function2<Ledger, Budget, Boolean>)(_1_l, _2_b) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_1_l).dtor_txs()).length())), false, ((_exists_var_0_boxed0) -> {
+      java.math.BigInteger _exists_var_0 = ((java.math.BigInteger)(java.lang.Object)(_exists_var_0_boxed0));
+      java.math.BigInteger _3_j = (java.math.BigInteger)_exists_var_0;
+      return ((((_3_j).signum() != -1) && ((_3_j).compareTo(java.math.BigInteger.valueOf(((_1_l).dtor_txs()).length())) < 0)) && (java.util.Objects.equals((((Tx)(java.lang.Object)(((_1_l).dtor_txs()).select(dafny.Helpers.toInt((_3_j)))))).dtor_post(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (_2_b).dtor_id())))) && (!(__default.Accepts((_2_b).dtor_rule(), (((Tx)(java.lang.Object)(((_1_l).dtor_txs()).select(dafny.Helpers.toInt((_3_j)))))).dtor_category())));
+    }));}).apply(l, b))) {
+      return Option.<Ledger>create_None(Ledger._typeDescriptor());
+    } else {
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed30 -> {
+  Ledger _pat_let15_0 = ((Ledger)(java.lang.Object)(boxed30));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let15_0, boxed31 -> {
+    Ledger _4_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed31));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Budget>, Ledger>Let(dafny.DafnySequence.<Budget>update((_pat_let_tv0).dtor_budgets(), dafny.Helpers.toInt(((_0_i).dtor_value())), _pat_let_tv1), boxed32 -> {
+      dafny.DafnySequence<? extends Budget> _pat_let16_0 = ((dafny.DafnySequence<? extends Budget>)(java.lang.Object)(boxed32));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Budget>, Ledger>Let(_pat_let16_0, boxed33 -> {
+        dafny.DafnySequence<? extends Budget> _5_dt__update_hbudgets_h0 = ((dafny.DafnySequence<? extends Budget>)(java.lang.Object)(boxed33));
+        return Ledger.create((_4_dt__update__tmp_h0).dtor_sources(), (_4_dt__update__tmp_h0).dtor_categories(), _5_dt__update_hbudgets_h0, (_4_dt__update__tmp_h0).dtor_txs());
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
+    }
+  }
+  public static Option<Ledger> DeleteBudget(Ledger l, java.math.BigInteger id)
+  {
+    Ledger _pat_let_tv0 = l;
+    Ledger _pat_let_tv1 = l;
+    Option<java.math.BigInteger> _0_i = __default.FindBudget((l).dtor_budgets(), id);
+    if (((_0_i).is_None()) || (((dafny.Function2<Ledger, java.math.BigInteger, Boolean>)(_1_l, _2_id) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_1_l).dtor_txs()).length())), false, ((_exists_var_0_boxed0) -> {
+      java.math.BigInteger _exists_var_0 = ((java.math.BigInteger)(java.lang.Object)(_exists_var_0_boxed0));
+      java.math.BigInteger _3_j = (java.math.BigInteger)_exists_var_0;
+      return (((_3_j).signum() != -1) && ((_3_j).compareTo(java.math.BigInteger.valueOf(((_1_l).dtor_txs()).length())) < 0)) && (java.util.Objects.equals((((Tx)(java.lang.Object)(((_1_l).dtor_txs()).select(dafny.Helpers.toInt((_3_j)))))).dtor_post(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, _2_id)));
+    }));}).apply(l, id))) {
+      return Option.<Ledger>create_None(Ledger._typeDescriptor());
+    } else {
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed34 -> {
+  Ledger _pat_let17_0 = ((Ledger)(java.lang.Object)(boxed34));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let17_0, boxed35 -> {
+    Ledger _4_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed35));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Budget>, Ledger>Let(dafny.DafnySequence.<Budget>concatenate(((_pat_let_tv0).dtor_budgets()).take((_0_i).dtor_value()), ((_pat_let_tv1).dtor_budgets()).drop(((_0_i).dtor_value()).add(java.math.BigInteger.ONE))), boxed36 -> {
+      dafny.DafnySequence<? extends Budget> _pat_let18_0 = ((dafny.DafnySequence<? extends Budget>)(java.lang.Object)(boxed36));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Budget>, Ledger>Let(_pat_let18_0, boxed37 -> {
+        dafny.DafnySequence<? extends Budget> _5_dt__update_hbudgets_h0 = ((dafny.DafnySequence<? extends Budget>)(java.lang.Object)(boxed37));
+        return Ledger.create((_4_dt__update__tmp_h0).dtor_sources(), (_4_dt__update__tmp_h0).dtor_categories(), _5_dt__update_hbudgets_h0, (_4_dt__update__tmp_h0).dtor_txs());
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
+    }
+  }
   public static boolean RepaymentFits(dafny.DafnySequence<? extends Tx> txs, Tx t, java.math.BigInteger already)
   {
     Tx _pat_let_tv0 = t;
@@ -345,10 +794,10 @@ public class __default {
     java.math.BigInteger _pat_let_tv4 = already;
     Tx _pat_let_tv5 = t;
     dafny.DafnySequence<? extends Tx> _pat_let_tv6 = txs;
-    return !(((t).dtor_loan()).is_Some()) || (((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(__default.Find(txs, ((t).dtor_loan()).dtor_value()), boxed2 -> {
-      Option<java.math.BigInteger> _pat_let1_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed2));
-      return ((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(_pat_let1_0, boxed3 -> {
-        Option<java.math.BigInteger> _0_i = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed3));
+    return !(((t).dtor_loan()).is_Some()) || (((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(__default.Find(txs, ((t).dtor_loan()).dtor_value()), boxed38 -> {
+      Option<java.math.BigInteger> _pat_let19_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed38));
+      return ((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(_pat_let19_0, boxed39 -> {
+        Option<java.math.BigInteger> _0_i = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed39));
         return (((_0_i).is_Some()) && (__default.Repays(_pat_let_tv0, ((Tx)(java.lang.Object)((_pat_let_tv1).select(dafny.Helpers.toInt(((_0_i).dtor_value())))))))) && ((((__default.Repaid(_pat_let_tv2, ((_pat_let_tv3).dtor_loan()).dtor_value())).subtract(_pat_let_tv4)).add((_pat_let_tv5).dtor_amount())).compareTo((((Tx)(java.lang.Object)((_pat_let_tv6).select(dafny.Helpers.toInt(((_0_i).dtor_value())))))).dtor_amount()) <= 0);
       }
       )));
@@ -357,10 +806,28 @@ public class __default {
   }
   public static Option<Ledger> AddTx(Ledger l, Tx t)
   {
-    if (((((__default.Find((l).dtor_txs(), (t).dtor_id())).is_Some()) || (!(__default.Shape(t)))) || (!(__default.Refs((l).dtor_sources(), t)))) || (!(__default.RepaymentFits((l).dtor_txs(), t, java.math.BigInteger.ZERO)))) {
+    Ledger _pat_let_tv0 = l;
+    Tx _pat_let_tv1 = t;
+    if ((((((__default.Find((l).dtor_txs(), (t).dtor_id())).is_Some()) || (!(__default.Shape(t)))) || (!(__default.Refs((l).dtor_sources(), t)))) || (!(__default.Filed((l).dtor_categories(), (l).dtor_budgets(), t)))) || (!(__default.RepaymentFits((l).dtor_txs(), t, java.math.BigInteger.ZERO)))) {
       return Option.<Ledger>create_None(Ledger._typeDescriptor());
     } else {
-      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), Ledger.create((l).dtor_sources(), dafny.DafnySequence.<Tx>concatenate((l).dtor_txs(), dafny.DafnySequence.<Tx> of(Tx._typeDescriptor(), t))));
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed40 -> {
+  Ledger _pat_let20_0 = ((Ledger)(java.lang.Object)(boxed40));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let20_0, boxed41 -> {
+    Ledger _0_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed41));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Tx>, Ledger>Let(dafny.DafnySequence.<Tx>concatenate((_pat_let_tv0).dtor_txs(), dafny.DafnySequence.<Tx> of(Tx._typeDescriptor(), _pat_let_tv1)), boxed42 -> {
+      dafny.DafnySequence<? extends Tx> _pat_let21_0 = ((dafny.DafnySequence<? extends Tx>)(java.lang.Object)(boxed42));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Tx>, Ledger>Let(_pat_let21_0, boxed43 -> {
+        dafny.DafnySequence<? extends Tx> _1_dt__update_htxs_h0 = ((dafny.DafnySequence<? extends Tx>)(java.lang.Object)(boxed43));
+        return Ledger.create((_0_dt__update__tmp_h0).dtor_sources(), (_0_dt__update__tmp_h0).dtor_categories(), (_0_dt__update__tmp_h0).dtor_budgets(), _1_dt__update_htxs_h0);
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
     }
   }
   public static boolean HasRepayments(dafny.DafnySequence<? extends Tx> txs, java.math.BigInteger loan)
@@ -373,8 +840,10 @@ public class __default {
   }
   public static Option<Ledger> UpdateTx(Ledger l, Tx t)
   {
+    Ledger _pat_let_tv0 = l;
+    Tx _pat_let_tv1 = t;
     Option<java.math.BigInteger> _0_i = __default.Find((l).dtor_txs(), (t).dtor_id());
-    if (((((_0_i).is_None()) || (!(__default.Shape(t)))) || (!(__default.Refs((l).dtor_sources(), t)))) || (java.util.Objects.equals((t).dtor_loan(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (t).dtor_id())))) {
+    if ((((((_0_i).is_None()) || (!(__default.Shape(t)))) || (!(__default.Refs((l).dtor_sources(), t)))) || (!(__default.Filed((l).dtor_categories(), (l).dtor_budgets(), t)))) || (java.util.Objects.equals((t).dtor_loan(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (t).dtor_id())))) {
       return Option.<Ledger>create_None(Ledger._typeDescriptor());
     } else {
       Tx _1_prev = ((Tx)(java.lang.Object)(((l).dtor_txs()).select(dafny.Helpers.toInt(((_0_i).dtor_value())))));
@@ -383,17 +852,51 @@ public class __default {
       } else if (!(__default.RepaymentFits((l).dtor_txs(), t, ((java.util.Objects.equals((_1_prev).dtor_loan(), (t).dtor_loan())) ? ((_1_prev).dtor_amount()) : (java.math.BigInteger.ZERO))))) {
         return Option.<Ledger>create_None(Ledger._typeDescriptor());
       } else {
-        return Option.<Ledger>create_Some(Ledger._typeDescriptor(), Ledger.create((l).dtor_sources(), dafny.DafnySequence.<Tx>update((l).dtor_txs(), dafny.Helpers.toInt(((_0_i).dtor_value())), t)));
+        return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed44 -> {
+  Ledger _pat_let22_0 = ((Ledger)(java.lang.Object)(boxed44));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let22_0, boxed45 -> {
+    Ledger _2_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed45));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Tx>, Ledger>Let(dafny.DafnySequence.<Tx>update((_pat_let_tv0).dtor_txs(), dafny.Helpers.toInt(((_0_i).dtor_value())), _pat_let_tv1), boxed46 -> {
+      dafny.DafnySequence<? extends Tx> _pat_let23_0 = ((dafny.DafnySequence<? extends Tx>)(java.lang.Object)(boxed46));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Tx>, Ledger>Let(_pat_let23_0, boxed47 -> {
+        dafny.DafnySequence<? extends Tx> _3_dt__update_htxs_h0 = ((dafny.DafnySequence<? extends Tx>)(java.lang.Object)(boxed47));
+        return Ledger.create((_2_dt__update__tmp_h0).dtor_sources(), (_2_dt__update__tmp_h0).dtor_categories(), (_2_dt__update__tmp_h0).dtor_budgets(), _3_dt__update_htxs_h0);
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
       }
     }
   }
   public static Option<Ledger> DeleteTx(Ledger l, java.math.BigInteger id)
   {
+    Ledger _pat_let_tv0 = l;
+    Ledger _pat_let_tv1 = l;
     Option<java.math.BigInteger> _0_i = __default.Find((l).dtor_txs(), id);
     if (((_0_i).is_None()) || (__default.HasRepayments((l).dtor_txs(), id))) {
       return Option.<Ledger>create_None(Ledger._typeDescriptor());
     } else {
-      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), Ledger.create((l).dtor_sources(), dafny.DafnySequence.<Tx>concatenate(((l).dtor_txs()).take((_0_i).dtor_value()), ((l).dtor_txs()).drop(((_0_i).dtor_value()).add(java.math.BigInteger.ONE)))));
+      return Option.<Ledger>create_Some(Ledger._typeDescriptor(), ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(l, boxed48 -> {
+  Ledger _pat_let24_0 = ((Ledger)(java.lang.Object)(boxed48));
+  return ((Ledger)(java.lang.Object)(dafny.Helpers.<Ledger, Ledger>Let(_pat_let24_0, boxed49 -> {
+    Ledger _1_dt__update__tmp_h0 = ((Ledger)(java.lang.Object)(boxed49));
+    return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Tx>, Ledger>Let(dafny.DafnySequence.<Tx>concatenate(((_pat_let_tv0).dtor_txs()).take((_0_i).dtor_value()), ((_pat_let_tv1).dtor_txs()).drop(((_0_i).dtor_value()).add(java.math.BigInteger.ONE))), boxed50 -> {
+      dafny.DafnySequence<? extends Tx> _pat_let25_0 = ((dafny.DafnySequence<? extends Tx>)(java.lang.Object)(boxed50));
+      return ((Ledger)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends Tx>, Ledger>Let(_pat_let25_0, boxed51 -> {
+        dafny.DafnySequence<? extends Tx> _2_dt__update_htxs_h0 = ((dafny.DafnySequence<? extends Tx>)(java.lang.Object)(boxed51));
+        return Ledger.create((_1_dt__update__tmp_h0).dtor_sources(), (_1_dt__update__tmp_h0).dtor_categories(), (_1_dt__update__tmp_h0).dtor_budgets(), _2_dt__update_htxs_h0);
+      }
+      )));
+    }
+    )));
+  }
+  )));
+}
+))));
     }
   }
   @Override

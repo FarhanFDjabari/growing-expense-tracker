@@ -1,6 +1,6 @@
 # Verifying the calculations
 
-Status: draft, 2026-12-24. How the app's money calculations are proven correct. The rules themselves are in [PLAN.md](PLAN.md).
+Status: all 13 statements proven, 2026-12-24. How the app's money calculations are proven correct. The rules themselves are in [PLAN.md](PLAN.md).
 
 ## What a proof gives us
 
@@ -60,10 +60,44 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 - Percentages are for display only and are rounded down, so a budget shows 100% only when the limit is reached.
 - `assume` and `{:axiom}` make Dafny accept something without proof. They aren't allowed in the model.
 
-## Checked so far
+## Results
 
-Statements 1 to 4, 6 to 8, and 10 to 13 held in a quick trial with 20,000 random transaction lists and 1,500 budget start dates. Two were only partly covered: statement 2 was checked for balances only, and marking a bill as paid (part of 4) wasn't included. This is a sanity check of the rules, not a proof.
+All 13 statements are proven in `verification/LedgerProofs.dfy`, without `assume` or `{:axiom}`.
 
-Dafny 4.11.0 is installed. A small trial proved that a transfer keeps the total balance the same, rejected a deliberately wrong version, and ran the proven code as Java. The real model isn't written yet, and how the Java output fits into the Gradle build still has to be tried.
+| Statement | Proven by |
+|---|---|
+| 1 | `OnlyItsSources` |
+| 2 | `OrderDoesNotMatter` |
+| 3 | `SourcesConserved` |
+| 4 | `UnpaidChangesNothing`, `PayingCountsOnce` |
+| 5 | `DeleteUndoesAdd` together with 2 |
+| 6 | `TransferKeepsNetWorth` |
+| 7 | `LoansKeepNetWorth` |
+| 8 | `NetWorthConserved` |
+| 9 | Nothing to prove: balances and net worth don't take the setting as an input. `LoanSettingIsExact` shows what it does change |
+| 10, 11 | `BreakdownsAddUp`, for any date range |
+| 12 | `OutstandingInRange` |
+| 13 | `InExactlyOnePeriod`, `NothingAfterEnd` |
 
-Source: [Dafny installation guide](https://dafny.org/latest/Installation), read 2026-12-24.
+Also proven: every accepted change leaves the data valid under the rules in PLAN.md. For adding, editing and deleting transactions, a change is refused only if the result would be invalid (`AddTxCorrect`, `UpdateTxCorrect`, `DeleteTxCorrect`).
+
+`LedgerMatchesModelTest` makes thousands of random changes to the Kotlin code and the model, and compares every decision and number. Bugs planted on purpose in either one were caught.
+
+**Not covered by the proofs:** number size limits. The app refuses single amounts above 10^15 of the smallest unit, and a sum that doesn't fit throws an error.
+
+## Commands
+
+    ./gradlew :calculation:test     # Kotlin tests, including the comparison
+    verification/check.sh           # checks the proofs, updates verification/generated/ (needs Dafny 4.11.0)
+
+To change a rule: edit `Ledger.dfy`, run `check.sh`, change the Kotlin code, run the tests. Don't edit `verification/generated/` by hand.
+
+## Choices to confirm
+
+PLAN.md doesn't cover these, so the strictest option was used. Each can be relaxed later.
+
+- A category can't be deleted while a transaction or a budget rule uses it.
+- A budget post can't be deleted while expenses are assigned to it.
+- A budget post's category rule can't be changed so that it excludes an expense already assigned to it.
+- A loan with repayments can be edited, but not to another kind or to less than what was repaid.
+- Source balances may go below zero.

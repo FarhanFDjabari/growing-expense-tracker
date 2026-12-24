@@ -19,7 +19,7 @@ public class Kind_Repayment extends Kind {
   @Override
   public int hashCode() {
     long hash = 5381;
-    hash = ((hash << 5) + hash) + 5;
+    hash = ((hash << 5) + hash) + 6;
     return (int)hash;
   }
 

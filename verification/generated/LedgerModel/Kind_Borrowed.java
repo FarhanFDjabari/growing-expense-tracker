@@ -19,7 +19,7 @@ public class Kind_Borrowed extends Kind {
   @Override
   public int hashCode() {
     long hash = 5381;
-    hash = ((hash << 5) + hash) + 4;
+    hash = ((hash << 5) + hash) + 5;
     return (int)hash;
   }
 

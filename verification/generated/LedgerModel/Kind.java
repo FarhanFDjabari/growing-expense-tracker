@@ -24,6 +24,9 @@ public abstract class Kind {
   public static Kind create_Subscription() {
     return new Kind_Subscription();
   }
+  public static Kind create_Repeating() {
+    return new Kind_Repeating();
+  }
   public static Kind create_Lent() {
     return new Kind_Lent();
   }
@@ -36,6 +39,7 @@ public abstract class Kind {
   public boolean is_Default() { return this instanceof Kind_Default; }
   public boolean is_Upcoming() { return this instanceof Kind_Upcoming; }
   public boolean is_Subscription() { return this instanceof Kind_Subscription; }
+  public boolean is_Repeating() { return this instanceof Kind_Repeating; }
   public boolean is_Lent() { return this instanceof Kind_Lent; }
   public boolean is_Borrowed() { return this instanceof Kind_Borrowed; }
   public boolean is_Repayment() { return this instanceof Kind_Repayment; }
@@ -44,6 +48,7 @@ public abstract class Kind {
     singleton_iterator.add(new Kind_Default());
     singleton_iterator.add(new Kind_Upcoming());
     singleton_iterator.add(new Kind_Subscription());
+    singleton_iterator.add(new Kind_Repeating());
     singleton_iterator.add(new Kind_Lent());
     singleton_iterator.add(new Kind_Borrowed());
     singleton_iterator.add(new Kind_Repayment());

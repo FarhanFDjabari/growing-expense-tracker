@@ -65,9 +65,6 @@ module LedgerProofs {
   function EffectAll(sources: seq<Source>, t: Tx): int {
     if |sources| == 0 then 0 else Effect(t, sources[0].id) + EffectAll(sources[1..], t)
   }
-  function Openings(sources: seq<Source>): int {
-    if |sources| == 0 then 0 else sources[0].opening + Openings(sources[1..])
-  }
   function Hit(sources: seq<Source>, id: int, a: int): int {
     if |sources| == 0 then 0 else (if sources[0].id == id then a else 0) + Hit(sources[1..], id, a)
   }
@@ -234,12 +231,15 @@ module LedgerProofs {
     SumAdd1(l.txs, t, CountedAs(Income, false)); SumAdd1(l.txs, t, CountedAs(Expense, false));
   }
 
-  // 3. A transfer moves exactly its amount between the two sources, and nothing else.
-  lemma TransferMovesExactly(l: Ledger, t: Tx, s: Source)
-    requires Valid(l) && t.direction == Transfer && t.paid && AddTx(l, t).Some?
-    ensures Balance(l.txs + [t], s) == Balance(l.txs, s)
-      + (if s.id == t.source then -t.amount else if Some(s.id) == t.toSource then t.amount else 0)
-  { SumAdd1(l.txs, t, EffectOn(s.id)); }
+  // 3. A transaction changes only its own source, a transfer only its two sources, each by
+  //    exactly the amount.
+  lemma OnlyItsSources(txs: seq<Tx>, t: Tx, s: Source)
+    requires Shape(t)
+    ensures Balance(txs + [t], s) == Balance(txs, s)
+      + (if !t.paid then 0
+         else if s.id == t.source then (if t.direction == Income then t.amount else -t.amount)
+         else if t.toSource == Some(s.id) then t.amount else 0)
+  { SumAdd1(txs, t, EffectOn(s.id)); }
 
   // ---------- 4-5: upcoming bills ----------
 
@@ -255,11 +255,20 @@ module LedgerProofs {
     SumAdd1(txs, t, CountedAs(Expense, loans)); SumAdd1(txs, t, InBudgetOf(post, a, b, loans));
   }
 
-  // 5. Paying it has the same result as having added it already paid.
-  lemma PayingCountsOnce(txs: seq<Tx>, i: int, s: Source)
+  // 5. Marking it paid counts it exactly once, in every number.
+  lemma PayingCountsOnce(txs: seq<Tx>, i: int, s: Source, post: int, a: Date, b: Date, loans: bool)
     requires 0 <= i < |txs| && !txs[i].paid
-    ensures Balance(txs[i := txs[i].(paid := true)], s) == Balance(txs, s) + Effect(txs[i].(paid := true), s.id)
-  { SumReplace(txs, i, txs[i].(paid := true), EffectOn(s.id)); }
+    ensures var t := txs[i].(paid := true); var after := txs[i := t];
+      && Balance(after, s) == Balance(txs, s) + Effect(t, s.id)
+      && IncomeTotal(after, loans) == IncomeTotal(txs, loans) + Counted(t, Income, loans)
+      && SpendingTotal(after, loans) == SpendingTotal(txs, loans) + Counted(t, Expense, loans)
+      && BudgetSpent(after, post, a, b, loans) == BudgetSpent(txs, post, a, b, loans) + InBudget(t, post, a, b, loans)
+  {
+    var t := txs[i].(paid := true);
+    SumReplace(txs, i, t, EffectOn(s.id));
+    SumReplace(txs, i, t, CountedAs(Income, loans)); SumReplace(txs, i, t, CountedAs(Expense, loans));
+    SumReplace(txs, i, t, InBudgetOf(post, a, b, loans));
+  }
 
   // ---------- 6-7: totals and the loan setting ----------
 
@@ -300,16 +309,60 @@ module LedgerProofs {
 
   // ---------- 10-12: budgets ----------
 
-  // 10. Every date is in its period; every date of a period agrees on that period; and the
-  //     next period starts right where this one ends. So no day is skipped or counted twice.
-  lemma PeriodsTile(d: Date, e: Date, startDay: int)
-    requires ValidDate(d) && ValidDate(e) && 1 <= startDay <= 31
-    ensures ValidDate(PeriodStart(d, startDay)) && ValidDate(PeriodEnd(d, startDay))
-    ensures InRange(d, PeriodStart(d, startDay), PeriodEnd(d, startDay))
-    ensures InRange(e, PeriodStart(d, startDay), PeriodEnd(d, startDay))
-            <==> PeriodStart(e, startDay) == PeriodStart(d, startDay)
-    ensures PeriodStart(PeriodEnd(d, startDay), startDay) == PeriodEnd(d, startDay)
+  lemma StartsIncrease(b: Budget, k: int)
+    requires ValidDate(b.start)
+    ensures ValidDate(NthStart(b, k)) && Before(NthStart(b, k), NthStart(b, k + 1))
+    ensures MonthOf(NthStart(b, k)) == MonthOf(b.start) + (if b.yearly then 12 * k else k)
   {}
+  lemma StartsOrdered(b: Budget, j: int, k: int)
+    requires ValidDate(b.start) && j <= k
+    ensures !Before(NthStart(b, k), NthStart(b, j))
+    decreases k - j
+  { if j < k { StartsOrdered(b, j, k - 1); StartsIncrease(b, k - 1); } }
+
+  lemma BeforeMonths(a: Date, b: Date)
+    requires ValidDate(a) && ValidDate(b)
+    ensures MonthOf(a) < MonthOf(b) ==> Before(a, b)
+    ensures Before(a, b) ==> MonthOf(a) <= MonthOf(b)
+  {}
+
+  lemma FirstStart(b: Budget) requires ValidDate(b.start) ensures NthStart(b, 0) == b.start {}
+
+  lemma NextDayIsNext(d: Date, e: Date)
+    requires ValidDate(d) && ValidDate(e)
+    ensures ValidDate(NextDay(d)) && (Before(e, NextDay(d)) <==> !Before(d, e))
+  {}
+
+  // 10. Every date from a post's start to its end is in exactly one period: the one found by
+  //     PeriodIndex, and in no other.
+  lemma InExactlyOnePeriod(b: Budget, d: Date, k: int)
+    requires ValidDate(b.start) && ValidDate(d) && Runs(b, d)
+    requires b.end.Some? ==> ValidDate(b.end.value)
+    ensures PeriodIndex(b, d) >= 0
+    ensures InRange(d, PeriodStart(b, d), PeriodEnd(b, d))
+    ensures InRange(d, NthStart(b, k), NthStart(b, k + 1)) <==> k == PeriodIndex(b, d)
+  {
+    var i := PeriodIndex(b, d);
+    var months := MonthOf(d) - MonthOf(b.start);
+    var g := if b.yearly then months / 12 else months;
+    BeforeMonths(d, b.start);
+    StartsIncrease(b, g); StartsIncrease(b, g - 1); StartsIncrease(b, g + 1);
+    BeforeMonths(NthStart(b, g - 1), d); BeforeMonths(d, NthStart(b, g + 1));
+    assert !Before(d, NthStart(b, i)) && Before(d, NthStart(b, i + 1)) by {
+      BeforeMonths(d, NthStart(b, g - 1)); BeforeMonths(NthStart(b, g + 1), d);
+    }
+    FirstStart(b);
+    if i < 0 { StartsOrdered(b, i + 1, 0); assert false; }
+    if b.end.Some? { NextDayIsNext(b.end.value, d); }
+    if k < i { StartsOrdered(b, k + 1, i); }
+    if k > i { StartsOrdered(b, i + 1, k); }
+  }
+
+  // 10b. No date after the end date is in the last period.
+  lemma NothingAfterEnd(b: Budget, d: Date, e: Date)
+    requires ValidDate(d) && ValidDate(e) && b.end.Some? && ValidDate(b.end.value) && Before(b.end.value, e)
+    ensures !InRange(e, PeriodStart(b, d), PeriodEnd(b, d))
+  { NextDayIsNext(b.end.value, e); }
 
   // 11. Splitting a date range splits the spending exactly.
   lemma BudgetRangesAdd(txs: seq<Tx>, post: int, a: Date, b: Date, c: Date, loans: bool)
@@ -350,9 +403,9 @@ module LedgerProofs {
   // 14. Adding is accepted exactly when the resulting ledger is valid.
   lemma AddTxCorrect(l: Ledger, t: Tx)
     requires Valid(l)
-    ensures AddTx(l, t).Some? <==> Valid(Ledger(l.sources, l.txs + [t]))
+    ensures AddTx(l, t).Some? <==> Valid(l.(txs := l.txs + [t]))
   {
-    var n := Ledger(l.sources, l.txs + [t]);
+    var n := l.(txs := l.txs + [t]);
     var k := |l.txs|;
     assert n.txs[k] == t;
     forall i | 0 <= i < k ensures n.txs[i] == l.txs[i] {}
@@ -412,7 +465,7 @@ module LedgerProofs {
   { if !HasRepayments(txs, loan) { NoRepaymentsMeansZero(txs, loan); } }
 
   ghost function Edited(l: Ledger, k: int, t: Tx): Ledger requires 0 <= k < |l.txs| {
-    Ledger(l.sources, l.txs[k := t])
+    l.(txs := l.txs[k := t])
   }
 
   lemma EditKeepsOthers(l: Ledger, t: Tx, k: int, i: int)
@@ -488,7 +541,7 @@ module LedgerProofs {
   // 15. Editing is accepted exactly when the resulting ledger is valid.
   lemma UpdateTxCorrect(l: Ledger, t: Tx)
     requires Valid(l) && Find(l.txs, t.id).Some?
-    ensures UpdateTx(l, t).Some? <==> Valid(Ledger(l.sources, l.txs[Find(l.txs, t.id).value := t]))
+    ensures UpdateTx(l, t).Some? <==> Valid(l.(txs := l.txs[Find(l.txs, t.id).value := t]))
   {
     var k := Find(l.txs, t.id).value;
     var n := Edited(l, k, t);
@@ -502,7 +555,7 @@ module LedgerProofs {
   }
 
   ghost function Without(l: Ledger, k: int): Ledger requires 0 <= k < |l.txs| {
-    Ledger(l.sources, l.txs[..k] + l.txs[k+1..])
+    l.(txs := l.txs[..k] + l.txs[k+1..])
   }
 
   lemma WithoutAt(l: Ledger, k: int, i: int) returns (j: int)
@@ -546,7 +599,7 @@ module LedgerProofs {
   lemma DeleteTxCorrect(l: Ledger, id: int)
     requires Valid(l) && Find(l.txs, id).Some?
     ensures var i := Find(l.txs, id).value;
-      DeleteTx(l, id).Some? <==> Valid(Ledger(l.sources, l.txs[..i] + l.txs[i+1..]))
+      DeleteTx(l, id).Some? <==> Valid(l.(txs := l.txs[..i] + l.txs[i+1..]))
   {
     var k := Find(l.txs, id).value;
     var n := Without(l, k);
@@ -638,6 +691,257 @@ module LedgerProofs {
     if DeleteSource(l, id).Some? {
       var n := DeleteSource(l, id).value;
       forall i | 0 <= i < |n.txs| ensures TxOk(n, n.txs[i]) { assert TxOk(l, l.txs[i]); assert !Uses(l.txs[i], id); }
+    }
+  }
+
+  // ---------- 21-23: order and dates ----------
+
+  lemma SumOrder(a: seq<Tx>, b: seq<Tx>, f: Tx -> int)
+    requires multiset(a) == multiset(b)
+    ensures SumBy(a, f) == SumBy(b, f)
+  {
+    if |a| == 0 { assert |multiset(b)| == 0; assert b == []; }
+    else {
+      assert a[0] in multiset(a); assert a[0] in b;
+      var i :| 0 <= i < |b| && b[i] == a[0];
+      assert a == [a[0]] + a[1..];
+      assert b == b[..i] + ([b[i]] + b[i+1..]);
+      var rest := b[..i] + b[i+1..];
+      assert multiset(a) == multiset{a[0]} + multiset(a[1..]);
+      assert multiset(b) == multiset{b[i]} + multiset(rest) by { assert multiset(b) == multiset(b[..i]) + multiset([b[i]] + b[i+1..]); }
+      assert multiset(a[1..]) == multiset(a) - multiset{a[0]} == multiset(rest);
+      SumOrder(a[1..], rest, f);
+      SumRemove(b, i, f);
+    }
+  }
+
+  // 21. The order of transactions changes no result.
+  lemma OrderDoesNotMatter(l: Ledger, m: Ledger, s: Source, g: Grouping, key: Option<int>, d: Direction,
+                           post: int, a: Date, b: Date, loans: bool, loan: Tx)
+    requires Valid(l) && Valid(m) && l.sources == m.sources && multiset(l.txs) == multiset(m.txs)
+    ensures Balance(l.txs, s) == Balance(m.txs, s)
+    ensures NetWorth(l) == NetWorth(m)
+    ensures IncomeTotal(l.txs, loans) == IncomeTotal(m.txs, loans)
+    ensures SpendingTotal(l.txs, loans) == SpendingTotal(m.txs, loans)
+    ensures GroupTotal(l.txs, g, key, d, loans) == GroupTotal(m.txs, g, key, d, loans)
+    ensures BudgetSpent(l.txs, post, a, b, loans) == BudgetSpent(m.txs, post, a, b, loans)
+    ensures Outstanding(l.txs, loan) == Outstanding(m.txs, loan)
+  {
+    SumOrder(l.txs, m.txs, EffectOn(s.id));
+    NetWorthConserved(l); NetWorthConserved(m);
+    SumOrder(l.txs, m.txs, CountedAs(Income, false)); SumOrder(l.txs, m.txs, CountedAs(Expense, false));
+    SumOrder(l.txs, m.txs, CountedAs(Income, loans)); SumOrder(l.txs, m.txs, CountedAs(Expense, loans));
+    SumOrder(l.txs, m.txs, InGroup(g, key, d, loans));
+    SumOrder(l.txs, m.txs, InBudgetOf(post, a, b, loans));
+    SumOrder(l.txs, m.txs, RepaidBy(loan.id));
+  }
+
+  // 22. Splitting a date range splits any total over it exactly.
+  lemma RangesAdd(txs: seq<Tx>, a: Date, b: Date, c: Date, f: Tx -> int)
+    requires !Before(b, a) && !Before(c, b)
+    ensures SumBy(During(txs, a, b), f) + SumBy(During(txs, b, c), f) == SumBy(During(txs, a, c), f)
+  {
+    if |txs| > 0 {
+      RangesAdd(txs[1..], a, b, c, f);
+      DuringStep(txs, a, b, f); DuringStep(txs, b, c, f); DuringStep(txs, a, c, f);
+    }
+  }
+  lemma DuringStep(txs: seq<Tx>, a: Date, b: Date, f: Tx -> int)
+    requires |txs| > 0
+    ensures SumBy(During(txs, a, b), f)
+      == (if InRange(txs[0].date, a, b) then f(txs[0]) else 0) + SumBy(During(txs[1..], a, b), f)
+  { if InRange(txs[0].date, a, b) { SumAppend([txs[0]], During(txs[1..], a, b), f); SumOne(txs[0], f); }
+    else { assert During(txs, a, b) == During(txs[1..], a, b); } }
+
+  // 23. The net worth chart ends at the current net worth.
+  lemma UpToAll(txs: seq<Tx>, after: Date)
+    requires forall t :: t in txs ==> Before(t.date, after)
+    ensures UpTo(txs, after) == txs
+  { if |txs| > 0 { UpToAll(txs[1..], after); } }
+  lemma ChartEndsAtNetWorth(l: Ledger, after: Date)
+    requires Valid(l) && forall t :: t in l.txs ==> Before(t.date, after)
+    ensures NetWorthAt(l, after) == NetWorth(l)
+  { UpToAll(l.txs, after); NetWorthConserved(l); }
+
+  // ---------- 24: groups add up ----------
+
+  function GroupsTotal(txs: seq<Tx>, g: Grouping, ids: seq<int>, d: Direction, loans: bool): int {
+    if |ids| == 0 then 0 else GroupTotal(txs, g, Some(ids[0]), d, loans) + GroupsTotal(txs, g, ids[1..], d, loans)
+  }
+  function KeyHits(ids: seq<int>, key: Option<int>, a: int): int {
+    if |ids| == 0 then 0 else (if key == Some(ids[0]) then a else 0) + KeyHits(ids[1..], key, a)
+  }
+  lemma KeyHitsOnce(ids: seq<int>, key: Option<int>, a: int)
+    requires UniqueIds(ids)
+    ensures KeyHits(ids, key, a) == if key.Some? && key.value in ids then a else 0
+  { if |ids| > 0 { KeyHitsOnce(ids[1..], key, a); } }
+  lemma GroupsEmpty(g: Grouping, ids: seq<int>, d: Direction, loans: bool)
+    ensures GroupsTotal([], g, ids, d, loans) == 0
+  { if |ids| > 0 { GroupsEmpty(g, ids[1..], d, loans); } }
+  lemma GroupsStep(txs: seq<Tx>, g: Grouping, ids: seq<int>, d: Direction, loans: bool)
+    requires |txs| > 0
+    ensures GroupsTotal(txs, g, ids, d, loans)
+      == GroupsTotal(txs[1..], g, ids, d, loans) + KeyHits(ids, Key(txs[0], g), Counted(txs[0], d, loans))
+  { if |ids| > 0 { GroupsStep(txs, g, ids[1..], d, loans); } }
+
+  lemma GroupsAddUp(txs: seq<Tx>, g: Grouping, ids: seq<int>, d: Direction, loans: bool)
+    requires UniqueIds(ids)
+    requires forall t :: t in txs ==> Key(t, g).None? || Key(t, g).value in ids
+    ensures GroupTotal(txs, g, None, d, loans) + GroupsTotal(txs, g, ids, d, loans) == SumBy(txs, CountedAs(d, loans))
+  {
+    if |txs| == 0 { assert txs == []; GroupsEmpty(g, ids, d, loans); }
+    else {
+      GroupsStep(txs, g, ids, d, loans);
+      KeyHitsOnce(ids, Key(txs[0], g), Counted(txs[0], d, loans));
+      assert txs[0] in txs;
+      GroupsAddUp(txs[1..], g, ids, d, loans);
+    }
+  }
+
+  function BudgetIds(b: seq<Budget>): seq<int>
+    ensures |BudgetIds(b)| == |b| && forall i :: 0 <= i < |b| ==> BudgetIds(b)[i] == b[i].id
+  { if |b| == 0 then [] else [b[0].id] + BudgetIds(b[1..]) }
+
+  lemma DuringSubset(txs: seq<Tx>, a: Date, b: Date)
+    ensures forall t :: t in During(txs, a, b) ==> t in txs
+  { if |txs| > 0 { DuringSubset(txs[1..], a, b); } }
+
+  // 24. In any date range, the totals by category (with Uncategorized) and by budget post
+  //     (with unassigned) each add up to the full total.
+  lemma BreakdownsAddUp(l: Ledger, a: Date, b: Date, d: Direction, loans: bool)
+    requires Valid(l)
+    ensures var txs := During(l.txs, a, b);
+      && GroupTotal(txs, ByCategory, None, d, loans) + GroupsTotal(txs, ByCategory, l.categories, d, loans)
+         == SumBy(txs, CountedAs(d, loans))
+      && GroupTotal(txs, ByPost, None, d, loans) + GroupsTotal(txs, ByPost, BudgetIds(l.budgets), d, loans)
+         == SumBy(txs, CountedAs(d, loans))
+  {
+    var txs := During(l.txs, a, b);
+    var ids := BudgetIds(l.budgets);
+    DuringSubset(l.txs, a, b);
+    forall t | t in txs
+      ensures (t.category.None? || t.category.value in l.categories) && (t.post.None? || t.post.value in ids)
+    {
+      var i :| 0 <= i < |l.txs| && l.txs[i] == t;
+      assert TxOk(l, t);
+      if t.post.Some? { var j := FindBudget(l.budgets, t.post.value).value; assert ids[j] == t.post.value; }
+    }
+    GroupsAddUp(txs, ByCategory, l.categories, d, loans);
+    GroupsAddUp(txs, ByPost, ids, d, loans);
+  }
+
+  // ---------- 25-27: categories, budget posts and sources ----------
+
+  lemma ReopenedFacts(all: seq<Source>, s: Source)
+    ensures |Reopened(all, s)| == |all|
+    ensures forall i :: 0 <= i < |all| ==> Reopened(all, s)[i].id == all[i].id
+  { if |all| > 0 { ReopenedFacts(all[1..], s); } }
+
+  // 25. Changing an opening balance keeps the ledger valid.
+  lemma UpdateSourceValid(l: Ledger, s: Source)
+    requires Valid(l) && UpdateSource(l, s).Some?
+    ensures Valid(UpdateSource(l, s).value)
+  {
+    var n := UpdateSource(l, s).value;
+    ReopenedFacts(l.sources, s);
+    forall id | HasSource(l.sources, id) ensures HasSource(n.sources, id) {
+      var i :| 0 <= i < |l.sources| && l.sources[i].id == id; assert n.sources[i].id == id;
+    }
+    forall i | 0 <= i < |n.txs| ensures TxOk(n, n.txs[i]) { assert TxOk(l, l.txs[i]); }
+  }
+
+  lemma WithoutIdFacts(s: seq<int>, id: int)
+    requires UniqueIds(s)
+    ensures UniqueIds(WithoutId(s, id))
+    ensures forall x :: x in WithoutId(s, id) <==> x in s && x != id
+  {
+    if |s| > 0 {
+      WithoutIdFacts(s[1..], id);
+      var w := WithoutId(s[1..], id);
+      assert s[0] !in s[1..];
+      assert WithoutId(s, id) == if s[0] == id then w else [s[0]] + w;
+    }
+  }
+
+  // 26. Adding or deleting a category keeps the ledger valid.
+  lemma CategoryChangesValid(l: Ledger, id: int)
+    requires Valid(l)
+    ensures AddCategory(l, id).Some? ==> Valid(AddCategory(l, id).value)
+    ensures DeleteCategory(l, id).Some? ==> Valid(DeleteCategory(l, id).value)
+  {
+    if AddCategory(l, id).Some? {
+      var n := AddCategory(l, id).value;
+      forall i | 0 <= i < |n.budgets| ensures BudgetOk(n.categories, n.budgets[i]) { assert BudgetOk(l.categories, l.budgets[i]); }
+      forall i | 0 <= i < |n.txs| ensures TxOk(n, n.txs[i]) { assert TxOk(l, l.txs[i]); }
+    }
+    if DeleteCategory(l, id).Some? {
+      var n := DeleteCategory(l, id).value;
+      WithoutIdFacts(l.categories, id);
+      forall i | 0 <= i < |n.budgets| ensures BudgetOk(n.categories, n.budgets[i]) {
+        assert BudgetOk(l.categories, l.budgets[i]);
+        assert id !in RuleIds(l.budgets[i].rule);
+      }
+      forall i | 0 <= i < |n.txs| ensures TxOk(n, n.txs[i]) { assert TxOk(l, l.txs[i]); }
+    }
+  }
+
+  lemma FindBudgetAt(b: seq<Budget>, i: int)
+    requires UniqueBudgets(b) && 0 <= i < |b|
+    ensures FindBudget(b, b[i].id) == Some(i)
+  { assert b[i] in b; }
+
+  // 27. Adding, editing or deleting a budget post keeps the ledger valid. So every assigned
+  //     expense always has a category its post accepts.
+  lemma AddBudgetValid(l: Ledger, b: Budget)
+    requires Valid(l) && AddBudget(l, b).Some?
+    ensures Valid(AddBudget(l, b).value)
+  {
+    var n := AddBudget(l, b).value;
+    assert UniqueBudgets(n.budgets) by {
+      forall i, j | 0 <= i < j < |n.budgets| ensures n.budgets[i].id != n.budgets[j].id {
+        if j == |l.budgets| { assert l.budgets[i] in l.budgets; }
+      }
+    }
+    forall i | 0 <= i < |n.txs| ensures TxOk(n, n.txs[i]) {
+      assert TxOk(l, l.txs[i]);
+      if l.txs[i].post.Some? {
+        var j := FindBudget(l.budgets, l.txs[i].post.value).value;
+        assert n.budgets[j] == l.budgets[j]; FindBudgetAt(n.budgets, j);
+      }
+    }
+  }
+  lemma UpdateBudgetValid(l: Ledger, b: Budget)
+    requires Valid(l) && UpdateBudget(l, b).Some?
+    ensures Valid(UpdateBudget(l, b).value)
+  {
+    var n := UpdateBudget(l, b).value;
+    var k := FindBudget(l.budgets, b.id).value;
+    assert UniqueBudgets(n.budgets);
+    forall i | 0 <= i < |n.txs| ensures TxOk(n, n.txs[i]) {
+      assert TxOk(l, l.txs[i]);
+      if l.txs[i].post.Some? {
+        var j := FindBudget(l.budgets, l.txs[i].post.value).value;
+        FindBudgetAt(n.budgets, j);
+        if j == k { assert l.txs[i].post == Some(b.id); }
+      }
+    }
+  }
+  lemma DeleteBudgetValid(l: Ledger, id: int)
+    requires Valid(l) && DeleteBudget(l, id).Some?
+    ensures Valid(DeleteBudget(l, id).value)
+  {
+    var n := DeleteBudget(l, id).value;
+    var k := FindBudget(l.budgets, id).value;
+    forall i | 0 <= i < |n.budgets| ensures n.budgets[i] == l.budgets[if i < k then i else i + 1] {}
+    assert UniqueBudgets(n.budgets);
+    forall i | 0 <= i < |n.txs| ensures TxOk(n, n.txs[i]) {
+      assert TxOk(l, l.txs[i]);
+      if l.txs[i].post.Some? {
+        var j := FindBudget(l.budgets, l.txs[i].post.value).value;
+        assert j != k;
+        var j' := if j < k then j else j - 1;
+        assert n.budgets[j'] == l.budgets[j]; FindBudgetAt(n.budgets, j');
+      }
     }
   }
 }
