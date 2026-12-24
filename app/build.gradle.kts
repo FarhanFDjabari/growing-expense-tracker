@@ -3,16 +3,17 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("com.android.application")
     kotlin("plugin.compose")
+    kotlin("plugin.serialization")
     id("com.google.devtools.ksp")
     id("androidx.room3")
 }
 
 android {
-    namespace = "com.farhanfdjabari.growingexpensetracker"
+    namespace = "djabari.dev.growingexpensetracker"
     compileSdk { version = release(37) { minorApiLevel = 2 } } // Compose 1.13 needs at least 37.1.
 
     defaultConfig {
-        applicationId = "com.farhanfdjabari.growingexpensetracker"
+        applicationId = "djabari.dev.growingexpensetracker"
         minSdk = 26 // The calculation core uses java.time, which Android has from API 26.
         targetSdk = 37
         versionCode = 1
@@ -40,6 +41,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("androidx.room3:room3-runtime:3.0.3")
     ksp("androidx.room3:room3-compiler:3.0.3")
 

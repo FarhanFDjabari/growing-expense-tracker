@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "tabs": [
+    {"screen": "home", "icon": "home"},
+    {"screen": "history", "icon": "history"},
+    {"screen": "charts", "icon": "chart"},
+    {"screen": "bills", "icon": "bill"},
+    {"screen": "set_up", "icon": "settings"}
+  ],
+  "screens": [
+    {
+      "id": "home",
+      "title": "Home",
+      "form": null,
+      "components": [
+        {"id": "net_worth", "type": "net_worth_card", "opens": "charts"},
+        {"id": "month_total", "type": "income_expense_summary", "label": "This month", "period": "this_month"},
+        {"id": "add_button", "type": "action_button", "label": "Add transaction", "opens": "add_transaction"},
+        {"id": "sources", "type": "source_list", "label": "Sources", "opens": "add_source"},
+        {"id": "budgets", "type": "budget_card", "label": "Budgets", "budget": "all", "opens": "add_budget"},
+        {"id": "recent", "type": "transaction_list", "label": "Recent", "limit": 5, "opens": "history"}
+      ]
+    },
+    {
+      "id": "history",
+      "title": "History",
+      "form": null,
+      "components": [
+        {"id": "history_filters", "type": "filter_bar", "filters": ["date", "direction", "kind", "category", "source", "budget"]},
+        {"id": "history_list", "type": "transaction_list", "period": "all_time"}
+      ]
+    },
+    {
+      "id": "charts",
+      "title": "Charts",
+      "form": null,
+      "components": [
+        {"id": "net_worth_line", "type": "net_worth_chart", "period": "last_6_months"},
+        {"id": "spending_bars", "type": "category_chart", "label": "Spending this month", "period": "this_month", "direction": "expense"},
+        {"id": "income_bars", "type": "category_chart", "label": "Income this year", "period": "this_year", "direction": "income"}
+      ]
+    },
+    {
+      "id": "bills",
+      "title": "Bills",
+      "form": null,
+      "components": [
+        {"id": "bill_overview", "type": "bill_list", "label": "Bills", "status": "all", "opens": "add_bill"},
+        {"id": "loan_overview", "type": "loan_summary", "label": "Lent and borrowed"},
+        {"id": "lend_button", "type": "action_button", "label": "Lend money", "opens": "add_lent"},
+        {"id": "borrow_button", "type": "action_button", "label": "Borrow money", "opens": "add_borrowed"},
+        {"id": "repay_button", "type": "action_button", "label": "Record a repayment", "opens": "add_repayment"}
+      ]
+    },
+    {
+      "id": "set_up",
+      "title": "Set up",
+      "form": null,
+      "components": [
+        {"id": "all_sources", "type": "source_list", "label": "Sources", "opens": "add_source"},
+        {"id": "all_categories", "type": "category_list", "label": "Categories", "opens": "add_category"},
+        {"id": "settings_header", "type": "section_header", "label": "Settings"},
+        {"id": "count_loans", "type": "setting_switch", "setting": "count_loans_in_totals"}
+      ]
+    },
+    {
+      "id": "add_transaction",
+      "title": "Add transaction",
+      "form": {"entity": "transaction"},
+      "components": [
+        {"id": "transaction_amount", "type": "amount_field"},
+        {"id": "transaction_direction", "type": "direction_field"},
+        {"id": "transaction_kind", "type": "kind_field"},
+        {"id": "transaction_category", "type": "category_field"},
+        {"id": "transaction_source", "type": "source_field"},
+        {"id": "transaction_budget", "type": "budget_field"},
+        {"id": "transaction_date", "type": "date_field"},
+        {"id": "transaction_notes", "type": "notes_field"}
+      ]
+    },
+    {
+      "id": "add_bill",
+      "title": "Add bill",
+      "form": {"entity": "transaction", "direction": "expense", "kind": "upcoming"},
+      "components": [
+        {"id": "bill_amount", "type": "amount_field"},
+        {"id": "bill_due_date", "type": "due_date_field"},
+        {"id": "bill_category", "type": "category_field"},
+        {"id": "bill_source", "type": "source_field", "label": "Pay from"},
+        {"id": "bill_budget", "type": "budget_field"},
+        {"id": "bill_notes", "type": "notes_field"}
+      ]
+    },
+    {
+      "id": "add_lent",
+      "title": "Lend money",
+      "form": {"entity": "transaction", "kind": "lent", "direction": "expense"},
+      "components": [
+        {"id": "lent_amount", "type": "amount_field"},
+        {"id": "lent_person", "type": "person_field", "label": "Lent to"},
+        {"id": "lent_source", "type": "source_field"},
+        {"id": "lent_date", "type": "date_field"},
+        {"id": "lent_notes", "type": "notes_field"}
+      ]
+    },
+    {
+      "id": "add_borrowed",
+      "title": "Borrow money",
+      "form": {"entity": "transaction", "kind": "borrowed", "direction": "income"},
+      "components": [
+        {"id": "borrowed_amount", "type": "amount_field"},
+        {"id": "borrowed_person", "type": "person_field", "label": "Borrowed from"},
+        {"id": "borrowed_source", "type": "source_field"},
+        {"id": "borrowed_date", "type": "date_field"},
+        {"id": "borrowed_notes", "type": "notes_field"}
+      ]
+    },
+    {
+      "id": "add_repayment",
+      "title": "Record a repayment",
+      "form": {"entity": "transaction", "kind": "repayment"},
+      "components": [
+        {"id": "repayment_loan", "type": "loan_field"},
+        {"id": "repayment_amount", "type": "amount_field"},
+        {"id": "repayment_source", "type": "source_field"},
+        {"id": "repayment_date", "type": "date_field"},
+        {"id": "repayment_notes", "type": "notes_field"}
+      ]
+    },
+    {
+      "id": "add_budget",
+      "title": "Add budget",
+      "form": {"entity": "budget"},
+      "components": [
+        {"id": "new_budget_name", "type": "name_field"},
+        {"id": "new_budget_spending_limit", "type": "spending_limit_field"},
+        {"id": "new_budget_budget_period", "type": "budget_period_field"},
+        {"id": "new_budget_date_range", "type": "date_range_field"},
+        {"id": "new_budget_category_rules", "type": "category_rules_field"}
+      ]
+    },
+    {
+      "id": "add_source",
+      "title": "Add source",
+      "form": {"entity": "source"},
+      "components": [
+        {"id": "new_source_name", "type": "name_field"},
+        {"id": "new_source_starting_balance", "type": "starting_balance_field"}
+      ]
+    },
+    {
+      "id": "add_category",
+      "title": "Add category",
+      "form": {"entity": "category"},
+      "components": [
+        {"id": "new_category_name", "type": "name_field"}
+      ]
+    }
+  ]
+}

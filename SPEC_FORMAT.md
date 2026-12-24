@@ -1,6 +1,6 @@
 # Interface spec format
 
-Status: draft, 2026-12-24. The format the AI returns and the app renders. See [PLAN.md](PLAN.md) for the idea, data model and rules.
+Status: the app validates and renders it, 2026-12-24. Not tried with an AI yet. The format the AI returns and the app renders. See [PLAN.md](PLAN.md) for the idea, data model and rules.
 
 ## Design choices
 
@@ -81,6 +81,8 @@ Status: draft, 2026-12-24. The format the AI returns and the app renders. See [P
 | `loan_summary` | `label`, `opens` |
 | `category_list` | `label`, `opens` |
 
+Defaults for parameters left out: `income_expense_summary` and `category_chart` show this month, `net_worth_chart` the last 6 months, `category_chart` expenses, `budget_card` every budget post, `bill_list` every unpaid bill, and `transaction_list` everything. A missing `label` gets the usual name. `opens` adds a button to the component, named after the screen it opens.
+
 ### Structure
 
 | Type | Parameters |
@@ -124,7 +126,7 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Pickers can create a new item. A beginner can add their first source from the expense form.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
 - Bills can be marked as paid from `bill_list`.
-- If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app sets that parameter back to `ask_user`.
+- If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app treats that parameter as `ask_user` again.
 
 ## Validation
 
@@ -132,7 +134,7 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 
 1. The response matches the schema. `spec` is present for `interface` and `null` otherwise.
 2. Screen IDs and component IDs are unique.
-3. Every `screen` in `tabs` and every `opens` points to an existing screen.
+3. Every `screen` in `tabs` and every `opens` points to an existing screen. A screen has at most one tab.
 4. Every screen can be reached from a tab.
 5. Each component has only the parameters its type allows, and all the ones it requires.
 6. Normal screens have display and structure components. Forms have fields and `section_header` only.
@@ -144,9 +146,9 @@ Every response is checked in this order. Nothing is rendered until all rules pas
    - `repeating`: `repeat_field`
    - `lent` or `borrowed`: `person_field`
    - `repayment`: `loan_field`
-10. A form with fixed kind `lent` has direction `expense`, and one with `borrowed` has `income`.
-11. `filter_bar` needs exactly one `transaction_list` on the same screen, which it controls.
-12. `category_chart` doesn't use `transfer`.
+10. A form with fixed kind `lent` has direction `expense` or none, one with `borrowed` has `income` or none, and one with `repayment` isn't a `transfer`. The app fills in the right direction, so these forms don't show `direction_field`.
+11. `filter_bar` needs exactly one `transaction_list` on the same screen, which it controls. A screen has at most one `filter_bar`.
+12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
 
 If a response fails, the app sends the errors back to the AI once. If the second response also fails, the current interface stays and the chat says the change didn't work.

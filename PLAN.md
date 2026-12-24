@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: the calculation core is built and proven, and the app has its data layer and every component on fixed screens, 2026-12-24. Next is build order step 3. The name is a placeholder.
+Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer and three ready-made layouts (build order steps 1 to 4), 2026-12-24. The AI is not started. The name is a placeholder.
 
 ## Idea
 

@@ -1,0 +1,181 @@
+package djabari.dev.growingexpensetracker.spec
+
+import calculation.Direction
+import calculation.Kind
+import djabari.dev.growingexpensetracker.data.Book
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
+
+/** One personal interface, as described in SPEC_FORMAT.md. Only [validate]d specs are ever shown or saved. */
+@Serializable
+data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens: List<ScreenSpec>) {
+    fun toJson(): String = json.encodeToString(serializer(), this)
+
+    fun screen(id: String): ScreenSpec? = screens.find { it.id == id }
+
+    /** The user picked [item] for a parameter that was `ask_user`. */
+    fun withItem(componentId: String, parameter: Parameter, item: ItemRef): InterfaceSpec =
+        mapComponents { if (it.id == componentId) it.withItem(parameter, item) else it }
+
+    /** Asks again for items that were deleted. */
+    fun withoutDeletedItems(book: Book): InterfaceSpec = mapComponents { component ->
+        component.items().entries.fold(component) { result, (parameter, item) ->
+            if (item.existsIn(book, parameter)) result else result.withItem(parameter, ItemRef.AskUser)
+        }
+    }
+
+    private fun mapComponents(change: (ComponentSpec) -> ComponentSpec) =
+        copy(screens = screens.map { it.copy(components = it.components.map(change)) })
+
+    companion object {
+        // Fields the format doesn't have are refused, so a mistake is never silently ignored.
+        private val json = Json
+
+        /** Throws [SerializationException] if [text] doesn't have the shape of a spec. */
+        fun parse(text: String): InterfaceSpec = json.decodeFromString(serializer(), text)
+    }
+}
+
+@Serializable
+data class TabSpec(val screen: String, @Serializable(TabIconSerializer::class) val icon: TabIcon)
+
+/** The order of [components] is the order on screen. [form] is null for a normal screen. */
+@Serializable
+data class ScreenSpec(val id: String, val title: String, val form: FormSpec?, val components: List<ComponentSpec>)
+
+/** What a form saves. A fixed [direction] or [kind] is only for transactions. */
+@Serializable
+data class FormSpec(
+    @Serializable(EntitySerializer::class) val entity: Entity,
+    @Serializable(DirectionSerializer::class) val direction: Direction? = null,
+    @Serializable(KindSerializer::class) val kind: Kind? = null,
+)
+
+/** All components share these parameters. [ComponentType] says which ones each type allows. */
+@Serializable
+data class ComponentSpec(
+    val id: String,
+    @Serializable(ComponentTypeSerializer::class) val type: ComponentType,
+    val label: String? = null,
+    @Serializable(PeriodSerializer::class) val period: Period? = null,
+    @Serializable(DirectionSerializer::class) val direction: Direction? = null,
+    @Serializable(KindSerializer::class) val kind: Kind? = null,
+    @Serializable(ItemRefSerializer::class) val source: ItemRef? = null,
+    @Serializable(ItemRefSerializer::class) val budget: ItemRef? = null,
+    @Serializable(ItemRefSerializer::class) val category: ItemRef? = null,
+    @Serializable(BillStatusSerializer::class) val status: BillStatus? = null,
+    val limit: Int? = null,
+    val filters: List<@Serializable(FilterTypeSerializer::class) FilterType>? = null,
+    @Serializable(SettingSerializer::class) val setting: Setting? = null,
+    val opens: String? = null,
+) {
+    /** The parameters that were given a value. */
+    val given: Set<Parameter>
+        get() = Parameter.entries.filterTo(mutableSetOf()) {
+            when (it) {
+                Parameter.LABEL -> label
+                Parameter.PERIOD -> period
+                Parameter.DIRECTION -> direction
+                Parameter.KIND -> kind
+                Parameter.SOURCE -> source
+                Parameter.BUDGET -> budget
+                Parameter.CATEGORY -> category
+                Parameter.STATUS -> status
+                Parameter.LIMIT -> limit
+                Parameter.FILTERS -> filters
+                Parameter.SETTING -> setting
+                Parameter.OPENS -> opens
+            } != null
+        }
+
+    /** The parameters that point at the user's data. */
+    fun items(): Map<Parameter, ItemRef> = buildMap {
+        source?.let { put(Parameter.SOURCE, it) }
+        budget?.let { put(Parameter.BUDGET, it) }
+        category?.let { put(Parameter.CATEGORY, it) }
+    }
+
+    fun withItem(parameter: Parameter, item: ItemRef) = when (parameter) {
+        Parameter.SOURCE -> copy(source = item)
+        Parameter.BUDGET -> copy(budget = item)
+        Parameter.CATEGORY -> copy(category = item)
+        else -> error("$parameter doesn't point at an item")
+    }
+}
+
+/** A source, budget post or category. Never a name, because the spec is sent to the AI. */
+sealed interface ItemRef {
+    data object All : ItemRef
+
+    /** The user has to pick one on the device. */
+    data object AskUser : ItemRef
+
+    /** Written as budget_7. */
+    data class Item(val type: Entity, val id: Long) : ItemRef
+
+    fun existsIn(book: Book, parameter: Parameter): Boolean = when (this) {
+        All, AskUser -> true
+        is Item -> type == parameter.entity && id in book.namesOf(type)
+    }
+}
+
+fun Book.namesOf(entity: Entity): Map<Long, String> = when (entity) {
+    Entity.SOURCE -> sourceNames
+    Entity.BUDGET -> budgetPostNames
+    Entity.CATEGORY -> categoryNames
+    Entity.TRANSACTION -> emptyMap()
+}
+
+internal object ItemRefSerializer : KSerializer<ItemRef> {
+    override val descriptor = PrimitiveSerialDescriptor("ItemRef", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: ItemRef) = encoder.encodeString(
+        when (value) {
+            ItemRef.All -> "all"
+            ItemRef.AskUser -> "ask_user"
+            is ItemRef.Item -> "${value.type.name.lowercase()}_${value.id}"
+        },
+    )
+
+    override fun deserialize(decoder: Decoder): ItemRef = when (val text = decoder.decodeString()) {
+        "all" -> ItemRef.All
+        "ask_user" -> ItemRef.AskUser
+        else -> {
+            val type = Entity.entries.find { it.name.lowercase() == text.substringBefore('_') }
+            val id = text.substringAfter('_', "").toLongOrNull()
+            if (type == null || id == null) {
+                throw SerializationException("'$text' is not all, ask_user or an ID such as budget_7")
+            }
+            ItemRef.Item(type, id)
+        }
+    }
+}
+
+/** Writes THIS_MONTH as this_month, so the calculation core's enums need no JSON annotations. */
+internal open class LowercaseSerializer<T : Enum<T>>(private val values: List<T>) : KSerializer<T> {
+    override val descriptor = PrimitiveSerialDescriptor(values.first().declaringJavaClass.simpleName, PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: T) = encoder.encodeString(value.name.lowercase())
+
+    override fun deserialize(decoder: Decoder): T {
+        val text = decoder.decodeString()
+        return values.find { it.name.lowercase() == text }
+            ?: throw SerializationException("'$text' is not one of ${values.joinToString { it.name.lowercase() }}")
+    }
+}
+
+internal object TabIconSerializer : LowercaseSerializer<TabIcon>(TabIcon.entries)
+internal object EntitySerializer : LowercaseSerializer<Entity>(Entity.entries)
+internal object DirectionSerializer : LowercaseSerializer<Direction>(Direction.entries)
+internal object KindSerializer : LowercaseSerializer<Kind>(Kind.entries)
+internal object ComponentTypeSerializer : LowercaseSerializer<ComponentType>(ComponentType.entries)
+internal object PeriodSerializer : LowercaseSerializer<Period>(Period.entries)
+internal object BillStatusSerializer : LowercaseSerializer<BillStatus>(BillStatus.entries)
+internal object FilterTypeSerializer : LowercaseSerializer<FilterType>(FilterType.entries)
+internal object SettingSerializer : LowercaseSerializer<Setting>(Setting.entries)
