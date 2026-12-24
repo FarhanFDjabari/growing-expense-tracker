@@ -1,0 +1,4 @@
+verification/generated/** linguist-generated=true
+*.sh text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf

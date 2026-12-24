@@ -1,0 +1,53 @@
+package calculation
+
+import java.time.LocalDate
+
+public enum class Direction { INCOME, EXPENSE, TRANSFER }
+
+public enum class Kind { DEFAULT, UPCOMING, SUBSCRIPTION, LENT, BORROWED, REPAYMENT }
+
+/** Where money is kept: a bank account, cash, a wallet. */
+public data class Source(val id: Long, val openingBalance: Long)
+
+/** All amounts are whole numbers in minor units (cents). */
+public data class Transaction(
+    val id: Long,
+    val amount: Long,
+    val direction: Direction,
+    /** Where money leaves (expense, transfer) or arrives (income). */
+    val sourceId: Long,
+    val date: LocalDate,
+    val kind: Kind = Kind.DEFAULT,
+    /** Transfers only. */
+    val toSourceId: Long? = null,
+    /** Repayments only: the lent or borrowed transaction being repaid. */
+    val loanId: Long? = null,
+    /** Expenses only. Null means unassigned. */
+    val budgetPostId: Long? = null,
+    /** Only an upcoming bill can be unpaid. Unpaid bills change no number. */
+    val paid: Boolean = true,
+) {
+    internal val isLoan: Boolean get() = kind == Kind.LENT || kind == Kind.BORROWED
+    internal val isLoanRelated: Boolean get() = isLoan || kind == Kind.REPAYMENT
+}
+
+public enum class Refusal {
+    DUPLICATE_ID,
+    NOT_FOUND,
+    /** Fields that don't fit together, e.g. a transfer with no destination or an amount of 0. */
+    INVALID_FIELDS,
+    AMOUNT_TOO_LARGE,
+    UNKNOWN_SOURCE,
+    /** The repaid loan is missing, is not a loan, or runs the wrong way. */
+    INVALID_LOAN_LINK,
+    /** Repayments would add up to more than the loan. */
+    MORE_THAN_LOAN,
+    /** A loan with repayments can't be deleted or turned into something else. */
+    LOAN_HAS_REPAYMENTS,
+    SOURCE_IN_USE,
+}
+
+public sealed interface Change {
+    public data class Accepted(val ledger: Ledger) : Change
+    public data class Refused(val reason: Refusal) : Change
+}
