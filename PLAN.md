@@ -24,7 +24,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Upcoming and overdue bills, subscriptions, repeating transactions
 - Money lent and borrowed
 - Charts: net worth over time, expenses and income by category
-- Transaction history, filtered by direction, kind, month, date, source and budget post
+- Transaction history with a search, filtered by direction, kind, date, category and source
 - Chat onboarding, and chat to change the interface later
 - Chat to add transactions, which the user checks and saves
 - Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)

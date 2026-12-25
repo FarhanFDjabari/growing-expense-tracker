@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +71,7 @@ import dev.djabari.growingexpensetracker.payments.PaymentAccess
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.Entity
+import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ItemRef
@@ -81,6 +81,7 @@ import dev.djabari.growingexpensetracker.spec.SavedInterface
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.homeOf
 import dev.djabari.growingexpensetracker.spec.validate
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.Backup
@@ -290,6 +291,9 @@ private sealed interface Place : Serializable {
     /** The transactions behind something that was tapped. [about] is the item, if it is one that can be edited. */
     data class History(val filter: TransactionFilter, val about: Subject?) : Place
 
+    /** The app's own screen for all of a feature that the layout shows only in part. */
+    data class Whole(val feature: Feature) : Place
+
 }
 
 /** A [place] the user went to, and the item it grew out of, if any. */
@@ -369,7 +373,28 @@ private fun PersonalInterface(
         // A form that is a tab has nowhere to go back to, so it starts empty again.
         if (stops.size > 1) back() else formsSaved++
     }
-    BackHandler(current && stops.size > 1) { back() }
+    fun showTab(index: Int) {
+        deleting = false
+        tapped[0] = null
+        (1..stops.lastIndex).forEach { state.removeState(key(it)) }
+        remembered = arrayListOf(Stop(Place.Screen(spec.tabs[index].screen)))
+    }
+    // Why the current screen was opened, until it has dealt with it.
+    var arrival by remember { mutableStateOf<Arrival?>(null) }
+    /** To all of a feature: the tab that shows it, or else a screen of its own. The one way there, from everywhere. */
+    fun go(wanted: Arrival) {
+        val home = spec.homeOf(wanted.feature)
+        val tab = spec.tabs.indexOfFirst { it.screen == home?.id }
+        val target = if (home != null) Place.Screen(home.id) else Place.Whole(wanted.feature)
+        arrival = wanted
+        when {
+            place == target -> Unit
+            tab >= 0 -> showTab(tab)
+            else -> open(target)
+        }
+    }
+    // Back closes what was opened, then returns to the first tab, and only then leaves the app.
+    BackHandler(current && (stops.size > 1 || stops.first().place != start.place)) { if (stops.size > 1) back() else showTab(0) }
     LaunchedEffect(asked, current) {
         if (asked != null && current) {
             if (place != asked) open(asked)
@@ -377,6 +402,7 @@ private fun PersonalInterface(
         }
     }
 
+    val titles = Feature.entries.associateWith { it.title() }
     val actions = ScreenActions(
         link = { id ->
             val target = spec.screen(id)!!
@@ -384,23 +410,30 @@ private fun PersonalInterface(
             Link(target.title, icon, target.icon()) { open(Place.Screen(id)) }
         },
         addLink = { entity, startKind -> Link(add, R.drawable.ic_add, R.drawable.ic_add) { open(Place.Edit(entity, null, startKind)) } },
-        edit = { entity, id ->
-            val form = if (id == null) spec.formOf(entity) else null
-            open(if (form == null) Place.Edit(entity, id) else Place.Screen(form))
+        whole = { feature, from, filter ->
+            val home = spec.homeOf(feature)
+            if (from == (home?.id ?: feature.name)) null
+            else Link(home?.title ?: titles.getValue(feature), R.drawable.ic_open, R.drawable.ic_open) { go(Arrival(feature, filter)) }
         },
-        formOf = spec::formOf,
+        edit = { entity, id -> open(Place.Edit(entity, id)) },
+        form = { spec.screen(it)?.form },
         history = { filter, about -> open(Place.History(filter, about)) },
         payBill = { scope.launch { store.payBill(it, today) } },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
-        adds = { spec.screen(it)?.addsAnything() == true },
-        lends = { spec.screen(it)?.form?.kind in listOf(Kind.LENT, Kind.BORROWED) },
         data = data,
     )
     val shown = Shown(key(stops.lastIndex), stops.last(), stops.size)
-    val isForm = if (place is Place.Screen) screen?.form != null else place !is Place.History
-    // It has no button of its own.
-    LaunchedEffect(place) { if (place is Place.History) ownAddButton = false }
+    val isForm = if (place is Place.Screen) screen?.form != null else place is Place.Edit
+    // Only where transactions are looked at, and filled in with what they are about.
+    val newHere = when (place) {
+        is Place.Screen -> if (place == start.place || (screen != null && Feature.HISTORY.homeIn(screen) != null)) TransactionDraft.startingWith(book, today) else null
+        is Place.Whole -> if (place.feature == Feature.HISTORY) TransactionDraft.startingWith(book, today) else null
+        is Place.History -> TransactionDraft.startingWith(book, today).about(place.filter, book)
+        is Place.Edit -> null
+    }
+    // Only the screens of the interface can have one.
+    LaunchedEffect(place) { if (place is Place.History || place is Place.Whole) ownAddButton = false }
 
     val hasTabs = spec.tabs.size > 1
     // A list scrolls under the tabs. A form ends above them, because its buttons are at the bottom.
@@ -413,7 +446,11 @@ private fun PersonalInterface(
                 Column {
                     TopAppBar(
                         title = {
-                            val title = screen?.title ?: if (place is Place.History) historyTitle(place.filter, place.about, book) else title(place)
+                            val title = screen?.title ?: when (place) {
+                                is Place.History -> historyTitle(place.filter, place.about, book)
+                                is Place.Whole -> titles.getValue(place.feature)
+                                else -> title(place)
+                            }
                             AnimatedContent(title, transitionSpec = { Motion.fade() }, label = "title") {
                                 Text(
                                     it, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -428,6 +465,14 @@ private fun PersonalInterface(
                             }
                             (place as? Place.History)?.about?.let { item ->
                                 IconAction(R.drawable.ic_edit, item.entity.editText()) { open(Place.Edit(item.entity, item.id)) }
+                            }
+                            if (!isForm) {
+                                IconAction(R.drawable.ic_search, R.string.search) {
+                                    // A new search looks at everything, whatever was filtered before.
+                                    val home = spec.homeOf(Feature.HISTORY)
+                                    val isThere = place == (home?.let { Place.Screen(it.id) } ?: Place.Whole(Feature.HISTORY))
+                                    go(Arrival(Feature.HISTORY, if (isThere) null else TransactionFilter(), searches = true))
+                                }
                             }
                             IconAction(R.drawable.ic_chat, R.string.chat, onChat)
                         },
@@ -454,23 +499,20 @@ private fun PersonalInterface(
                         spec.tabs.map { Tab(spec.screen(it.screen)!!.title, it.icon.drawable()) },
                         selected = spec.tabs.indexOfFirst { Place.Screen(it.screen) == stops.first().place }.coerceAtLeast(0),
                         softEdge = { softEdge },
-                    ) { index ->
-                        deleting = false
-                        (1..stops.lastIndex).forEach { state.removeState(key(it)) }
-                        remembered = arrayListOf(Stop(Place.Screen(spec.tabs[index].screen)))
-                    }
+                        onSelect = ::showTab,
+                    )
                 }
             },
             floatingActionButton = {
                 AnimatedVisibility(
-                    !isForm && !ownAddButton, enter = scaleIn(Motion.screen()) + fadeIn(Motion.screen()),
+                    newHere != null && !ownAddButton, enter = scaleIn(Motion.screen()) + fadeIn(Motion.screen()),
                     exit = scaleOut(Motion.screen()) + fadeOut(Motion.screen()),
                 ) {
                     CompositionLocalProvider(LocalGrowth provides Growth(transitions, this) {}) {
                         FloatingActionButton(
                             onClick = {
                                 tapped[0] = ADD_BUTTON
-                                open(Place.Edit(Entity.TRANSACTION, null))
+                                open(Place.Edit(Entity.TRANSACTION, null, draft = newHere))
                             },
                             Modifier.grownFrom(ADD_BUTTON), shape = MaterialTheme.shapes.medium,
                             containerColor = palette.primary, contentColor = palette.onPrimary,
@@ -500,13 +542,19 @@ private fun PersonalInterface(
                     ) {
                         state.SaveableStateProvider(visible.key) {
                             val aboveTabs = Modifier.padding(bottom).consumeWindowInsets(bottom)
-                            val form = aboveTabs.imePadding()
+                            // With no tabs below it, a form goes to the edge of the screen, and its keypad keeps clear of the system's buttons.
+                            val form = if (hasTabs && visible.depth == 1) aboveTabs else Modifier
                             when (val there = visible.stop.place) {
                                 is Place.Edit -> BuiltInForm(there, book, money, store, today, ::formDone, form, ::merge)
                                 is Place.History -> HistoryContent(
                                     there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
                                     covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
                                     onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onTransfer = { open(Place.Edit(Entity.TRANSACTION, null, draft = TransactionDraft(today, direction = Direction.TRANSFER, sourceId = it), direction = Direction.TRANSFER)) }, onCorrect = { correcting = it },
+                                )
+                                is Place.Whole -> ScreenContent(
+                                    ScreenSpec(there.feature.name, "", null, there.feature.components), book, money, today, actions,
+                                    if (hasTabs) Modifier else aboveTabs, if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
+                                    arrival.takeIf { visible.key == shown.key }, { arrival = null },
                                 )
                                 is Place.Screen -> {
                                     // On its way out it may already be gone from the interface.
@@ -516,6 +564,7 @@ private fun PersonalInterface(
                                         content.form == null -> ScreenContent(
                                             content, book, money, today, actions, if (hasTabs) Modifier else aboveTabs,
                                             covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
+                                            arrival = arrival.takeIf { visible.key == shown.key }, onArrived = { arrival = null },
                                         ) {
                                             if (visible.key == shown.key) ownAddButton = it
                                         }
@@ -555,12 +604,15 @@ private fun Notice(text: String, tint: Tint, onOpen: () -> Unit) {
     }
 }
 
-/** Its own form for new items like this, if it has one. Forms for transactions differ too much to replace each other. */
-private fun InterfaceSpec.formOf(entity: Entity): String? = if (entity == Entity.TRANSACTION) null else screens.find { it.form?.entity == entity }?.id
-
-/** Whether this is a form for ordinary transactions, like the one the app's own add button opens. */
-private fun ScreenSpec.addsAnything(): Boolean =
-    form?.entity == Entity.TRANSACTION && (form.kind == null || form.kind == Kind.DEFAULT)
+@Composable
+private fun Feature.title(): String = stringResource(
+    when (this) {
+        Feature.HISTORY -> R.string.history
+        Feature.NET_WORTH -> R.string.net_worth
+        Feature.BILLS -> R.string.bills
+        Feature.SOURCES -> R.string.sources
+    },
+)
 
 @Composable
 private fun title(place: Place) = stringResource(

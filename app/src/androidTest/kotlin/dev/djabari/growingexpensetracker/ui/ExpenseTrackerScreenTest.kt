@@ -1,6 +1,7 @@
 package dev.djabari.growingexpensetracker.ui
 
 import android.content.Context
+import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Entity
+import dev.djabari.growingexpensetracker.spec.FormSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ItemRef
@@ -262,6 +264,84 @@ class ExpenseTrackerScreenTest {
         assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
     }
 
+    /** The phone's own back button. */
+    private fun pressBack() {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        screen.waitForIdle()
+    }
+
+    private fun tab(name: String) = screen.onNode(hasContentDescription(name) and isSelectable())
+
+    /** A part of something leads to the tab that shows all of it. */
+    @Test
+    fun aPartLeadsToTheTabThatShowsAllOfIt() {
+        start {
+            val bank = store.addSource("Bank", 10_000).id()
+            val food = store.addCategory("Food").id()
+            repeat(7) { store.addTransaction(Transaction(0, 100L + it, Direction.EXPENSE, bank, today.minusDays(it.toLong()), categoryId = food), Details("Lunch $it")) }
+        }
+        screen.onNode(hasText("Net worth") and hasClickAction()).performClick()
+        waitFor("Net worth over time")
+        tab("Charts").assertIsSelected()
+        // Nothing is recorded on charts.
+        screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
+        pressBack()
+        tab("Home").assertIsSelected()
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("History"))
+        screen.onNodeWithText("History").performClick()
+        waitFor("Search notes, names and amounts")
+        tab("History").assertIsSelected()
+        screen.onNodeWithContentDescription("Add transaction").assertIsDisplayed()
+
+        // The search is in the frame, and there is only one.
+        tab("Set up").performClick()
+        waitFor("Categories")
+        screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
+        screen.onNodeWithContentDescription("Search").performClick()
+        tab("History").assertIsSelected()
+        screen.onNode(hasSetTextAction()).performTextInput("lunch 6")
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Lunch", substring = true).fetchSemanticsNodes().size == 1 }
+        screen.onNode(hasText("−$1.06") and hasClickAction()).assertIsDisplayed()
+    }
+
+    /** The same taps in a layout without those tabs. */
+    @Test
+    fun whatTheLayoutHidesStillHasAScreen() {
+        start(ReadyLayout.BASIC) {
+            val bank = store.addSource("Bank", 10_000).id()
+            val cash = store.addSource("Cash").id()
+            repeat(12) { store.addTransaction(Transaction(0, 100L + it, Direction.EXPENSE, if (it == 0) cash else bank, today.minusDays(it.toLong())), Details("Lunch $it")) }
+        }
+        runBlocking {
+            val basic = spec(ReadyLayout.BASIC)
+            show(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = listOf(ComponentSpec("worth", ComponentType.NET_WORTH_CARD)) + it.components) else it }))
+        }
+        waitFor("Net worth")
+        screen.onNode(hasText("Net worth") and hasClickAction()).performClick()
+        waitFor("Net worth over time")
+        screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
+        pressBack()
+        waitFor("Spent this month")
+        screen.onNodeWithContentDescription("Search").performClick()
+        waitFor("Search notes, names and amounts")
+        screen.onNode(hasSetTextAction()).performTextInput("nothing like this")
+        waitFor("Nothing matches")
+        screen.onNodeWithContentDescription("Clear").performClick()
+        screen.onNode(hasSetTextAction()).performTextInput("cash")
+        waitFor("Lunch 0", substring = true)
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Spent this month")
+
+        // Added from a source, it is about that source.
+        open("Bank")
+        waitFor("Balance · 11 transactions")
+        screen.onNodeWithContentDescription("Add transaction").performClick()
+        press("5")
+        save()
+        waitFor("Balance · 12 transactions")
+        assertEquals("Bank", book.sourceNames[book.ledger.transactions.last().sourceId])
+    }
+
     @Test
     fun aShortFormCanShowTheRest() {
         start(ReadyLayout.BASIC) { store.addSource("Bank") }
@@ -315,7 +395,6 @@ class ExpenseTrackerScreenTest {
     @Test
     fun tabsCanBeTappedHeldAndSlidAlong() {
         start()
-        fun tab(name: String) = screen.onNode(hasContentDescription(name) and isSelectable())
         tab("Home").assertIsSelected()
         // From the first to the last one, without lifting the finger.
         tab("Home").performTouchInput {
@@ -472,7 +551,7 @@ class ExpenseTrackerScreenTest {
 
         // Such a budget can't be saved without an end.
         waitFor("$75.00 left")
-        open("Add budget")
+        screen.onAllNodesWithText("Add").onFirst().performClick()
         type("Name", "Month")
         amount("Spending limit", "50")
         screen.onNodeWithText("Own dates").performScrollTo().performClick()
@@ -624,10 +703,11 @@ class ExpenseTrackerScreenTest {
         val card = ComponentSpec("budgets", ComponentType.BUDGET_CARD)
         fun show(vararg home: ComponentSpec) = runBlocking {
             val layout = spec(ReadyLayout.BUDGETS)
-            show(layout.copy(screens = layout.screens.map { if (it.id == "home") it.copy(components = home.toList() + it.components.filter { old -> old.id != "budgets" }) else it }))
+            val form = ScreenSpec("add_budget", "Plan", FormSpec(Entity.BUDGET), listOf(ComponentType.NAME_FIELD, ComponentType.SPENDING_LIMIT_FIELD, ComponentType.BUDGET_PERIOD_FIELD).map { ComponentSpec(it.name, it) })
+            show(layout.copy(screens = layout.screens.map { if (it.id == "home") it.copy(components = home.toList()) else it } + form))
         }
         waitFor("Budgets")
-        screen.onNodeWithText("Add budget").performClick()
+        screen.onAllNodesWithText("Add").onFirst().performClick()
         waitFor("Spending limit")
         // The form of this layout has no dates, but adding has to look like editing.
         screen.onNodeWithText("Start date").assertExists()
@@ -636,7 +716,10 @@ class ExpenseTrackerScreenTest {
         // A button next to it does the same, so the list needs none.
         show(card, ComponentSpec("new", ComponentType.ACTION_BUTTON, label = "Plan a budget", opens = "add_budget"))
         waitFor("Plan a budget")
-        screen.onNodeWithText("Add budget").assertDoesNotExist()
+        screen.onNodeWithText("Add").assertDoesNotExist()
+        screen.onNodeWithText("Plan a budget").performClick()
+        waitFor("Spending limit")
+        screen.onNodeWithText("Start date").assertExists()
     }
 
     @Test

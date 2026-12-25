@@ -14,9 +14,9 @@
         {"id": "month_total", "type": "income_expense_summary", "label": "This month", "period": "this_month"},
         {"id": "add_expense_button", "type": "action_button", "label": "Add expense", "opens": "add_expense"},
         {"id": "add_income_button", "type": "action_button", "label": "Add income", "opens": "add_income"},
-        {"id": "budgets", "type": "budget_card", "label": "Budgets", "budget": "all", "opens": "add_budget"},
-        {"id": "sources", "type": "source_list", "label": "Sources", "opens": "add_source"},
-        {"id": "recent", "type": "transaction_list", "label": "Recent", "limit": 5, "opens": "history"}
+        {"id": "budgets", "type": "budget_card", "label": "Budgets", "budget": "all"},
+        {"id": "sources", "type": "source_list", "label": "Sources"},
+        {"id": "recent", "type": "transaction_list", "label": "Recent", "limit": 5}
       ]
     },
     {
@@ -33,7 +33,7 @@
       "title": "Set up",
       "form": null,
       "components": [
-        {"id": "all_categories", "type": "category_list", "label": "Categories", "opens": "add_category"},
+        {"id": "all_categories", "type": "category_list", "label": "Categories"},
         {"id": "data", "type": "data_tools"}
       ]
     },
@@ -60,34 +60,6 @@
         {"id": "income_source", "type": "source_field", "label": "Received in"},
         {"id": "income_date", "type": "date_field"},
         {"id": "income_notes", "type": "notes_field"}
-      ]
-    },
-    {
-      "id": "add_budget",
-      "title": "Add budget",
-      "form": {"entity": "budget"},
-      "components": [
-        {"id": "new_budget_name", "type": "name_field"},
-        {"id": "new_budget_spending_limit", "type": "spending_limit_field"},
-        {"id": "new_budget_budget_period", "type": "budget_period_field"},
-        {"id": "new_budget_category_rules", "type": "category_rules_field"}
-      ]
-    },
-    {
-      "id": "add_source",
-      "title": "Add source",
-      "form": {"entity": "source"},
-      "components": [
-        {"id": "new_source_name", "type": "name_field"},
-        {"id": "new_source_starting_balance", "type": "starting_balance_field"}
-      ]
-    },
-    {
-      "id": "add_category",
-      "title": "Add category",
-      "form": {"entity": "category"},
-      "components": [
-        {"id": "new_category_name", "type": "name_field"}
       ]
     }
   ]

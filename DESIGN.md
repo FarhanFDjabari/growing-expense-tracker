@@ -93,10 +93,31 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 
 - There is one form for a transaction, for adding, editing, bills and loans alike. What only some transactions have, such as a person or a due date, appears below the kind.
 - If a form of the interface leaves fields out, **Show all fields** adds the rest in the same place. Nothing that was entered is lost, and nothing moves to another screen.
+- The keypad and the save button share one panel at the bottom, with 16 around it and 8 between the keys. The same panel ends every form, and every sheet that asks for an amount.
 - The keypad makes room as soon as someone scrolls, and comes back with a tap on the amount. When editing, it starts hidden.
 - Every amount in the app is typed on this keypad, never on the phone's keyboard, so calculating and the decimal mark work the same everywhere. The phone's keyboard is only for words.
 - The source used last is already chosen. Categories used most come first. There is no budget to choose, unless the user made one that only counts what they pick.
-- The add button floats on every screen that isn't a form. It hides while a button of the interface that does the same is in view, so there are never two.
+- The add button floats on the first tab and wherever transactions are listed. It hides while a button of the interface that does the same is in view, so there are never two.
+
+## One app, many layouts
+
+Every user has a different layout, so it can't be what the app's behavior depends on. The layout decides **what is visible and where**. The app decides **what everything does**.
+
+1. **Every feature has one home.** For the history, net worth, bills and sources, that is the tab that shows all of it. If the layout has none, it is a complete screen of the app. `Feature` and `homeOf` find it, and `go` is the only way there.
+2. **A part leads to its home.** The net worth card, the last transactions or the next bills name the home in their corner and open it, with the same thing in view. Nothing leads to a second version of what a tab already shows.
+3. **One item always opens the same detail screen:** a source, a category, a budget or a total. It opens on top of the current tab.
+4. **The frame never changes.** Search and the assistant are at the top of every screen that isn't a form. Back closes what was opened, then goes to the first tab, then leaves the app.
+5. **An action is where it makes sense.** The add button is on the first tab and wherever transactions are listed, and fills in what the screen is about. A complete list has a link to add to it. Two things that do the same are never in view together.
+6. **Hiding removes a shortcut, not a feature.** What is recorded can still be found through search and the detail screens.
+
+| Tapped | Leads to | If no tab shows it |
+|---|---|---|
+| Net worth card | The tab with the net worth chart | The app's net worth screen |
+| Some transactions, search | The tab with the full history | The app's history |
+| Some bills or sources | The tab with all of them | The app's screen with all of them |
+| A source, category or budget | Its detail screen | The same |
+| Income or expenses, a bar of a chart | The transactions behind it | The same |
+| A transaction, bill or loan | Its form | The same |
 
 ## Charts
 

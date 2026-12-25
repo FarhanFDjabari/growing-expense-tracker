@@ -6,7 +6,9 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.data.Book
 import java.io.Serializable
+import java.math.BigDecimal
 import java.time.LocalDate
 
 /** The periods a component can show, as in SPEC_FORMAT.md. */
@@ -46,10 +48,12 @@ data class TransactionFilter(
     val onlyCounted: Boolean = false,
     /** Whether those totals count loans. */
     val countLoans: Boolean = false,
+    /** Words that all have to be in the notes or a name, or the start of an amount. */
+    val search: String = "",
 ) : Serializable {
     /** The same transactions by day. */
-    fun days(ledger: Ledger, today: LocalDate): List<Day> {
-        val all = copy(limit = null).apply(ledger, today)
+    fun days(book: Book, today: LocalDate): List<Day> {
+        val all = copy(limit = null).apply(book, today)
         val shown = if (limit == null) all else all.take(limit)
         // The limit may end in the middle of a day.
         val incomplete = all.getOrNull(shown.size)?.date
@@ -66,7 +70,9 @@ data class TransactionFilter(
     private val Transaction.hasNoCategory get() = categoryId == null && direction != Direction.TRANSFER
 
     /** Newest first. */
-    fun apply(ledger: Ledger, today: LocalDate): List<Transaction> {
+    fun apply(book: Book, today: LocalDate): List<Transaction> {
+        val ledger = book.ledger
+        val words = search.lowercase().split(' ').filter { it.isNotBlank() }
         val range = if (from != null && until != null) DateRange(from, until.plusDays(1)) else period.range(today)
         val budget = ledger.budgets.find { it.id == budgetPostId }
         return ledger.transactions
@@ -77,7 +83,8 @@ data class TransactionFilter(
                     (sourceId == null || it.sourceId == sourceId || it.toSourceId == sourceId) &&
                     (budgetPostId == null || budget?.lists(it) == true) &&
                     (categoryId == null || it.categoryId == categoryId || (categoryId == UNCATEGORIZED && it.hasNoCategory)) &&
-                    (!onlyCounted || ledger.counts(it, countLoans))
+                    (!onlyCounted || ledger.counts(it, countLoans)) &&
+                    (words.isEmpty() || book.matches(it, words))
             }
             .sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
             .let { if (limit == null) it else it.take(limit) }
@@ -87,6 +94,25 @@ data class TransactionFilter(
         /** Real IDs start at 1. */
         const val UNCATEGORIZED = 0L
     }
+}
+
+private fun Book.matches(transaction: Transaction, words: List<String>): Boolean {
+    val details = details[transaction.id]
+    val texts = listOfNotNull(
+        details?.notes, details?.person, categoryNames[transaction.categoryId], sourceNames[transaction.sourceId], sourceNames[transaction.toSourceId],
+    )
+    return words.all { word -> texts.any { it.contains(word, ignoreCase = true) } || isAmount(word, transaction.amount) }
+}
+
+/** With or without separators, and without having to type the decimals: 45 and 45.000 both find 45,000.50. */
+private fun Book.isAmount(word: String, amount: Long): Boolean {
+    if (!word.first().isDigit() || word.any { !it.isDigit() && it != '.' && it != ',' }) return false
+    val digits = word.filter { it.isDigit() }
+    val decimals = settings?.decimals ?: 0
+    val whole = "${amount / BigDecimal.TEN.pow(decimals).toLong()}"
+    // What follows the last separator are only cents if there are as many digits as cents have. Otherwise it is a thousand.
+    val hasCents = decimals > 0 && word.any { !it.isDigit() } && word.takeLastWhile { it.isDigit() }.length == decimals
+    return whole.startsWith(digits) || (hasCents && "$amount" == digits)
 }
 
 /** The [transactions] of one day in a list. [total] is null if there is nothing to add up, or if some of the day isn't in the list. */

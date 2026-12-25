@@ -76,7 +76,8 @@ internal fun HistoryContent(
         return
     }
     var filter by rememberSaveable { mutableStateOf(start) }
-    val found = remember(book.ledger, filter, today) { filter.apply(book.ledger, today) }
+    val found = remember(book, filter, today) { filter.apply(book, today) }
+    val days = remember(book, filter, today) { filter.days(book, today) }
     val balance = about?.takeIf { it.entity == Entity.SOURCE }?.let { source -> remember(book.ledger, source) { book.balanceOrNull(source.id) } }
     // A screen about one source would make no sense with another one chosen, and budgets have a screen of their own.
     val filters = FilterType.entries - FilterType.BUDGET - when (about?.entity) {
@@ -117,7 +118,7 @@ internal fun HistoryContent(
             part("chart") { MonthsPanel(filter, start, book, money, today) { filter = it } }
         }
         item("filters") { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap), filters) }
-        transactionList("list", book, money, NO_LABEL, today, filter, isLast = true, onOpen = onOpen)
+        transactionList("list", book, money, NO_LABEL, today, days, isLast = true, isNarrowed = filter != start, onOpen = onOpen)
     }
 }
 

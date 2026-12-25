@@ -1,7 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,9 +48,7 @@ import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.spec.BillStatus
 import dev.djabari.growingexpensetracker.spec.Day
 import dev.djabari.growingexpensetracker.spec.Period
-import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.ui.design.Bar
-import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.DateTile
 import dev.djabari.growingexpensetracker.ui.design.EmptyText
 import dev.djabari.growingexpensetracker.ui.design.IconTile
@@ -97,7 +94,8 @@ fun SourceList(book: Book, money: Money, label: String, link: Link? = null, limi
 fun NetWorthCard(book: Book, money: Money, label: String, today: LocalDate, link: Link? = null) {
     val points = remember(book.ledger, today) { netWorthPoints(book.ledger, Period.LAST_6_MONTHS, today, count = 40) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.panel)).background(palette.hero)
+        Modifier.fillMaxWidth().then(if (link != null) Modifier.opens(onClick = link.open) else Modifier)
+            .clip(RoundedCornerShape(Radius.panel)).background(palette.hero)
             .padding(top = 6.dp, bottom = Space.edge),
     ) {
         CompositionLocalProvider(LocalContentColor provides palette.mutedOnHero) {
@@ -370,17 +368,18 @@ fun LazyListScope.transactionList(
     money: Money,
     label: String?,
     today: LocalDate,
-    filter: TransactionFilter = TransactionFilter(),
+    days: List<Day>,
     link: Link? = null,
     /** Nothing comes after it. Then the day at the top stays in view while its rows scroll. */
     isLast: Boolean = false,
+    /** Whether a search or filter may be why there is nothing. */
+    isNarrowed: Boolean = false,
     onOpen: (Long) -> Unit,
 ) {
-    val days = filter.days(book.ledger, today)
     item(key = id) {
         Column(Modifier.padding(horizontal = Space.edge)) {
             if (label != NO_LABEL) PanelHeader(label ?: stringResource(R.string.transactions), link, Modifier.padding(horizontal = 4.dp))
-            if (days.isEmpty()) Panel(label = null) { EmptyText(stringResource(R.string.no_transactions)) }
+            if (days.isEmpty()) Panel(label = null) { EmptyText(stringResource(if (isNarrowed) R.string.no_match else R.string.no_transactions)) }
         }
     }
     days.forEach { day ->

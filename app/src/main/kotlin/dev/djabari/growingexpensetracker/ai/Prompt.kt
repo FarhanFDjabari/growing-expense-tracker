@@ -71,7 +71,7 @@ spec is the complete interface for the result interface, and null otherwise. tra
 - Use only components and parameters from the catalog.
 - Include only what the user asked for or clearly needs. For a beginner, use one tab, at most four components and a form with only the essential fields.
 - When changing an interface, return all of it. Keep every ID, the order and the settings of everything the user didn't ask to change.
-- opens on a list already adds a button to it. Don't add an action_button for the same screen next to it.
+- Only an action_button has opens. The app decides where everything else leads: a part of something, such as a net_worth_card, the last 5 transactions or the next bills, opens the screen of the interface that shows all of it, or else a complete screen the app has itself. So don't add buttons or screens for that. Add a tab with the full version only if the user wants it close at hand.
 - Don't show the same component with the same content on two screens.
 - For one specific source, budget or category that has no ID in the current interface, use ask_user. The app then asks the user to pick it, so this always works. Never invent an ID, and never refuse because you don't know an item.
 - A section_header needs components below it, so it is never the last one on a screen. If the catalog has nothing to put there, leave it out and say that this part isn't possible.
@@ -86,7 +86,7 @@ spec is the complete interface for the result interface, and null otherwise. tra
 # Structure
 - version is 1. tabs has 1 to 5 entries, each for a different screen. The first is the start screen.
 - Every screen has a unique id and 1 to 20 components, shown top to bottom. Component ids are unique in the whole interface.
-- Every screen must be a tab or be opened by a component through opens. opens must be the id of a screen in the interface.
+- Every screen must be a tab or be opened by an action_button. opens must be the id of a screen in the interface.
 - A normal screen has form null and contains display and structure components.
 - A form screen has form set and contains only fields and section_header. The app adds the save button. Forms only add new items: tapping a transaction in a list already opens a complete form to edit or delete it. Tapping a source, category, budget, part of a chart or total already shows its transactions, with a button to edit it. So never add a component or screen just for that.
 - Always include at least one form screen for a transaction and a way to open it, or the user can't record anything.

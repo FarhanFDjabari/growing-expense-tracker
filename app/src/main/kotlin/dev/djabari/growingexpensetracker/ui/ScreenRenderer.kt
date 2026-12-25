@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,7 +24,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -35,13 +39,18 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.BillStatus
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
+import dev.djabari.growingexpensetracker.spec.Day
 import dev.djabari.growingexpensetracker.spec.Entity
+import dev.djabari.growingexpensetracker.spec.Feature
+import dev.djabari.growingexpensetracker.spec.FilterType
+import dev.djabari.growingexpensetracker.spec.FormSpec
 import dev.djabari.growingexpensetracker.spec.ItemRef
 import dev.djabari.growingexpensetracker.spec.Parameter
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.namesOf
+import dev.djabari.growingexpensetracker.spec.showsEverything
 import dev.djabari.growingexpensetracker.ui.design.EmptyText
 import dev.djabari.growingexpensetracker.ui.design.Link
 import dev.djabari.growingexpensetracker.ui.design.Panel
@@ -49,13 +58,18 @@ import dev.djabari.growingexpensetracker.ui.design.PanelHeader
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.form.Field
 import dev.djabari.growingexpensetracker.ui.form.FormItem
+import dev.djabari.growingexpensetracker.ui.form.SearchInput
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What components can make happen. */
 class ScreenActions(
-    /** The link of the `opens` parameter. */
+    /** What a button of the interface opens. */
     val link: (screenId: String) -> Link,
-    /** The link of components that can add something, when the spec gives them no `opens`. */
+    /** Leads to all of a feature, for what the screen [from] shows only in part. Null if it is on that screen. */
+    val whole: (Feature, from: String, TransactionFilter?) -> Link?,
+    /** The link of components that can add something. */
     val addLink: (Entity, startKind: Kind?) -> Link,
     /** Opens the complete built-in form. Without an id it adds a new item. */
     val edit: (Entity, id: Long?) -> Unit,
@@ -65,13 +79,19 @@ class ScreenActions(
     val setCountLoans: (Boolean) -> Unit,
     /** The answer to an `ask_user` parameter. */
     val pick: (ComponentSpec, Parameter, ItemRef) -> Unit,
-    /** The screen of this interface that adds an item like this. Then the built-in form isn't used for it. */
-    val formOf: (Entity) -> String?,
-    /** Whether this screen adds an ordinary transaction, like the app's own add button. */
-    val adds: (screenId: String) -> Boolean,
-    /** Whether this screen records money that was lent or borrowed. */
-    val lends: (screenId: String) -> Boolean,
+    /** The form on a screen of this interface, if it is one. */
+    val form: (screenId: String) -> FormSpec?,
     val data: DataActions,
+)
+
+/** Why the user comes to a screen, if it isn't just to look at it. */
+class Arrival(
+    /** The feature that was asked for. The screen scrolls to it. */
+    val feature: Feature,
+    /** What its list should show. Null leaves it as it is. */
+    val filter: TransactionFilter? = null,
+    /** Starts typing in the search. */
+    val searches: Boolean = false,
 )
 
 /** Shows a normal screen of the interface spec. The spec is valid, so nothing it needs is missing. */
@@ -80,13 +100,29 @@ fun ScreenContent(
     screen: ScreenSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions, modifier: Modifier = Modifier,
     /** How much of the bottom is under the tabs. */
     covered: Dp = 0.dp,
+    arrival: Arrival? = null,
+    onArrived: () -> Unit = {},
     /** Whether a button of this interface that adds a transaction is in view. */
     onOwnAddButton: (inView: Boolean) -> Unit = {},
 ) {
     val listFilter = screen.components.find { it.type == ComponentType.TRANSACTION_LIST }?.filter()
     // Starts as what the list on this screen shows, and is changed by a filter bar.
     var filter by rememberSaveable(listFilter) { mutableStateOf(listFilter ?: TransactionFilter()) }
-    val hasFilterBar = screen.components.any { it.type == ComponentType.FILTER_BAR }
+    val ownFilterBar = screen.components.any { it.type == ComponentType.FILTER_BAR }
+    // Everything ever recorded is of no use without a way to find something in it, whatever the layout says.
+    val addsFilterBar = !ownFilterBar && screen.components.any { it.showsEverything }
+    val canSearch = remember(screen) { Feature.HISTORY.homeIn(screen) != null }
+    val search = remember { FocusRequester() }
+    // Worked out in the background when something changes, because a long history takes a moment.
+    fun listedDays(filter: TransactionFilter) =
+        screen.components.filter { it.type == ComponentType.TRANSACTION_LIST }
+            .associate { it.id to (if (ownFilterBar || (addsFilterBar && it.showsEverything)) filter else it.filter()).days(book, today) }
+    var days by remember(screen) { mutableStateOf(listedDays(filter)) }
+    var isFirst by remember(screen) { mutableStateOf(true) }
+    LaunchedEffect(screen, book, filter, today) {
+        if (!isFirst) days = withContext(Dispatchers.Default) { listedDays(filter) }
+        isFirst = false
+    }
 
     val groups = screen.components.groupActions()
     val offered = remember(screen) { screen.components.mapNotNull { it.opens }.toSet() }
@@ -102,6 +138,23 @@ fun ScreenContent(
         }.collect { onOwnAddButton(it) }
     }
 
+    LaunchedEffect(arrival) {
+        if (arrival == null) return@LaunchedEffect
+        if (arrival.filter != null) filter = arrival.filter
+        val wanted = arrival.feature.homeIn(screen)
+        // The search is above the list.
+        val bar = screen.components.find { it.type == ComponentType.FILTER_BAR }
+        val target = if (arrival.feature == Feature.HISTORY && bar != null) bar else wanted
+        val before = groups.takeWhile { group -> group.none { it.id == target?.id } }
+        list.scrollToItem(before.sumOf { it.first().itemCount(book, days) })
+        if (arrival.searches) {
+            // It has to be there before it can be typed in.
+            withFrameNanos {}
+            search.requestFocus()
+        }
+        onArrived()
+    }
+
     LazyColumn(
         modifier.fillMaxSize(), list,
         // The last row can be scrolled above the add button.
@@ -111,6 +164,15 @@ fun ScreenContent(
         fun part(key: String, content: @Composable () -> Unit) =
             item(key) { Box(Modifier.animateItem().padding(start = Space.edge, end = Space.edge, bottom = Space.gap)) { content() } }
 
+        fun filterBar(key: String, types: List<FilterType>) = item(key) {
+            Column(Modifier.animateItem().padding(bottom = Space.gap), Arrangement.spacedBy(Space.gap)) {
+                if (canSearch) {
+                    SearchInput(filter.search, { filter = filter.copy(search = it) }, Modifier.padding(horizontal = Space.edge).focusRequester(search))
+                }
+                FilterBar(book, filter, { filter = it }, types = types)
+            }
+        }
+
         groups.forEach { group ->
             val component = group.first()
             val asked = component.items().entries.find { it.value == ItemRef.AskUser }?.key
@@ -119,22 +181,31 @@ fun ScreenContent(
                 group.size > 1 -> part(component.id) {
                     ActionTiles(group.map { action -> actions.link(action.opens!!).let { Action(action.label!!, it.actionIcon, it.open) } })
                 }
-                component.type == ComponentType.TRANSACTION_LIST -> transactionList(
-                    component.id, book, money, component.label, today,
-                    if (hasFilterBar) filter else component.filter(),
-                    component.opens?.let(actions.link), isLast = group === groups.last(),
-                ) { actions.edit(Entity.TRANSACTION, it) }
+                component.type == ComponentType.TRANSACTION_LIST -> {
+                    if (addsFilterBar && component.showsEverything) filterBar("${component.id}-filters", FilterType.entries - FilterType.BUDGET)
+                    val partly = Feature.behind(component)
+                    // On a history screen, the title already says what this is.
+                    val isAlone = screen.components.all { it == component || it.type == ComponentType.FILTER_BAR }
+                    transactionList(
+                        component.id, book, money, component.label ?: if (isAlone) NO_LABEL else null, today, days.getValue(component.id),
+                        partly?.let { actions.whole(it, screen.id, component.filter().copy(limit = null)) }, isLast = group === groups.last(),
+                        isNarrowed = filter != listFilter && (ownFilterBar || addsFilterBar),
+                    ) { actions.edit(Entity.TRANSACTION, it) }
+                }
                 component.type == ComponentType.BUDGET_CARD ->
                     budgetCards(component, book, money, today, actions, offered, ::part)
-                component.type == ComponentType.FILTER_BAR -> item(component.id) {
-                    Box(Modifier.animateItem().padding(bottom = Space.gap)) {
-                        FilterBar(book, filter, { filter = it }, types = component.filters.orEmpty().distinct())
-                    }
-                }
-                else -> part(component.id) { Component(component, book, money, today, actions, offered) }
+                component.type == ComponentType.FILTER_BAR -> filterBar(component.id, component.filters.orEmpty().distinct())
+                else -> part(component.id) { Component(component, screen.id, book, money, today, actions, offered) }
             }
         }
     }
+}
+
+/** How many items of the lazy list this component takes up. */
+private fun ComponentSpec.itemCount(book: Book, days: Map<String, List<Day>>): Int = when {
+    type == ComponentType.TRANSACTION_LIST -> 1 + days.getValue(id).sumOf { 1 + it.transactions.size }
+    type == ComponentType.BUDGET_CARD && budget !is ItemRef.Item && budget != ItemRef.AskUser -> 1 + book.budgetPostNames.size
+    else -> 1
 }
 
 /** So the last row can be scrolled above the add button. */
@@ -153,15 +224,18 @@ private fun List<ComponentSpec>.groupActions(): List<List<ComponentSpec>> {
 
 @Composable
 private fun Component(
-    component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions,
+    component: ComponentSpec, screenId: String, book: Book, money: Money, today: LocalDate, actions: ScreenActions,
     /** The screens that other components next to it open. */
     offered: Set<String>,
 ) {
-    val link = component.opens?.let(actions.link) ?: when (component.type) {
-        ComponentType.SOURCE_LIST -> actions.addItem(Entity.SOURCE, offered)
-        ComponentType.CATEGORY_LIST -> actions.addItem(Entity.CATEGORY, offered)
-        ComponentType.BILL_LIST -> actions.addLink(Entity.TRANSACTION, Kind.UPCOMING)
-        ComponentType.LOAN_SUMMARY -> actions.addLink(Entity.TRANSACTION, Kind.LENT).takeIf { offered.none(actions.lends) }
+    val partly = Feature.behind(component)
+    // What is shown in part leads to all of it, and what is complete can be added to.
+    val link = if (partly != null) actions.whole(partly, screenId, null) else when (component.type) {
+        ComponentType.SOURCE_LIST -> actions.add(Entity.SOURCE, offered)
+        ComponentType.CATEGORY_LIST -> actions.add(Entity.CATEGORY, offered)
+        ComponentType.BILL_LIST -> actions.add(Entity.TRANSACTION, offered, Kind.UPCOMING, Kind.SUBSCRIPTION)
+        ComponentType.LOAN_SUMMARY -> actions.add(Entity.TRANSACTION, offered, Kind.LENT, Kind.BORROWED)
+        ComponentType.ACTION_BUTTON -> actions.link(component.opens!!)
         else -> null
     }
     @Composable
@@ -215,18 +289,19 @@ private fun Component(
 /** The transactions that a total from this [filter] is made of. */
 private fun Book.counted(filter: TransactionFilter) = filter.copy(onlyCounted = true, countLoans = settings?.countLoansInTotals == true)
 
-/** For a list without a link of its own. No link if a button on the same screen already adds the same. */
-private fun ScreenActions.addItem(entity: Entity, offered: Set<String>): Link? {
-    val form = formOf(entity) ?: return addLink(entity, null)
-    return if (form in offered) null else link(form)
-}
+/** Adds an item, or a transaction of the first of [kinds]. Null if a button on the same screen already does. */
+private fun ScreenActions.add(entity: Entity, offered: Set<String>, vararg kinds: Kind): Link? =
+    addLink(entity, kinds.firstOrNull()).takeIf { offered.none { id -> form(id)?.let { it.entity == entity && (kinds.isEmpty() || it.kind in kinds) } == true } }
+
+/** Whether this screen adds an ordinary transaction, like the app's own add button. */
+private fun ScreenActions.adds(screenId: String): Boolean =
+    form(screenId)?.let { it.entity == Entity.TRANSACTION && (it.kind == null || it.kind == Kind.DEFAULT) } == true
 
 /** One budget post, or a heading and a card for each. */
 private fun budgetCards(
     component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions, offered: Set<String>,
     part: (key: String, content: @Composable () -> Unit) -> Unit,
 ) {
-    val link = component.opens?.let(actions.link)
     val open: (Long) -> Unit = { id ->
         val period = book.budgetPace(id, today)?.period
         val filter = TransactionFilter(budgetPostId = id, from = period?.start, until = period?.endExclusive?.minusDays(1))
@@ -236,21 +311,21 @@ private fun budgetCards(
     if (chosen != null) {
         part(component.id) {
             val label = component.label ?: book.budgetPostNames[chosen.id].orEmpty()
-            BudgetCard(book, money, label, today, chosen.id, link, open)
+            BudgetCard(book, money, label, today, chosen.id, onOpen = open)
         }
         return
     }
-    val linkOrAdd = link ?: actions.addItem(Entity.BUDGET, offered)
+    val add = actions.add(Entity.BUDGET, offered)
     if (book.budgetPostNames.isEmpty()) {
         part(component.id) {
-            Panel(component.label ?: stringResource(R.string.budget_posts), link = linkOrAdd) {
+            Panel(component.label ?: stringResource(R.string.budget_posts), link = add) {
                 EmptyText(stringResource(R.string.no_budget_posts))
             }
         }
         return
     }
     part(component.id) {
-        PanelHeader(component.label ?: stringResource(R.string.budget_posts), linkOrAdd, Modifier.padding(horizontal = 4.dp))
+        PanelHeader(component.label ?: stringResource(R.string.budget_posts), add, Modifier.padding(horizontal = 4.dp))
     }
     book.budgetPostNames.forEach { (id, name) ->
         part("${component.id}-$id") { BudgetCard(book, money, name, today, id, onOpen = open) }

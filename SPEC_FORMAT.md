@@ -76,18 +76,18 @@ The order matters, because the AI writes from top to bottom. Naming the language
 
 | Type | Parameters |
 |---|---|
-| `source_list` | `label`, `limit`, `opens` |
-| `net_worth_card` | `label`, `opens` |
-| `income_expense_summary` | `label`, `period`, `direction` (shows one side only), `opens` |
-| `budget_card` | `label`, `budget`, `opens` |
-| `net_worth_chart` | `label`, `period`, `opens` |
-| `category_chart` | `label`, `period`, `direction` (`income` or `expense`), `opens` |
-| `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `category`, `limit`, `opens` |
-| `bill_list` | `label`, `status`, `limit`, `opens` |
-| `loan_summary` | `label`, `opens` |
-| `category_list` | `label`, `opens` |
+| `source_list` | `label`, `limit` |
+| `net_worth_card` | `label` |
+| `income_expense_summary` | `label`, `period`, `direction` (shows one side only) |
+| `budget_card` | `label`, `budget` |
+| `net_worth_chart` | `label`, `period` |
+| `category_chart` | `label`, `period`, `direction` (`income` or `expense`) |
+| `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `category`, `limit` |
+| `bill_list` | `label`, `status`, `limit` |
+| `loan_summary` | `label` |
+| `category_list` | `label` |
 
-Defaults for parameters left out: `income_expense_summary` and `category_chart` show this month, `net_worth_chart` the last 6 months, `category_chart` expenses, `budget_card` every budget post, `bill_list` every unpaid bill, and `transaction_list` everything. A missing `label` gets the usual name. `opens` adds a button to the component, named after the screen it opens.
+Defaults for parameters left out: `income_expense_summary` and `category_chart` show this month, `net_worth_chart` the last 6 months, `category_chart` expenses, `budget_card` every budget post, `bill_list` every unpaid bill, and `transaction_list` everything. A missing `label` gets the usual name. Only an `action_button` has `opens`. Where everything else leads is up to the app, see below.
 
 Several `action_button`s directly below each other are shown as tiles in a row, in the same order.
 
@@ -130,15 +130,17 @@ Only a transaction form can hide fields, because transactions are added often. A
 These don't appear in the spec, so the AI can't get them wrong:
 
 - Shows the chat and the save button on forms.
-- Shows a floating button that adds a transaction, on every screen that isn't a form. It hides while an `action_button` that opens a simple transaction form is in view.
+- Decides where a tap leads, so the same tap does the same in every layout ([DESIGN.md](DESIGN.md#one-app-many-layouts)). What a component shows only in part, such as the last 5 transactions, leads to the screen that shows all of it. That is a tab of the interface if it has one, and otherwise a complete screen of the app.
+- Gives the full `transaction_list` a search and filters, even if the interface has no `filter_bar`. Search is also in the top bar of every screen.
+- Shows a floating button that adds a transaction, on the first tab and wherever transactions are listed. It fills in the source or category the screen is about, and hides while an `action_button` that does the same is in view.
 - Shows every transaction form with the app's own keypad, and the fields and labels the form lists. If it leaves some out, and its `kind` isn't fixed, a button shows the rest. A fixed `direction` stays fixed: a form titled Add expense can't save an income.
 - Tapping something that is made of transactions shows them: a source, a category, a budget, a category in a chart, or a total of income or spending. That screen has the same amount at the top and a button to edit the source, category or budget. These screens are the same in every interface:
   - A budget shows how it is doing, its spending day by day against the limit and the period before, its categories, and its other periods. Choosing a category narrows the chart and the list to it.
   - A source shows its balance over the last 6 months, and buttons to transfer from it and to correct its balance.
   - A category or total shows each of the last 6 months, and filters that start with what was tapped.
 - Tapping a transaction, bill or loan opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
-- Tidies up an interface saved by an earlier version. A `transaction_list` for one budget goes away, because tapping the budget shows the same. If the screen has no `budget_card`, one takes its place.
-- `source_list`, `category_list`, `budget_card` for all posts, `bill_list` and `loan_summary` have a button that opens the built-in form to add an item, unless `opens` says otherwise.
+- Tidies up an interface saved by an earlier version. A `transaction_list` for one budget goes away, because tapping the budget shows the same. If the screen has no `budget_card`, one takes its place. Links that components other than buttons used to have are dropped. A screen that only such a link opened gets an `action_button`, unless everything on it is on another screen, too.
+- A complete `source_list`, `category_list`, `budget_card`, `bill_list` or `loan_summary` has a button to add an item, unless an `action_button` on the same screen does that already.
 - Pickers can create a new item. A beginner can add their first source from the expense form.
 - Shows `budget_field` only if there is a budget that counts expenses the user picks. Every other budget counts by category on its own.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
@@ -239,7 +241,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
           { "id": "month_total", "type": "income_expense_summary", "label": "Spent this month", "period": "this_month", "direction": "expense" },
           { "id": "life_budget", "type": "budget_card", "budget": "ask_user" },
           { "id": "add_button", "type": "action_button", "label": "Add expense", "opens": "add_expense" },
-          { "id": "recent", "type": "transaction_list", "label": "Last 7 days", "period": "last_7_days", "direction": "expense", "limit": 10, "opens": "history" }
+          { "id": "recent", "type": "transaction_list", "label": "Last 7 days", "period": "last_7_days", "direction": "expense", "limit": 10 }
         ]
       },
       {
@@ -264,7 +266,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
       }
     ]
   },
-  "message": "I added a budget card to Home, a budget field to the expense form and a History tab with filters. Pick which budget the card should show. History can be filtered, but searching by text isn't available."
+  "message": "I added a budget card to Home, a budget field to the expense form and a History tab. Pick which budget the card should show. You can search and filter your history."
 }
 ```
 

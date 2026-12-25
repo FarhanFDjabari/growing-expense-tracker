@@ -9,8 +9,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -40,8 +45,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
@@ -59,6 +67,8 @@ import dev.djabari.growingexpensetracker.ui.formatted
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 
 // The basic inputs every form field is made of.
@@ -83,6 +93,47 @@ internal fun TextInput(
         singleLine = singleLine,
         shape = MaterialTheme.shapes.medium,
         colors = inputColors(),
+    )
+}
+
+/**
+ * Finds something in a long list while typing. The field keeps its own text, and [onChange] gets it after a short pause:
+ * searching takes a moment, and no letter may get lost in it. [text] is what is searched for now.
+ */
+@OptIn(FlowPreview::class)
+@Composable
+internal fun SearchInput(text: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val state = rememberTextFieldState(text)
+    val changed by rememberUpdatedState(onChange)
+    var sent by remember { mutableStateOf(text) }
+    LaunchedEffect(text) {
+        // Changed by something else, such as a new search.
+        if (text != sent) {
+            sent = text
+            state.setTextAndPlaceCursorAtEnd(text)
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.debounce(150).collect {
+            if (it != sent) {
+                sent = it
+                changed(it)
+            }
+        }
+    }
+    TextField(
+        state, modifier.fillMaxWidth(),
+        placeholder = { Text(stringResource(R.string.search_history), color = palette.mutedInk) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), palette.mutedInk) },
+        trailingIcon = {
+            if (state.text.isNotEmpty()) {
+                IconButton({ state.clearText() }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear), Modifier.size(20.dp), palette.mutedInk) }
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        shape = CircleShape,
+        colors = inputColors().copy(focusedIndicatorColor = Color.Transparent),
     )
 }
 

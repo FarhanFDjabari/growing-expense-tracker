@@ -19,6 +19,9 @@
         <item quantity="one">%1$d transaction</item>
         <item quantity="other">%1$d transactions</item>
     </plurals>
+    <string name="no_match">Nothing matches</string>
+    <string name="history">History</string>
+    <string name="search_history">Search notes, names and amounts</string>
     <string name="no_transactions">No transactions yet</string>
     <string name="categories">Categories</string>
     <string name="no_categories">No categories yet</string>

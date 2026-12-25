@@ -9,14 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -132,13 +129,14 @@ internal fun CorrectBalanceSheet(source: Long, book: Book, money: Money, onDismi
     var typed by rememberSaveable { mutableStateOf("") }
     var negative by rememberSaveable { mutableStateOf(now < 0) }
     val actual = money.typedAmount(typed, negative)?.takeIf { abs(it) <= Ledger.MAX_AMOUNT }
-    ModalBottomSheet(onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = palette.background) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+    ModalBottomSheet(onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = palette.panel) {
+        Column(Modifier.padding(horizontal = Space.edge + 4.dp).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.correct_balance), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.correct_balance_text), color = palette.mutedInk)
         }
-        AmountKeys(typed, negative, money, { typed = it }, onNegative = { negative = it }, placeholder = abs(now))
-        SheetButton(stringResource(R.string.save), enabled = actual != null && actual != now) { actual?.let(onSave) }
+        AmountKeys(typed, negative, money, { typed = it }, onNegative = { negative = it }, placeholder = abs(now)) {
+            MainButton(stringResource(R.string.save), enabled = actual != null && actual != now) { actual?.let(onSave) }
+        }
     }
 }
 
@@ -322,16 +320,13 @@ private fun <T> Form(
         ) { fields(saver.wrong) }
         // Always in reach, however long the form is.
         saver.refused?.let {
-            Text(refusalText(it), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), palette.danger.content)
+            Text(refusalText(it), Modifier.padding(horizontal = Space.edge + 4.dp, vertical = 4.dp), palette.danger.content)
         }
-        Button(
-            onClick = {
+        FormBottom {
+            MainButton(stringResource(R.string.save), enabled = !saver.saving) {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 saver.submit()
-            },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = 12.dp).heightIn(min = 56.dp),
-            enabled = !saver.saving,
-            shape = MaterialTheme.shapes.medium,
-        ) { Text(stringResource(R.string.save), style = MaterialTheme.typography.titleMedium) }
+            }
+        }
     }
 }

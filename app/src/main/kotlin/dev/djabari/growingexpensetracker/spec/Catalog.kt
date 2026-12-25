@@ -44,52 +44,52 @@ enum class ComponentType(
     SOURCE_LIST(
         "Every source (bank account, cash, wallet) with its balance. Use when the user has more than one place " +
             "for money or wants to see balances.",
-        setOf(LABEL, LIMIT, OPENS),
+        setOf(LABEL, LIMIT),
     ),
     NET_WORTH_CARD(
         "One large number: the money in all sources, plus what others owe the user, minus what the user owes. A " +
             "small line shows the last 6 months. It stands out, so use it once, at the top of a screen.",
-        setOf(LABEL, OPENS),
+        setOf(LABEL),
     ),
     INCOME_EXPENSE_SUMMARY(
         "Total income and total spending in a period. With a direction it shows only that one. Use for " +
             "'how much did I spend this month'. Without a period: this month.",
-        setOf(LABEL, PERIOD, DIRECTION, OPENS),
+        setOf(LABEL, PERIOD, DIRECTION),
     ),
     BUDGET_CARD(
         "One budget or all of them: the limit, the amount spent this period and a progress bar. A budget counts every " +
             "expense in its period that fits its categories, also ones recorded earlier. Use when " +
             "the user wants to control spending or know what they can still spend. Tapping it shows its spending day by " +
             "day, categories, earlier periods and transactions, so nothing else is needed for those. Without a budget: all.",
-        setOf(LABEL, BUDGET, OPENS),
+        setOf(LABEL, BUDGET),
     ),
     NET_WORTH_CHART(
         "A line showing how net worth changed over a period. Without a period: the last 6 months.",
-        setOf(LABEL, PERIOD, OPENS),
+        setOf(LABEL, PERIOD),
     ),
     CATEGORY_CHART(
         "Bars comparing categories by the amount spent, or earned with direction income. Always shows every category. " +
             "Use for 'where does my money go'. Without a period: this month.",
-        setOf(LABEL, PERIOD, DIRECTION, OPENS),
+        setOf(LABEL, PERIOD, DIRECTION),
     ),
     TRANSACTION_LIST(
         "Transactions, newest first, narrowed by any of its parameters. Use with a limit for recent ones, or " +
-            "without for the full history. A filter_bar next to it lets the user filter. Without a period: all time. " +
+            "without any parameter for the full history, which can always be searched and filtered. Without a period: all time. " +
             "Not for one budget: tapping its budget_card shows its transactions.",
-        setOf(LABEL, PERIOD, DIRECTION, KIND, SOURCE, CATEGORY, LIMIT, OPENS),
+        setOf(LABEL, PERIOD, DIRECTION, KIND, SOURCE, CATEGORY, LIMIT),
     ),
     BILL_LIST(
         "Unpaid bills and subscriptions with their due dates and a button to mark each as paid. Without a " +
             "status: all.",
-        setOf(LABEL, STATUS, LIMIT, OPENS),
+        setOf(LABEL, STATUS, LIMIT),
     ),
-    LOAN_SUMMARY("Money the user lent or borrowed and what is left of each loan.", setOf(LABEL, OPENS)),
-    CATEGORY_LIST("The names of all categories. Use to manage them.", setOf(LABEL, OPENS)),
+    LOAN_SUMMARY("Money the user lent or borrowed and what is left of each loan."),
+    CATEGORY_LIST("The names of all categories. Use to manage them."),
 
     // Structure
     SECTION_HEADER("A heading that groups the components or fields below it.", required = setOf(LABEL)),
     FILTER_BAR(
-        "Lets the user narrow the one transaction list on the same screen.", setOf(FILTERS), setOf(FILTERS),
+        "Lets the user narrow the one transaction list on the same screen. The full history has one without this.", setOf(FILTERS), setOf(FILTERS),
     ),
     ACTION_BUTTON(
         "A button that opens another screen, such as a form to add an expense. Several directly below each other " +

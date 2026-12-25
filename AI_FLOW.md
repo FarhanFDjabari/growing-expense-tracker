@@ -86,7 +86,7 @@ budget_card
   Shows one budget post or all of them: the limit, the amount spent this
   period and a progress bar for what is left.
   Use when the user wants to control spending or know what they can still spend.
-  Parameters: label, budget (all | ask_user | existing ID), opens
+  Parameters: label, budget (all | ask_user | existing ID)
 ```
 
 ### Instructions
