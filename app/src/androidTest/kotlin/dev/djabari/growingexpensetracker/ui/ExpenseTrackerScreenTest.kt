@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -198,7 +199,18 @@ class ExpenseTrackerScreenTest {
         screen.waitUntil(30_000) { screen.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty() }
     }
 
-    private fun chip(name: String) = screen.onNode(hasText(name) and isSelectable()).performScrollTo().performClick()
+    /** Scrolling the form puts the keypad away, which covers the lower fields. */
+    private fun hideKeypad() {
+        val form = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        screen.onNode(form).performTouchInput { swipeUp() }
+        screen.waitUntil(30_000) { screen.onAllNodes(hasContentDescription("Plus")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    private fun chip(name: String) {
+        if (screen.onAllNodes(hasContentDescription("Plus")).fetchSemanticsNodes().isNotEmpty()) hideKeypad()
+        screen.onNode(hasText(name) and isSelectable()).performScrollTo().performClick()
+        screen.onNode(hasText(name) and isSelectable()).assertIsSelected()
+    }
 
     /** Creates an item in a transaction form, which is then chosen. */
     private fun addNewChip(chip: String, name: String) {
@@ -288,8 +300,8 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithContentDescription("Add transaction").performClick()
         press("12.50+3×2")
         screen.onNodeWithText("= $18.50").assertIsDisplayed()
-        screen.onNode(hasText("Food") and isSelectable()).performClick()
-        screen.onNode(hasText("Life") and isSelectable()).performScrollTo().performClick()
+        chip("Food")
+        chip("Life")
         save()
         waitFor("−$18.50")
         val added = book.ledger.transactions.last()
@@ -610,7 +622,6 @@ class ExpenseTrackerScreenTest {
             val layout = spec(ReadyLayout.BUDGETS)
             show(layout.copy(screens = layout.screens.map { if (it.id == "home") it.copy(components = home.toList() + it.components.filter { old -> old.id != "budgets" }) else it }))
         }
-        show(card)
         waitFor("Budgets")
         screen.onNodeWithText("Add budget").performClick()
         waitFor("Spending limit")

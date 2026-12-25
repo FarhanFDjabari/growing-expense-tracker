@@ -74,6 +74,7 @@
         {"id": "transaction_source", "type": "source_field"},
         {"id": "transaction_budget", "type": "budget_field"},
         {"id": "transaction_date", "type": "date_field"},
+        {"id": "transaction_kind", "type": "kind_field"},
         {"id": "transaction_notes", "type": "notes_field"}
       ]
     },
