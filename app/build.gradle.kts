@@ -17,8 +17,20 @@ android {
         minSdk = 26 // The calculation core uses java.time, which Android has from API 26.
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1"
+        versionName = "1" // The release workflow only accepts the tag v1 for this.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Set by the release workflow. Without a key, a release build is unsigned and can't be installed.
+    val keystore = System.getenv("KEYSTORE_FILE")
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "release"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
     buildFeatures { compose = true }
