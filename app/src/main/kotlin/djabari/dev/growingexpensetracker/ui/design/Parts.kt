@@ -44,11 +44,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -135,7 +138,10 @@ fun ItemRow(
             }
         }
         if (value.isNotEmpty()) {
-            Text(value, color = valueColor, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+            Text(
+                value.withLargeNumber(SpanStyle(fontSize = 0.85.em, fontWeight = FontWeight.Normal)), color = valueColor,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            )
         }
     }
 }
@@ -176,11 +182,24 @@ private fun Tile(tint: Tint, size: Dp, content: @Composable () -> Unit) {
     Box(Modifier.size(size).clip(RoundedCornerShape(Radius.tile)).background(tint.container), Alignment.Center) { content() }
 }
 
+/** The number is what is read, so everything around it, such as the symbol, steps back in the style [other]. */
+private fun String.withLargeNumber(other: SpanStyle): AnnotatedString = buildAnnotatedString {
+    append(this@withLargeNumber)
+    val first = indexOfFirst { it.isDigit() }
+    if (first < 0) return@buildAnnotatedString
+    // The sign belongs to the number, wherever the symbol is.
+    val afterSign = if (first() == '−' || first() == '+') 1 else 0
+    if (first > afterSign) addStyle(other, afterSign, first)
+    val last = indexOfLast { it.isDigit() } + 1
+    if (last < length) addStyle(other, last, length)
+}
+
 /** A large amount on one line. It gets smaller instead of being cut off, because a cut amount is a wrong amount. */
 @Composable
 fun BigAmount(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = palette.ink) {
     BasicText(
-        text, modifier, style.copy(color = color), maxLines = 1, softWrap = false,
+        text.withLargeNumber(SpanStyle(fontSize = 0.62.em, letterSpacing = 0.em)), modifier, style.copy(color = color),
+        maxLines = 1, softWrap = false,
         autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
     )
 }

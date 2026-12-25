@@ -97,8 +97,8 @@ fun NetWorthChart(
                 }
                 if (low != high) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(Space.edge)) {
-                        AxisText(stringResource(R.string.lowest, money.format(low)), Modifier.weight(1f))
-                        AxisText(stringResource(R.string.highest, money.format(high)))
+                        AxisText(stringResource(R.string.lowest, money.short(low)), Modifier.weight(1f))
+                        AxisText(stringResource(R.string.highest, money.short(high)))
                     }
                 }
             }

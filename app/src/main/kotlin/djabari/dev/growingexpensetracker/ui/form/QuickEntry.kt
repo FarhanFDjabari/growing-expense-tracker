@@ -184,7 +184,7 @@ private fun TypedAmount(typed: String, money: Money, wrong: Boolean, onKey: (Cha
         Column(Modifier.weight(1f)) {
             val shown = if (typed.isEmpty()) "0" else money.display(typed)
             BigAmount(
-                "${money.symbol} $shown", MaterialTheme.typography.displayMedium,
+                money.withSymbol(shown), MaterialTheme.typography.displayMedium,
                 Modifier.fillMaxWidth(), if (typed.isEmpty()) palette.mutedInk else palette.ink,
             )
             val below = when {

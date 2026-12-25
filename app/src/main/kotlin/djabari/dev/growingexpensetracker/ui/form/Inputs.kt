@@ -51,9 +51,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.data.SaveResult
+import djabari.dev.growingexpensetracker.ui.Money
 import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.formatted
 import java.time.Instant
@@ -71,6 +73,8 @@ internal fun TextInput(
     error: String? = null,
     keyboard: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
+    /** Set for an amount, to show its symbol and separators. */
+    money: Money? = null,
 ) {
     TextField(
         value = text,
@@ -79,6 +83,8 @@ internal fun TextInput(
         label = { Text(label) },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
+        prefix = money?.let { { Text("${it.symbol} ", color = palette.mutedInk) } },
+        visualTransformation = remember(money) { if (money != null) AmountGrouping(money) else VisualTransformation.None },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         singleLine = singleLine,
         shape = MaterialTheme.shapes.medium,
@@ -111,7 +117,7 @@ private fun inputColors() = TextFieldDefaults.colors(
 
 /** The amount of a transaction: the one thing every form is about, so it is the largest. */
 @Composable
-internal fun AmountInput(label: String, symbol: String, text: String, onChange: (String) -> Unit, error: String?) {
+internal fun AmountInput(label: String, money: Money, text: String, onChange: (String) -> Unit, error: String?) {
     TextField(
         value = text,
         onValueChange = onChange,
@@ -119,10 +125,11 @@ internal fun AmountInput(label: String, symbol: String, text: String, onChange: 
         textStyle = MaterialTheme.typography.displaySmall,
         label = { Text(label) },
         prefix = {
-            Text("$symbol ", color = palette.mutedInk, style = MaterialTheme.typography.headlineMedium)
+            Text("${money.symbol} ", color = palette.mutedInk, style = MaterialTheme.typography.headlineMedium)
         },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
+        visualTransformation = remember(money) { AmountGrouping(money) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
         shape = MaterialTheme.shapes.large,

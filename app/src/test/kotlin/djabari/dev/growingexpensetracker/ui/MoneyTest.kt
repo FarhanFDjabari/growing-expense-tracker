@@ -29,15 +29,15 @@ class MoneyTest {
     @Test
     fun `shows amounts too large for Double exactly`() {
         assertEquals("$90,071,992,547,409.93", dollars.format(9_007_199_254_740_993))
-        assertEquals("-$0.05", dollars.format(-5))
+        assertEquals("−$0.05", dollars.format(-5))
         assertEquals("¥12", yen.format(12))
     }
 
     @Test
     fun `leaves out decimals nobody uses, but never real ones`() {
-        val rupiah = Money(Settings("IDR", 2), Locale.US, hidesEmptyDecimals = true)
-        assertEquals("IDR45,000", rupiah.format(4_500_000).replace("\u00a0", ""))
-        assertEquals("IDR45,000.50", rupiah.format(4_500_050).replace("\u00a0", ""))
+        val rupiah = Money(Settings("IDR", 2), Locale.US, symbol = "Rp", hidesEmptyDecimals = true)
+        assertEquals("Rp\u00a045,000", rupiah.format(4_500_000))
+        assertEquals("−Rp\u00a045,000.50", rupiah.format(-4_500_050))
         assertEquals("$45.00", dollars.format(4500))
     }
 
@@ -46,6 +46,8 @@ class MoneyTest {
         assertEquals("1,234.5 × 3 +", dollars.display("1234.5×3+"))
         assertEquals("1.234,5", Money(Settings("EUR", 2), Locale.GERMANY).display("1234.5"))
         assertEquals("0.", dollars.display("0."))
+        assertEquals("007", dollars.grouped("007"))
+        assertEquals("1,234.5", dollars.grouped("1234,5"))
         assertEquals("3703.50", dollars.calculated("1234.5×3+"))
         assertEquals("", dollars.calculated(""))
     }

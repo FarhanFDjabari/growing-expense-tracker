@@ -206,7 +206,7 @@ class ExpenseTrackerScreenTest {
         waitFor("Spent this month")
         screen.onNodeWithText("$12.50").assertIsDisplayed()
         // The source with its balance, and the transaction.
-        screen.onAllNodes(hasText("Bank") and hasText("-$12.50")).assertCountEquals(2)
+        screen.onAllNodes(hasText("Bank") and hasText("−$12.50")).assertCountEquals(2)
         assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
     }
 
@@ -227,7 +227,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("= $18.50").assertIsDisplayed()
         screen.onNode(hasText("Food") and isSelectable()).performClick()
         save()
-        waitFor("-$18.50")
+        waitFor("−$18.50")
         val added = book.ledger.transactions.last()
         assertEquals("Cash", book.sourceNames[added.sourceId])
         assertEquals("Life", book.budgetPostNames[added.budgetPostId])

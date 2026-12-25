@@ -220,7 +220,7 @@ private fun BudgetProgress(post: BudgetPost, spent: Long, money: Money, period: 
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(12.dp)) {
             val small = MaterialTheme.typography.bodySmall
             Text(
-                stringResource(R.string.spent_of, money.format(spent), money.format(post.limit)), Modifier.weight(1f),
+                stringResource(R.string.spent_of, money.short(spent), money.short(post.limit)), Modifier.weight(1f),
                 color = palette.mutedInk, style = small,
             )
             Text(stringResource(R.string.until, period.lastDay.formatted()), color = palette.mutedInk, style = small)
@@ -315,7 +315,7 @@ fun BillList(
         val yearly = yearlySubscriptions(book)
         if (yearly > 0 && status != BillStatus.OVERDUE) {
             Text(
-                stringResource(R.string.subscriptions_cost, money.format(yearly / 12), money.format(yearly)),
+                stringResource(R.string.subscriptions_cost, money.short(yearly / 12), money.short(yearly)),
                 Modifier.padding(horizontal = Space.edge, vertical = 4.dp),
                 color = palette.mutedInk, style = MaterialTheme.typography.bodySmall,
             )
@@ -343,7 +343,7 @@ fun LoanSummary(book: Book, money: Money, label: String, link: Link? = null, onO
                     val person = book.details[loan.id]?.person.orEmpty()
                     ItemRow(
                         person, value = money.format(left),
-                        details = stringResource(R.string.left_of, money.format(loan.amount)), onClick = { onOpen(loan.id) },
+                        details = stringResource(R.string.left_of, money.short(loan.amount)), onClick = { onOpen(loan.id) },
                     ) { LetterTile(person, loan.id) }
                     if (left < loan.amount) {
                         Bar(

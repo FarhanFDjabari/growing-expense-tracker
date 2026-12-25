@@ -102,7 +102,7 @@ fun TransactionForm(
     val built = draft.build(book, money)
     Form(modifier, built, save = { store.saveDraft(it, today) }, onSaved) { wrong ->
         Items(draft.visible(items)) { field, label ->
-            TransactionField(field, label, money.symbol, draft, { draft = it }, book, store, wrong(field), direction)
+            TransactionField(field, label, money, draft, { draft = it }, book, store, wrong(field), direction)
         }
     }
 }
@@ -120,7 +120,7 @@ internal suspend fun LedgerStore.saveDraft(built: Pair<Transaction, Details>, to
 private fun TransactionField(
     field: Field,
     label: String,
-    symbol: String,
+    money: Money,
     draft: TransactionDraft,
     onChange: (TransactionDraft) -> Unit,
     book: Book,
@@ -133,7 +133,7 @@ private fun TransactionField(
     val newSource = AddNew(stringResource(R.string.new_source)) { store.addSource(it) }
     when (field) {
         Field.AMOUNT -> AmountInput(
-            label, symbol, draft.amount, { onChange(draft.copy(amount = it)) },
+            label, money, draft.amount, { onChange(draft.copy(amount = it)) },
             stringResource(R.string.amount_error).ifWrong(),
         )
         Field.DIRECTION -> Segments(
@@ -237,7 +237,7 @@ fun SourceForm(
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
                 Field.STARTING_BALANCE -> TextInput(
                     label, draft.startingBalance, { draft = draft.copy(startingBalance = it) },
-                    stringResource(R.string.balance_error).takeIf { wrong(field) }, KeyboardType.Decimal,
+                    stringResource(R.string.balance_error).takeIf { wrong(field) }, KeyboardType.Decimal, money = money,
                 )
                 else -> error("$field is not a source field")
             }
@@ -271,7 +271,7 @@ fun BudgetForm(
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
                 Field.SPENDING_LIMIT -> TextInput(
                     label, draft.limit, { draft = draft.copy(limit = it) },
-                    stringResource(R.string.amount_error).takeIf { wrong(field) }, KeyboardType.Decimal,
+                    stringResource(R.string.amount_error).takeIf { wrong(field) }, KeyboardType.Decimal, money = money,
                 )
                 Field.BUDGET_PERIOD -> Segments(
                     label,
