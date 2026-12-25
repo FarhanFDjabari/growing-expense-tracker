@@ -52,6 +52,7 @@ import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.ai.AiChat
 import djabari.dev.growingexpensetracker.ai.Gemini
 import djabari.dev.growingexpensetracker.ai.KeyVault
+import djabari.dev.growingexpensetracker.transfer.AutoBackup
 import djabari.dev.growingexpensetracker.ui.design.Panel
 import djabari.dev.growingexpensetracker.ui.design.Space
 import djabari.dev.growingexpensetracker.ui.design.palette
@@ -107,7 +108,10 @@ fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBac
 
 /** The user's data, and the AI. */
 @Composable
-fun SettingsScreen(vault: KeyVault, chat: AiChat, onExport: () -> Unit, onImport: () -> Unit, exported: Boolean?, onBack: () -> Unit) {
+fun SettingsScreen(
+    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onExport: () -> Unit, onImport: () -> Unit,
+    exported: Boolean?, onBack: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val hasKey by vault.hasKey.collectAsState()
     val state by chat.state.collectAsState()
@@ -130,6 +134,7 @@ fun SettingsScreen(vault: KeyVault, chat: AiChat, onExport: () -> Unit, onImport
                 )
             }
         }
+        BackupPanel(backup, onFolder)
         SectionHeader(stringResource(R.string.ai_settings))
         if (hasKey && !replacing) {
             Panel(stringResource(R.string.key_saved)) {
@@ -154,6 +159,39 @@ fun SettingsScreen(vault: KeyVault, chat: AiChat, onExport: () -> Unit, onImport
     }
     if (deleting) {
         Confirm(R.string.delete_conversation, R.string.delete_conversation_text, { deleting = false }, chat::deleteConversation)
+    }
+}
+
+@Composable
+private fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val state by backup.state.collectAsState()
+    val folder = state.folderName
+    Panel(stringResource(R.string.auto_backup)) {
+        val last = state.last
+        Text(
+            if (folder == null) stringResource(R.string.auto_backup_off) else stringResource(R.string.auto_backup_on, folder),
+            Modifier.padding(horizontal = Space.edge), palette.mutedInk,
+        )
+        if (folder != null) {
+            Text(
+                when {
+                    state.failed -> stringResource(R.string.auto_backup_failed)
+                    last == null -> stringResource(R.string.auto_backup_waiting)
+                    else -> stringResource(R.string.auto_backup_last, last.formatted())
+                },
+                Modifier.padding(horizontal = Space.edge, vertical = 4.dp),
+                if (state.failed) palette.danger.content else palette.mutedInk,
+            )
+        }
+        Column(Modifier.padding(horizontal = 4.dp)) {
+            TextButton(onFolder) { Text(stringResource(if (folder == null) R.string.choose_folder else R.string.change_folder)) }
+            if (folder != null) TextButton({ scope.launch { backup.turnOff() } }) { Text(stringResource(R.string.turn_off)) }
+        }
+        Text(
+            stringResource(R.string.android_backup), Modifier.padding(horizontal = Space.edge),
+            palette.mutedInk, style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

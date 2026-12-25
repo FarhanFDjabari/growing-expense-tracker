@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import calculation.BudgetCycle
 import calculation.Direction
@@ -134,7 +133,7 @@ private fun TransactionField(
     when (field) {
         Field.AMOUNT -> AmountInput(
             label, money, draft.amount, { onChange(draft.copy(amount = it)) },
-            stringResource(R.string.amount_error).ifWrong(),
+            stringResource(R.string.amount_error).ifWrong(), large = true,
         )
         Field.DIRECTION -> Segments(
             label, Direction.entries.map { it to it.text() }, draft.direction, { onChange(draft.withDirection(it)) },
@@ -235,9 +234,9 @@ fun SourceForm(
         Items(items) { field, label ->
             when (field) {
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
-                Field.STARTING_BALANCE -> TextInput(
-                    label, draft.startingBalance, { draft = draft.copy(startingBalance = it) },
-                    stringResource(R.string.balance_error).takeIf { wrong(field) }, KeyboardType.Decimal, money = money,
+                Field.STARTING_BALANCE -> AmountInput(
+                    label, money, draft.startingBalance, { draft = draft.copy(startingBalance = it) },
+                    stringResource(R.string.balance_error).takeIf { wrong(field) },
                 )
                 else -> error("$field is not a source field")
             }
@@ -269,9 +268,9 @@ fun BudgetForm(
         Items(items) { field, label ->
             when (field) {
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
-                Field.SPENDING_LIMIT -> TextInput(
-                    label, draft.limit, { draft = draft.copy(limit = it) },
-                    stringResource(R.string.amount_error).takeIf { wrong(field) }, KeyboardType.Decimal, money = money,
+                Field.SPENDING_LIMIT -> AmountInput(
+                    label, money, draft.limit, { draft = draft.copy(limit = it) },
+                    stringResource(R.string.amount_error).takeIf { wrong(field) },
                 )
                 Field.BUDGET_PERIOD -> Segments(
                     label,

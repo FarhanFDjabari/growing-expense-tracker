@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import djabari.dev.growingexpensetracker.transfer.ChosenFolder
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,10 @@ interface Documents {
     /** Returns what starts saving under a suggested name. [content] is asked for once the user has chosen a place. */
     @Composable
     fun saver(content: () -> ByteArray, onSaved: (Boolean) -> Unit): (name: String) -> Unit
+
+    /** Returns what starts choosing a folder the app may use from then on. */
+    @Composable
+    fun folder(onChosen: (folder: String) -> Unit): () -> Unit
 }
 
 /** The user chooses the file in Android's own picker, so the app needs no permission. */
@@ -48,6 +53,18 @@ object AndroidDocuments : Documents {
             if (uri != null) scope.launch { onSaved(write(context, uri, content())) }
         }
         return { launcher.launch(it) }
+    }
+
+    @Composable
+    override fun folder(onChosen: (String) -> Unit): () -> Unit {
+        val context = LocalContext.current
+        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                ChosenFolder.keepAccess(context, uri)
+                onChosen(uri.toString())
+            }
+        }
+        return { launcher.launch(null) }
     }
 
     private suspend fun read(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {

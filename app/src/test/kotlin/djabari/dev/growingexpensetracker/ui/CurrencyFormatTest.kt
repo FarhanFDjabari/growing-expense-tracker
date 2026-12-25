@@ -1,11 +1,10 @@
 package djabari.dev.growingexpensetracker.ui
 
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.text.input.TextFieldState
 import djabari.dev.growingexpensetracker.data.Settings
 import djabari.dev.growingexpensetracker.ui.form.AmountGrouping
 import java.util.Currency
 import java.util.Locale
-import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -56,28 +55,21 @@ class CurrencyFormatTest {
         }
     }
 
-    /** The cursor always lands on a real place, and every character typed is still shown. */
+    private fun Money.whileTyping(typed: String): String {
+        val field = TextFieldState(typed)
+        field.edit { with(AmountGrouping(this@whileTyping)) { transformOutput() } }
+        return field.text.toString().plain()
+    }
+
     @Test
-    fun `separators while typing keep the cursor right`() {
-        val random = Random(3)
-        listOf(english, indonesian, Locale.forLanguageTag("ar-EG"), Locale.forLanguageTag("hi-IN")).forEach { locale ->
-            val grouping = AmountGrouping(Money.of(Settings("USD", 2), locale))
-            repeat(500) {
-                val whole = List(random.nextInt(1, 12)) { random.nextInt(10) }.joinToString("")
-                val typed = listOf("", "-").random(random) + whole + listOf("", ".", ",5", ".25").random(random)
-                val shown = grouping.filter(AnnotatedString(typed))
-                val map = shown.offsetMapping
-                val places = (0..typed.length).map(map::originalToTransformed)
-                assertEquals(places.sorted().distinct(), places, "$typed ${shown.text}")
-                assertEquals(shown.text.length, places.last())
-                (0..typed.length).forEach { assertEquals(it, map.transformedToOriginal(places[it]), "$typed ${shown.text} at $it") }
-                (0..shown.text.length).forEach { assertTrue(map.transformedToOriginal(it) in 0..typed.length) }
-            }
-        }
-        val english = AmountGrouping(Money.of(Settings("USD", 2), english))
-        assertEquals("4,000,000", english.filter(AnnotatedString("4000000")).text.text)
-        assertEquals("-1,000.5", english.filter(AnnotatedString("-1000,5")).text.text)
+    fun `separators appear while typing`() {
+        val dollars = Money.of(Settings("USD", 2), english)
+        assertEquals("4,000,000", dollars.whileTyping("4000000"))
+        assertEquals("-1,000.5", dollars.whileTyping("-1000,5"))
+        assertEquals("1,000.", dollars.whileTyping("1000."))
+        assertEquals("007", dollars.whileTyping("007"))
+        assertEquals("1.000,25", Money.of(Settings("IDR", 2), indonesian).whileTyping("1000.25"))
         // Not an amount the app would accept, so nothing pretends it is one.
-        assertEquals("1,000,00", english.filter(AnnotatedString("1,000,00")).text.text)
+        listOf("", "-", "1,000,00", "1.000", "abc").forEach { assertEquals(it, dollars.whileTyping(it)) }
     }
 }

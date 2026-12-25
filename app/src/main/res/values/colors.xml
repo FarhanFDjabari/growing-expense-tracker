@@ -2,4 +2,12 @@
     <color name="launcher_background">#0C3B40</color>
     <!-- Shown before Compose draws. The same as the background in ui/design/Color.kt. -->
     <color name="window_background">#EFF3F2</color>
+    <!-- For the widget, which can't use ui/design/Color.kt. PaletteTest checks that they are the same. -->
+    <color name="widget_panel">#FFFFFF</color>
+    <color name="widget_quiet">#E3EAE8</color>
+    <color name="widget_ink">#10211F</color>
+    <color name="widget_muted">#50625E</color>
+    <color name="widget_primary">#0E5257</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_danger">#A32A18</color>
 </resources>

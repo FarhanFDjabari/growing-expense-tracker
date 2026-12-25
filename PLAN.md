@@ -30,6 +30,8 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - One currency, chosen once
 - Ready-made layouts for using the app without an API key
 - CSV export of everything, and import of that file or of a table from another app
+- Automatic backup of that CSV to a folder of the user's choice
+- A home screen widget with one budget, and a shortcut to add a transaction
 
 **Raised on the call, not confirmed for the POC**
 
@@ -84,12 +86,13 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 17. The app sets a repayment's direction from its loan: income for money lent, expense for money borrowed.
 18. A loan with repayments, or a source with transactions, can't be deleted until those are removed.
 19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
-20. When the app opens, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19.
+20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19.
 21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
 22. The currency is chosen once, before anything else, and can't be changed, because every stored amount depends on it.
 23. Marking a bill as paid from the bills list sets its date to that day, so it counts in the month and budget period it was paid in.
 24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Deleting that bill can skip it or end the subscription.
 25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes.
+26. With automatic backup on, every change updates one file per day, in the folder the user chose. The files of the last 7 days with changes are kept. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
 
 Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
 

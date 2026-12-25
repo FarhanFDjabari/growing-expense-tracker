@@ -209,7 +209,7 @@
     <string name="category_comparison">Chart by category</string>
     <string name="settings">Settings</string>
     <string name="your_data">Your data</string>
-    <string name="your_data_text">An export is one CSV file with everything: your records, budgets and layout. Keep one somewhere safe, because the app has no other copy.</string>
+    <string name="your_data_text">An export is one CSV file with everything: your records, budgets and layout. A file from the automatic backup can be imported too.</string>
     <string name="export_button">Export everything</string>
     <string name="import_file">Import a file</string>
     <string name="export_done">Saved</string>
@@ -256,6 +256,22 @@
     <string name="left_skipped">left out by its type</string>
     <string name="left_no_destination">a transfer without a second account</string>
     <string name="more">More</string>
+    <string name="auto_backup">Automatic backup</string>
+    <string name="auto_backup_off">Choose a folder, and the app keeps a copy of everything there, one file per day for the last 7 days with changes. In a folder that is synced to the cloud, a lost phone doesn\'t lose your data.</string>
+    <string name="auto_backup_on">In the folder %1$s</string>
+    <string name="auto_backup_last">Last saved: %1$s</string>
+    <string name="auto_backup_waiting">The first file is saved after you record something.</string>
+    <string name="auto_backup_failed">The backup can\'t be saved in this folder any more. Choose it again, or another one.</string>
+    <string name="auto_backup_failed_short">The automatic backup doesn\'t work any more</string>
+    <string name="check">Check</string>
+    <string name="choose_folder">Choose a folder</string>
+    <string name="change_folder">Change folder</string>
+    <string name="turn_off">Turn off</string>
+    <string name="android_backup">If backup is turned on in your phone\'s own settings, Android also keeps a copy in your Google account. Your API key is never part of any copy.</string>
+    <string name="widget_description">What is left of a budget, and a button to add a transaction</string>
+    <string name="widget_setup">What should the widget show?</string>
+    <string name="widget_month">Spent this month</string>
+    <string name="widget_empty">Open the app to start</string>
     <string name="other_date">Other date</string>
     <string name="quick_amount_error">Enter an amount above zero</string>
     <string name="delete_digit">Delete the last digit</string>
@@ -265,6 +281,10 @@
     <string name="key_add">Plus</string>
     <string name="key_point">Decimal point</string>
     <string name="subscriptions_cost">Subscriptions: %1$s a month, %2$s a year</string>
+    <plurals name="widget_per_day">
+        <item quantity="one">%1$s today, the last day</item>
+        <item quantity="other">%1$s a day for %2$d days</item>
+    </plurals>
     <plurals name="spend_per_day">
         <item quantity="one">You can spend %1$s today, the last day</item>
         <item quantity="other">You can spend %1$s a day for %2$d days</item>

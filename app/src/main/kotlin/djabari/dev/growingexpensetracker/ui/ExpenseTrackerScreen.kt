@@ -16,10 +16,13 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -29,9 +32,11 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,11 +46,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import calculation.Kind
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.ai.AiChat
@@ -64,12 +72,15 @@ import djabari.dev.growingexpensetracker.spec.ScreenSpec
 import djabari.dev.growingexpensetracker.spec.TabIcon
 import djabari.dev.growingexpensetracker.spec.TabSpec
 import djabari.dev.growingexpensetracker.spec.validate
+import djabari.dev.growingexpensetracker.transfer.AutoBackup
 import djabari.dev.growingexpensetracker.transfer.Backup
 import djabari.dev.growingexpensetracker.transfer.Csv
 import djabari.dev.growingexpensetracker.ui.design.Growth
 import djabari.dev.growingexpensetracker.ui.design.Link
 import djabari.dev.growingexpensetracker.ui.design.LocalGrowth
 import djabari.dev.growingexpensetracker.ui.design.Motion
+import djabari.dev.growingexpensetracker.ui.design.Radius
+import djabari.dev.growingexpensetracker.ui.design.Space
 import djabari.dev.growingexpensetracker.ui.design.grownFrom
 import djabari.dev.growingexpensetracker.ui.design.ignoreTouches
 import djabari.dev.growingexpensetracker.ui.design.palette
@@ -99,7 +110,10 @@ private data class Stage(val name: Name, val depth: Int) {
 @Composable
 fun ExpenseTracker(
     book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, vault: KeyVault,
-    today: LocalDate, documents: Documents = AndroidDocuments,
+    backup: AutoBackup, today: LocalDate,
+    /** Something outside the app, such as the widget, asked to add a transaction. */
+    adding: Boolean = false, onAddingShown: () -> Unit = {},
+    documents: Documents = AndroidDocuments,
 ) {
     val scope = rememberCoroutineScope()
     val assets = LocalContext.current.assets
@@ -132,6 +146,10 @@ fun ExpenseTracker(
     val openFile = documents.opener { importing = OpenedFile(it) }
     val saveFile = documents.saver({ Csv.encode(Backup.export(book, spec)) }) { exported = it }
     val export = { saveFile("expense-tracker-$today.csv") }
+
+    val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
+    val backupState by backup.state.collectAsState()
+    LaunchedEffect(adding) { if (adding) covers = arrayListOf() }
 
     // Without an interface there is nothing to cover, so the chat is the start.
     val cover = covers.lastOrNull() ?: if (spec == null) Cover.CHAT else null
@@ -180,7 +198,7 @@ fun ExpenseTracker(
                 }
                 Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
-                    vault, chat, onExport = export, onImport = openFile, exported,
+                    vault, chat, backup, chooseFolder, onExport = export, onImport = openFile, exported,
                     onBack = {
                         exported = null
                         back()
@@ -201,6 +219,8 @@ fun ExpenseTracker(
                             spec, book, remember(book.settings) { Money.of(book.settings) }, store, today, current,
                             onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                             onChat = { open(Cover.CHAT) },
+                            onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
+                            adding, onAddingShown,
                         )
                     }
                 }
@@ -245,6 +265,9 @@ private const val ADD_BUTTON = "add button"
 private fun PersonalInterface(
     spec: InterfaceSpec, book: Book, money: Money, store: LedgerStore, today: LocalDate, current: Boolean,
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onChat: () -> Unit,
+    /** Set while the automatic backup fails. */
+    onBackupSettings: (() -> Unit)?,
+    adding: Boolean, onAddingShown: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val add = stringResource(R.string.add)
@@ -282,6 +305,12 @@ private fun PersonalInterface(
         remembered = ArrayList(stops.dropLast(1) + Stop(Place.Edit(Entity.TRANSACTION, null, draft = draft), stops.last().origin))
     }
     BackHandler(current && stops.size > 1) { back() }
+    LaunchedEffect(adding, current) {
+        if (adding && current) {
+            if (place != Place.Quick) open(Place.Quick)
+            onAddingShown()
+        }
+    }
 
     val actions = ScreenActions(
         link = { id ->
@@ -303,24 +332,27 @@ private fun PersonalInterface(
         val transitions = this
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        val title = screen?.title ?: title(place)
-                        AnimatedContent(title, transitionSpec = { Motion.fade() }, label = "title") {
-                            Text(
-                                it, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = if (stops.size == 1) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                            )
-                        }
-                    },
-                    navigationIcon = { if (stops.size > 1) IconAction(R.drawable.ic_back, R.string.back, ::back) },
-                    actions = {
-                        if (place is Place.Edit && place.id != null) {
-                            IconAction(R.drawable.ic_delete, R.string.delete) { deleting = true }
-                        }
-                        IconAction(R.drawable.ic_chat, R.string.chat, onChat)
-                    },
-                )
+                Column {
+                    TopAppBar(
+                        title = {
+                            val title = screen?.title ?: title(place)
+                            AnimatedContent(title, transitionSpec = { Motion.fade() }, label = "title") {
+                                Text(
+                                    it, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = if (stops.size == 1) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                                )
+                            }
+                        },
+                        navigationIcon = { if (stops.size > 1) IconAction(R.drawable.ic_back, R.string.back, ::back) },
+                        actions = {
+                            if (place is Place.Edit && place.id != null) {
+                                IconAction(R.drawable.ic_delete, R.string.delete) { deleting = true }
+                            }
+                            IconAction(R.drawable.ic_chat, R.string.chat, onChat)
+                        },
+                    )
+                    if (onBackupSettings != null && !isForm) BackupWarning(onBackupSettings)
+                }
             },
             bottomBar = {
                 // A form that was opened gets the whole height. One that is a tab keeps the way out.
@@ -394,6 +426,21 @@ private fun PersonalInterface(
     }
     if (deleting && place is Place.Edit && place.id != null) {
         DeleteDialog(place.entity, place.id, book, store, onDeleted = ::back, onDismiss = { deleting = false })
+    }
+}
+
+@Composable
+private fun BackupWarning(onOpen: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = Space.edge, vertical = 4.dp).clip(RoundedCornerShape(Radius.control))
+            .background(palette.danger.container).padding(start = Space.edge, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.auto_backup_failed_short), Modifier.weight(1f),
+            color = palette.danger.content, style = MaterialTheme.typography.bodyMedium,
+        )
+        TextButton(onOpen) { Text(stringResource(R.string.check), color = palette.danger.content) }
     }
 }
 

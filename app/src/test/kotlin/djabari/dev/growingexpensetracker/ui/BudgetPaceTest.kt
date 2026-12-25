@@ -11,33 +11,31 @@ import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.Details
 import djabari.dev.growingexpensetracker.data.Repeat
 import djabari.dev.growingexpensetracker.data.RepeatEvery
-import djabari.dev.growingexpensetracker.data.Settings
 import java.time.LocalDate
-import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class BudgetPaceTest {
-    private val money = Money(Settings("USD", 2), Locale.US)
     private val june = DateRange(LocalDate.parse("2026-06-01"), LocalDate.parse("2026-07-01"))
     private fun day(day: Int) = LocalDate.of(2026, 6, day)
+    private fun pace(day: Int, left: Long) = BudgetPace(spent = 20_000 - left, limit = 20_000, percent = 0, june, day(day))
 
     @Test
     fun `what is left is spread over the days that are left, today included`() {
-        assertEquals(30, june.daysLeftOn(day(1)))
-        assertEquals(1, june.daysLeftOn(day(30)))
+        assertEquals(30, pace(1, 0).daysLeft)
+        assertEquals(1, pace(30, 0).daysLeft)
         // $100 for 7 days is $14.28, shown as $14.
-        assertEquals(1400, perDay(10_000, june, day(24), money))
-        assertEquals(10_000, perDay(10_000, june, day(30), money))
+        assertEquals(1400, pace(24, 10_000).perDay(100))
+        assertEquals(10_000, pace(30, 10_000).perDay(100))
         // Less than a dollar a day keeps its cents.
-        assertEquals(50, perDay(350, june, day(24), money))
-        assertEquals(0, perDay(-500, june, day(24), money))
+        assertEquals(50, pace(24, 350).perDay(100))
+        assertEquals(0, pace(24, -500).perDay(100))
     }
 
     @Test
     fun `today is on the scale of the period`() {
-        assertEquals(0.5f / 30, june.elapsedOn(day(1)))
-        assertEquals(29.5f / 30, june.elapsedOn(day(30)))
+        assertEquals(0.5f / 30, pace(1, 0).elapsed)
+        assertEquals(29.5f / 30, pace(30, 0).elapsed)
     }
 
     @Test

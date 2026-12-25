@@ -1,5 +1,6 @@
 package djabari.dev.growingexpensetracker
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,10 +19,14 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var today by mutableStateOf(LocalDate.now())
+    /** The widget or the shortcut asked to add a transaction. */
+    private var adding by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Not after turning the phone: that request was already followed.
+        if (savedInstanceState == null) adding = intent.action == ADD
         val app = application as ExpenseTrackerApp
         val store = app.store
         lifecycleScope.launch {
@@ -42,9 +47,18 @@ class MainActivity : ComponentActivity() {
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    ExpenseTracker(currentBook, store, currentInterface, app.interfaces, app.chat, app.vault, today)
+                    ExpenseTracker(currentBook, store, currentInterface, app.interfaces, app.chat, app.vault, app.backup, today, adding, { adding = false })
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ADD) adding = true
+    }
+
+    companion object {
+        const val ADD = "djabari.dev.growingexpensetracker.ADD"
     }
 }

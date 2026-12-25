@@ -59,6 +59,8 @@ import djabari.dev.growingexpensetracker.spec.ReadyLayout
 import djabari.dev.growingexpensetracker.spec.ScreenSpec
 import djabari.dev.growingexpensetracker.spec.TabIcon
 import djabari.dev.growingexpensetracker.spec.TabSpec
+import djabari.dev.growingexpensetracker.transfer.AutoBackup
+import djabari.dev.growingexpensetracker.transfer.BackupFolder
 import djabari.dev.growingexpensetracker.transfer.Csv
 import djabari.dev.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.time.LocalDate
@@ -95,6 +97,9 @@ class ExpenseTrackerScreenTest {
     private val book get() = store.book.value!!
     private val vault = FakeVault()
     private val documents = FakeDocuments()
+    private val backup = AutoBackup(
+        ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_backup", Context.MODE_PRIVATE), NoFolder,
+    )
     private val answers = ArrayDeque<AiResult>()
     private val provider = object : AiProvider {
         override suspend fun generate(request: AiRequest) = answers.removeFirst()
@@ -108,6 +113,7 @@ class ExpenseTrackerScreenTest {
     fun close() {
         chatScope.cancel()
         database.close()
+        runBlocking { backup.turnOff() }
     }
 
     /** Opens the app with [layout], after [prepare] has added data. */
@@ -124,7 +130,7 @@ class ExpenseTrackerScreenTest {
         screen.setContent {
             val book by store.book.collectAsState()
             val saved by interfaces.saved.collectAsState()
-            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, today, documents) } }
+            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, backup, today, documents = documents) } }
         }
     }
 
@@ -467,6 +473,24 @@ class ExpenseTrackerScreenTest {
     }
 
     @Test
+    fun aBackupThatFailsIsShownUntilItIsTurnedOff() {
+        start(ReadyLayout.BASIC)
+        openSettings()
+        screen.onNodeWithText("Choose a folder").performScrollTo().performClick()
+        waitFor("In the folder Documents/Money")
+        runBlocking { backup.save("anything", today) }
+        waitFor("The backup can't be saved in this folder any more. Choose it again, or another one.")
+        repeat(2) { screen.onNodeWithContentDescription("Back").performClick() }
+        screen.onNodeWithText("The automatic backup doesn't work any more").assertIsDisplayed()
+        screen.onNodeWithText("Check").performClick()
+        screen.onNodeWithText("Turn off").performScrollTo().performClick()
+        waitFor("Choose a folder")
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Spent this month")
+        screen.onNodeWithText("The automatic backup doesn't work any more").assertDoesNotExist()
+    }
+
+    @Test
     fun aFileFromAnotherAppReplacesEverythingAfterAWarning() {
         start(ReadyLayout.BASIC) {
             val bank = store.addSource("Old bank").id()
@@ -513,6 +537,15 @@ class ExpenseTrackerScreenTest {
     }
 }
 
+/** A folder that is always gone. */
+private object NoFolder : BackupFolder {
+    override suspend fun create(folder: String, name: String) = null
+    override suspend fun write(file: String, bytes: ByteArray) = false
+    override suspend fun delete(file: String) = Unit
+    override fun nameOf(folder: String) = folder
+    override fun release(folder: String) = Unit
+}
+
 /** Opens [toOpen] and keeps what is saved. */
 private class FakeDocuments : Documents {
     var toOpen = ""
@@ -526,6 +559,9 @@ private class FakeDocuments : Documents {
         saved = it to Csv.decode(content())
         onSaved(true)
     }
+
+    @Composable
+    override fun folder(onChosen: (String) -> Unit) = { onChosen("Documents/Money") }
 }
 
 private class FakeVault : KeyVault {

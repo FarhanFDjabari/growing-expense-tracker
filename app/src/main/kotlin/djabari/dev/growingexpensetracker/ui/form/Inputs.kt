@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -23,6 +25,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecureTextField
 import androidx.compose.material3.SegmentedButton
@@ -40,8 +43,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,7 +56,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.data.SaveResult
@@ -73,8 +77,6 @@ internal fun TextInput(
     error: String? = null,
     keyboard: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
-    /** Set for an amount, to show its symbol and separators. */
-    money: Money? = null,
 ) {
     TextField(
         value = text,
@@ -83,8 +85,6 @@ internal fun TextInput(
         label = { Text(label) },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
-        prefix = money?.let { { Text("${it.symbol} ", color = palette.mutedInk) } },
-        visualTransformation = remember(money) { if (money != null) AmountGrouping(money) else VisualTransformation.None },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         singleLine = singleLine,
         shape = MaterialTheme.shapes.medium,
@@ -115,25 +115,33 @@ private fun inputColors() = TextFieldDefaults.colors(
     unfocusedIndicatorColor = Color.Transparent,
 )
 
-/** The amount of a transaction: the one thing every form is about, so it is the largest. */
+/**
+ * An amount, with its symbol and separators. [large] for the one thing a form is about. [text] is only read once,
+ * because afterwards the field holds what is typed.
+ */
 @Composable
-internal fun AmountInput(label: String, money: Money, text: String, onChange: (String) -> Unit, error: String?) {
+internal fun AmountInput(label: String, money: Money, text: String, onChange: (String) -> Unit, error: String?, large: Boolean = false) {
+    val state = rememberTextFieldState(text)
+    val changed by rememberUpdatedState(onChange)
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { changed(it) } }
     TextField(
-        value = text,
-        onValueChange = onChange,
+        state = state,
         modifier = Modifier.fillMaxWidth(),
-        textStyle = MaterialTheme.typography.displaySmall,
+        textStyle = if (large) MaterialTheme.typography.displaySmall else LocalTextStyle.current,
         label = { Text(label) },
         prefix = {
-            Text("${money.symbol} ", color = palette.mutedInk, style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "${money.symbol} ", color = palette.mutedInk,
+                style = if (large) MaterialTheme.typography.headlineMedium else LocalTextStyle.current,
+            )
         },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
-        visualTransformation = remember(money) { AmountGrouping(money) },
+        outputTransformation = remember(money) { AmountGrouping(money) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        singleLine = true,
-        shape = MaterialTheme.shapes.large,
-        colors = inputColors().copy(focusedIndicatorColor = Color.Transparent),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        shape = if (large) MaterialTheme.shapes.large else MaterialTheme.shapes.medium,
+        colors = if (large) inputColors().copy(focusedIndicatorColor = Color.Transparent) else inputColors(),
     )
 }
 

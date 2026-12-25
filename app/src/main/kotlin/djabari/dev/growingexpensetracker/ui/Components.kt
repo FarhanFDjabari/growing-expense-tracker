@@ -38,8 +38,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import calculation.BudgetPost
-import calculation.DateRange
 import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
@@ -68,7 +66,6 @@ import djabari.dev.growingexpensetracker.ui.design.opens
 import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.design.rolling
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 // The display components of the catalog in SPEC_FORMAT.md. Charts are in Charts.kt.
 
@@ -177,79 +174,53 @@ private fun share(part: Long, whole: Long): Int = (part.toDouble() / whole * 100
 fun BudgetCard(
     book: Book, money: Money, label: String, today: LocalDate, budgetPostId: Long, link: Link? = null, onOpen: (Long) -> Unit,
 ) {
-    val post = book.ledger.budgets.find { it.id == budgetPostId } ?: return
-    val period = post.periodOn(today)
+    val pace = book.budgetPace(budgetPostId, today)
     Panel(label, link = link, onClick = { onOpen(budgetPostId) }) {
-        if (period == null) {
-            EmptyText(stringResource(R.string.budget_not_active))
-        } else {
-            val spent = book.ledger.budgetSpent(post.id, period, book.countLoans)
-            BudgetProgress(post, spent, money, period, today)
-        }
+        if (pace == null) EmptyText(stringResource(R.string.budget_not_active)) else BudgetProgress(pace, money)
     }
 }
 
 @Composable
-private fun BudgetProgress(post: BudgetPost, spent: Long, money: Money, period: DateRange, today: LocalDate) {
-    val percent = post.percentUsed(spent)
+private fun BudgetProgress(pace: BudgetPace, money: Money) {
     val color = when {
-        spent > post.limit -> palette.danger.content
-        percent >= 80 -> palette.warning.content
+        pace.isOver -> palette.danger.content
+        pace.percent >= 80 -> palette.warning.content
         else -> palette.primary
     }
     Column(Modifier.padding(horizontal = Space.edge)) {
-        val over = spent > post.limit
         val overBy = stringResource(R.string.over_by)
         val left = stringResource(R.string.left)
         RollingAmount(
-            post.limit - spent, { if (it < 0) overBy.format(money.format(-it)) else left.format(money.format(it)) },
-            MaterialTheme.typography.headlineSmall, Modifier.fillMaxWidth(), if (over) color else palette.ink,
+            pace.left, { if (it < 0) overBy.format(money.format(-it)) else left.format(money.format(it)) },
+            MaterialTheme.typography.headlineSmall, Modifier.fillMaxWidth(), if (pace.isOver) color else palette.ink,
         )
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
             // How far the period has come. A bar that is shorter than that is within its limit so far.
-            val elapsed = period.elapsedOn(today)
             Column(Modifier.weight(1f)) {
                 Text(
-                    stringResource(R.string.today), Modifier.align(BiasAlignment.Horizontal(elapsed * 2 - 1)),
+                    stringResource(R.string.today), Modifier.align(BiasAlignment.Horizontal(pace.elapsed * 2 - 1)),
                     color = palette.mutedInk, style = MaterialTheme.typography.labelSmall,
                 )
-                Bar(percent / 100f, color, Modifier.padding(vertical = 5.dp), marker = elapsed)
+                Bar(pace.percent / 100f, color, Modifier.padding(vertical = 5.dp), marker = pace.elapsed)
             }
-            Text("$percent%", color = color, style = MaterialTheme.typography.labelLarge)
+            Text("${pace.percent}%", color = color, style = MaterialTheme.typography.labelLarge)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(12.dp)) {
             val small = MaterialTheme.typography.bodySmall
             Text(
-                stringResource(R.string.spent_of, money.short(spent), money.short(post.limit)), Modifier.weight(1f),
+                stringResource(R.string.spent_of, money.short(pace.spent), money.short(pace.limit)), Modifier.weight(1f),
                 color = palette.mutedInk, style = small,
             )
-            Text(stringResource(R.string.until, period.lastDay.formatted()), color = palette.mutedInk, style = small)
+            Text(stringResource(R.string.until, pace.lastDay.formatted()), color = palette.mutedInk, style = small)
         }
-        val perDay = perDay(post.limit - spent, period, today, money)
+        val perDay = pace.perDay(money.whole)
         if (perDay > 0) {
-            val days = period.daysLeftOn(today)
             Text(
-                pluralStringResource(R.plurals.spend_per_day, days, money.format(perDay), days), Modifier.padding(bottom = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
+                pluralStringResource(R.plurals.spend_per_day, pace.daysLeft, money.format(perDay), pace.daysLeft),
+                Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall,
             )
         }
     }
-}
-
-private val DateRange.lastDay: LocalDate get() = endExclusive.minusDays(1)
-
-/** Including [today]. */
-internal fun DateRange.daysLeftOn(today: LocalDate): Int = ChronoUnit.DAYS.between(today, endExclusive).toInt()
-
-/** The middle of [today] as a part of the whole period, from 0 to 1. */
-internal fun DateRange.elapsedOn(today: LocalDate): Float =
-    (ChronoUnit.DAYS.between(start, today) + 0.5f) / ChronoUnit.DAYS.between(start, endExclusive)
-
-/** What can be spent each day until the period ends, rounded down, so following it never goes over the limit. */
-internal fun perDay(left: Long, period: DateRange, today: LocalDate, money: Money): Long {
-    val exact = left / period.daysLeftOn(today)
-    // Cents only matter if there is nothing else.
-    return if (exact >= money.whole) exact / money.whole * money.whole else maxOf(exact, 0)
 }
 
 /** What the open subscriptions cost in a year. */

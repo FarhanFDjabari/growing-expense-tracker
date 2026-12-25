@@ -16,12 +16,30 @@ import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.LedgerStore
 import djabari.dev.growingexpensetracker.spec.InterfaceStore
 import djabari.dev.growingexpensetracker.spec.ReadyLayout
+import djabari.dev.growingexpensetracker.transfer.AutoBackup
+import djabari.dev.growingexpensetracker.transfer.Backup
+import djabari.dev.growingexpensetracker.transfer.ChosenFolder
 import djabari.dev.growingexpensetracker.ui.read
+import djabari.dev.growingexpensetracker.widget.BudgetWidget
+import java.time.LocalDate
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ExpenseTrackerApp : Application() {
+    /** For work that must go on when a screen closes. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     private val database by lazy {
         Room.databaseBuilder<AppDatabase>(this, "expenses.db").setDriver(AndroidSQLiteDriver()).build()
     }
@@ -33,7 +51,23 @@ class ExpenseTrackerApp : Application() {
     val chat by lazy {
         val gemini = Gemini(vault::read, onTokenUse = ::logTokenUse)
         val designer = InterfaceDesigner(gemini, ReadyLayout.BASIC.read(assets))
-        AiChat(database, interfaces, designer, { store.book.value ?: Book() }, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        AiChat(database, interfaces, designer, { store.book.value ?: Book() }, scope)
+    }
+    val backup by lazy { AutoBackup(getSharedPreferences(AutoBackup.STORE, MODE_PRIVATE), ChosenFolder(this)) }
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch { store.book.filterNotNull().collectLatest { BudgetWidget.drawAll(this@ExpenseTrackerApp, it) } }
+        scope.launch {
+            // Also after a new folder was chosen. Several changes in a row become one file.
+            combine(store.book.filterNotNull(), interfaces.saved.filterNotNull(), backup.state.map { it.folderName }.distinctUntilChanged(), ::Triple)
+                .collectLatest { (book, saved, folder) ->
+                    if (folder == null || !AutoBackup.isWorthSaving(book)) return@collectLatest
+                    delay(3.seconds)
+                    // A file that was started is also finished.
+                    withContext(NonCancellable) { backup.save(Backup.export(book, saved.spec), LocalDate.now()) }
+                }
+        }
     }
 
     /** Counts only, never what was said, and only in debug builds. */

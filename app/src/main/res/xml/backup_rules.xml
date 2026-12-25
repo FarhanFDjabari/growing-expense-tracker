@@ -1,0 +1,7 @@
+<!-- For Android 11 and older. Newer versions use data_extraction_rules.xml. -->
+<full-backup-content>
+    <!-- The key only works on this phone, and the folder and widgets only exist on it. -->
+    <exclude domain="sharedpref" path="ai.xml" />
+    <exclude domain="sharedpref" path="backup.xml" />
+    <exclude domain="sharedpref" path="widgets.xml" />
+</full-backup-content>

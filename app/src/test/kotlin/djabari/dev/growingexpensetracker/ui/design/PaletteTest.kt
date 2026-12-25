@@ -1,11 +1,19 @@
 package djabari.dev.growingexpensetracker.ui.design
 
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.test.core.app.ApplicationProvider
+import djabari.dev.growingexpensetracker.R
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** WCAG AA: 4.5 for text, 3 for shapes that carry meaning. */
+@RunWith(RobolectricTestRunner::class)
 class PaletteTest {
     private fun contrast(a: Color, b: Color): Float {
         val (dark, light) = listOf(a.luminance(), b.luminance()).sorted()
@@ -44,5 +52,23 @@ class PaletteTest {
                 assertTrue(value >= 3f, "$name: bar on its track is $value")
             }
         }
+    }
+
+    /** The widget can only use color resources. */
+    @Test
+    @Config(qualifiers = "notnight")
+    fun `the widget has the same light colors`() = assertWidgetColors(LightPalette)
+
+    @Test
+    @Config(qualifiers = "night")
+    fun `the widget has the same dark colors`() = assertWidgetColors(DarkPalette)
+
+    private fun assertWidgetColors(palette: Palette) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        mapOf(
+            R.color.widget_panel to palette.panel, R.color.widget_quiet to palette.quiet, R.color.widget_ink to palette.ink,
+            R.color.widget_muted to palette.mutedInk, R.color.widget_primary to palette.primary,
+            R.color.widget_on_primary to palette.onPrimary, R.color.widget_danger to palette.danger.content,
+        ).forEach { (resource, color) -> assertEquals(color, Color(context.getColor(resource)), context.resources.getResourceName(resource)) }
     }
 }

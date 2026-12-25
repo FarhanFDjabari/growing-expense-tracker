@@ -32,7 +32,7 @@ class Money(
 
     private val symbolLast = (NumberFormat.getCurrencyInstance(locale) as? DecimalFormat)?.toPattern()
         ?.substringBefore(';')?.let { it.indexOf('¤') > it.indexOfFirst { char -> char == '0' || char == '#' } } == true
-    private val decimalMark = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    val decimalMark = DecimalFormatSymbols.getInstance(locale).decimalSeparator
 
     fun format(minor: Long): String {
         val number = NumberFormat.getNumberInstance(locale)
