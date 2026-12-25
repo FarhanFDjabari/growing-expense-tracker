@@ -257,6 +257,22 @@
     <string name="left_skipped">left out by its type</string>
     <string name="left_no_destination">a transfer without a second account</string>
     <string name="more">More</string>
+    <string name="payments_title">Payments from notifications</string>
+    <string name="payments_text">When your bank or wallet app shows a payment, this app can fill it in for you. It waits until you have checked and saved it.</string>
+    <string name="payments_row">Reads the notifications of the apps you choose, and fills in their payments for you to check.</string>
+    <string name="payments_allow">Android has to allow it first</string>
+    <string name="payments_allow_text">Android\'s permission covers every notification. This app only looks at the apps you choose next. It reads them on this phone, keeps only payments, and sends nothing anywhere.</string>
+    <string name="payments_open_settings">Open Android\'s settings</string>
+    <string name="payments_restricted">If Android calls it a restricted setting: open the app info of this app, tap the three dots, and choose “Allow restricted settings”.</string>
+    <string name="payments_apps">Read the notifications of</string>
+    <string name="payments_no_app">No app with this name</string>
+    <string name="payments_found">Payments found</string>
+    <string name="payments_none">Nothing is waiting.</string>
+    <string name="set_up">Set up</string>
+    <plurals name="payments_waiting">
+        <item quantity="one">%1$d payment to check</item>
+        <item quantity="other">%1$d payments to check</item>
+    </plurals>
     <string name="entry_edit">Edit</string>
     <string name="entry_dismiss">Dismiss</string>
     <string name="entry_saved">Saved</string>

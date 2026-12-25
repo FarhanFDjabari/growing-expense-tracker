@@ -4,6 +4,7 @@ import calculation.Direction
 import calculation.Kind
 import djabari.dev.growingexpensetracker.ai.SpokenTransaction
 import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.data.FoundPaymentRow
 import djabari.dev.growingexpensetracker.ui.Money
 import java.math.RoundingMode
 import java.text.Normalizer
@@ -28,6 +29,17 @@ fun TransactionDraft.Companion.of(spoken: SpokenTransaction, book: Book, money: 
         notes = spoken.notes.trim(),
     ).withDirection(spoken.direction).withKind(spoken.kind, book)
         .withCategoryAndUsualBudget(categoryFor(spoken, book), book, today)
+}
+
+/** Turns a payment from a notification into a form the user can check. [source] is the one used last for that app. */
+fun TransactionDraft.Companion.of(payment: FoundPaymentRow, source: Long?, book: Book, money: Money, today: LocalDate): TransactionDraft {
+    val direction = if (payment.income) Direction.INCOME else Direction.EXPENSE
+    // An app such as GoPay is often a source of the same name.
+    val known = source?.takeIf { it in book.sourceNames } ?: bestMatch(listOf(payment.appName), book.sourceNames)
+    val draft = of(
+        SpokenTransaction(payment.amount, direction, notes = payment.name.orEmpty(), date = payment.date.toString()), book, money, today,
+    )
+    return if (known == null) draft else draft.copy(sourceId = known)
 }
 
 /** What the user did before with the same words says more than any guess. */

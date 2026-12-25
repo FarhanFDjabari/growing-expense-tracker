@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,9 @@ import djabari.dev.growingexpensetracker.ai.EntryState
 import djabari.dev.growingexpensetracker.ai.KeyVault
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.LedgerStore
+import djabari.dev.growingexpensetracker.payments.InstalledApps
+import djabari.dev.growingexpensetracker.payments.PaymentAccess
+import djabari.dev.growingexpensetracker.payments.PaymentInbox
 import djabari.dev.growingexpensetracker.spec.ComponentSpec
 import djabari.dev.growingexpensetracker.spec.Entity
 import djabari.dev.growingexpensetracker.spec.InterfaceSpec
@@ -82,6 +86,7 @@ import djabari.dev.growingexpensetracker.ui.design.LocalGrowth
 import djabari.dev.growingexpensetracker.ui.design.Motion
 import djabari.dev.growingexpensetracker.ui.design.Radius
 import djabari.dev.growingexpensetracker.ui.design.Space
+import djabari.dev.growingexpensetracker.ui.design.Tint
 import djabari.dev.growingexpensetracker.ui.design.grownFrom
 import djabari.dev.growingexpensetracker.ui.design.ignoreTouches
 import djabari.dev.growingexpensetracker.ui.design.palette
@@ -97,11 +102,11 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What covers the personal interface. */
-private enum class Cover { CHAT, SETTINGS, LAYOUTS }
+private enum class Cover { CHAT, SETTINGS, LAYOUTS, PAYMENT_SETTINGS, PAYMENTS }
 
 /** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
 private data class Stage(val name: Name, val depth: Int) {
-    enum class Name { WELCOME, CURRENCY, IMPORT, LAYOUTS, SETTINGS, CHAT, CONNECT, INTERFACE }
+    enum class Name { WELCOME, CURRENCY, IMPORT, LAYOUTS, SETTINGS, CHAT, CONNECT, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
 }
 
 /**
@@ -111,10 +116,10 @@ private data class Stage(val name: Name, val depth: Int) {
 @Composable
 fun ExpenseTracker(
     book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, vault: KeyVault,
-    backup: AutoBackup, today: LocalDate,
+    backup: AutoBackup, payments: PaymentInbox, today: LocalDate,
     /** Something outside the app, such as the widget, asked to add a transaction. */
     adding: Boolean = false, onAddingShown: () -> Unit = {},
-    documents: Documents = AndroidDocuments,
+    documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps,
 ) {
     val scope = rememberCoroutineScope()
     val assets = LocalContext.current.assets
@@ -160,6 +165,12 @@ fun ExpenseTracker(
         }
     }
 
+    val editEntry = { draft: TransactionDraft, origin: EntryOrigin ->
+        covers = arrayListOf()
+        asked = Place.Edit(Entity.TRANSACTION, null, draft = draft, origin = origin)
+    }
+    val found by payments.found.collectAsState()
+
     // Without an interface there is nothing to cover, so the chat is the start.
     val cover = covers.lastOrNull() ?: if (spec == null) Cover.CHAT else null
     val stage = when {
@@ -170,6 +181,8 @@ fun ExpenseTracker(
             when (cover) {
                 Cover.LAYOUTS -> Stage.Name.LAYOUTS
                 Cover.SETTINGS -> Stage.Name.SETTINGS
+                Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
+                Cover.PAYMENTS -> Stage.Name.PAYMENTS
                 Cover.CHAT -> if (hasKey) Stage.Name.CHAT else Stage.Name.CONNECT
             },
             covers.size + 1,
@@ -207,7 +220,7 @@ fun ExpenseTracker(
                 }
                 Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
-                    vault, chat, backup, chooseFolder, onExport = export, onImport = openFile, exported,
+                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, onExport = export, onImport = openFile, exported,
                     onBack = {
                         exported = null
                         back()
@@ -215,16 +228,15 @@ fun ExpenseTracker(
                 )
                 Stage.Name.CHAT -> ChatScreen(
                     chat, spec, saved, book, store, today,
-                    onEdit = { draft, origin ->
-                        covers = arrayListOf()
-                        asked = Place.Edit(Entity.TRANSACTION, null, draft = draft, origin = origin)
-                    },
+                    onEdit = editEntry,
                     onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                     onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
                     onBack = onBack,
                 )
                 Stage.Name.CONNECT ->
                     ConnectAi(vault, onSkip = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) }, onBack = onBack)
+                Stage.Name.PAYMENT_SETTINGS -> PaymentSettingsScreen(payments, access, ::back)
+                Stage.Name.PAYMENTS -> FoundPaymentsScreen(payments, book, store, today, editEntry, ::back)
                 Stage.Name.INTERFACE -> state.SaveableStateProvider("interface") {
                     // On its way out it may already be gone, after an import without a layout.
                     if (spec != null && book.settings != null) {
@@ -232,10 +244,15 @@ fun ExpenseTracker(
                             spec, book, remember(book.settings) { Money.of(book.settings) }, store, today, current,
                             onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                             onChat = { open(Cover.CHAT) },
+                            foundPayments = found.size, onPayments = { open(Cover.PAYMENTS) },
                             onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
                             asked, onAskedShown = { asked = null },
-                            onEntered = { origin ->
+                            onEntered = { origin, source ->
                                 when (origin) {
+                                    is EntryOrigin.Payment -> scope.launch {
+                                        payments.rememberSource(origin.app, source)
+                                        payments.settle(origin.id)
+                                    }
                                     is EntryOrigin.Chat -> scope.launch { chat.settle(origin.messageId, origin.position, EntryState.SAVED) }
                                 }
                             },
@@ -286,12 +303,14 @@ private const val ADD_BUTTON = "add button"
 private fun PersonalInterface(
     spec: InterfaceSpec, book: Book, money: Money, store: LedgerStore, today: LocalDate, current: Boolean,
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onChat: () -> Unit,
+    /** How many payments wait to be checked. */
+    foundPayments: Int, onPayments: () -> Unit,
     /** Set while the automatic backup fails. */
     onBackupSettings: (() -> Unit)?,
     /** A form to open now. */
     asked: Place?, onAskedShown: () -> Unit,
     /** A filled-in transaction was saved in its form. */
-    onEntered: (EntryOrigin) -> Unit,
+    onEntered: (EntryOrigin, source: Long) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val add = stringResource(R.string.add)
@@ -321,7 +340,8 @@ private fun PersonalInterface(
         remembered = ArrayList(stops.dropLast(1))
     }
     fun formDone() {
-        (place as? Place.Edit)?.origin?.let(onEntered)
+        // The form only closes after saving, so the newest transaction is the one from this form.
+        (place as? Place.Edit)?.origin?.let { onEntered(it, store.book.value!!.ledger.transactions.maxBy { saved -> saved.id }.sourceId) }
         // A form that is a tab has nowhere to go back to, so it starts empty again.
         if (stops.size > 1) back() else formsSaved++
     }
@@ -376,7 +396,14 @@ private fun PersonalInterface(
                             IconAction(R.drawable.ic_chat, R.string.chat, onChat)
                         },
                     )
-                    if (onBackupSettings != null && !isForm) BackupWarning(onBackupSettings)
+                    if (!isForm) {
+                        if (onBackupSettings != null) {
+                            Notice(stringResource(R.string.auto_backup_failed_short), palette.danger, onBackupSettings)
+                        }
+                        if (foundPayments > 0) {
+                            Notice(pluralStringResource(R.plurals.payments_waiting, foundPayments, foundPayments), palette.selected, onPayments)
+                        }
+                    }
                 }
             },
             bottomBar = {
@@ -454,18 +481,18 @@ private fun PersonalInterface(
     }
 }
 
+/** Something that waits for the user, above every screen that isn't a form. */
 @Composable
-private fun BackupWarning(onOpen: () -> Unit) {
+private fun Notice(text: String, tint: Tint, onOpen: () -> Unit) {
     Row(
         Modifier.padding(horizontal = Space.edge, vertical = 4.dp).clip(RoundedCornerShape(Radius.control))
-            .background(palette.danger.container).padding(start = Space.edge, end = 4.dp),
+            .background(tint.container).padding(start = Space.edge, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            stringResource(R.string.auto_backup_failed_short), Modifier.weight(1f),
-            color = palette.danger.content, style = MaterialTheme.typography.bodyMedium,
+            text, Modifier.weight(1f), color = tint.content, style = MaterialTheme.typography.bodyMedium,
         )
-        TextButton(onOpen) { Text(stringResource(R.string.check), color = palette.danger.content) }
+        TextButton(onOpen) { Text(stringResource(R.string.check), color = tint.content) }
     }
 }
 

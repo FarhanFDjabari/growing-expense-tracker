@@ -48,6 +48,9 @@ import djabari.dev.growingexpensetracker.data.LedgerStore
 import djabari.dev.growingexpensetracker.data.Repeat
 import djabari.dev.growingexpensetracker.data.RepeatEvery
 import djabari.dev.growingexpensetracker.data.SaveResult
+import djabari.dev.growingexpensetracker.payments.InstalledApp
+import djabari.dev.growingexpensetracker.payments.PaymentAccess
+import djabari.dev.growingexpensetracker.payments.PaymentInbox
 import djabari.dev.growingexpensetracker.spec.ComponentSpec
 import djabari.dev.growingexpensetracker.spec.ComponentType
 import djabari.dev.growingexpensetracker.spec.Entity
@@ -100,6 +103,10 @@ class ExpenseTrackerScreenTest {
     private val backup = AutoBackup(
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_backup", Context.MODE_PRIVATE), NoFolder,
     )
+    private val payments = PaymentInbox(
+        database, ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_payments", Context.MODE_PRIVATE),
+    ) { book.settings }
+    private val access = FakeAccess()
     private val answers = ArrayDeque<AiResult>()
     private val provider = object : AiProvider {
         override suspend fun generate(request: AiRequest) = answers.removeFirst()
@@ -114,6 +121,7 @@ class ExpenseTrackerScreenTest {
         chatScope.cancel()
         database.close()
         runBlocking { backup.turnOff() }
+        payments.apps.value.forEach { payments.choose(it, false) }
     }
 
     /** Opens the app with [layout], after [prepare] has added data. */
@@ -130,7 +138,7 @@ class ExpenseTrackerScreenTest {
         screen.setContent {
             val book by store.book.collectAsState()
             val saved by interfaces.saved.collectAsState()
-            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, backup, today, documents = documents) } }
+            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, backup, payments, today, documents = documents, access = access) } }
         }
     }
 
@@ -524,6 +532,39 @@ class ExpenseTrackerScreenTest {
     }
 
     @Test
+    fun aPaymentFromANotificationIsCheckedAndSaved() {
+        start(ReadyLayout.BASIC) { store.addSource("Card") }
+        openSettings()
+        screen.onNodeWithText("Set up").performScrollTo().performClick()
+        waitFor("Android has to allow it first")
+        repeat(3) { screen.onNodeWithContentDescription("Back").performClick() }
+        access.allowed = true
+        openSettings()
+        screen.onNodeWithText("Set up").performScrollTo().performClick()
+        waitFor("Chatter")
+        screen.onNodeWithText("My Bank").performClick()
+        repeat(3) { screen.onNodeWithContentDescription("Back").performClick() }
+        runBlocking {
+            payments.received("bank", "My Bank", "You paid \$12.50 at Blue Bottle", today, 0)
+            payments.received("bank", "My Bank", "You paid \$3.00 at Kiosk", today, 1)
+            payments.received("chat", "Chatter", "I paid \$5.00 at Kiosk", today, 2)
+        }
+        waitFor("2 payments to check")
+        screen.onNodeWithText("Check").performClick()
+        waitFor("My Bank: You paid \$12.50 at Blue Bottle")
+        screen.onAllNodesWithText("Dismiss").onFirst().performScrollTo().performClick()
+        screen.waitUntil(30_000) { payments.found.value.size == 1 }
+        screen.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("Nothing is waiting.")
+        val saved = book.ledger.transactions.single()
+        assertEquals(1250, saved.amount)
+        assertEquals("Blue Bottle", book.details.getValue(saved.id).notes)
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Spent this month")
+        screen.onNodeWithText("Check").assertDoesNotExist()
+    }
+
+    @Test
     fun aFileFromAnotherAppReplacesEverythingAfterAWarning() {
         start(ReadyLayout.BASIC) {
             val bank = store.addSource("Old bank").id()
@@ -568,6 +609,13 @@ class ExpenseTrackerScreenTest {
         assertEquals(setOf(4L), book.sourceNames.keys)
         screen.onNode(hasText("Mine") and isSelectable()).assertIsDisplayed()
     }
+}
+
+private class FakeAccess : PaymentAccess {
+    var allowed = false
+    override fun isAllowed(context: Context) = allowed
+    override fun openSettings(context: Context) = Unit
+    override fun apps(context: Context) = listOf(InstalledApp("bank", "My Bank"), InstalledApp("chat", "Chatter"))
 }
 
 /** A folder that is always gone. */

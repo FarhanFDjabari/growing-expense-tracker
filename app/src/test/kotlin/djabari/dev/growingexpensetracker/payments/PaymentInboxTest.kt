@@ -1,0 +1,113 @@
+package djabari.dev.growingexpensetracker.payments
+
+import android.content.Context
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import calculation.Change
+import calculation.Direction
+import calculation.Ledger
+import calculation.Source
+import djabari.dev.growingexpensetracker.data.AppDatabase
+import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.data.Settings
+import djabari.dev.growingexpensetracker.ui.Money
+import djabari.dev.growingexpensetracker.ui.form.TransactionDraft
+import djabari.dev.growingexpensetracker.ui.form.of
+import java.time.LocalDate
+import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PaymentInboxTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val database = Room.inMemoryDatabaseBuilder<AppDatabase>(context).setDriver(AndroidSQLiteDriver()).build()
+    private val day = LocalDate.parse("2026-12-25")
+    private var settings: Settings? = Settings("IDR", 2)
+    private fun inbox() = PaymentInbox(database, context.getSharedPreferences("payments", Context.MODE_PRIVATE)) { settings }
+    private val minute = 60_000L
+    private val text = "Pembayaran Rp45.000 ke KOPI KENANGAN berhasil"
+
+    @AfterTest
+    fun close() = database.close()
+
+    private suspend fun PaymentInbox.get(text: String, time: Long = 0, app: String = "com.gojek.gopay") = received(app, "GoPay", text, day, time)
+
+    @Test
+    fun `only chosen apps are read, and only payments are kept`() = runBlocking {
+        val inbox = inbox()
+        inbox.get(text)
+        assertTrue(inbox.found.value.isEmpty())
+        inbox.choose("com.gojek.gopay", true)
+        inbox.get(text)
+        inbox.get("Your driver is here")
+        inbox.get(text, app = "com.whatsapp")
+        assertEquals(listOf("45000"), inbox.found.value.map { it.amount })
+
+        // After a restart it is still there, and so is the choice.
+        val restarted = inbox().apply { load() }
+        assertEquals(inbox.found.value, restarted.found.value)
+        assertEquals(setOf("com.gojek.gopay"), restarted.apps.value)
+        restarted.choose("com.gojek.gopay", false)
+        restarted.get("Pembayaran Rp1.000 berhasil")
+        assertEquals(1, restarted.found.value.size)
+    }
+
+    @Test
+    fun `an updated notification is one payment, the same one later is another`() = runBlocking {
+        val inbox = inbox().apply { choose("com.gojek.gopay", true) }
+        inbox.get(text)
+        inbox.get(text, time = minute)
+        assertEquals(1, inbox.found.value.size)
+        inbox.settle(inbox.found.value.single().id)
+        inbox.get(text, time = 2 * minute)
+        assertTrue(inbox.found.value.isEmpty())
+        inbox.get(text, time = 60 * minute)
+        assertEquals(1, inbox.found.value.size)
+    }
+
+    @Test
+    fun `nothing is read before there is a currency`() = runBlocking {
+        settings = null
+        val inbox = inbox().apply { choose("com.gojek.gopay", true) }
+        inbox.get(text)
+        assertTrue(inbox.found.value.isEmpty())
+    }
+
+    @Test
+    fun `the source is the one used last for that app, or has its name`() = runBlocking {
+        val inbox = inbox().apply { choose("com.gojek.gopay", true) }
+        inbox.get(text)
+        val payment = inbox.found.value.single()
+        val book = Book(
+            (Ledger.load(listOf(Source(1, 0), Source(2, 0)), emptyList(), emptyList(), emptyList()) as Change.Accepted).ledger,
+            sourceNames = mapOf(1L to "Bank", 2L to "GoPay"), settings = settings,
+        )
+        fun draft(book: Book) = TransactionDraft.of(payment, inbox.sourceOf(payment.app), book, Money(settings!!, Locale.US), day)
+        val guessed = draft(book)
+        assertEquals(2, guessed.sourceId)
+        assertEquals("45000", guessed.amount)
+        assertEquals("KOPI KENANGAN", guessed.notes)
+        assertEquals(Direction.EXPENSE, guessed.direction)
+        inbox.rememberSource(payment.app, 1)
+        assertEquals(1, draft(book).sourceId)
+        // The source was deleted, or replaced by an import.
+        assertNull(draft(book.copy(sourceNames = mapOf(5L to "Other"))).sourceId)
+    }
+
+    @Test
+    fun `knows how a currency is written`() {
+        assertContains(Currencies.marksOf("IDR"), "Rp")
+        assertContains(Currencies.marksOf("IDR"), "IDR")
+        assertContains(Currencies.marksOf("USD"), "$")
+        assertContains(Currencies.marksOf("EUR"), "€")
+    }
+}

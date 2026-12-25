@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, three ready-made layouts and the AI chat (all build order steps), 2026-12-25. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
+Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, three ready-made layouts and the AI chat (all build order steps), 2026-12-25. After those came a quick entry, motion, an automatic backup, a widget, adding transactions by chat and payments from notifications, with ideas from the open source app Cashew. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
 
 ## Idea
 
@@ -27,6 +27,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Transaction history, filtered by direction, kind, month, date, source and budget post
 - Chat onboarding, and chat to change the interface later
 - Chat to add transactions, which the user checks and saves
+- Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)
 - User brings their own AI API key (Gemini first)
 - One currency, chosen once
 - Ready-made layouts for using the app without an API key
@@ -95,6 +96,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes.
 26. With automatic backup on, every change updates one file per day, in the folder the user chose. The files of the last 7 days with changes are kept. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
 27. A transaction the AI filled in is a suggestion. It becomes a transaction only when the user saves it, and is checked like any other.
+28. Notifications are only read from apps the user chose, on the phone and with fixed rules. A payment found there is a suggestion like in rule 27. Its text is deleted once it is saved or dismissed.
 
 Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
 

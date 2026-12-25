@@ -14,6 +14,7 @@ import djabari.dev.growingexpensetracker.ai.TokenUse
 import djabari.dev.growingexpensetracker.data.AppDatabase
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.LedgerStore
+import djabari.dev.growingexpensetracker.payments.PaymentInbox
 import djabari.dev.growingexpensetracker.spec.InterfaceStore
 import djabari.dev.growingexpensetracker.spec.ReadyLayout
 import djabari.dev.growingexpensetracker.transfer.AutoBackup
@@ -54,6 +55,13 @@ class ExpenseTrackerApp : Application() {
         AiChat(database, interfaces, designer, { store.book.value ?: Book() }, scope)
     }
     val backup by lazy { AutoBackup(getSharedPreferences(AutoBackup.STORE, MODE_PRIVATE), ChosenFolder(this)) }
+
+    val payments by lazy {
+        PaymentInbox(database, getSharedPreferences(PaymentInbox.STORE, MODE_PRIVATE)) {
+            store.load()
+            store.book.value?.settings
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

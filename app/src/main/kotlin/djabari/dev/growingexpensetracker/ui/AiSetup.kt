@@ -109,7 +109,7 @@ fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBac
 /** The user's data, and the AI. */
 @Composable
 fun SettingsScreen(
-    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onExport: () -> Unit, onImport: () -> Unit,
+    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, onExport: () -> Unit, onImport: () -> Unit,
     exported: Boolean?, onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -135,6 +135,10 @@ fun SettingsScreen(
             }
         }
         BackupPanel(backup, onFolder)
+        Panel(stringResource(R.string.payments_title)) {
+            Text(stringResource(R.string.payments_row), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
+            TextButton(onPayments, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.set_up)) }
+        }
         SectionHeader(stringResource(R.string.ai_settings))
         if (hasKey && !replacing) {
             Panel(stringResource(R.string.key_saved)) {

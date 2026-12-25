@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             app.interfaces.load()
             app.chat.load()
+            app.payments.load()
         }
         lifecycleScope.launch {
             // Every time the app is opened, not only when it starts, because the day may have changed.
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    ExpenseTracker(currentBook, store, currentInterface, app.interfaces, app.chat, app.vault, app.backup, today, adding, { adding = false })
+                    ExpenseTracker(currentBook, store, currentInterface, app.interfaces, app.chat, app.vault, app.backup, app.payments, today, adding, { adding = false })
                 }
             }
         }

@@ -39,6 +39,9 @@ import java.io.Serializable
 /** Where a filled-in transaction came from, so its suggestion can be settled once it is saved. */
 sealed interface EntryOrigin : Serializable {
     data class Chat(val messageId: Long, val position: Int) : EntryOrigin
+
+    /** Found in a notification of [app]. */
+    data class Payment(val id: Long, val app: String) : EntryOrigin
 }
 
 /** A transaction someone or something filled in for the user. Nothing is recorded until they save it. */

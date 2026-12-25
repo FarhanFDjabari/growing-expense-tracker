@@ -4,6 +4,14 @@
     <!-- Only for the AI provider the user connects. Everything else works without a connection. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- To show the user a list of their apps to choose from. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ExpenseTrackerApp"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -31,6 +39,16 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+        <!-- Does nothing until the user allows it in Android's settings and chooses apps. -->
+        <service
+            android:name=".payments.PaymentListener"
+            android:exported="false"
+            android:label="@string/payments_title"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <receiver
             android:name=".widget.BudgetWidget"
             android:exported="false">

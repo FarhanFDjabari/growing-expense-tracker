@@ -106,6 +106,38 @@ data class ChatMessageRow(
     val entries: String?,
 )
 
+/** A payment found in a notification, until the user saves or dismisses it. Only on this device. Added in version 6. */
+@Entity(tableName = "found_payments")
+data class FoundPaymentRow(
+    @PrimaryKey(autoGenerate = true) val id: Long,
+    /** The package name of the app that showed it. */
+    val app: String,
+    val appName: String,
+    val text: String,
+    /** With a point as the decimal separator. */
+    val amount: String,
+    val income: Boolean,
+    /** Who was paid, or who paid. */
+    val name: String?,
+    val date: LocalDate,
+    /** In milliseconds. */
+    val time: Long,
+)
+
+@Dao
+interface PaymentDao {
+    @Query("SELECT * FROM found_payments ORDER BY time DESC, id DESC")
+    suspend fun all(): List<FoundPaymentRow>
+
+    @Query("SELECT COUNT(*) FROM found_payments WHERE app = :app AND text = :text AND time >= :since")
+    suspend fun countSince(app: String, text: String, since: Long): Int
+
+    @Insert suspend fun insert(row: FoundPaymentRow): Long
+
+    @Query("DELETE FROM found_payments WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
 /** What became of a change the AI made. */
 enum class ChangeOutcome { APPLIED, UNDONE, DECLINED }
 
@@ -199,12 +231,13 @@ interface LedgerDao {
 }
 
 @Database(
-    version = 5,
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
     ],
     entities = [
         SourceRow::class,
@@ -215,6 +248,7 @@ interface LedgerDao {
         SettingsRow::class,
         InterfaceRow::class,
         ChatMessageRow::class,
+        FoundPaymentRow::class,
     ],
 )
 @ColumnTypeConverters(DateConverter::class)
@@ -222,4 +256,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ledgerDao(): LedgerDao
     abstract fun interfaceDao(): InterfaceDao
     abstract fun chatDao(): ChatDao
+    abstract fun paymentDao(): PaymentDao
 }
