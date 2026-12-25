@@ -99,6 +99,7 @@ Several `action_button`s directly below each other are shown as tiles in a row, 
 | `filter_bar` | `filters` (required) |
 | `action_button` | `label` and `opens` (both required) |
 | `setting_switch` | `setting` (required) |
+| `data_tools` | `label` |
 
 ### Form fields
 
@@ -132,7 +133,8 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Shows the chat and the save button on forms.
 - Shows a floating button that adds a transaction, on every screen that isn't a form. It hides while an `action_button` that opens a simple transaction form is in view.
 - Shows a simple transaction form as a quick entry with its own keypad. Simple means: no `kind` other than `default`, and only the fields amount, direction, category, source, destination, budget, date and notes. The fields and labels are the ones the form lists.
-- Tapping an item in a list opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
+- Tapping something that is made of transactions shows them: a source, a category, a budget, a category in a chart, or a total of income or spending. That list has the same amount at the top, filters that start with what was tapped, and a button to edit the source, category or budget.
+- Tapping a transaction, bill or loan opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
 - `source_list`, `category_list`, `budget_card` for all posts, `bill_list` and `loan_summary` have a button that opens the built-in form to add an item, unless `opens` says otherwise.
 - Pickers can create a new item. A beginner can add their first source from the expense form.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
@@ -163,6 +165,7 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
 14. At least one form saves a transaction. Otherwise nothing could be recorded.
+15. A screen doesn't end with a `section_header`, because a heading with nothing below it looks broken. A saved interface that still has one is repaired when it is loaded: on a settings screen `data_tools` takes its place, and any other screen that is empty without it goes away.
 
 If a response fails, the app sends the errors back to the AI once. If the second response also fails, the current interface stays and the chat says the change didn't work.
 
@@ -343,7 +346,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                       "enum": [
                         "source_list", "net_worth_card", "income_expense_summary", "budget_card", "net_worth_chart",
                         "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list", "section_header",
-                        "filter_bar", "action_button", "setting_switch", "amount_field", "source_field", "category_field",
+                        "filter_bar", "action_button", "setting_switch", "data_tools", "amount_field", "source_field", "category_field",
                         "date_field", "direction_field", "kind_field", "budget_field", "destination_field", "due_date_field",
                         "repeat_field", "person_field", "loan_field", "notes_field", "name_field", "starting_balance_field",
                         "spending_limit_field", "budget_period_field", "date_range_field", "category_rules_field"

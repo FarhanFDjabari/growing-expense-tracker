@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -125,8 +126,8 @@ fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBac
 /** The user's data, and the AI. */
 @Composable
 fun SettingsScreen(
-    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, onExport: () -> Unit, onImport: () -> Unit,
-    exported: Boolean?, onBack: () -> Unit,
+    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, data: DataActions,
+    onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val hasKey by vault.hasKey.collectAsState()
@@ -137,20 +138,7 @@ fun SettingsScreen(
     var deleting by rememberSaveable { mutableStateOf(false) }
 
     BuiltInScreen(stringResource(R.string.settings), onBack) {
-        Panel(stringResource(R.string.your_data)) {
-            Text(stringResource(R.string.your_data_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
-            Column(Modifier.padding(horizontal = 4.dp)) {
-                TextButton(onExport) { Text(stringResource(R.string.export_button)) }
-                TextButton(onImport) { Text(stringResource(R.string.import_file)) }
-            }
-            if (exported != null) {
-                Text(
-                    stringResource(if (exported) R.string.export_done else R.string.export_failed),
-                    Modifier.padding(horizontal = Space.edge).semantics { liveRegion = LiveRegionMode.Polite },
-                    if (exported) palette.income.content else palette.danger.content,
-                )
-            }
-        }
+        DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
         Panel(stringResource(R.string.payments_title)) {
             Text(stringResource(R.string.payments_row), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
@@ -197,6 +185,35 @@ fun SettingsScreen(
     }
     if (deleting) {
         Confirm(R.string.delete_conversation, R.string.delete_conversation_text, { deleting = false }, chat::deleteConversation)
+    }
+}
+
+/** Export, import, and what became of the last export. */
+class DataActions(
+    val export: () -> Unit, val import: () -> Unit, val settings: () -> Unit,
+    /** Whether the last export was saved. Null if there was none. */
+    val exported: Boolean?, val onExportShown: () -> Unit,
+)
+
+/** What the user can do with everything they recorded. [onMore] opens the rest of the app's settings, where this isn't already in them. */
+@Composable
+internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? = null) {
+    val left by rememberUpdatedState(data.onExportShown)
+    DisposableEffect(Unit) { onDispose { left() } }
+    Panel(label) {
+        Text(stringResource(R.string.your_data_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
+        Column(Modifier.padding(horizontal = 4.dp)) {
+            TextButton(data.export) { Text(stringResource(R.string.export_button)) }
+            TextButton(data.import) { Text(stringResource(R.string.import_file)) }
+            if (onMore != null) TextButton(onMore) { Text(stringResource(R.string.more_settings)) }
+        }
+        if (data.exported != null) {
+            Text(
+                stringResource(if (data.exported) R.string.export_done else R.string.export_failed),
+                Modifier.padding(horizontal = Space.edge).semantics { liveRegion = LiveRegionMode.Polite },
+                if (data.exported) palette.income.content else palette.danger.content,
+            )
+        }
     }
 }
 

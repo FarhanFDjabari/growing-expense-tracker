@@ -45,10 +45,10 @@ class LedgerStore(private val database: AppDatabase) {
 
     // ---------- Settings ----------
 
-    /** Works once. Returns false, and changes nothing, if a currency was already chosen. */
+    /** [decimals] is what the phone says about the currency. Works once. Returns false, and changes nothing, if a currency was already chosen. */
     suspend fun chooseCurrency(code: String, decimals: Int): Boolean = settings { current ->
         if (current != null) return@settings null
-        Settings(code, decimals).also { dao.insert(it.toRow()) }
+        Settings(code, maxOf(decimals, Settings.LEAST_DECIMALS)).also { dao.insert(it.toRow()) }
     }
 
     /** Returns false if no currency was chosen yet. */

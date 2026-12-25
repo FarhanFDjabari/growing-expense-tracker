@@ -15,6 +15,10 @@
     <string name="sources">Sources</string>
     <string name="no_sources">No sources yet</string>
     <string name="transactions">Transactions</string>
+    <plurals name="transaction_count">
+        <item quantity="one">%1$d transaction</item>
+        <item quantity="other">%1$d transactions</item>
+    </plurals>
     <string name="no_transactions">No transactions yet</string>
     <string name="categories">Categories</string>
     <string name="no_categories">No categories yet</string>
@@ -89,6 +93,7 @@
     <string name="notes">Notes</string>
     <string name="name">Name</string>
     <string name="name_error">Enter a name</string>
+    <string name="balance">Balance</string>
     <string name="starting_balance">Starting balance</string>
     <string name="balance_error">Enter an amount without thousands separators</string>
     <string name="spending_limit">Spending limit</string>
@@ -233,6 +238,7 @@
     <string name="your_data_text">An export is one CSV file with everything: your records, budgets and layout. A file from the automatic backup can be imported too.</string>
     <string name="export_button">Export everything</string>
     <string name="import_file">Import a file</string>
+    <string name="more_settings">Backup and more settings</string>
     <string name="export_done">Saved</string>
     <string name="export_failed">The file couldn\'t be saved. Try another place.</string>
     <string name="restore_from_file">Restore from a file</string>
@@ -272,8 +278,8 @@
     <string name="next">Next</string>
     <string name="in_this_file">In this file</string>
     <string name="starting_balances">Starting balances</string>
-    <string name="starting_balances_text">Taken from the first line that says what was in each account. That line and later balance corrections aren\'t counted as income or spending. An account without such a line starts at 0. You can change this after the import by tapping the source.</string>
-    <string name="starting_balances_missing">The file doesn\'t say what was in the accounts at the start, so they start at 0. You can change this after the import by tapping the source.</string>
+    <string name="starting_balances_text">Taken from the first line that says what was in each account. That line and later balance corrections aren\'t counted as income or spending. An account without such a line starts at 0. You can change this after the import: tap the source, then the pencil.</string>
+    <string name="starting_balances_missing">The file doesn\'t say what was in the accounts at the start, so they start at 0. You can change this after the import: tap the source, then the pencil.</string>
     <string name="this_is_lost">This is deleted</string>
     <string name="export_first">Export it first</string>
     <string name="replace_everything">Delete and replace</string>

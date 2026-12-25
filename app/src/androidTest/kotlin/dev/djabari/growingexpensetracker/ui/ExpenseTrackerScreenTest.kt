@@ -328,6 +328,9 @@ class ExpenseTrackerScreenTest {
         }
         screen.onNode(hasContentDescription("Set up") and isSelectable()).performClick()
         open("Food")
+        // Its transactions first, with what they add up to.
+        waitFor("2 transactions")
+        screen.onNodeWithContentDescription("Edit category").performClick()
         screen.onNodeWithContentDescription("Delete").performClick()
         screen.onNodeWithText("2 transactions will become Uncategorized", substring = true).assertIsDisplayed()
         screen.onNodeWithText("Delete").performClick()
@@ -347,7 +350,7 @@ class ExpenseTrackerScreenTest {
             store.addDueRepeats(today)
         }
         screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
-        screen.onAllNodesWithText("+$9.00").onFirst().performClick()
+        screen.onAllNodes(hasText("+$9.00") and hasClickAction()).onFirst().performClick()
         waitFor("Edit transaction")
         screen.onNodeWithContentDescription("Delete").performClick()
         screen.onNodeWithText("Delete, keep repeating").performClick()
@@ -356,6 +359,60 @@ class ExpenseTrackerScreenTest {
         }
         val left = book.ledger.transactions.single()
         assertEquals(today.plusDays(7), book.details.getValue(left.id).repeat!!.next)
+    }
+
+    @Test
+    fun aTotalOpensWhatItIsMadeOf() {
+        start {
+            val bank = store.addSource("Bank", 10_000).id()
+            val food = store.addCategory("Food").id()
+            store.addTransaction(Transaction(0, 1_050, Direction.EXPENSE, bank, today, categoryId = food))
+            store.addTransaction(Transaction(0, 725, Direction.EXPENSE, bank, today, categoryId = food))
+            store.addTransaction(Transaction(0, 300, Direction.EXPENSE, bank, today))
+            // Neither is spending of this month.
+            store.addTransaction(Transaction(0, 9_900, Direction.EXPENSE, bank, today.minusMonths(2), categoryId = food))
+            store.addTransaction(Transaction(0, 4_400, Direction.EXPENSE, bank, today, Kind.LENT), Details(person = "Sam"))
+        }
+        screen.onNode(hasContentDescription("Charts") and isSelectable()).performClick()
+        open("Food")
+        waitFor("2 transactions")
+        screen.onNodeWithText("$17.75").assertIsDisplayed()
+        // The day adds up to the same.
+        screen.onNode(hasText("Today") and hasText("−$17.75")).assertIsDisplayed()
+        // The filters can be changed from there.
+        screen.onNodeWithText("This month").performClick()
+        screen.onAllNodesWithText("All").onLast().performClick()
+        waitFor("3 transactions")
+        screen.onNodeWithText("$116.75").assertIsDisplayed()
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Net worth over time")
+        open("Uncategorized")
+        waitFor("1 transaction")
+
+        screen.onNode(hasContentDescription("Home") and isSelectable()).performClick()
+        open("Bank")
+        waitFor("Balance · 5 transactions")
+        screen.onNodeWithContentDescription("Back").performClick()
+        open("Expenses")
+        waitFor("3 transactions")
+        screen.onNodeWithText("$20.75").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSettingsTabHasTheToolsForTheData() {
+        start(ReadyLayout.BASIC)
+        runBlocking {
+            val basic = spec(ReadyLayout.BASIC)
+            val old = ScreenSpec("set_up", "Settings", null, listOf(ComponentSpec("data", ComponentType.SECTION_HEADER, label = "Data Management")))
+            show(basic.copy(tabs = basic.tabs + TabSpec("set_up", TabIcon.SETTINGS), screens = basic.screens + old).withoutEmptyHeadings())
+        }
+        waitFor("Spent this month")
+        screen.onNode(hasContentDescription("Settings") and isSelectable()).performClick()
+        waitFor("Data Management")
+        screen.onNodeWithText("Export everything").performClick()
+        waitFor("Saved")
+        screen.onNodeWithText("Backup and more settings").performClick()
+        waitFor("Automatic backup")
     }
 
     /** Every screen of every layout, with and without data, opens and draws all of its components. */
@@ -464,6 +521,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Life").performClick()
         waitFor("$0.00 of $10.00")
         screen.onNodeWithText("Life").performClick()
+        screen.onNodeWithContentDescription("Edit budget").performClick()
         screen.onNodeWithContentDescription("Delete").performClick()
         screen.onNodeWithText("Delete").performClick()
         waitFor("Choose a budget")

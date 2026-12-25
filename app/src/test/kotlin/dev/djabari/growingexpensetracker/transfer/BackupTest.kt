@@ -169,4 +169,12 @@ class BackupTest {
         assertFalse(Backup.isBackup(Csv.read("date,amount\n1,2")!!))
         assertNotEquals(0, good.size)
     }
+
+    @Test
+    fun `a file from a phone that knew no decimals keeps its amounts and gets them`() {
+        val file = "record,id,name,amount,decimals,count_loans\nsettings,1,IDR,,0,false\nsource,1,Bank,45000,,\nsource,2,Cash,12.5,,"
+        val book = assertIs<BackupResult.Ready>(Backup.read(Csv.read(file)!!)).import.book
+        assertEquals(2, book.settings!!.decimals)
+        assertEquals(listOf(4_500_000L, 1_250L), book.ledger.sources.map { it.openingBalance })
+    }
 }

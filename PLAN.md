@@ -50,7 +50,7 @@ Four stored entities. Balances, bills, debts and net worth are calculated from t
 | Budget post | Name, accepted or excluded categories, spending limit, period (monthly or yearly), start and end dates |
 | Transaction | Amount, date, direction, kind, category, source, budget post (optional), notes; plus the fields below |
 
-The app also stores its settings: the currency, how many decimals it has, and whether loans count in totals (rule 13).
+The app also stores its settings: the currency, how many decimals it has (at least 2, whatever the phone says, because newer Android versions give currencies such as IDR none), and whether loans count in totals (rule 13).
 
 Every transaction has two separate fields:
 
@@ -149,6 +149,7 @@ Each component takes parameters, so one component covers several uses. The trans
 - Filter bar
 - Action button (opens a form or screen)
 - Setting switch (such as counting loans in totals)
+- Data tools (export, import, and the way to the automatic backup)
 
 The chat box is always reachable. The app provides it, so it is not a component the AI can place or remove.
 

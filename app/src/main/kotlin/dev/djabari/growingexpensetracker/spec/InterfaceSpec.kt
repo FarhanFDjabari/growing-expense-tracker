@@ -37,6 +37,31 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
         }
     }
 
+    /**
+     * Without headings that have nothing below them. Earlier versions accepted those, even as the only thing on a screen.
+     * On a settings screen the tools for the user's data take their place. Any other screen that is empty then goes away.
+     */
+    fun withoutEmptyHeadings(): InterfaceSpec {
+        val settings = tabs.filter { it.icon == TabIcon.SETTINGS }.map { it.screen }
+        val tidy = screens.map { screen ->
+            val kept = screen.components.dropLastWhile { it.type == ComponentType.SECTION_HEADER }
+            val heading = screen.components.lastOrNull()?.takeIf { it.type == ComponentType.SECTION_HEADER }
+            val fillsIn = heading != null && screen.id in settings && screen.form == null && kept.none { it.type == ComponentType.DATA_TOOLS }
+            screen.copy(components = if (fillsIn) kept + heading.copy(type = ComponentType.DATA_TOOLS) else kept)
+        }
+        val gone = tidy.filter { it.components.isEmpty() }.map { it.id }
+        if (gone.isEmpty()) return copy(screens = tidy)
+        return InterfaceSpec(
+            version, tabs.filter { it.screen !in gone },
+            tidy.filter { it.id !in gone }.map { screen ->
+                screen.copy(
+                    components = screen.components.filterNot { it.type == ComponentType.ACTION_BUTTON && it.opens in gone }
+                        .map { if (it.opens in gone) it.copy(opens = null) else it },
+                )
+            },
+        ).withoutEmptyHeadings()
+    }
+
     private fun mapComponents(change: (ComponentSpec) -> ComponentSpec) =
         copy(screens = screens.map { it.copy(components = it.components.map(change)) })
 

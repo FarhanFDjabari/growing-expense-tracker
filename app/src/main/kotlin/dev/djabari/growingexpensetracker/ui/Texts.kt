@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
+import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import calculation.Direction
@@ -13,8 +14,15 @@ import dev.djabari.growingexpensetracker.ui.form.usualLabel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 
 fun LocalDate.formatted(): String = format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+/** With the day of the week, and the year only if it isn't this one: "Fri, Dec 25". */
+fun LocalDate.withWeekday(today: LocalDate, locale: Locale = Locale.getDefault()): String {
+    val parts = if (year == today.year) "EEEMMMd" else "EEEMMMdy"
+    return format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, parts), locale))
+}
 
 @Composable
 fun Direction.text(): String = stringResource(
@@ -90,5 +98,6 @@ fun ComponentType.text(): String = when (this) {
     ComponentType.FILTER_BAR -> stringResource(R.string.structure_filter)
     ComponentType.ACTION_BUTTON -> stringResource(R.string.structure_button)
     ComponentType.SETTING_SWITCH -> stringResource(R.string.structure_setting)
+    ComponentType.DATA_TOOLS -> stringResource(R.string.your_data)
     else -> field().usualLabel()
 }

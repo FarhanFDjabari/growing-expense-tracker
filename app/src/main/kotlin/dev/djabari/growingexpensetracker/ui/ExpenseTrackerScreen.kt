@@ -78,6 +78,7 @@ import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.spec.SavedInterface
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
+import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.validate
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.Backup
@@ -155,6 +156,7 @@ fun ExpenseTracker(
     val openFile = documents.opener { importing = OpenedFile(it) }
     val saveFile = documents.saver({ Csv.encode(Backup.export(book, spec)) }) { exported = it }
     val export = { saveFile("expense-tracker-$today.csv") }
+    val data = DataActions(export, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
 
     val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
     val backupState by backup.state.collectAsState()
@@ -223,11 +225,7 @@ fun ExpenseTracker(
                 }
                 Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
-                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, onExport = export, onImport = openFile, exported,
-                    onBack = {
-                        exported = null
-                        back()
-                    },
+                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, ::back,
                 )
                 Stage.Name.CHAT -> ChatScreen(
                     chat, spec, saved, book, store, today,
@@ -249,7 +247,7 @@ fun ExpenseTracker(
                             onChat = { open(Cover.CHAT) },
                             foundPayments = found.size, onPayments = { open(Cover.PAYMENTS) },
                             onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
-                            asked, onAskedShown = { asked = null },
+                            data, asked, onAskedShown = { asked = null },
                             onEntered = { origin, source ->
                                 when (origin) {
                                     is EntryOrigin.Payment -> scope.launch {
@@ -285,6 +283,9 @@ private sealed interface Place : Serializable {
         val origin: EntryOrigin? = null,
     ) : Place
 
+    /** The transactions behind something that was tapped. [about] is the item, if it is one that can be edited. */
+    data class History(val filter: TransactionFilter, val about: Subject?) : Place
+
     /** What the app's own add button opens. */
     data object Quick : Place {
         private fun readResolve(): Any = Quick
@@ -310,6 +311,7 @@ private fun PersonalInterface(
     foundPayments: Int, onPayments: () -> Unit,
     /** Set while the automatic backup fails. */
     onBackupSettings: (() -> Unit)?,
+    data: DataActions,
     /** A form to open now. */
     asked: Place?, onAskedShown: () -> Unit,
     /** A filled-in transaction was saved in its form. */
@@ -342,6 +344,13 @@ private fun PersonalInterface(
         state.removeState(key(stops.lastIndex))
         remembered = ArrayList(stops.dropLast(1))
     }
+    /** Leaves the form of a deleted item, and the history that was opened for it. */
+    fun leaveDeleted(item: Subject) {
+        deleting = false
+        val left = stops.dropLast(1).filterNot { (it.place as? Place.History)?.about == item }
+        (left.size..stops.lastIndex).forEach { state.removeState(key(it)) }
+        remembered = ArrayList(left)
+    }
     fun formDone() {
         // The form only closes after saving, so the newest transaction is the one from this form.
         (place as? Place.Edit)?.origin?.let { onEntered(it, store.book.value!!.ledger.transactions.maxBy { saved -> saved.id }.sourceId) }
@@ -372,13 +381,17 @@ private fun PersonalInterface(
             open(if (form == null) Place.Edit(entity, id) else Place.Screen(form))
         },
         formOf = spec::formOf,
+        history = { filter, about -> open(Place.History(filter, about)) },
         payBill = { scope.launch { store.payBill(it, today) } },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
         adds = { spec.screen(it)?.addsQuickly() == true },
+        data = data,
     )
     val shown = Shown(key(stops.lastIndex), stops.last(), stops.size)
-    val isForm = screen == null || screen.form != null
+    val isForm = if (place is Place.Screen) screen?.form != null else place !is Place.History
+    // It has no button of its own.
+    LaunchedEffect(place) { if (place is Place.History) ownAddButton = false }
 
     val hasTabs = spec.tabs.size > 1
     // A list scrolls under the tabs. A form ends above them, because its buttons are at the bottom.
@@ -391,7 +404,7 @@ private fun PersonalInterface(
                 Column {
                     TopAppBar(
                         title = {
-                            val title = screen?.title ?: title(place)
+                            val title = screen?.title ?: if (place is Place.History) historyTitle(place.filter, place.about, book) else title(place)
                             AnimatedContent(title, transitionSpec = { Motion.fade() }, label = "title") {
                                 Text(
                                     it, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -403,6 +416,9 @@ private fun PersonalInterface(
                         actions = {
                             if (place is Place.Edit && place.id != null) {
                                 IconAction(R.drawable.ic_delete, R.string.delete) { deleting = true }
+                            }
+                            (place as? Place.History)?.about?.let { item ->
+                                IconAction(R.drawable.ic_edit, item.entity.editText()) { open(Place.Edit(item.entity, item.id)) }
                             }
                             IconAction(R.drawable.ic_chat, R.string.chat, onChat)
                         },
@@ -478,6 +494,10 @@ private fun PersonalInterface(
                             val form = aboveTabs.imePadding()
                             when (val there = visible.stop.place) {
                                 is Place.Edit -> BuiltInForm(there, book, money, store, today, ::formDone, form)
+                                is Place.History -> HistoryContent(
+                                    there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
+                                    covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
+                                ) { open(Place.Edit(Entity.TRANSACTION, it)) }
                                 Place.Quick -> QuickEntry(book, money, store, today, ::formDone, ::more, form)
                                 is Place.Screen -> {
                                     // On its way out it may already be gone from the interface.
@@ -501,7 +521,7 @@ private fun PersonalInterface(
         }
     }
     if (deleting && place is Place.Edit && place.id != null) {
-        DeleteDialog(place.entity, place.id, book, store, onDeleted = ::back, onDismiss = { deleting = false })
+        DeleteDialog(place.entity, place.id, book, store, onDeleted = { leaveDeleted(Subject(place.entity, place.id)) }, onDismiss = { deleting = false })
     }
 }
 
@@ -532,14 +552,16 @@ private fun title(place: Place) = stringResource(
     when {
         place !is Place.Edit -> R.string.add_transaction
         place.id == null -> newItemTitle(place.entity)
-        else -> when (place.entity) {
-            Entity.TRANSACTION -> R.string.edit_transaction
-            Entity.SOURCE -> R.string.edit_source
-            Entity.CATEGORY -> R.string.edit_category
-            Entity.BUDGET -> R.string.edit_budget_post
-        }
+        else -> place.entity.editText()
     },
 )
+
+private fun Entity.editText(): Int = when (this) {
+    Entity.TRANSACTION -> R.string.edit_transaction
+    Entity.SOURCE -> R.string.edit_source
+    Entity.CATEGORY -> R.string.edit_category
+    Entity.BUDGET -> R.string.edit_budget_post
+}
 
 @Composable
 private fun BuiltInForm(

@@ -51,7 +51,7 @@ First write plan: what you will add, change or remove in the interface now, usin
 - interface: plan is not empty. Build exactly that now. Don't offer to build it, do it.
 - transaction: the user tells you about money they spent, received, moved, lent or borrowed, or a bill they have to pay, and says the amount. Fill in transactions. The app shows them to the user, who checks and saves them, so never say that you saved or recorded anything. If the amount is missing, use answer and ask for it. If the message also asks for a change of the interface, fill in the transactions and say that the change needs a message of its own.
 - not_possible: plan is empty, because no part of the request can be met. Explain why in plain words and name the closest thing the app can do, if there is one. Changing or deleting something that is already recorded is not possible through the chat: the user can tap it in a list.
-- answer: the user asked something about the app, or the request is too vague to act on. A question about their own money ("How much...", "Did I...") is a request to see it: plan the component that shows it. Ask at most one clarifying question in a conversation, then build something simple. If they ask what the app can do, name the main things from the catalog. Never suggest something that isn't in the catalog: the app has no savings goals, reminders, notifications, reports or bank connection. It can export and import CSV files, but only under Settings, which the user opens at the top of this chat.
+- answer: the user asked something about the app, or the request is too vague to act on. A question about their own money ("How much...", "Did I...") is a request to see it: plan the component that shows it. Ask at most one clarifying question in a conversation, then build something simple. If they ask what the app can do, name the main things from the catalog. Never suggest something that isn't in the catalog: the app has no savings goals, reminders, notifications, reports or bank connection. It can export and import CSV files and back up automatically: data_tools puts that on a screen, and it is always under Settings at the top of this chat. Other settings, such as a theme or another currency, don't exist.
 spec is the complete interface for the result interface, and null otherwise. transactions is filled for the result transaction, and null otherwise.
 
 # Filling in transactions
@@ -73,6 +73,7 @@ spec is the complete interface for the result interface, and null otherwise. tra
 - When changing an interface, return all of it. Keep every ID, the order and the settings of everything the user didn't ask to change.
 - opens on a list already adds a button to it. Don't add an action_button for the same screen next to it.
 - For one specific source, budget or category that has no ID in the current interface, use ask_user. The app then asks the user to pick it, so this always works. Never invent an ID, and never refuse because you don't know an item.
+- A section_header needs components below it, so it is never the last one on a screen. If the catalog has nothing to put there, leave it out and say that this part isn't possible.
 - Keep tab titles to one or two short words.
 
 # Writing the message
@@ -86,7 +87,7 @@ spec is the complete interface for the result interface, and null otherwise. tra
 - Every screen has a unique id and 1 to 20 components, shown top to bottom. Component ids are unique in the whole interface.
 - Every screen must be a tab or be opened by a component through opens. opens must be the id of a screen in the interface.
 - A normal screen has form null and contains display and structure components.
-- A form screen has form set and contains only fields and section_header. The app adds the save button. Forms only add new items: tapping an item in a list already opens a complete form to edit or delete it.
+- A form screen has form set and contains only fields and section_header. The app adds the save button. Forms only add new items: tapping a transaction in a list already opens a complete form to edit or delete it. Tapping a source, category, budget, part of a chart or total already shows its transactions, with a button to edit it. So never add a screen just for that.
 - Always include at least one form screen for a transaction and a way to open it, or the user can't record anything.
 - source_list, category_list, budget_card, bill_list and loan_summary already have their own button to add an item. Sources and categories can also be created from inside a transaction form. So other forms are rarely needed.
 

@@ -36,6 +36,11 @@ fun InterfaceSpec.validate(book: Book): List<String> = buildList {
         add("The interface needs a form screen for a transaction, opened by an action_button or a tab. Otherwise the user can't record anything")
     }
 
+    // 15. A heading without anything below it looks broken
+    screens.filter { it.components.lastOrNull()?.type == ComponentType.SECTION_HEADER }.forEach {
+        add("Screen '${it.id}' ends with the section_header '${it.components.last().id}'. Put what it is about below it, or leave it out")
+    }
+
     screens.forEach { screen ->
         screen.components.forEach { addAll(problemsWith(it, book)) }
         addAll(if (screen.form == null) problemsWithNormalScreen(screen) else problemsWithForm(screen, screen.form))

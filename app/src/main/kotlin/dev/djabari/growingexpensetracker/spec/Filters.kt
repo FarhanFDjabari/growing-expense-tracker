@@ -35,12 +35,34 @@ data class TransactionFilter(
     /** Also matches transfers into this source. */
     val sourceId: Long? = null,
     val budgetPostId: Long? = null,
+    /** [UNCATEGORIZED] is what has none. */
     val categoryId: Long? = null,
     val limit: Int? = null,
+    /** The first and last day. They replace [period] for what has dates of its own, such as a budget. */
+    val from: LocalDate? = null,
+    val until: LocalDate? = null,
+    /** Only what the totals of income and spending count, so a list adds up to the total it explains. */
+    val onlyCounted: Boolean = false,
+    /** Whether those totals count loans. */
+    val countLoans: Boolean = false,
 ) : Serializable {
+    /** The same transactions by day. */
+    fun days(ledger: Ledger, today: LocalDate): List<Day> {
+        val all = copy(limit = null).apply(ledger, today)
+        val shown = if (limit == null) all else all.take(limit)
+        // The limit may end in the middle of a day.
+        val incomplete = all.getOrNull(shown.size)?.date
+        return shown.groupBy { it.date }.map { (date, transactions) ->
+            Day(date, transactions, if (date == incomplete) null else transactions.sumOrNull())
+        }
+    }
+
+    /** Transfers never have one, so there is nothing missing. */
+    private val Transaction.hasNoCategory get() = categoryId == null && direction != Direction.TRANSFER
+
     /** Newest first. */
     fun apply(ledger: Ledger, today: LocalDate): List<Transaction> {
-        val range = period.range(today)
+        val range = if (from != null && until != null) DateRange(from, until.plusDays(1)) else period.range(today)
         return ledger.transactions
             .filter {
                 (range == null || it.date in range) &&
@@ -48,9 +70,23 @@ data class TransactionFilter(
                     (kind == null || it.kind == kind) &&
                     (sourceId == null || it.sourceId == sourceId || it.toSourceId == sourceId) &&
                     (budgetPostId == null || it.budgetPostId == budgetPostId) &&
-                    (categoryId == null || it.categoryId == categoryId)
+                    (categoryId == null || it.categoryId == categoryId || (categoryId == UNCATEGORIZED && it.hasNoCategory)) &&
+                    (!onlyCounted || ledger.counts(it, countLoans))
             }
             .sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
             .let { if (limit == null) it else it.take(limit) }
     }
+
+    companion object {
+        /** Real IDs start at 1. */
+        const val UNCATEGORIZED = 0L
+    }
 }
+
+/** The [transactions] of one day in a list. [total] is null if there is nothing to add up, or if some of the day isn't in the list. */
+class Day(val date: LocalDate, val transactions: List<Transaction>, val total: Long?)
+
+/** What came in minus what went out. Like in the rows, transfers have no sign, and unpaid bills haven't happened yet. */
+fun List<Transaction>.sumOrNull(): Long? =
+    filter { it.paid && it.direction != Direction.TRANSFER }.takeIf { it.isNotEmpty() }
+        ?.sumOf { if (it.direction == Direction.INCOME) it.amount else -it.amount }

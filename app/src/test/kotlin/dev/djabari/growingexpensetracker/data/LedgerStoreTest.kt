@@ -216,15 +216,16 @@ class LedgerStoreTest {
         assertTrue(store.chooseCurrency("JPY", 0))
         assertEquals(false, store.chooseCurrency("USD", 2))
         assertTrue(store.setCountLoansInTotals(true))
-        assertEquals(Settings("JPY", 0, countLoansInTotals = true), book.settings)
+        assertEquals(Settings("JPY", 2, countLoansInTotals = true), book.settings)
         assertSame(book, reloaded())
     }
 
-    @Test
-    fun `data from version 1 is kept`() = runBlocking {
+    /** What the app makes of a database of an older [version] that holds what [fill] puts in it. */
+    private suspend fun updatedFrom(version: Int, fill: (SQLiteDatabase) -> Unit): Book {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase("old.db")
         val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
-        val schema = JSONObject(File("schemas/${AppDatabase::class.qualifiedName}/1.json").readText())
+        val schema = JSONObject(File("schemas/${AppDatabase::class.qualifiedName}/$version.json").readText())
             .getJSONObject("database")
         SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
             val tables = schema.getJSONArray("entities")
@@ -234,16 +235,40 @@ class LedgerStoreTest {
             }
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
-            old.execSQL("INSERT INTO sources (id, name, openingBalance) VALUES (3, 'Bank', 500)")
-            old.execSQL(
-                "INSERT INTO transactions (id, amount, direction, kind, sourceId, date, paid, notes) " +
-                    "VALUES (7, 120, 'EXPENSE', 'DEFAULT', 3, '2026-12-24', 1, 'Lunch')",
-            )
-            old.version = 1
+            fill(old)
+            old.version = version
         }
         val updated = Room.databaseBuilder<AppDatabase>(context, "old.db").setDriver(AndroidSQLiteDriver()).build()
-        val migrated = LedgerStore(updated).run { load(); this.book.value!! }
-        updated.close()
+        return LedgerStore(updated).run { load(); this.book.value!! }.also { updated.close() }
+    }
+
+    private fun SQLiteDatabase.addLunch() {
+        execSQL("INSERT INTO sources (id, name, openingBalance) VALUES (3, 'Bank', 500)")
+        execSQL(
+            "INSERT INTO transactions (id, amount, direction, kind, sourceId, date, paid, notes) " +
+                "VALUES (7, 120, 'EXPENSE', 'DEFAULT', 3, '2026-12-24', 1, 'Lunch')",
+        )
+    }
+
+    @Test
+    fun `a currency stored without decimals gets them, and every amount keeps its value`() = runBlocking {
+        fun SQLiteDatabase.fill(decimals: Int) {
+            addLunch()
+            execSQL("INSERT INTO budget_posts (id, name, spendingLimit, startDate, cycle, rule) VALUES (4, 'Life', 900, '2026-12-01', 'MONTHLY', 'EVERY')")
+            execSQL("INSERT INTO settings (id, currency, decimals, countLoansInTotals) VALUES (1, 'IDR', $decimals, 1)")
+        }
+        val rupiah = updatedFrom(6) { it.fill(decimals = 0) }
+        assertEquals(Settings("IDR", 2, countLoansInTotals = true), rupiah.settings)
+        assertEquals(38_000, rupiah.ledger.balance(3))
+        assertEquals(90_000, rupiah.ledger.budgets.single().limit)
+        assertEquals(12_000, rupiah.ledger.transactions.single().amount)
+        // Already had them.
+        assertEquals(380, updatedFrom(6) { it.fill(decimals = 2) }.ledger.balance(3))
+    }
+
+    @Test
+    fun `data from version 1 is kept`() = runBlocking {
+        val migrated = updatedFrom(1) { it.addLunch() }
         assertEquals(380, migrated.ledger.balance(3))
         assertEquals(Details("Lunch"), migrated.details[7])
         assertNull(migrated.settings)

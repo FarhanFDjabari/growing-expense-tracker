@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Radius
@@ -62,7 +61,7 @@ fun CurrencyScreen(onChoose: (code: String, decimals: Int) -> Unit) {
     }
 
     Scaffold(topBar = { TopAppBar({ Text(stringResource(R.string.choose_currency), style = MaterialTheme.typography.headlineMedium) }) }) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = Space.edge)) {
             TextInput(stringResource(R.string.search), search, { search = it })
             LazyColumn(Modifier.padding(top = Space.gap).clip(RoundedCornerShape(topStart = Radius.panel, topEnd = Radius.panel))) {
                 itemsIndexed(found, key = { _, it -> it.currencyCode }) { index, currency ->

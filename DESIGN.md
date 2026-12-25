@@ -58,6 +58,7 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 - **The number stands out.** The symbol is smaller and apart from it: "Rp 61,193,000", not "IDR61,193,000".
 - **The symbol people use.** If the phone's language only knows a code, the symbol from the currency's own country is used. There is one currency in the app, so nothing can be mixed up.
 - **No empty decimals** where nobody uses them, such as in IDR. Real cents are always shown.
+- **A day adds up.** Each day in a transaction list has its sum next to it: what came in minus what went out, in the rows below. Transfers and unpaid bills aren't in it. If a list ends in the middle of a day, that day has no sum.
 - **Separators** follow the phone's language, and appear while typing too.
 - **Exact where it matters.** What a component is about is always exact. An amount that only explains another one is rounded from a million on: "Rp 3.02M of Rp 4M".
 - **Negative** amounts have a real minus sign in front of the symbol.
@@ -65,6 +66,7 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 ## Space and shape
 
 - 16 from the screen edge and inside panels, 12 between panels.
+- What scrolls sideways goes from edge to edge, and the 16 scroll with it. `ChipRow` is the only row of chips.
 - Corners: 24 for panels, 16 for buttons and inputs, 12 for tiles, round for chips and bars.
 - No shadows. Panels stand out through color alone, and the only outlines are between the segments of a switch.
 - Everything that can be tapped is at least 44 high.

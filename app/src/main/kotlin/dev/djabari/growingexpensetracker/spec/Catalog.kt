@@ -97,6 +97,10 @@ enum class ComponentType(
             "counts in income, spending and budgets.",
         setOf(SETTING), setOf(SETTING),
     ),
+    DATA_TOOLS(
+        "Buttons to export everything to a file, import a file, and open the app's own settings with the automatic " +
+            "backup. Use when the user wants to manage, back up, export or import their data, or wants a settings screen.",
+    ),
 
     // Form fields
     AMOUNT_FIELD("The amount.", fieldOf = setOf(Entity.TRANSACTION), mustBeShown = true),

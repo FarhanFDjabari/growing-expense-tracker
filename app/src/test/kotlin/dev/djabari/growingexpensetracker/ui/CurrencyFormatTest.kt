@@ -3,6 +3,7 @@ package dev.djabari.growingexpensetracker.ui
 import androidx.compose.foundation.text.input.TextFieldState
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.ui.form.AmountGrouping
+import java.time.LocalDate
 import java.util.Currency
 import java.util.Locale
 import kotlin.test.Test
@@ -30,6 +31,24 @@ class CurrencyFormatTest {
         assertEquals("−RM 12,345.00", shown("MYR", 2, english))
         // Its own symbol is Arabic, which would change the reading direction.
         assertEquals("−AED 12,345.00", shown("AED", 2, english))
+    }
+
+    @Test
+    fun `cents that exist are always shown`() {
+        val rupiah = Money.of(Settings("IDR", 2), indonesian)
+        assertEquals("Rp 1.234.567,89", rupiah.format(123_456_789).plain())
+        assertEquals("Rp 45.000", rupiah.format(4_500_000).plain())
+        assertEquals(123_456_789L, rupiah.parse("1234567,89"))
+        assertEquals("1.234,5", rupiah.display("1234.5"))
+    }
+
+    @Test
+    fun `a day has its weekday, and its year only if that isn't clear`() {
+        val today = LocalDate.parse("2026-12-26")
+        assertEquals("Fri, Dec 25", LocalDate.parse("2026-12-25").withWeekday(today, english))
+        assertEquals("Wed, Dec 31, 2025", LocalDate.parse("2025-12-31").withWeekday(today, english))
+        assertEquals("Jum, 25 Des", LocalDate.parse("2026-12-25").withWeekday(today, indonesian))
+        Locale.getAvailableLocales().forEach { today.withWeekday(LocalDate.parse("2020-01-01"), it) }
     }
 
     @Test

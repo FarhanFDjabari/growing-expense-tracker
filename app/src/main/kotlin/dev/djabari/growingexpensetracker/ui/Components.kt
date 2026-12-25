@@ -36,7 +36,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
@@ -45,6 +47,7 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.spec.BillStatus
+import dev.djabari.growingexpensetracker.spec.Day
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.ui.design.Bar
@@ -120,9 +123,10 @@ fun IncomeExpenseSummary(
     link: Link? = null,
     period: Period = Period.THIS_MONTH,
     direction: Direction? = null,
+    onOpen: (Direction) -> Unit,
 ) {
     fun total(wanted: Direction) = book.ledger.total(wanted, period.range(today), book.countLoans)
-    Panel(label, link = link) {
+    Panel(label, link = link, onClick = direction?.let { { onOpen(it) } }) {
         if (direction != null) {
             RollingAmount(
                 total(direction), money::format, MaterialTheme.typography.displaySmall,
@@ -133,15 +137,16 @@ fun IncomeExpenseSummary(
         }
         val income = total(Direction.INCOME)
         val expenses = total(Direction.EXPENSE)
-        Row(Modifier.padding(horizontal = Space.edge, vertical = 4.dp), Arrangement.spacedBy(Space.edge)) {
-            Side(stringResource(R.string.income), income, money, Direction.INCOME, Modifier.weight(1f))
-            Side(stringResource(R.string.expenses), expenses, money, Direction.EXPENSE, Modifier.weight(1f))
+        // Each side reaches a little further than its text, so a touch on it looks right.
+        Row(Modifier.padding(horizontal = Space.edge - SIDE_MARGIN)) {
+            Side(stringResource(R.string.income), income, money, Direction.INCOME, Modifier.weight(1f)) { onOpen(Direction.INCOME) }
+            Side(stringResource(R.string.expenses), expenses, money, Direction.EXPENSE, Modifier.weight(1f)) { onOpen(Direction.EXPENSE) }
         }
         if (income > 0) {
             val spent = share(expenses, income)
             Bar(
                 spent / 100f, if (expenses > income) palette.danger.content else palette.primary,
-                Modifier.padding(start = Space.edge, end = Space.edge, top = 10.dp),
+                Modifier.padding(start = Space.edge, end = Space.edge, top = 6.dp),
             )
             Text(
                 stringResource(R.string.income_spent, spent), Modifier.padding(horizontal = Space.edge).padding(top = 6.dp),
@@ -151,9 +156,11 @@ fun IncomeExpenseSummary(
     }
 }
 
+private val SIDE_MARGIN = 8.dp
+
 @Composable
-private fun Side(name: String, amount: Long, money: Money, direction: Direction, modifier: Modifier) {
-    Column(modifier.semantics(mergeDescendants = true) {}) {
+private fun Side(name: String, amount: Long, money: Money, direction: Direction, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.opens(RoundedCornerShape(Radius.tile), onClick = onClick).padding(horizontal = SIDE_MARGIN, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val income = direction == Direction.INCOME
             Icon(
@@ -358,32 +365,61 @@ fun LazyListScope.transactionList(
     today: LocalDate,
     filter: TransactionFilter = TransactionFilter(),
     link: Link? = null,
+    /** Nothing comes after it. Then the day at the top stays in view while its rows scroll. */
+    isLast: Boolean = false,
     onOpen: (Long) -> Unit,
 ) {
-    val days = filter.apply(book.ledger, today).groupBy { it.date }
+    val days = filter.days(book.ledger, today)
     item(key = id) {
-        PanelHeader(label ?: stringResource(R.string.transactions), link, Modifier.padding(horizontal = 4.dp))
-        if (days.isEmpty()) Panel(label = null) { EmptyText(stringResource(R.string.no_transactions)) }
-    }
-    days.forEach { (date, transactions) ->
-        item(key = "$id-$date") {
-            Text(
-                when (date) {
-                    today -> stringResource(R.string.today)
-                    today.minusDays(1) -> stringResource(R.string.yesterday)
-                    else -> date.formatted()
-                },
-                Modifier.animateItem().padding(start = 4.dp, top = 4.dp, bottom = 6.dp),
-                color = palette.mutedInk, style = MaterialTheme.typography.labelLarge,
-            )
+        Column(Modifier.padding(horizontal = Space.edge)) {
+            if (label != NO_LABEL) PanelHeader(label ?: stringResource(R.string.transactions), link, Modifier.padding(horizontal = 4.dp))
+            if (days.isEmpty()) Panel(label = null) { EmptyText(stringResource(R.string.no_transactions)) }
         }
+    }
+    days.forEach { day ->
+        val transactions = day.transactions
+        if (isLast) stickyHeader(key = "$id-${day.date}") { DayHeader(day, money, today, Modifier.animateItem()) }
+        else item(key = "$id-${day.date}") { DayHeader(day, money, today, Modifier.animateItem()) }
         itemsIndexed(transactions, key = { _, it -> "$id-${it.id}" }) { index, transaction ->
             val first = index == 0
             val last = index == transactions.lastIndex
             Box(
-                Modifier.animateItem().padding(bottom = if (last) Space.gap else 0.dp).clip(groupedShape(first, last)).background(palette.panel)
+                Modifier.animateItem().padding(horizontal = Space.edge).padding(bottom = if (last) Space.gap else 0.dp).clip(groupedShape(first, last)).background(palette.panel)
                     .padding(top = if (first) 4.dp else 0.dp, bottom = if (last) 4.dp else 0.dp),
             ) { TransactionRow(transaction, book, money) { onOpen(transaction.id) } }
+        }
+    }
+}
+
+/** For a list whose screen already says what it is. */
+internal const val NO_LABEL = ""
+
+/** The day on the left and what it added up to on the right, in line with the amounts below it. */
+@Composable
+private fun DayHeader(day: Day, money: Money, today: LocalDate, modifier: Modifier) {
+    val date = remember(day.date, today) { day.date.withWeekday(today) }
+    val name = when (day.date) {
+        today -> stringResource(R.string.today)
+        today.minusDays(1) -> stringResource(R.string.yesterday)
+        else -> null
+    }
+    Row(
+        // Rows pass behind it while it stays at the top.
+        modifier.fillMaxWidth().background(palette.background).semantics(true) { heading() }
+            .padding(start = Space.edge + 4.dp, end = Space.edge * 2, top = 6.dp, bottom = 8.dp),
+        Arrangement.spacedBy(8.dp),
+    ) {
+        Text(name ?: date, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleSmall)
+        Text(
+            if (name != null) date else "", Modifier.weight(1f).alignByBaseline(), color = palette.mutedInk,
+            style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        val total = day.total
+        if (total != null) {
+            Text(
+                (if (total > 0) "+" else "") + money.format(total), Modifier.alignByBaseline(),
+                color = if (total > 0) palette.income.content else palette.ink, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+            )
         }
     }
 }

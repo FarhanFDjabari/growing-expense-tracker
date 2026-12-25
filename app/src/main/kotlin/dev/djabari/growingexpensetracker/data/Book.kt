@@ -51,11 +51,19 @@ data class Book(
 data class Settings(
     /** ISO code, such as USD. Can't be changed, because every stored amount depends on it. */
     val currency: String,
-    /** How many decimals an amount has. The smallest unit of USD is a cent, so 2. */
+    /** How many decimals an amount has. The smallest unit of USD is a cent, so 2. Never fewer than [LEAST_DECIMALS]. */
     val decimals: Int,
     /** Whether lent, borrowed and repaid money counts in income, spending and budgets. */
     val countLoansInTotals: Boolean = false,
-)
+) {
+    companion object {
+        /**
+         * Whatever the phone says about the currency. Android's list changes: it gave IDR 2 decimals for years, and
+         * newer versions give it none, although banks still count them. Without them a balance could never be exact.
+         */
+        const val LEAST_DECIMALS = 2
+    }
+}
 
 /** What the app keeps about a transaction besides the fields used for calculations. */
 data class Details(

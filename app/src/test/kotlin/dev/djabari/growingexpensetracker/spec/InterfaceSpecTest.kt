@@ -124,7 +124,7 @@ class InterfaceSpecTest {
         wrong(spec(card).let { it.copy(screens = it.screens + it.screens[0].copy(id = "lost", components = spec(card.replace("\"a\"", "\"b\"")).screens[0].components)) }, "'lost' can't be reached")
         // 5
         wrong(spec("""{"id":"a","type":"net_worth_card","period":"this_month"}"""), "doesn't have the parameter period")
-        wrong(spec("""{"id":"a","type":"section_header"}"""), "needs the parameter label")
+        wrong(spec("""{"id":"b","type":"section_header"},$card"""), "needs the parameter label")
         // 6
         wrong(spec(amount), "is a form field")
         wrong(withForm("""$amount,$source,{"id":"x","type":"net_worth_chart"}"""), "can't contain net_worth_chart")
@@ -157,6 +157,9 @@ class InterfaceSpecTest {
         assertEquals(emptyList(), spec("""{"id":"a","type":"budget_card","budget":"budget_7"}""").validate(book))
         // 14
         wrong(spec(card).let { it.copy(tabs = it.tabs.take(1), screens = it.screens.take(1)) }, "can't record anything")
+        // 15
+        wrong(spec("""{"id":"a","type":"section_header","label":"Data"}"""), "ends with the section_header 'a'")
+        wrong(withForm("""$amount,$source,{"id":"x","type":"section_header","label":"More"}"""), "ends with the section_header 'x'")
     }
 
     @Test
@@ -165,6 +168,28 @@ class InterfaceSpecTest {
         val picked = asking.withItem("a", Parameter.BUDGET, ItemRef.Item(Entity.BUDGET, 7))
         assertEquals(picked, picked.withoutDeletedItems(book))
         assertEquals(asking, picked.withoutDeletedItems(Book()))
+    }
+
+    @Test
+    fun `a saved screen with only a heading gets something below it, or goes away`() {
+        val heading = """{"id":"a","type":"section_header","label":"Data Management"}"""
+        val tools = """{"id":"a","type":"data_tools","label":"Data Management"}"""
+        val card = """{"id":"n","type":"net_worth_card"}"""
+        fun settings(home: String) = spec(home).let { it.copy(tabs = listOf(it.tabs[0].copy(icon = TabIcon.SETTINGS), it.tabs[1])) }
+        assertEquals(settings(tools), settings(heading).withoutEmptyHeadings())
+        assertEquals(settings("$card,$tools"), settings("$card,$heading").withoutEmptyHeadings())
+        assertEquals(spec(card), spec("$card,$heading").withoutEmptyHeadings())
+
+        // Not a settings screen, so the tab and whatever opens it go, too.
+        val both = spec(heading).let { it.copy(tabs = it.tabs.reversed()) }
+        assertEquals(listOf("record"), both.withoutEmptyHeadings().screens.map { it.id })
+        val button = """{"id":"b","type":"action_button","label":"Open","opens":"empty"}"""
+        val linked = """{"id":"n","type":"net_worth_card","opens":"empty"}"""
+        val empty = spec(heading).screens[0].copy(id = "empty")
+        fun opening(home: String) = spec(home).let { it.copy(screens = it.screens + empty) }
+        assertEquals(spec(card), opening("$linked,$button").withoutEmptyHeadings())
+        assertEquals(emptyList(), opening("$linked,$button").withoutEmptyHeadings().validate(book))
+        ReadyLayout.entries.map(::layout).forEach { assertEquals(it, it.withoutEmptyHeadings()) }
     }
 
     private fun spec(home: String) = InterfaceSpec.parse(

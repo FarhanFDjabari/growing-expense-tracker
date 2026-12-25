@@ -55,6 +55,10 @@ public class Ledger private constructor(
     public fun total(direction: Direction, range: DateRange? = null, includeLoans: Boolean = false): Long =
         dated(range).sumExact { it.inTotal(direction, includeLoans) }
 
+    /** Whether [total] counts this transaction as income or spending. */
+    public fun counts(transaction: Transaction, includeLoans: Boolean = false): Boolean =
+        transaction.inTotal(transaction.direction, includeLoans) != 0L
+
     /** Income or spending per category. The null key is Uncategorized. Adds up to [total]. */
     public fun totalByCategory(
         direction: Direction,

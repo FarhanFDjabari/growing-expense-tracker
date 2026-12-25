@@ -3,7 +3,6 @@ package dev.djabari.growingexpensetracker.ui.form
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyHorizontalStaggeredGri
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -57,6 +55,8 @@ import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
+import dev.djabari.growingexpensetracker.ui.design.Chip
+import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
@@ -131,7 +131,7 @@ fun QuickEntry(
                         val fitting = book.ledger.budgets.filter { it.rule.accepts(draft.categoryId) && it.periodOn(draft.date) != null }
                         if (fitting.isNotEmpty()) {
                             Labelled(label) {
-                                Chips {
+                                ChipRow {
                                     fitting.forEach { post ->
                                         val chosen = post.id == draft.budgetPostId
                                         Chip(book.budgetPostNames.getValue(post.id), chosen) {
@@ -272,7 +272,7 @@ private fun Categories(book: Book, direction: Direction, selected: Long?, store:
 
 @Composable
 private fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerStore, onSelect: (Long) -> Unit) {
-    Chips {
+    ChipRow {
         names.forEach { (id, name) -> Chip(name, id == selected, { LetterTile(name, id, 28.dp) }) { onSelect(id) } }
         NewChip(stringResource(R.string.new_source), { store.addSource(it) }, onSelect)
     }
@@ -282,7 +282,7 @@ private fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerStor
 private fun Dates(date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val yesterday = today.minusDays(1)
-    Chips {
+    ChipRow {
         Chip(stringResource(R.string.today), date == today) { onChange(today) }
         Chip(stringResource(R.string.yesterday), date == yesterday) { onChange(yesterday) }
         val other = date != today && date != yesterday
@@ -292,25 +292,6 @@ private fun Dates(date: LocalDate, today: LocalDate, onChange: (LocalDate) -> Un
         ) { choosing = true }
     }
     if (choosing) CalendarDialog(date, onChange, { choosing = false })
-}
-
-/** Chips next to each other. More than fit can be scrolled. */
-@Composable
-private fun Chips(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.edge), Arrangement.spacedBy(8.dp)) { content() }
-}
-
-@Composable
-private fun Chip(name: String, selected: Boolean, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    Row(
-        Modifier.height(44.dp).clip(CircleShape).background(if (selected) palette.selected.container else palette.panel)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .padding(start = if (leading == null) 16.dp else 8.dp, end = 16.dp),
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-        leading?.invoke()
-        Text(name, color = if (selected) palette.selected.content else palette.ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-    }
 }
 
 /** Creates an item by name, which is then chosen. */

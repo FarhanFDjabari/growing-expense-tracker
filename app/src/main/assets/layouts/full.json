@@ -60,7 +60,8 @@
         {"id": "all_sources", "type": "source_list", "label": "Sources", "opens": "add_source"},
         {"id": "all_categories", "type": "category_list", "label": "Categories", "opens": "add_category"},
         {"id": "settings_header", "type": "section_header", "label": "Settings"},
-        {"id": "count_loans", "type": "setting_switch", "setting": "count_loans_in_totals"}
+        {"id": "count_loans", "type": "setting_switch", "setting": "count_loans_in_totals"},
+        {"id": "data", "type": "data_tools"}
       ]
     },
     {

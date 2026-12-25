@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -124,7 +125,7 @@ fun ChatScreen(
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()) {
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Space.edge), list,
+                Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(horizontal = Space.edge, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(Space.gap, Alignment.Bottom),
             ) {
                 if (state.messages.isEmpty() && !state.working) {

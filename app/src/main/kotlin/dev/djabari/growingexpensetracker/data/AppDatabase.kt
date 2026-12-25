@@ -12,9 +12,13 @@ import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.Update
 import androidx.room3.Upsert
+import androidx.room3.migration.AutoMigrationSpec
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import calculation.BudgetCycle
 import calculation.Direction
 import calculation.Kind
+import calculation.Ledger
 import java.time.LocalDate
 
 // Balances, totals, debts and net worth are never stored. calculation.Ledger works them out.
@@ -234,14 +238,31 @@ interface LedgerDao {
     suspend fun deleteTransaction(id: Long)
 }
 
+/**
+ * On newer phones a currency such as IDR was stored without decimals, so cents couldn't be recorded. Every amount
+ * keeps its value: 45000 becomes 45000.00.
+ */
+class AddDecimals : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) {
+        val amounts = listOf("sources" to "openingBalance", "budget_posts" to "spendingLimit", "transactions" to "amount")
+        suspend fun exists(query: String) = connection.prepare("SELECT EXISTS ($query)").use { it.step() && it.getLong(0) == 1L }
+        if (!exists("SELECT 1 FROM settings WHERE decimals = 0")) return
+        // An amount this large would be more than the Ledger accepts, and then nothing could be opened anymore.
+        if (amounts.any { (table, column) -> exists("SELECT 1 FROM $table WHERE abs($column) > ${Ledger.MAX_AMOUNT / 100}") }) return
+        amounts.forEach { (table, column) -> connection.execSQL("UPDATE $table SET $column = $column * 100") }
+        connection.execSQL("UPDATE settings SET decimals = 2")
+    }
+}
+
 @Database(
-    version = 6,
+    version = 7,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7, spec = AddDecimals::class),
     ],
     entities = [
         SourceRow::class,

@@ -59,6 +59,8 @@ class ScreenActions(
     val addLink: (Entity, startKind: Kind?) -> Link,
     /** Opens the complete built-in form. Without an id it adds a new item. */
     val edit: (Entity, id: Long?) -> Unit,
+    /** Shows the transactions that match, and lets the user edit the item they are about. */
+    val history: (TransactionFilter, about: Subject?) -> Unit,
     val payBill: (id: Long) -> Unit,
     val setCountLoans: (Boolean) -> Unit,
     /** The answer to an `ask_user` parameter. */
@@ -67,6 +69,7 @@ class ScreenActions(
     val formOf: (Entity) -> String?,
     /** Whether this screen adds an ordinary transaction, like the app's own add button. */
     val adds: (screenId: String) -> Boolean,
+    val data: DataActions,
 )
 
 /** Shows a normal screen of the interface spec. The spec is valid, so nothing it needs is missing. */
@@ -100,11 +103,11 @@ fun ScreenContent(
     LazyColumn(
         modifier.fillMaxSize(), list,
         // The last row can be scrolled above the add button.
-        contentPadding = PaddingValues(start = Space.edge, end = Space.edge, top = 4.dp, bottom = 88.dp + covered),
+        contentPadding = PaddingValues(top = 8.dp, bottom = LIST_END + covered),
     ) {
-        // The rows of a list touch each other, so every other item brings its own gap.
+        // The rows of a list touch each other and chips scroll to the edges, so every item brings its own space.
         fun part(key: String, content: @Composable () -> Unit) =
-            item(key) { Box(Modifier.animateItem().padding(bottom = Space.gap)) { content() } }
+            item(key) { Box(Modifier.animateItem().padding(start = Space.edge, end = Space.edge, bottom = Space.gap)) { content() } }
 
         groups.forEach { group ->
             val component = group.first()
@@ -117,18 +120,23 @@ fun ScreenContent(
                 component.type == ComponentType.TRANSACTION_LIST -> transactionList(
                     component.id, book, money, component.label, today,
                     if (hasFilterBar) filter else component.filter(),
-                    component.opens?.let(actions.link),
+                    component.opens?.let(actions.link), isLast = group === groups.last(),
                 ) { actions.edit(Entity.TRANSACTION, it) }
                 component.type == ComponentType.BUDGET_CARD ->
                     budgetCards(component, book, money, today, actions, offered, ::part)
-                component.type == ComponentType.FILTER_BAR -> part(component.id) {
-                    FilterBar(book, filter, { filter = it }, component.filters.orEmpty().distinct())
+                component.type == ComponentType.FILTER_BAR -> item(component.id) {
+                    Box(Modifier.animateItem().padding(bottom = Space.gap)) {
+                        FilterBar(book, filter, { filter = it }, types = component.filters.orEmpty().distinct())
+                    }
                 }
                 else -> part(component.id) { Component(component, book, money, today, actions, offered) }
             }
         }
     }
 }
+
+/** So the last row can be scrolled above the add button. */
+internal val LIST_END = 88.dp
 
 /** Action buttons directly below each other are shown together. Every other component is on its own. */
 private fun List<ComponentSpec>.groupActions(): List<List<ComponentSpec>> {
@@ -160,11 +168,15 @@ private fun Component(
 
     when (component.type) {
         ComponentType.SOURCE_LIST ->
-            SourceList(book, money, label(R.string.sources), link, component.limit, edit(Entity.SOURCE))
+            SourceList(book, money, label(R.string.sources), link, component.limit) {
+                actions.history(TransactionFilter(sourceId = it), Subject(Entity.SOURCE, it))
+            }
         ComponentType.NET_WORTH_CARD -> NetWorthCard(book, money, label(R.string.net_worth), today, link)
         ComponentType.INCOME_EXPENSE_SUMMARY -> {
             val period = component.period ?: Period.THIS_MONTH
-            IncomeExpenseSummary(book, money, component.label ?: period.text(), today, link, period, component.direction)
+            IncomeExpenseSummary(book, money, component.label ?: period.text(), today, link, period, component.direction) {
+                actions.history(book.counted(TransactionFilter(period, direction = it)), null)
+            }
         }
         ComponentType.NET_WORTH_CHART -> NetWorthChart(
             book, money, label(R.string.net_worth_chart), today, link, component.period ?: Period.LAST_6_MONTHS,
@@ -175,7 +187,10 @@ private fun Component(
             val usual = stringResource(if (direction == Direction.INCOME) R.string.income else R.string.expenses)
             CategoryChart(
                 book, money, component.label ?: "$usual · ${period.text()}", today, link, period, direction,
-            )
+            ) { category ->
+                val filter = TransactionFilter(period, direction, categoryId = category ?: TransactionFilter.UNCATEGORIZED)
+                actions.history(book.counted(filter), category?.let { Subject(Entity.CATEGORY, it) })
+            }
         }
         ComponentType.BILL_LIST -> BillList(
             book, money, label(R.string.bills), today, link, component.status ?: BillStatus.ALL, component.limit,
@@ -183,14 +198,20 @@ private fun Component(
         )
         ComponentType.LOAN_SUMMARY ->
             LoanSummary(book, money, label(R.string.loans), link, edit(Entity.TRANSACTION))
-        ComponentType.CATEGORY_LIST -> CategoryList(book, label(R.string.categories), link, edit(Entity.CATEGORY))
+        ComponentType.CATEGORY_LIST -> CategoryList(book, label(R.string.categories), link) {
+            actions.history(TransactionFilter(categoryId = it), Subject(Entity.CATEGORY, it))
+        }
         ComponentType.SECTION_HEADER -> SectionHeader(component.label!!)
         ComponentType.ACTION_BUTTON -> ActionButton(component.label!!, link!!.actionIcon, link.open)
         // The only setting there is.
         ComponentType.SETTING_SWITCH -> CountLoansSwitch(book, actions.setCountLoans)
+        ComponentType.DATA_TOOLS -> DataPanel(label(R.string.your_data), actions.data, actions.data.settings)
         else -> error("${component.type} is shown elsewhere")
     }
 }
+
+/** The transactions that a total from this [filter] is made of. */
+private fun Book.counted(filter: TransactionFilter) = filter.copy(onlyCounted = true, countLoans = settings?.countLoansInTotals == true)
 
 /** For a list without a link of its own. No link if a button on the same screen already adds the same. */
 private fun ScreenActions.addItem(entity: Entity, offered: Set<String>): Link? {
@@ -204,7 +225,11 @@ private fun budgetCards(
     part: (key: String, content: @Composable () -> Unit) -> Unit,
 ) {
     val link = component.opens?.let(actions.link)
-    val open: (Long) -> Unit = { actions.edit(Entity.BUDGET, it) }
+    val open: (Long) -> Unit = { id ->
+        val period = book.budgetPace(id, today)?.period
+        val filter = TransactionFilter(budgetPostId = id, from = period?.start, until = period?.endExclusive?.minusDays(1))
+        actions.history(book.counted(filter), Subject(Entity.BUDGET, id))
+    }
     val chosen = component.budget as? ItemRef.Item
     if (chosen != null) {
         part(component.id) {

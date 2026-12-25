@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -47,6 +49,7 @@ import dev.djabari.growingexpensetracker.ui.design.Link
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.filling
+import dev.djabari.growingexpensetracker.ui.design.opens
 import dev.djabari.growingexpensetracker.ui.design.palette
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -167,7 +170,7 @@ private fun DrawScope.drawTrend(positions: List<Offset>, color: Color, width: Fl
     drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-/** Income or spending per category in [period], the largest first. */
+/** Income or spending per category in [period], the largest first. [onOpen] gets null for what has no category. */
 @Composable
 fun CategoryChart(
     book: Book,
@@ -177,6 +180,7 @@ fun CategoryChart(
     link: Link? = null,
     period: Period = Period.THIS_MONTH,
     direction: Direction = Direction.EXPENSE,
+    onOpen: (categoryId: Long?) -> Unit,
 ) {
     val totals = book.ledger
         .totalByCategory(direction, period.range(today), book.settings?.countLoansInTotals == true)
@@ -186,14 +190,19 @@ fun CategoryChart(
         val sum = totals.sumOf { it.second.toDouble() }
         totals.forEach { (categoryId, amount) ->
             val name = categoryId?.let { book.categoryNames[it] } ?: stringResource(R.string.uncategorized)
-            ItemRow(
-                name, value = money.format(amount),
-                details = stringResource(R.string.share, (amount / sum * 100).roundToInt()),
-            ) { if (categoryId != null) LetterTile(name, categoryId) else IconTile(R.drawable.ic_budget) }
-            Bar(
-                amount.toFloat() / totals.first().second, palette.primary,
-                Modifier.padding(start = 68.dp, end = Space.edge, bottom = 8.dp), height = 8.dp,
-            )
+            // The bar belongs to the row, so both open it.
+            key(categoryId) {
+                Column(Modifier.opens(RectangleShape) { onOpen(categoryId) }) {
+                    ItemRow(
+                        name, value = money.format(amount),
+                        details = stringResource(R.string.share, (amount / sum * 100).roundToInt()),
+                    ) { if (categoryId != null) LetterTile(name, categoryId) else IconTile(R.drawable.ic_budget) }
+                    Bar(
+                        amount.toFloat() / totals.first().second, palette.primary,
+                        Modifier.padding(start = 68.dp, end = Space.edge, bottom = 8.dp), height = 8.dp,
+                    )
+                }
+            }
         }
     }
 }

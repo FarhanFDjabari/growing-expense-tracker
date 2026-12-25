@@ -177,7 +177,7 @@ object Backup {
             if (settingsRow.id() > VERSION) return BackupResult.Broken(BackupResult.Problem.TOO_NEW)
             val settings = Settings(
                 settingsRow.need("name") { it.takeIf { code -> code.length == 3 && isCurrency(code) } },
-                settingsRow.need("decimals") { it.toIntOrNull()?.takeIf { n -> n in 0..4 } },
+                settingsRow.need("decimals") { it.toIntOrNull()?.takeIf { n -> n in 0..4 }?.coerceAtLeast(Settings.LEAST_DECIMALS) },
                 settingsRow.flag("count_loans"),
             )
 

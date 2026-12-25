@@ -2,7 +2,6 @@ package dev.djabari.growingexpensetracker.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +38,8 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.FilterType
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.ui.design.Chip
+import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.opens
@@ -62,23 +59,28 @@ fun SectionHeader(label: String) {
 
 /** Controls the transaction list on the same screen. */
 @Composable
-fun FilterBar(book: Book, filter: TransactionFilter, onChange: (TransactionFilter) -> Unit, types: List<FilterType> = FilterType.entries) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+fun FilterBar(
+    book: Book, filter: TransactionFilter, onChange: (TransactionFilter) -> Unit, modifier: Modifier = Modifier,
+    types: List<FilterType> = FilterType.entries,
+) {
+    ChipRow(modifier) {
         types.forEach { type ->
             when (type) {
                 FilterType.DATE -> FilterMenu(
                     stringResource(R.string.date),
                     (Period.entries - Period.ALL_TIME).map { it to it.text() },
                     filter.period.takeIf { it != Period.ALL_TIME },
-                ) { onChange(filter.copy(period = it ?: Period.ALL_TIME)) }
+                    other = if (filter.from != null && filter.until != null) "${filter.from.formatted()} – ${filter.until.formatted()}" else null,
+                ) { onChange(filter.copy(period = it ?: Period.ALL_TIME, from = null, until = null)) }
                 FilterType.DIRECTION -> FilterMenu(
                     stringResource(R.string.direction), Direction.entries.map { it to it.text() }, filter.direction,
-                ) { onChange(filter.copy(direction = it)) }
+                ) { onChange(filter.copy(direction = it, onlyCounted = filter.onlyCounted && it != Direction.TRANSFER)) }
                 FilterType.KIND -> FilterMenu(
                     stringResource(R.string.kind), Kind.entries.map { it to it.text() }, filter.kind,
-                ) { onChange(filter.copy(kind = it)) }
+                ) { onChange(filter.copy(kind = it, onlyCounted = filter.onlyCounted && it == null)) }
                 FilterType.CATEGORY -> FilterMenu(
-                    stringResource(R.string.category), book.categoryNames.toList(), filter.categoryId,
+                    stringResource(R.string.category), 
+                    book.categoryNames.toList() + (TransactionFilter.UNCATEGORIZED to stringResource(R.string.uncategorized)), filter.categoryId,
                 ) { onChange(filter.copy(categoryId = it)) }
                 FilterType.SOURCE -> FilterMenu(
                     stringResource(R.string.source), book.sourceNames.toList(), filter.sourceId,
@@ -92,17 +94,19 @@ fun FilterBar(book: Book, filter: TransactionFilter, onChange: (TransactionFilte
 }
 
 @Composable
-private fun <T : Any> FilterMenu(label: String, options: List<Pair<T, String>>, selected: T?, onSelect: (T?) -> Unit) {
+private fun <T : Any> FilterMenu(
+    label: String, options: List<Pair<T, String>>, selected: T?,
+    /** What is chosen now, if it isn't one of [options]. */
+    other: String? = null,
+    onSelect: (T?) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
-    val selectedText = options.find { it.first == selected }?.second
+    val selectedText = other ?: options.find { it.first == selected }?.second
     Box {
-        FilterChip(
-            selected != null, { open = true }, { Text(selectedText ?: label) },
-            shape = CircleShape,
-            trailingIcon = { Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp)) },
-            colors = FilterChipDefaults.filterChipColors(containerColor = palette.panel, labelColor = palette.ink),
-            border = null,
-        )
+        Chip(
+            selectedText ?: label, selectedText != null, role = Role.DropdownList,
+            trailing = { Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp), palette.mutedInk) },
+        ) { open = true }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.all)) }, {
                 onSelect(null)
