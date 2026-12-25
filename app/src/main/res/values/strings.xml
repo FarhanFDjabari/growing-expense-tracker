@@ -56,6 +56,7 @@
     <string name="every_month">Every month</string>
     <string name="every_year">Every year</string>
     <string name="repeats">Repeats</string>
+    <string name="does_not_repeat">Doesn\'t repeat</string>
     <string name="stop_repeating">Stop repeating</string>
     <string name="not_newest">To change or stop the repeats, open the newest transaction of this series.</string>
     <string name="uncategorized">Uncategorized</string>

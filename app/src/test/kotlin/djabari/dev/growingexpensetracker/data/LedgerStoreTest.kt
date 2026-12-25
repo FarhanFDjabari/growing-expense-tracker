@@ -278,6 +278,50 @@ class LedgerStoreTest {
     }
 
     @Test
+    fun `paying a subscription adds the next bill, once`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val january = store.addTransaction(
+            Transaction(0, 1_299, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(notes = "Films", repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        // Time alone adds nothing, however late it is.
+        store.addDueRepeats(day.plusYears(1))
+        assertEquals(1, book.ledger.transactions.size)
+
+        store.payBill(january, day.plusDays(2))
+        repeat(2) { store.payBill(january, day.plusDays(2)) }
+        val february = book.ledger.transactions.last()
+        assertEquals(2, book.ledger.transactions.size)
+        assertEquals("2027-02-28", february.dueDate.toString())
+        assertEquals(false, february.paid)
+        assertEquals("Films", book.details.getValue(february.id).notes)
+        assertEquals(-1_299, book.ledger.balance(bank))
+
+        // Through the form, and back on the original day.
+        store.updateTransaction(february.copy(paid = true), book.details.getValue(february.id))
+        assertEquals("2027-03-31", book.ledger.transactions.last().dueDate.toString())
+        assertEquals(1, book.details.values.count { it.repeat != null })
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a subscription bill can be skipped, or end the subscription`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val january = store.addTransaction(
+            Transaction(0, 1_299, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        assertTrue(book.canKeepRepeating(january))
+        store.deleteTransaction(january, keepRepeating = true)
+        val february = book.ledger.transactions.single()
+        assertEquals("2027-02-28", february.dueDate.toString())
+
+        store.deleteTransaction(february.id)
+        assertTrue(book.ledger.transactions.isEmpty())
+        assertSame(book, reloaded())
+    }
+
+    @Test
     fun `ids are not used again after a delete`() = runBlocking {
         val first = store.addSource("Old").id()
         store.deleteSource(first)

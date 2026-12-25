@@ -7,6 +7,7 @@ import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.Details
 import djabari.dev.growingexpensetracker.data.Repeat
 import djabari.dev.growingexpensetracker.data.RepeatEvery
+import djabari.dev.growingexpensetracker.data.repeats
 import djabari.dev.growingexpensetracker.ui.Money
 import java.io.Serializable
 import java.time.LocalDate
@@ -69,7 +70,7 @@ data class TransactionDraft(
         val needed = buildList {
             if (direction == Direction.TRANSFER) add(Field.DESTINATION)
             if (isBill) add(Field.DUE_DATE)
-            if (kind == Kind.REPEATING) add(Field.REPEAT)
+            if (kind.repeats) add(Field.REPEAT)
             if (kind == Kind.LENT || kind == Kind.BORROWED) add(Field.PERSON)
             if (kind == Kind.REPAYMENT) add(Field.LOAN)
         }
@@ -120,12 +121,16 @@ data class TransactionDraft(
 
     /** Keeps the schedule already saved, unless the user changed what it depends on. */
     private fun repeat(book: Book): Repeat? {
-        if (kind != Kind.REPEATING || repeatEvery == null) return null
-        val saved = book.details[id]?.repeat ?: return Repeat.startingOn(date, repeatEvery)
-        val savedDate = book.ledger.transactions.first { it.id == id }.date
-        val firstMoved = date != savedDate && savedDate == saved.start
-        val keep = saved.every == repeatEvery && !firstMoved && date < saved.next
-        return if (keep) saved else Repeat.startingOn(date, repeatEvery)
+        if (!kind.repeats || repeatEvery == null) return null
+        // A subscription repeats by when it has to be paid, not by when it was entered.
+        val day = if (kind == Kind.SUBSCRIPTION) dueDate else date
+        val restarted = Repeat.startingOn(day, repeatEvery)
+        val saved = book.details[id]?.repeat ?: return restarted
+        val before = book.ledger.transactions.first { it.id == id }
+        val dayBefore = if (before.kind == Kind.SUBSCRIPTION) before.dueDate else before.date
+        val firstMoved = day != dayBefore && dayBefore == saved.start
+        val keep = before.kind == kind && saved.every == repeatEvery && !firstMoved && day < saved.next
+        return if (keep) saved else restarted
     }
 
     companion object {
@@ -146,7 +151,7 @@ data class TransactionDraft(
                 dueDate = transaction.dueDate ?: transaction.date,
                 paid = transaction.paid && transaction.dueDate != null,
                 // An older transaction of a series has no schedule, and saving it must not start one.
-                repeatEvery = if (transaction.kind == Kind.REPEATING) details.repeat?.every else RepeatEvery.MONTH,
+                repeatEvery = if (transaction.kind.repeats) details.repeat?.every else RepeatEvery.MONTH,
                 person = details.person.orEmpty(),
                 notes = details.notes,
             )

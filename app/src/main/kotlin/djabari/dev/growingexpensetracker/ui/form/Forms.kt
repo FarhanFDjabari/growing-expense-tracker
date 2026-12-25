@@ -191,15 +191,18 @@ private fun TransactionField(
 
 @Composable
 private fun RepeatField(label: String, draft: TransactionDraft, onChange: (TransactionDraft) -> Unit, book: Book) {
-    val alreadyRepeating = book.ledger.transactions.any { it.id == draft.id && it.kind == Kind.REPEATING }
-    if (alreadyRepeating && book.details[draft.id]?.repeat == null) {
+    val saved = book.ledger.transactions.find { it.id == draft.id && it.kind == draft.kind }
+    val hasSchedule = book.details[draft.id]?.repeat != null
+    // The schedule is with a newer one. An unpaid subscription without a schedule can still get one.
+    if (saved != null && !hasSchedule && saved.paid) {
         Text(stringResource(R.string.not_newest), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     val options = RepeatEvery.entries.map { it to it.text() }
+    val none = stringResource(if (hasSchedule) R.string.stop_repeating else R.string.does_not_repeat)
     Choice<RepeatEvery?>(
         label,
-        if (alreadyRepeating) options + (null to stringResource(R.string.stop_repeating)) else options,
+        if (saved != null) options + (null to none) else options,
         draft.repeatEvery,
         { onChange(draft.copy(repeatEvery = it)) },
     )

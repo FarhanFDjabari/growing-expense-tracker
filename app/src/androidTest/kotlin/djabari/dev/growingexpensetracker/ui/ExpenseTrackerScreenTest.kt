@@ -219,6 +219,21 @@ class ExpenseTrackerScreenTest {
     }
 
     @Test
+    fun payingASubscriptionShowsTheNextBill() {
+        start { store.addSource("Bank") }
+        open("Add transaction")
+        type("Amount", "12.99")
+        choose("Kind", "Subscription")
+        screen.onNodeWithText("Every month").performScrollTo().assertIsDisplayed()
+        save()
+        waitFor("Net worth")
+        screen.onNode(hasText("Bills") and isSelectable()).performClick()
+        waitFor("Due Jan 3, 2027 · Every month")
+        screen.onNodeWithText("Mark paid").performClick()
+        waitFor("Due Feb 3, 2027 · Every month")
+    }
+
+    @Test
     fun deletingACategoryMovesItsTransactions() {
         start {
             val bank = store.addSource("Bank").id()

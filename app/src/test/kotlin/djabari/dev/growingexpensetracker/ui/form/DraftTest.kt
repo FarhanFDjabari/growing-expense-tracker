@@ -148,6 +148,18 @@ class DraftTest {
     }
 
     @Test
+    fun `a subscription repeats by its due date`() {
+        val due = day.plusDays(3)
+        val draft = TransactionDraft(day, amount = "9", sourceId = 1, dueDate = due).withKind(Kind.SUBSCRIPTION, book)
+        assertEquals(Repeat.startingOn(due, RepeatEvery.MONTH), draft.ready().second.repeat)
+        assertEquals(
+            listOf(Field.DUE_DATE, Field.REPEAT),
+            draft.visible(emptyList()).map { (it as FormItem.Input).field },
+        )
+        assertNull(draft.withKind(Kind.UPCOMING, book).ready().second.repeat)
+    }
+
+    @Test
     fun `source and budget forms`() {
         assertEquals(Built.Ready("Bank" to 0L), SourceDraft(" Bank ").build(money))
         assertEquals(Built.Ready("Card" to -550L), SourceDraft("Card", "-5.50").build(money))
