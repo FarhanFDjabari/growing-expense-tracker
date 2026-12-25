@@ -26,6 +26,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Charts: net worth over time, expenses and income by category
 - Transaction history, filtered by direction, kind, month, date, source and budget post
 - Chat onboarding, and chat to change the interface later
+- Chat to add transactions, which the user checks and saves
 - User brings their own AI API key (Gemini first)
 - One currency, chosen once
 - Ready-made layouts for using the app without an API key
@@ -93,6 +94,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Deleting that bill can skip it or end the subscription.
 25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes.
 26. With automatic backup on, every change updates one file per day, in the folder the user chose. The files of the last 7 days with changes are kept. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
+27. A transaction the AI filled in is a suggestion. It becomes a transaction only when the user saves it, and is checked like any other.
 
 Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
 
@@ -165,11 +167,12 @@ The AI shapes the whole app, not only the home screen: navigation, dashboards, d
 
 ### Privacy
 
-The AI provider receives only the user's chat messages, the component catalog and the current spec. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
+The AI provider receives only the user's chat messages, the component catalog, the current spec, today's date and the currency. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
 
 - Anything the user types in the chat is sent, including names or amounts they mention.
 - The spec is sent too, so it must refer to a source, category or budget post by a neutral ID, not its name.
 - The AI can't match "my Life budget" to a real budget post. The app has to let the user pick it on the device.
+- For a transaction told in the chat, the AI returns guesses for names, and the app matches them on the device. See [AI_FLOW.md](AI_FLOW.md).
 
 ## Technical direction
 

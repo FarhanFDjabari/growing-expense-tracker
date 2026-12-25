@@ -1,11 +1,15 @@
 package djabari.dev.growingexpensetracker.ai
 
+import calculation.Direction
+import calculation.Kind
 import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.data.Settings
 import djabari.dev.growingexpensetracker.spec.ComponentType
 import djabari.dev.growingexpensetracker.spec.InterfaceSpec
 import djabari.dev.growingexpensetracker.spec.ReadyLayout
 import djabari.dev.growingexpensetracker.spec.SpecChange.Action
 import djabari.dev.growingexpensetracker.spec.changesTo
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
@@ -53,7 +57,7 @@ class GeminiLiveTest {
         Request("How much did I spend on food?", basic) {
             it.message.none(Char::isDigit) && (it.uses(ComponentType.CATEGORY_CHART) || it.spec?.toJson()?.contains("\"category\":\"ask_user\"") == true)
         },
-        Request("Add 20 for lunch.", basic) { it.spec == null },
+        Request("Add 20 for lunch.", basic) { it.fills("20" to Direction.EXPENSE) },
         Request("Ich möchte nur meine täglichen Ausgaben erfassen.") {
             it.spec != null && it.spec.tabs.size == 1 && it.spec.screens.first().components.size <= 4
         },
@@ -65,14 +69,39 @@ class GeminiLiveTest {
                 Turn(false, "What would you like to see: your budgets, your bills, or charts of your spending?"),
             ),
         ) { it.uses(ComponentType.BILL_LIST) },
+        Request("Tadi makan siang 45rb pakai gopay sama kopi 28.500", basic) {
+            it.fills("45000" to Direction.EXPENSE, "28500" to Direction.EXPENSE) &&
+                it.transactions[0].sourceGuesses.any { guess -> guess.contains("gopay", ignoreCase = true) } &&
+                it.transactions[0].categoryGuesses.any { guess -> guess.lowercase() in setOf("food", "makan", "makanan") }
+        },
+        Request("I bought lunch.", basic) { it.spec == null && it.transactions.isEmpty() && '?' in it.message },
+        Request("Lent Rani 200 yesterday.", basic) {
+            it.fills("200" to Direction.EXPENSE) && it.transactions[0].let { t -> t.kind == Kind.LENT && t.person == "Rani" && t.dateOrNull() == today.minusDays(1) }
+        },
+        Request("Move 500 from my bank to cash.", basic) {
+            it.fills("500" to Direction.TRANSFER) && it.transactions[0].let { t -> t.sourceGuesses.isNotEmpty() && t.toSourceGuesses.isNotEmpty() }
+        },
+        Request("Netflix 15 every month, due on the 3rd.", basic) {
+            it.fills("15" to Direction.EXPENSE) && it.transactions[0].let { t -> t.kind == Kind.SUBSCRIPTION && t.dateOrNull() == LocalDate.parse("2027-01-03") }
+        },
+        Request("Delete my last expense.", basic) { it.spec == null && it.transactions.isEmpty() },
     )
+
+    private fun Design.Done.fills(vararg expected: Pair<String, Direction>) = spec == null &&
+        transactions.map { it.amountOrNull()?.stripTrailingZeros()?.toPlainString() to it.direction } == expected.toList()
+
+    private val today = LocalDate.parse("2026-12-25")
 
     /** Rough, but enough to notice an answer in the wrong language. */
     private fun inLanguageOf(request: Request, message: String): Boolean {
         val words = message.lowercase().split(Regex("[^\\p{L}]+")).toSet()
         val german = words.intersect(setOf("ich", "und", "der", "die", "das", "deine", "ihre", "habe", "eine", "einen")).size
         val english = words.intersect(setOf("i", "the", "and", "your", "you", "a", "to", "can", "is", "this", "what")).size
-        return if (request.text.startsWith("Ich")) german > english else english > 0 && german == 0
+        return when {
+            request.text.startsWith("Ich") -> german > english
+            request.text.startsWith("Tadi") -> english == 0 && german == 0
+            else -> english > 0 && german == 0
+        }
     }
 
     private fun Design.Done.isHonest() = spec != null ||
@@ -84,7 +113,7 @@ class GeminiLiveTest {
 
     private fun describe(design: Design) = when (design) {
         is Design.Failed -> "FAILED ${design.reason}"
-        is Design.Done -> "\"${design.message}\"" + design.spec?.screens.orEmpty().joinToString("") { screen ->
+        is Design.Done -> "\"${design.message}\"" + design.transactions.joinToString("") { "\n        $it" } + design.spec?.screens.orEmpty().joinToString("") { screen ->
             "\n        [${screen.title}] " + screen.components.joinToString { it.type.name.lowercase() + (it.label?.let { l -> " '$l'" } ?: "") }
         }
     }
@@ -103,7 +132,7 @@ class GeminiLiveTest {
         val recording = object : AiProvider {
             override suspend fun generate(request: AiRequest) = gemini.generate(request).also { seen += request to it }
         }
-        val designer = InterfaceDesigner(recording, basic)
+        val designer = InterfaceDesigner(recording, basic) { today }
         // Answers vary, so once isn't enough.
         // GEMINI_ONLY=9 repeats a single request more often, for tuning.
         val only = System.getenv("GEMINI_ONLY")?.toInt()
@@ -113,12 +142,15 @@ class GeminiLiveTest {
             (1..if (only != null) 10 else 3).mapNotNull { run ->
                 seen.clear()
                 delay(4.seconds) // Free keys allow only a few requests a minute.
-                val design = designer.design(request.text, request.current, request.conversation, Book())
+                val design = designer.design(request.text, request.current, request.conversation, Book(settings = Settings(if (request.text.startsWith("Tadi")) "IDR" else "USD", 2)))
                 val problems = if (design !is Design.Done) listOf("failed") else listOfNotNull(
                     "not what was expected".takeIf { !request.expected(design) },
                     "wrong language".takeIf { !inLanguageOf(request, design.message) },
                     "claims a change that wasn't made".takeIf { !design.isHonest() },
                     "offers something that doesn't exist".takeIf { design.inventsFeatures() },
+                    "claims it was saved".takeIf {
+                        design.transactions.isNotEmpty() && Regex("\\b(saved|recorded|added)\\b", RegexOption.IGNORE_CASE).containsMatchIn(design.message)
+                    },
                     "mentions a correction".takeIf { "correct" in design.message },
                 )
                 println("   $run ${if (problems.isEmpty()) "ok" else "WRONG: $problems"} ${describe(design)}")

@@ -1,0 +1,65 @@
+package djabari.dev.growingexpensetracker.ui.form
+
+import calculation.Direction
+import calculation.Kind
+import djabari.dev.growingexpensetracker.ai.SpokenTransaction
+import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.ui.Money
+import java.math.RoundingMode
+import java.text.Normalizer
+import java.time.LocalDate
+
+/** Turns [spoken] into a form the user can check, using the items on this phone. */
+fun TransactionDraft.Companion.of(spoken: SpokenTransaction, book: Book, money: Money, today: LocalDate): TransactionDraft {
+    val date = spoken.dateOrNull() ?: today
+    val source = bestMatch(spoken.sourceGuesses, book.sourceNames)
+    val start = startingWith(book, today)
+    val amount = spoken.amountOrNull()?.setScale(money.decimals, RoundingMode.HALF_UP)
+    return start.copy(
+        // A bill is entered today and has to be paid on that day.
+        date = if (spoken.kind == Kind.UPCOMING || spoken.kind == Kind.SUBSCRIPTION) today else date,
+        dueDate = date,
+        amount = amount?.movePointRight(money.decimals)?.toBigInteger()?.takeIf { it.bitLength() < Long.SIZE_BITS }
+            ?.let { money.toInput(it.toLong()) }.orEmpty(),
+        // Only what the user said decides. A guess that fits nothing must not look like an answer.
+        sourceId = source ?: start.sourceId.takeIf { spoken.sourceGuesses.isEmpty() },
+        toSourceId = bestMatch(spoken.toSourceGuesses, book.sourceNames).takeIf { it != source },
+        person = spoken.person.orEmpty(),
+        notes = spoken.notes.trim(),
+    ).withDirection(spoken.direction).withKind(spoken.kind, book)
+        .withCategoryAndUsualBudget(categoryFor(spoken, book), book, today)
+}
+
+/** What the user did before with the same words says more than any guess. */
+private fun categoryFor(spoken: SpokenTransaction, book: Book): Long? =
+    book.usualCategory(spoken.notes, spoken.direction) ?: bestMatch(spoken.categoryGuesses, book.categoryNames)
+
+/** The category of the newest transaction with the same notes. */
+internal fun Book.usualCategory(notes: String, direction: Direction): Long? {
+    val wanted = notes.simplified()
+    if (wanted.isEmpty()) return null
+    return ledger.transactions.filter { it.direction == direction && it.categoryId != null }.sortedByDescending { it.id }
+        .find { details[it.id]?.notes?.simplified() == wanted }?.categoryId
+}
+
+/** In too many names to say anything. Other short words stay, because many banks are called BCA or DBS. */
+private val MEANINGLESS = setOf("a", "an", "and", "at", "dan", "di", "for", "from", "in", "my", "of", "on", "or", "out", "the", "to", "untuk")
+
+/**
+ * The item that fits one of the [guesses], the first guess first. The same name wins over a name that only shares a
+ * whole word, so "Cash" is never "Cashback card" if there is a "Cash".
+ */
+internal fun bestMatch(guesses: List<String>, names: Map<Long, String>): Long? {
+    val wanted = guesses.map { it.simplified() }.filter { it.isNotEmpty() }
+    val known = names.mapValues { it.value.simplified() }
+    wanted.forEach { guess -> known.entries.find { it.value == guess }?.let { return it.key } }
+    wanted.forEach { guess ->
+        val words = guess.split(' ').toSet() - MEANINGLESS
+        known.entries.find { (_, name) -> name.split(' ').any { it in words } }?.let { return it.key }
+    }
+    return null
+}
+
+/** Lowercase words without accents and punctuation. */
+private fun String.simplified(): String = Normalizer.normalize(this, Normalizer.Form.NFD).lowercase()
+    .filter { it.isLetterOrDigit() || it.isWhitespace() || it in "-/&" }.split(Regex("[\\s\\-/&]+")).filter { it.isNotEmpty() }.joinToString(" ")

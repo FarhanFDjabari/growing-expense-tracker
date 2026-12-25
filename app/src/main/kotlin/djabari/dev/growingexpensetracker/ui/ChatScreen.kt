@@ -42,7 +42,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,9 +63,12 @@ import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.ai.AiChat
 import djabari.dev.growingexpensetracker.ai.AiFailure
 import djabari.dev.growingexpensetracker.ai.ChatMessage
+import djabari.dev.growingexpensetracker.ai.EntryState
 import djabari.dev.growingexpensetracker.ai.Proposal
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.ChangeOutcome
+import djabari.dev.growingexpensetracker.data.LedgerStore
+import djabari.dev.growingexpensetracker.data.SaveResult
 import djabari.dev.growingexpensetracker.spec.ComponentSpec
 import djabari.dev.growingexpensetracker.spec.InterfaceSpec
 import djabari.dev.growingexpensetracker.spec.ItemRef
@@ -76,18 +82,26 @@ import djabari.dev.growingexpensetracker.ui.design.Space
 import djabari.dev.growingexpensetracker.ui.design.StatusChip
 import djabari.dev.growingexpensetracker.ui.design.Tint
 import djabari.dev.growingexpensetracker.ui.design.palette
+import djabari.dev.growingexpensetracker.ui.form.TransactionDraft
+import djabari.dev.growingexpensetracker.ui.form.of
+import djabari.dev.growingexpensetracker.ui.form.saveDraft
+import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /** The conversation that shapes the app. [spec] is null before there is a first interface. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
-    chat: AiChat, spec: InterfaceSpec?, saved: SavedInterface, book: Book,
+    chat: AiChat, spec: InterfaceSpec?, saved: SavedInterface, book: Book, store: LedgerStore, today: LocalDate,
+    onEdit: (TransactionDraft, EntryOrigin) -> Unit,
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onLayout: (ReadyLayout) -> Unit,
     onLayouts: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?,
 ) {
     val state by chat.state.collectAsState()
     var text by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val money = remember(book.settings) { book.settings?.let(Money::of) }
     val lastChange = state.messages.lastOrNull { it.outcome == ChangeOutcome.APPLIED }
 
     // What just happened is at the end.
@@ -119,12 +133,29 @@ fun ChatScreen(
                 items(state.messages, key = { it.id }) { message ->
                     if (message.fromUser) {
                         UserMessage(message.text)
-                    } else {
+                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppMessage(
                             message,
                             onUndo = if (message.id == lastChange?.id && saved.previous != null && !state.working) chat::undo else null,
                             onShow = if (message.id == state.messages.last().id) onBack else null,
                         )
+                        if (money != null) {
+                            message.entries.forEachIndexed { position, entry ->
+                                key(position) {
+                                    val draft = remember(entry.transaction, book, today) { TransactionDraft.of(entry.transaction, book, money, today) }
+                                    EntryCard(
+                                        draft, entry.state, book, money,
+                                        save = { built ->
+                                            store.saveDraft(built, today).also {
+                                                if (it is SaveResult.Saved) chat.settle(message.id, position, EntryState.SAVED)
+                                            }
+                                        },
+                                        onEdit = { onEdit(draft, EntryOrigin.Chat(message.id, position)) },
+                                        onDismiss = { scope.launch { chat.settle(message.id, position, EntryState.DISMISSED) } },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 if (spec != null && lastChange != null && lastChange.id == state.messages.last().id) {
@@ -154,6 +185,7 @@ private fun Start(first: Boolean, chat: AiChat, onLayout: (ReadyLayout) -> Unit,
     val whatAnswer = stringResource(R.string.example_what_answer)
     val record = stringResource(R.string.example_record)
     val budgets = stringResource(R.string.example_budgets)
+    val spent = stringResource(R.string.example_spent)
     val chart = stringResource(R.string.example_chart)
     val bills = stringResource(R.string.example_bills)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -166,6 +198,7 @@ private fun Start(first: Boolean, chat: AiChat, onLayout: (ReadyLayout) -> Unit,
             Example(record) { onLayout(ReadyLayout.BASIC) }
             Example(budgets) { onLayout(ReadyLayout.BUDGETS) }
         } else {
+            Example(spent) { onFillIn(spent) }
             Example(chart) { onFillIn(chart) }
             Example(bills) { onFillIn(bills) }
         }

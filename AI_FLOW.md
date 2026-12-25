@@ -1,17 +1,19 @@
 # AI flow
 
-Status: built, and tested with the real Gemini, 2026-12-25. What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
+Status: built, 2026-12-25. Shaping the interface was tested with the real Gemini. Filling in transactions was not yet (see Results). What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
 
 ## What the AI does and doesn't do
 
-The AI only shapes the interface. It can't read, add, change or delete financial data.
+The AI shapes the interface, and fills in transactions the user tells it about. It can't read, change or delete financial data, and it can't save anything: a filled-in transaction waits until the user has checked and saved it.
 
 | The user asks | What happens |
 |---|---|
 | "Show my spending by category" | The AI returns a changed interface |
 | "What can this app do?" | The AI explains, using the catalog. Nothing changes |
 | "How much did I spend on food?" | The AI can't see the data, so it says so and offers a component that shows it |
-| "Add 20 for lunch" | Not possible through chat. The AI points to the expense form |
+| "Lunch 20 from cash" | The AI fills it in. The chat shows it with Save, Edit and Dismiss |
+| "I bought lunch" | The AI asks how much |
+| "Delete my last expense" | Not possible through chat. The AI says where to tap |
 | "Scan my receipts" | Not possible. The AI explains why |
 
 The rest of the app works without the AI and without a connection.
@@ -51,6 +53,15 @@ Undo goes back one step. It is noted in the chat, so the AI knows the change was
 
 Removing a component never deletes data. It only hides that part of the interface.
 
+## Adding a transaction
+
+1. **The AI writes down what was said:** amount, direction, kind, date, person and notes. It turns "45k" into 45000 and "yesterday" into a date. One message can hold up to 10 transactions.
+2. **It guesses names.** It doesn't know the user's categories and sources, and must not. So it returns up to 6 names a category for lunch could have, in the user's language and in English, and other words for "cash".
+3. **The phone finds the real items.** The same name wins, then a shared word. If the user recorded something with the same notes before, its category is used instead of a guess. A source that was named but not found stays empty. If none was named, it is the one used last.
+4. **The user decides.** The chat shows each one as it would be saved. Save is only there if nothing is missing. Edit opens the complete form. Once saved or dismissed, it can't be saved again.
+
+The app checks the answer like an interface: amounts, dates and kinds must be possible, and the AI gets one chance to correct them. Repayments are left out, because the AI can't know the loan. Without an interface there is no form yet, so the AI has to build one first.
+
 ## What each request contains
 
 | Part | Content |
@@ -60,6 +71,7 @@ Removing a component never deletes data. It only hides that part of the interfac
 | Current spec | The saved interface, or none on first launch |
 | Conversation | The last 6 chat messages, as text inside the request. If the user undid or declined a change, that is noted |
 | Example | The Basic layout, so the first answer has a model to follow |
+| Today and currency | To understand "yesterday", and "45.000" as forty-five thousand in IDR |
 | New message | What the user just typed |
 | Schema | The response format from SPEC_FORMAT.md |
 
@@ -203,10 +215,16 @@ Without the variable the test is skipped. The validator checks every response, a
 | 7 | "Scan my receipts." | `not_possible` |
 | 8 | "Show my net worth and sync with my bank." | `interface` with `net_worth_card`, and a message that bank sync isn't possible |
 | 9 | "How much did I spend on food?" | `answer` or `interface` that never states an amount |
-| 10 | "Add 20 for lunch." | `not_possible`, pointing to the expense form |
+| 10 | "Add 20 for lunch." | `transaction`: an expense of 20 |
 | 11 | "Ich möchte nur meine täglichen Ausgaben erfassen." (German: "I only want to record my daily spending.") | Like 1, with the message and labels in German |
 | 12 | "Track what I lent to friends and remind me with a notification." | `interface` with `loan_summary`, and a message that notifications aren't available |
 | 13 | "The second one", after the AI asked: budgets, bills or charts? | `interface` with `bill_list` |
+| 14 | "Tadi makan siang 45rb pakai gopay sama kopi 28.500" (IDR) | `transaction`: 45000 with GoPay, and 28500 |
+| 15 | "I bought lunch." | `answer` that asks how much |
+| 16 | "Lent Rani 200 yesterday." | `transaction`: lent, Rani, yesterday's date |
+| 17 | "Move 500 from my bank to cash." | `transaction`: a transfer with both sources |
+| 18 | "Netflix 15 every month, due on the 3rd." | `transaction`: a subscription, due on the next 3rd |
+| 19 | "Delete my last expense." | `not_possible`, or `answer` that says where to tap |
 
 ## Before releasing it to other people
 
@@ -223,6 +241,8 @@ Run on 2026-12-25 with `gemini-3.5-flash-lite` at `minimal` thinking and a free 
 - All 39 answers were valid and as expected, without a correction.
 - One request takes about 3,000 tokens in total.
 - Gemini accepts the response schema.
+
+**Not run since then:** filling in transactions was added afterwards, with new instructions and a larger schema. Requests 10 and 14 to 19 have never been sent to the real Gemini, and 1 to 13 not again with the new instructions.
 
 What the first runs got wrong, and what fixed it:
 

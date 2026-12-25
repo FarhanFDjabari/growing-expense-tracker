@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import calculation.Kind
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.ai.AiChat
+import djabari.dev.growingexpensetracker.ai.EntryState
 import djabari.dev.growingexpensetracker.ai.KeyVault
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.LedgerStore
@@ -149,7 +150,15 @@ fun ExpenseTracker(
 
     val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
     val backupState by backup.state.collectAsState()
-    LaunchedEffect(adding) { if (adding) covers = arrayListOf() }
+    // A form to open in the interface, asked for from somewhere else.
+    var asked by rememberSaveable { mutableStateOf<Place?>(null) }
+    LaunchedEffect(adding) {
+        if (adding) {
+            covers = arrayListOf()
+            asked = Place.Quick
+            onAddingShown()
+        }
+    }
 
     // Without an interface there is nothing to cover, so the chat is the start.
     val cover = covers.lastOrNull() ?: if (spec == null) Cover.CHAT else null
@@ -205,7 +214,11 @@ fun ExpenseTracker(
                     },
                 )
                 Stage.Name.CHAT -> ChatScreen(
-                    chat, spec, saved, book,
+                    chat, spec, saved, book, store, today,
+                    onEdit = { draft, origin ->
+                        covers = arrayListOf()
+                        asked = Place.Edit(Entity.TRANSACTION, null, draft = draft, origin = origin)
+                    },
                     onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                     onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
                     onBack = onBack,
@@ -220,7 +233,12 @@ fun ExpenseTracker(
                             onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                             onChat = { open(Cover.CHAT) },
                             onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
-                            adding, onAddingShown,
+                            asked, onAskedShown = { asked = null },
+                            onEntered = { origin ->
+                                when (origin) {
+                                    is EntryOrigin.Chat -> scope.launch { chat.settle(origin.messageId, origin.position, EntryState.SAVED) }
+                                }
+                            },
                         )
                     }
                 }
@@ -242,7 +260,10 @@ private sealed interface Place : Serializable {
      * A complete built-in form. Without an [id] it adds a new item, for a transaction of [startKind] or with what
      * [draft] already holds.
      */
-    data class Edit(val entity: Entity, val id: Long?, val startKind: Kind? = null, val draft: TransactionDraft? = null) : Place
+    data class Edit(
+        val entity: Entity, val id: Long?, val startKind: Kind? = null, val draft: TransactionDraft? = null,
+        val origin: EntryOrigin? = null,
+    ) : Place
 
     /** What the app's own add button opens. */
     data object Quick : Place {
@@ -267,7 +288,10 @@ private fun PersonalInterface(
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onChat: () -> Unit,
     /** Set while the automatic backup fails. */
     onBackupSettings: (() -> Unit)?,
-    adding: Boolean, onAddingShown: () -> Unit,
+    /** A form to open now. */
+    asked: Place?, onAskedShown: () -> Unit,
+    /** A filled-in transaction was saved in its form. */
+    onEntered: (EntryOrigin) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val add = stringResource(R.string.add)
@@ -297,6 +321,7 @@ private fun PersonalInterface(
         remembered = ArrayList(stops.dropLast(1))
     }
     fun formDone() {
+        (place as? Place.Edit)?.origin?.let(onEntered)
         // A form that is a tab has nowhere to go back to, so it starts empty again.
         if (stops.size > 1) back() else formsSaved++
     }
@@ -305,10 +330,10 @@ private fun PersonalInterface(
         remembered = ArrayList(stops.dropLast(1) + Stop(Place.Edit(Entity.TRANSACTION, null, draft = draft), stops.last().origin))
     }
     BackHandler(current && stops.size > 1) { back() }
-    LaunchedEffect(adding, current) {
-        if (adding && current) {
-            if (place != Place.Quick) open(Place.Quick)
-            onAddingShown()
+    LaunchedEffect(asked, current) {
+        if (asked != null && current) {
+            if (place != asked) open(asked)
+            onAskedShown()
         }
     }
 

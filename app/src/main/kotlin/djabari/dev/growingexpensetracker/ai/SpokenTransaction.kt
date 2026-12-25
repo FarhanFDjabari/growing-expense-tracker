@@ -1,0 +1,73 @@
+package djabari.dev.growingexpensetracker.ai
+
+import calculation.Direction
+import calculation.Kind
+import djabari.dev.growingexpensetracker.spec.DirectionSerializer
+import djabari.dev.growingexpensetracker.spec.KindSerializer
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * A transaction the user described in the chat, as the AI understood it. It is only a suggestion: nothing is
+ * recorded until the user saves it.
+ *
+ * The AI doesn't know the user's categories and sources, so it guesses what they could be called. The app matches
+ * the guesses with the real ones on the phone.
+ */
+@Serializable
+data class SpokenTransaction(
+    /** With a point as the decimal separator and without thousands separators. */
+    val amount: String,
+    @Serializable(DirectionSerializer::class) val direction: Direction,
+    @Serializable(KindSerializer::class) val kind: Kind = Kind.DEFAULT,
+    @SerialName("category_guesses") val categoryGuesses: List<String> = emptyList(),
+    @SerialName("source_guesses") val sourceGuesses: List<String> = emptyList(),
+    /** Only for a transfer. */
+    @SerialName("to_source_guesses") val toSourceGuesses: List<String> = emptyList(),
+    val person: String? = null,
+    val notes: String = "",
+    /** Null for today. For a bill, the day it has to be paid. */
+    val date: String? = null,
+) {
+    fun amountOrNull(): BigDecimal? =
+        amount.trim().takeIf { AMOUNT.matches(it) }?.toBigDecimal()?.takeIf { it.signum() > 0 }
+
+    fun dateOrNull(): LocalDate? = try {
+        date?.let(LocalDate::parse)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
+    /** What is wrong with it, in words for the AI. */
+    fun problems(position: Int): List<String> {
+        val name = "transactions[$position]"
+        return listOfNotNull(
+            "$name: amount '$amount' is not a plain number above zero, such as 45000 or 12.50".takeIf { amountOrNull() == null },
+            "$name: date '$date' is not written like 2026-12-31".takeIf { date != null && dateOrNull() == null },
+            "$name: kind must be one of ${KINDS.joinToString { it.name.lowercase() }}".takeIf { kind !in KINDS },
+            "$name: lent goes with direction expense and borrowed with income".takeIf {
+                (kind == Kind.LENT && direction != Direction.EXPENSE) || (kind == Kind.BORROWED && direction != Direction.INCOME)
+            },
+            "$name: a transfer has kind default".takeIf { direction == Direction.TRANSFER && kind != Kind.DEFAULT },
+        )
+    }
+
+    companion object {
+        private val AMOUNT = Regex("[0-9]{1,15}(\\.[0-9]+)?")
+
+        /** A repayment needs a loan, which the AI can't know. The other kinds need no more than one sentence. */
+        val KINDS = Kind.entries - Kind.REPAYMENT - Kind.REPEATING
+
+        /** More than that in one message is a list to import, not something to check one by one. */
+        const val MOST = 10
+    }
+}
+
+/** What became of a [SpokenTransaction]. */
+enum class EntryState { OPEN, SAVED, DISMISSED }
+
+@Serializable
+data class ChatEntry(val transaction: SpokenTransaction, val state: EntryState = EntryState.OPEN)

@@ -1,10 +1,12 @@
 package djabari.dev.growingexpensetracker.ai
 
 import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.data.Settings
 import djabari.dev.growingexpensetracker.spec.ComponentType
 import djabari.dev.growingexpensetracker.spec.Parameter
 import djabari.dev.growingexpensetracker.spec.ReadyLayout
 import java.io.File
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -17,10 +19,11 @@ import kotlinx.serialization.json.Json
 @OptIn(ExperimentalCoroutinesApi::class)
 class DesignerTest {
     private val basic = layout(ReadyLayout.BASIC)
+    private val book = Book(settings = Settings("IDR", 2))
     private val unreachable = basic.copy(screens = basic.screens + basic.screens[1].copy(id = "lost"))
 
     private suspend fun design(provider: AiProvider, text: String = "Hi", conversation: List<Turn> = emptyList()) =
-        InterfaceDesigner(provider, basic).design(text, basic, conversation, Book())
+        InterfaceDesigner(provider, basic) { LocalDate.parse("2026-12-25") }.design(text, basic, conversation, book)
 
     @Test
     fun `a valid answer is used`() = runTest {
@@ -56,6 +59,35 @@ class DesignerTest {
     }
 
     @Test
+    fun `transactions are passed on, but nothing impossible`() = runTest {
+        val lunch = spoken("45000", categories = "Food,Makan", sources = "cash", notes = "lunch")
+        val good = design(FakeProvider(transactions(lunch, spoken("20000.5", kind = "lent", person = "Ana"))))
+        assertEquals(listOf("45000", "20000.5"), (good as Design.Done).transactions.map { it.amount })
+        assertEquals(null, good.spec)
+
+        listOf(
+            transactions(spoken("45k")), transactions(spoken("0")), transactions(spoken("-5")), transactions(spoken("1,000")),
+            transactions(spoken("5", date = "yesterday")), transactions(spoken("5", date = "2026-02-30")),
+            transactions(spoken("5", kind = "repayment")), transactions(spoken("5", direction = "income", kind = "lent")),
+            transactions(spoken("5", direction = "transfer", kind = "upcoming")), transactions(),
+            transactions(*Array(SpokenTransaction.MOST + 1) { lunch }),
+            AiResult.Success("""{"language":"English","plan":"","result":"answer","message":"Hi","spec":null,"transactions":[$lunch]}"""),
+        ).forEach { bad ->
+            val provider = FakeProvider(bad, transactions(lunch))
+            assertEquals(1, (design(provider) as Design.Done).transactions.size, "$bad")
+            assertEquals(2, provider.requests.size, "$bad")
+        }
+    }
+
+    @Test
+    fun `without an interface it has to build one first`() = runTest {
+        val provider = FakeProvider(transactions(spoken("5")), answer("Here", basic))
+        val design = InterfaceDesigner(provider, basic).design("Lunch 5", null, emptyList(), book)
+        assertEquals(Design.Done("Here", basic), design)
+        assertContains(provider.requests[1].message, "There is no interface yet")
+    }
+
+    @Test
     fun `a busy provider is tried three times, waiting longer each time`() = runTest {
         val busy = AiResult.Failure(AiFailure.UNAVAILABLE)
         val limited = AiResult.Failure(AiFailure.RATE_LIMITED)
@@ -83,6 +115,7 @@ class DesignerTest {
         Parameter.entries.filter { it != Parameter.SOURCE && it != Parameter.BUDGET && it != Parameter.CATEGORY }
             .forEach { assertContains(request.instructions, "- ${it.name.lowercase()}: ") }
         assertContains(request.message, basic.toJson())
+        assertContains(request.message, "Friday 2026-12-25. The currency is IDR")
         assertFalse("message 1" in request.message)
         assertContains(request.message, "User: message 2")
         assertContains(request.message, "You: message 7\n(The user undid this change.)")

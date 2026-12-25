@@ -91,6 +91,24 @@ class AiChatTest {
     }
 
     @Test
+    fun `filled-in transactions wait for the user and are settled once`() = runBlocking {
+        start()
+        val state = say("Lunch 5 and bus 2", transactions(spoken("5", notes = "lunch"), spoken("2", notes = "bus")))
+        val message = state.messages.last()
+        assertEquals(listOf(EntryState.OPEN, EntryState.OPEN), message.entries.map { it.state })
+        assertEquals(basic, interfaces.saved.value!!.spec)
+
+        chat.settle(message.id, 0, EntryState.SAVED)
+        chat.settle(message.id, 1, EntryState.DISMISSED)
+        val restarted = chat(provider).apply { load() }
+        assertEquals(chat.state.value.messages, restarted.state.value.messages)
+        assertEquals(listOf(EntryState.SAVED, EntryState.DISMISSED), restarted.state.value.messages.last().entries.map { it.state })
+
+        say("Thanks", answer("You're welcome"))
+        assertContains(provider.requests.last().message, "You filled in 2. The user saved 1 and dismissed 1.")
+    }
+
+    @Test
     fun `picking an item keeps the undo step`() = runBlocking {
         start()
         say("Add my budget", answer("Added", withCard))

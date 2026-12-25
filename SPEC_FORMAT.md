@@ -16,13 +16,15 @@ Status: the app validates and renders it, 2026-12-24. Gemini accepts it. The for
 |---|---|
 | `language` | The language of the user's message. The app ignores it |
 | `plan` | What the AI will change now, in a few words. Empty if nothing. The app refuses `not_possible` with a plan |
-| `result` | `interface`, `not_possible` or `answer` |
+| `result` | `interface`, `transaction`, `not_possible` or `answer` |
 | `spec` | The full interface spec for `interface`, otherwise `null` |
+| `transactions` | What the user said they paid, received or owe, for `transaction`, otherwise `null`. See [AI_FLOW.md](AI_FLOW.md) |
 | `message` | What the chat shows the user |
 
 The order matters, because the AI writes from top to bottom. Naming the language first keeps the whole answer in it. Planning before choosing `result` stops it from refusing a request that is partly possible. Writing `message` last makes it describe what was built instead of promising it.
 
 - `interface`: a new or changed interface. If only part of the request was possible, `message` says what was left out and why.
+- `transaction`: the user described one or more payments. The app shows them to check, and saves nothing by itself. The interface stays as it is.
 - `not_possible`: nothing in the catalog fits. `message` explains why. The interface stays as it is.
 - `answer`: the user asked a question, such as "what can this app do?". The interface stays as it is.
 
@@ -281,11 +283,11 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["language", "plan", "result", "spec", "message"],
+  "required": ["language", "plan", "result", "spec", "transactions", "message"],
   "properties": {
     "language": {"type": "string", "description": "The language of the user's new message"},
     "plan": {"type": "string", "description": "What will be added, changed or removed now. Empty if nothing"},
-    "result": {"type": "string", "enum": ["interface", "not_possible", "answer"]},
+    "result": {"type": "string", "enum": ["interface", "transaction", "not_possible", "answer"]},
     "spec": {
       "type": ["object", "null"],
       "description": "The full interface when result is interface, otherwise null",
@@ -372,6 +374,28 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
               }
             }
           }
+        }
+      }
+    },
+    "transactions": {
+      "type": ["array", "null"],
+      "description": "What the user told you about when result is transaction, otherwise null",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "amount", "direction", "kind", "category_guesses", "source_guesses", "to_source_guesses", "person", "notes", "date"
+        ],
+        "properties": {
+          "amount": {"type": "string", "description": "A plain number, such as 45000 or 12.50"},
+          "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
+          "kind": {"type": "string", "enum": ["default", "upcoming", "subscription", "lent", "borrowed"]},
+          "category_guesses": {"type": "array", "items": {"type": "string"}},
+          "source_guesses": {"type": "array", "items": {"type": "string"}},
+          "to_source_guesses": {"type": "array", "items": {"type": "string"}},
+          "person": {"type": ["string", "null"]},
+          "notes": {"type": "string"},
+          "date": {"type": ["string", "null"], "description": "Such as 2026-12-31. Null for today"}
         }
       }
     },

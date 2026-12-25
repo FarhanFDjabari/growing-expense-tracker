@@ -24,3 +24,18 @@ fun layout(layout: ReadyLayout) = InterfaceSpec.parse(File("src/main/assets/${la
 
 fun answer(message: String, spec: InterfaceSpec? = null, result: String = if (spec == null) "answer" else "interface") =
     AiResult.Success("""{"language":"English","plan":"","result":"$result","message":${Json.encodeToString(message)},"spec":${spec?.toJson()}}""")
+
+/** An answer with filled-in transactions, each as JSON. */
+fun transactions(vararg transactions: String, message: String = "Please check it") = AiResult.Success(
+    """{"language":"English","plan":"","result":"transaction","message":"$message","spec":null,"transactions":[${transactions.joinToString()}]}""",
+)
+
+fun spoken(
+    amount: String, direction: String = "expense", kind: String = "default", categories: String = "", sources: String = "",
+    to: String = "", person: String? = null, notes: String = "", date: String? = null,
+): String {
+    fun list(text: String) = text.split(',').filter { it.isNotBlank() }.joinToString(prefix = "[", postfix = "]") { "\"${it.trim()}\"" }
+    return """{"amount":"$amount","direction":"$direction","kind":"$kind","category_guesses":${list(categories)},""" +
+        """"source_guesses":${list(sources)},"to_source_guesses":${list(to)},"person":${person?.let { "\"$it\"" }},""" +
+        """"notes":"$notes","date":${date?.let { "\"$it\"" }}}"""
+}

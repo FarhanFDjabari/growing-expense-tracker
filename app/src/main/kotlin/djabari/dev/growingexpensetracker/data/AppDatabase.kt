@@ -102,6 +102,8 @@ data class ChatMessageRow(
     val outcome: ChangeOutcome?,
     /** What the change added, moved and so on, as JSON. */
     val changes: String?,
+    /** Transactions the user described and what became of them, as JSON. Added in version 5. */
+    val entries: String?,
 )
 
 /** What became of a change the AI made. */
@@ -197,11 +199,12 @@ interface LedgerDao {
 }
 
 @Database(
-    version = 4,
+    version = 5,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
     ],
     entities = [
         SourceRow::class,

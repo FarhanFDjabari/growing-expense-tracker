@@ -426,7 +426,7 @@ class ExpenseTrackerScreenTest {
         start(ReadyLayout.BASIC) { store.addBudgetPost("Life", BudgetPost(0, 1_000, today)) }
 
         answer("I added a budget card.", withCard)
-        screen.onNodeWithContentDescription("Change this app").performClick()
+        screen.onNodeWithContentDescription("Assistant").performClick()
         say("Add a card for my Life budget")
         waitFor("Added: Budget post")
         screen.onNodeWithText("Choose a budget post").performClick()
@@ -435,7 +435,7 @@ class ExpenseTrackerScreenTest {
         waitFor("$0.00 of $10.00")
 
         answer("I removed it.", basic)
-        screen.onNodeWithContentDescription("Change this app").performClick()
+        screen.onNodeWithContentDescription("Assistant").performClick()
         say("Remove it")
         waitFor("This would remove something")
         assertEquals(withCard.withItem("life", Parameter.BUDGET, ItemRef.Item(Entity.BUDGET, 1)), interfaces.saved.value!!.spec)
@@ -449,15 +449,48 @@ class ExpenseTrackerScreenTest {
     }
 
     @Test
+    fun whatIsToldInTheChatIsSavedOnlyByTheUser() {
+        vault.hasKey.value = true
+        start(ReadyLayout.BASIC) {
+            store.addSource("Cash")
+            store.addCategory("Food")
+        }
+        fun told(amount: String, sources: String, notes: String) = """{"amount":"$amount","direction":"expense","kind":"default",
+            "category_guesses":["Meals","food"],"source_guesses":[$sources],"to_source_guesses":[],"person":null,"notes":"$notes","date":null}"""
+        answers += AiResult.Success(
+            """{"language":"English","plan":"","result":"transaction","message":"Please check these.","spec":null,
+                "transactions":[${told("12.5", "\"cash\"", "Lunch")},${told("3", "\"PayPal\"", "Coffee")}]}""",
+        )
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        say("Lunch 12.50 cash, coffee 3 with PayPal")
+        waitFor("Please check these.")
+        // PayPal isn't one of the sources, so the coffee can't be saved like this.
+        screen.onNodeWithText("Something is missing: Source").assertExists()
+        assertEquals(0, book.ledger.transactions.size)
+        screen.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("Saved")
+        assertEquals(1250, book.ledger.transactions.single().amount)
+        assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
+
+        screen.onNodeWithText("Edit").performScrollTo().performClick()
+        waitFor("Add transaction")
+        choose("Source", "Cash")
+        save()
+        waitFor("$15.50")
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        screen.onAllNodesWithText("Saved").assertCountEquals(2)
+    }
+
+    @Test
     fun chatWithoutAKeyThenWithAWrongOne() {
         start(ReadyLayout.BASIC)
-        screen.onNodeWithContentDescription("Change this app").performClick()
+        screen.onNodeWithContentDescription("Assistant").performClick()
         waitFor("Connect the AI")
         screen.onNodeWithText("Connect").performScrollTo().performClick()
         screen.onNodeWithText("This doesn't look like an API key", substring = true).assertExists()
         screen.onNode(hasSetTextAction()).performScrollTo().performTextInput("example-key-0123456789")
         screen.onNodeWithText("Connect").performScrollTo().performClick()
-        waitFor("What would you like to change?")
+        waitFor("What did you spend, or what should change?")
 
         answers += AiResult.Failure(AiFailure.INVALID_KEY)
         answer("Hello")
@@ -468,7 +501,7 @@ class ExpenseTrackerScreenTest {
     }
 
     private fun openSettings() {
-        screen.onNodeWithContentDescription("Change this app").performClick()
+        screen.onNodeWithContentDescription("Assistant").performClick()
         screen.onNodeWithContentDescription("Settings").performClick()
     }
 
