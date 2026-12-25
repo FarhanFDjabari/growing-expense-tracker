@@ -35,7 +35,7 @@ The first line has to name the columns. The user matches them to what the app kn
 
 Without a column for income or expense, amounts below zero are expenses, or every line is one.
 
-Lines without a readable date or amount are listed with their line number before anything changes. Sources start at 0, so their balances may need a new starting balance.
+Lines without a readable date or amount are listed with their line number before anything changes. More decimals than the currency has are rounded.
 
 ### How bills and series are read
 
@@ -45,6 +45,14 @@ Lines without a readable date or amount are listed with their line number before
 - A series that should have come back before today has ended. Going on with it would add transactions the file doesn't have.
 - A budget starts in the month of its first expense, counts by month and accepts every category. All of that can be changed in the app.
 
+### How balances are read
+
+Some apps write everything that isn't spending as a correction. Counted as it is written, it would be income or spending.
+
+- The first line that says what was in an account, such as "starting balance", "saldo awal" or Cashew's "balance correction", becomes the starting balance of that source. An account without one starts at 0. The app shows all of them before it changes anything.
+- Later ones become balance corrections. They change the balance, but no total.
+- The two lines Cashew writes for a transfer become one transfer. If the other line isn't in the file, it is a correction.
+
 ### Speed
 
 All of it runs in the background, and the screen only shows the results. Choosing another column keeps the answers about the others.
@@ -53,6 +61,6 @@ All of it runs in the background, and the screen only shows the results. Choosin
 
 - Repayments, because a file can't say which loan they belong to
 - The amounts of accounts in different currencies. All are read as the app's currency
-- Transfers that a file writes as two lines, an expense and an income, as Cashew does
+- Transfers that other apps than Cashew write as two lines, an expense and an income
 - Separate columns for money in and money out, as some banks have
 - A sample from a real other app. The tests use files written for them.

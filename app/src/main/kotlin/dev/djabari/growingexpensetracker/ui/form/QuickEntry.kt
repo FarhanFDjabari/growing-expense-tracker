@@ -155,7 +155,7 @@ fun QuickEntry(
         }
         // The phone's keyboard takes its place while a note is written.
         AnimatedVisibility(!WindowInsets.isImeVisible) {
-            Keypad(money.decimals) { keys ->
+            Keypad(money) { keys ->
                 haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                 draft = draft.copy(amount = keys.fold(draft.amount, money::press))
             }
@@ -206,9 +206,9 @@ private fun TypedAmount(typed: String, money: Money, wrong: Boolean, onKey: (Cha
 }
 
 @Composable
-private fun Keypad(decimals: Int, onPress: (keys: String) -> Unit) {
+private fun Keypad(money: Money, onPress: (keys: String) -> Unit) {
     // Whole currencies have no use for a point.
-    val last = if (decimals == 0) listOf("00", "0", "000", "+") else listOf(".", "0", "000", "+")
+    val last = if (money.decimals == 0) listOf("00", "0", "000", "+") else listOf(".", "0", "000", "+")
     val names = mapOf(
         "÷" to stringResource(R.string.key_divide), "×" to stringResource(R.string.key_multiply),
         "−" to stringResource(R.string.key_subtract), "+" to stringResource(R.string.key_add), "." to stringResource(R.string.key_point),
@@ -225,7 +225,8 @@ private fun Keypad(decimals: Int, onPress: (keys: String) -> Unit) {
                             .semantics { names[key]?.let { contentDescription = it } },
                         Alignment.Center,
                     ) {
-                        Text(key, color = if (operator) palette.primary else palette.ink, style = MaterialTheme.typography.titleLarge)
+                        // Where a point separates thousands, it would be misleading here.
+                        Text(if (key == ".") money.decimalMark.toString() else key, color = if (operator) palette.primary else palette.ink, style = MaterialTheme.typography.titleLarge)
                     }
                 }
             }

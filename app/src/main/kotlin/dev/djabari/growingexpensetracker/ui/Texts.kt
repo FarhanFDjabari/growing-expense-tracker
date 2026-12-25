@@ -35,6 +35,7 @@ fun Kind.text(): String = stringResource(
         Kind.LENT -> R.string.lent
         Kind.BORROWED -> R.string.borrowed
         Kind.REPAYMENT -> R.string.repayment
+        Kind.CORRECTION -> R.string.correction
     },
 )
 

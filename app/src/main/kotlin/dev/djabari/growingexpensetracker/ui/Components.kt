@@ -404,7 +404,8 @@ private fun TransactionRow(transaction: Transaction, book: Book, money: Money, o
             title(transaction, book), Modifier.weight(1f), amount, details,
             valueColor = when {
                 !transaction.paid -> palette.mutedInk
-                transaction.direction == Direction.INCOME -> palette.income.content
+                // Green is only for income, and a correction isn't.
+                transaction.direction == Direction.INCOME && transaction.kind != Kind.CORRECTION -> palette.income.content
                 else -> palette.ink
             },
             onClick = onClick,
@@ -421,6 +422,7 @@ private fun TransactionTile(transaction: Transaction, book: Book) {
     val category = transaction.categoryId
     when {
         category != null -> LetterTile(book.categoryNames[category].orEmpty(), category)
+        transaction.kind == Kind.CORRECTION -> IconTile(R.drawable.ic_wallet)
         transaction.direction == Direction.TRANSFER -> IconTile(R.drawable.ic_loan)
         transaction.direction == Direction.INCOME -> IconTile(R.drawable.ic_money_in, palette.income)
         else -> IconTile(R.drawable.ic_money_out)
@@ -433,7 +435,7 @@ private fun title(transaction: Transaction, book: Book): String {
     transaction.categoryId?.let { return book.categoryNames[it].orEmpty() }
     return when {
         transaction.direction == Direction.TRANSFER -> stringResource(R.string.transfer)
-        transaction.kind in listOf(Kind.LENT, Kind.BORROWED, Kind.REPAYMENT) -> transaction.kind.text()
+        transaction.kind in listOf(Kind.LENT, Kind.BORROWED, Kind.REPAYMENT, Kind.CORRECTION) -> transaction.kind.text()
         else -> stringResource(R.string.uncategorized)
     }
 }

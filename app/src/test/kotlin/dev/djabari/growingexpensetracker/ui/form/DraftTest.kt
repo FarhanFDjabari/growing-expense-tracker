@@ -72,6 +72,22 @@ class DraftTest {
     }
 
     @Test
+    fun `a balance correction goes up or down, without a category or budget`() {
+        val expense = TransactionDraft.startingWith(book, day).copy(amount = "5", categoryId = 1, budgetPostId = 1)
+        val correction = expense.withKind(Kind.CORRECTION, book)
+        val shown = correction.visible(listOf(Field.AMOUNT, Field.KIND, Field.CATEGORY, Field.BUDGET).map { FormItem.Input(it) })
+        assertEquals(listOf(Field.AMOUNT, Field.KIND, Field.DIRECTION), shown.map { (it as FormItem.Input).field })
+        val (transaction, _) = correction.withDirection(Direction.INCOME).ready()
+        assertEquals(Kind.CORRECTION, transaction.kind)
+        assertNull(transaction.categoryId)
+        assertIs<Change.Accepted>(book.ledger.add(transaction.copy(id = 99)))
+        assertIs<Change.Accepted>(book.ledger.add(correction.ready().first.copy(id = 99)))
+        // A transfer changes two balances, so the two don't go together.
+        assertEquals(Kind.DEFAULT, correction.withDirection(Direction.TRANSFER).kind)
+        assertEquals(Direction.EXPENSE, expense.withDirection(Direction.TRANSFER).withKind(Kind.CORRECTION, book).direction)
+    }
+
+    @Test
     fun `a category brings the budget post last used with it`() {
         val used = book.copy(
             ledger = (

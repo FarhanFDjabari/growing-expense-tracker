@@ -60,7 +60,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `label` | Text |
 | `period` | `last_7_days`, `this_month`, `last_month`, `last_6_months`, `this_year`, `all_time` |
 | `direction` | `income`, `expense`, `transfer` |
-| `kind` | `default`, `upcoming`, `subscription`, `repeating`, `lent`, `borrowed`, `repayment` |
+| `kind` | `default`, `upcoming`, `subscription`, `repeating`, `lent`, `borrowed`, `repayment`, `correction` |
 | `source`, `budget`, `category` | `all`, `ask_user`, or an ID already in the current spec |
 | `status` | `upcoming`, `overdue`, `all` |
 | `limit` | 1 to 50 items |
@@ -157,7 +157,8 @@ Every response is checked in this order. Nothing is rendered until all rules pas
    - `repeating`: `repeat_field`
    - `lent` or `borrowed`: `person_field`
    - `repayment`: `loan_field`
-10. A form with fixed kind `lent` has direction `expense` or none, one with `borrowed` has `income` or none, and one with `repayment` isn't a `transfer`. The app fills in the right direction, so these forms don't show `direction_field`.
+   - `correction`: `direction_field`, unless the direction is fixed too
+10. A form with fixed kind `lent` has direction `expense` or none, one with `borrowed` has `income` or none, and one with `repayment` or `correction` isn't a `transfer`. The app fills in the right direction, so these forms don't show `direction_field`.
 11. `filter_bar` needs exactly one `transaction_list` on the same screen, which it controls. A screen has at most one `filter_bar`.
 12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
@@ -325,7 +326,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                   "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
                   "kind": {
                     "type": "string",
-                    "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"]
+                    "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment", "correction"]
                   }
                 }
               },
@@ -356,7 +357,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                     "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
                     "kind": {
                       "type": "string",
-                      "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"]
+                      "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment", "correction"]
                     },
                     "source": {"type": "string", "description": "all, ask_user, or an ID already in the current interface"},
                     "budget": {"type": "string", "description": "all, ask_user, or an ID already in the current interface"},

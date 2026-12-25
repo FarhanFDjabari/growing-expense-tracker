@@ -4,7 +4,7 @@
 module LedgerModel {
   datatype Option<T> = None | Some(value: T)
   datatype Direction = Income | Expense | Transfer
-  datatype Kind = Default | Upcoming | Subscription | Repeating | Lent | Borrowed | Repayment
+  datatype Kind = Default | Upcoming | Subscription | Repeating | Lent | Borrowed | Repayment | Correction
   datatype Date = Date(year: int, month: int, day: int)
   datatype Source = Source(id: int, opening: int)
   datatype Tx = Tx(
@@ -111,10 +111,17 @@ module LedgerModel {
   }
   function EffectOn(s: int): Tx -> int { t => Effect(t, s) }
 
+  // A correction makes a balance right. It is neither income nor spending, because nobody knows what it was.
   function Counted(t: Tx, d: Direction, includeLoans: bool): int {
-    if t.paid && t.direction == d && (includeLoans || !IsLoanRelated(t)) then t.amount else 0
+    if t.paid && t.direction == d && t.kind != Correction && (includeLoans || !IsLoanRelated(t)) then t.amount else 0
   }
   function CountedAs(d: Direction, includeLoans: bool): Tx -> int { t => Counted(t, d, includeLoans) }
+
+  function Corrected(): Tx -> int {
+    (t: Tx) => if !t.paid || t.kind != Correction then 0
+      else if t.direction == Income then t.amount else if t.direction == Expense then -t.amount else 0
+  }
+  function CorrectionTotal(txs: seq<Tx>): int { SumBy(txs, Corrected()) }
 
   function InBudget(t: Tx, post: int, start: Date, end: Date, includeLoans: bool): int {
     if t.post == Some(post) && InRange(t.date, start, end) then Counted(t, Expense, includeLoans) else 0
@@ -176,7 +183,7 @@ module LedgerModel {
   }
   function NetWorthAt(l: Ledger, after: Date): int {
     var txs := UpTo(l.txs, after);
-    Openings(l.sources) + IncomeTotal(txs, false) - SpendingTotal(txs, false)
+    Openings(l.sources) + IncomeTotal(txs, false) - SpendingTotal(txs, false) + CorrectionTotal(txs)
   }
 
   // ---------- What a valid ledger is ----------
@@ -206,6 +213,7 @@ module LedgerModel {
     && (t.kind == Lent ==> t.direction == Expense)
     && (t.kind == Borrowed ==> t.direction == Income)
     && (t.kind == Repayment ==> t.direction != Transfer)
+    && (t.kind == Correction ==> t.direction != Transfer && t.post.None?)
     && (t.post.Some? ==> t.direction == Expense)
   }
 

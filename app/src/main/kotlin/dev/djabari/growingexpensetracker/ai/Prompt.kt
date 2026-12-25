@@ -94,6 +94,7 @@ ${Entity.entries.joinToString("\n") { "- ${it.id}: must show ${mustShow(it)}" }}
 - direction and kind in form are optional, only for transaction, and fix that value.
 - budget_field needs category_field.
 - A form with direction transfer needs destination_field. Kind upcoming or subscription needs due_date_field, repeating needs repeat_field, lent or borrowed needs person_field, repayment needs loan_field.
+- Kind correction makes the balance of a source right, up or down, and is neither income nor spending. It needs direction_field.
 - lent goes with direction expense, borrowed with income. With lent, borrowed or repayment, leave out direction_field.
 
 # Parameters

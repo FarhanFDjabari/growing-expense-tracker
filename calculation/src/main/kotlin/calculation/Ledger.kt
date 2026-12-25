@@ -46,7 +46,7 @@ public class Ledger private constructor(
     public fun netWorthOn(date: LocalDate): Long {
         val opening = sources.sumExact { it.openingBalance }
         val change = transactions.filter { it.date <= date }.sumExact {
-            it.countedAs(Direction.INCOME, false) - it.countedAs(Direction.EXPENSE, false)
+            it.countedAs(Direction.INCOME, false) - it.countedAs(Direction.EXPENSE, false) + it.correction()
         }
         return Math.addExact(opening, change)
     }
@@ -259,6 +259,7 @@ private fun Transaction.fieldsFit(): Boolean =
             Kind.LENT -> direction == Direction.EXPENSE
             Kind.BORROWED -> direction == Direction.INCOME
             Kind.REPAYMENT -> direction != Direction.TRANSFER
+            Kind.CORRECTION -> direction != Direction.TRANSFER && budgetPostId == null
             else -> true
         }
 
@@ -281,7 +282,13 @@ private fun Transaction.inTotal(wanted: Direction, includeLoans: Boolean): Long 
     if (wanted == Direction.TRANSFER) 0 else countedAs(wanted, includeLoans)
 
 private fun Transaction.countedAs(wanted: Direction, includeLoans: Boolean): Long =
-    if (paid && direction == wanted && (includeLoans || !isLoanRelated)) amount else 0
+    if (paid && direction == wanted && kind != Kind.CORRECTION && (includeLoans || !isLoanRelated)) amount else 0
+
+private fun Transaction.correction(): Long = when {
+    !paid || kind != Kind.CORRECTION -> 0
+    direction == Direction.INCOME -> amount
+    else -> -amount
+}
 
 private inline fun <T> Iterable<T>.sumExact(value: (T) -> Long): Long =
     fold(0L) { sum, item -> Math.addExact(sum, value(item)) }

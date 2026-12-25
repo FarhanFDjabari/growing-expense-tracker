@@ -144,7 +144,7 @@ fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImpor
                 is Opened.Foreign -> {
                     val result = foreign
                     if (result == null) MatchingQuestions(matching!!) { foreign = it }
-                    else Summary(Import(result.book, null), result.leftOut, current, onExport, onImport)
+                    else Summary(Import(result.book, null), result.leftOut, current, onExport, onImport) { StartingBalances(result, matching!!.money) }
                 }
             }
         }
@@ -343,10 +343,13 @@ private fun ForeignField.text() = stringResource(
 // ---------- Summary ----------
 
 @Composable
-private fun Summary(import: Import, leftOut: List<Pair<Int, LeftOut>>, current: Book, onExport: () -> Unit, onImport: (Import) -> Unit) {
+private fun Summary(
+    import: Import, leftOut: List<Pair<Int, LeftOut>>, current: Book, onExport: () -> Unit, onImport: (Import) -> Unit, more: @Composable () -> Unit = {},
+) {
     var importing by remember { mutableStateOf(false) }
     val replaces = !current.isEmpty()
     Contents(stringResource(R.string.in_this_file), import.book)
+    more()
     if (leftOut.isNotEmpty()) {
         Panel(pluralStringResource(R.plurals.lines_left_out, leftOut.size, leftOut.size)) {
             Column(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(4.dp)) {
@@ -371,6 +374,14 @@ private fun Summary(import: Import, leftOut: List<Pair<Int, LeftOut>>, current: 
         colors = if (replaces) ButtonDefaults.buttonColors(palette.danger.content, palette.danger.container) else ButtonDefaults.buttonColors(),
     ) {
         Text(stringResource(if (replaces) R.string.replace_everything else R.string.import_button), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun StartingBalances(result: ForeignResult, money: Money) {
+    Panel(stringResource(R.string.starting_balances)) {
+        result.book.sourceNames.values.forEach { ItemRow(it, value = money.format(result.startingBalances[it] ?: 0)) }
+        Hint(stringResource(if (result.startingBalances.isEmpty()) R.string.starting_balances_missing else R.string.starting_balances_text))
     }
 }
 

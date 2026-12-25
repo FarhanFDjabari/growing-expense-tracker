@@ -36,6 +36,9 @@ public abstract class Kind {
   public static Kind create_Repayment() {
     return new Kind_Repayment();
   }
+  public static Kind create_Correction() {
+    return new Kind_Correction();
+  }
   public boolean is_Default() { return this instanceof Kind_Default; }
   public boolean is_Upcoming() { return this instanceof Kind_Upcoming; }
   public boolean is_Subscription() { return this instanceof Kind_Subscription; }
@@ -43,6 +46,7 @@ public abstract class Kind {
   public boolean is_Lent() { return this instanceof Kind_Lent; }
   public boolean is_Borrowed() { return this instanceof Kind_Borrowed; }
   public boolean is_Repayment() { return this instanceof Kind_Repayment; }
+  public boolean is_Correction() { return this instanceof Kind_Correction; }
   public static java.util.ArrayList<Kind> AllSingletonConstructors() {
     java.util.ArrayList<Kind> singleton_iterator = new java.util.ArrayList<>();
     singleton_iterator.add(new Kind_Default());
@@ -52,6 +56,7 @@ public abstract class Kind {
     singleton_iterator.add(new Kind_Lent());
     singleton_iterator.add(new Kind_Borrowed());
     singleton_iterator.add(new Kind_Repayment());
+    singleton_iterator.add(new Kind_Correction());
     return singleton_iterator;
   }
 }

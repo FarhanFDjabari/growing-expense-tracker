@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -50,7 +51,7 @@ fun PaymentSettingsScreen(payments: PaymentInbox, access: PaymentAccess, onBack:
     var search by rememberSaveable { mutableStateOf("") }
 
     BuiltInScreen(stringResource(R.string.payments_title), onBack) {
-        Text(stringResource(R.string.payments_text, PaymentInbox.KEEP_DAYS), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
+        Text(pluralStringResource(R.plurals.payments_text, PaymentInbox.KEEP_DAYS, PaymentInbox.KEEP_DAYS), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
         if (!allowed) {
             Panel(stringResource(R.string.payments_allow)) {
                 Column(Modifier.padding(horizontal = Space.edge)) {
@@ -90,7 +91,7 @@ fun FoundPaymentsScreen(
     BuiltInScreen(stringResource(R.string.payments_found), onBack) {
         if (found.isEmpty()) EmptyText(stringResource(R.string.payments_none))
         else Text(
-            stringResource(R.string.payments_kept, PaymentInbox.KEEP_DAYS), Modifier.padding(horizontal = 4.dp), palette.mutedInk,
+            pluralStringResource(R.plurals.payments_kept, PaymentInbox.KEEP_DAYS, PaymentInbox.KEEP_DAYS), Modifier.padding(horizontal = 4.dp), palette.mutedInk,
             style = MaterialTheme.typography.bodyMedium,
         )
         found.forEach { payment ->

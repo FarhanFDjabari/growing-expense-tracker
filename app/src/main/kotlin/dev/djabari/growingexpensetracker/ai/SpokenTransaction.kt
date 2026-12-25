@@ -67,7 +67,7 @@ data class SpokenTransaction(
         private val AMOUNT = Regex("[0-9]{1,15}(\\.[0-9]+)?")
 
         /** A repayment needs a loan, which the AI can't know. The other kinds need no more than one sentence. */
-        val KINDS = Kind.entries - Kind.REPAYMENT - Kind.REPEATING
+        val KINDS = Kind.entries - Kind.REPAYMENT - Kind.REPEATING - Kind.CORRECTION
 
         /** More than that in one message is a list to import, not something to check one by one. */
         const val MOST = 10

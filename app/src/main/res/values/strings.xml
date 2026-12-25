@@ -51,6 +51,7 @@
     <string name="lent">Lent</string>
     <string name="borrowed">Borrowed</string>
     <string name="repayment">Repayment</string>
+    <string name="correction">Balance correction</string>
     <string name="every_day">Every day</string>
     <string name="every_week">Every week</string>
     <string name="every_month">Every month</string>
@@ -270,6 +271,9 @@
     <string name="destination_column">Transferred to</string>
     <string name="next">Next</string>
     <string name="in_this_file">In this file</string>
+    <string name="starting_balances">Starting balances</string>
+    <string name="starting_balances_text">Taken from the first line that says what was in each account. That line and later balance corrections aren\'t counted as income or spending. An account without such a line starts at 0. You can change this after the import by tapping the source.</string>
+    <string name="starting_balances_missing">The file doesn\'t say what was in the accounts at the start, so they start at 0. You can change this after the import by tapping the source.</string>
     <string name="this_is_lost">This is deleted</string>
     <string name="export_first">Export it first</string>
     <string name="replace_everything">Delete and replace</string>
@@ -281,11 +285,10 @@
     <string name="left_zero">the amount is 0</string>
     <string name="left_skipped">left out by its type</string>
     <string name="left_no_due_date">no readable due date</string>
-    <string name="left_wrong_direction">lent money has to be an expense, and borrowed money income</string>
+    <string name="left_wrong_direction">its kind can\'t go in this direction, such as lent money as income</string>
     <string name="left_no_destination">a transfer without a second account</string>
     <string name="more">More</string>
     <string name="payments_title">Payments from notifications</string>
-    <string name="payments_text">When your bank or wallet app shows a payment, this app can fill it in for you. It waits for you to check and save it, and is deleted after %1$d days if you don\'t.</string>
     <string name="payments_row">Reads the notifications of the apps you choose, and fills in their payments for you to check.</string>
     <string name="payments_allow">Android has to allow it first</string>
     <string name="payments_allow_text">Android\'s permission covers every notification. This app only looks at the apps you choose next. It reads them on this phone, keeps only payments, and sends nothing anywhere.</string>
@@ -294,7 +297,6 @@
     <string name="payments_apps">Read the notifications of</string>
     <string name="payments_no_app">No app with this name</string>
     <string name="payments_found">Payments found</string>
-    <string name="payments_kept">Anything you don\'t save is deleted after %1$d days.</string>
     <string name="payments_none">Nothing is waiting.</string>
     <string name="set_up">Set up</string>
     <plurals name="payments_waiting">
@@ -364,5 +366,13 @@
     <plurals name="delete_moves_to_unassigned">
         <item quantity="one">%1$d expense will become unassigned. This can\'t be undone.</item>
         <item quantity="other">%1$d expenses will become unassigned. This can\'t be undone.</item>
+    </plurals>
+    <plurals name="payments_text">
+        <item quantity="one">When your bank or wallet app shows a payment, this app can fill it in for you. It waits for you to check and save it, and is deleted after %1$d day if you don\'t.</item>
+        <item quantity="other">When your bank or wallet app shows a payment, this app can fill it in for you. It waits for you to check and save it, and is deleted after %1$d days if you don\'t.</item>
+    </plurals>
+    <plurals name="payments_kept">
+        <item quantity="one">Anything you don\'t save is deleted after %1$d day.</item>
+        <item quantity="other">Anything you don\'t save is deleted after %1$d days.</item>
     </plurals>
 </resources>

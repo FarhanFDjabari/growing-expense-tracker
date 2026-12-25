@@ -4,7 +4,11 @@ import java.time.LocalDate
 
 public enum class Direction { INCOME, EXPENSE, TRANSFER }
 
-public enum class Kind { DEFAULT, UPCOMING, SUBSCRIPTION, REPEATING, LENT, BORROWED, REPAYMENT }
+public enum class Kind {
+    DEFAULT, UPCOMING, SUBSCRIPTION, REPEATING, LENT, BORROWED, REPAYMENT,
+    /** Makes the balance of a source right, up or down. It is neither income nor spending. */
+    CORRECTION,
+}
 
 /** Where money is kept: a bank account, cash, a wallet. */
 public data class Source(val id: Long, val openingBalance: Long)

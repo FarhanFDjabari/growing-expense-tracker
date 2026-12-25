@@ -224,4 +224,52 @@ class ForeignFileTest {
         assertEquals(RowType.INCOME, changed.types["x"])
         assertNull(file.withColumns(answered.columns + (ForeignField.DATE to 3), before = answered).dateOrder)
     }
+
+    /** How Cashew writes balances: the first one, a correction and both sides of a transfer are all "corrections". */
+    @Test
+    fun `balances and transfers don't count as income or spending`() {
+        val file = file(
+            """
+            account,amount,title,note,date,income,type,category name
+            BCA,-20000.0,,"Updated Total Balance
+            BCA: Rp525.000",2026-03-01 08:00:00.000,false,null,Balance Correction
+            BCA,500000.0,,"Updated Total Balance
+            BCA: Rp500.000",2026-01-01 08:00:00.000,true,null,Balance Correction
+            BCA,-45000.0,Lunch,,2026-01-02 12:00:00.000,false,null,Food
+            BCA,-100000.0,BCA Transfer Out,"Transferred Balance
+            BCA → Cash",2026-02-01 08:00:00.000,false,null,Balance Correction
+            Cash,100000.0,Cash Transfer In,"Transferred Balance
+            BCA → Cash",2026-02-01 08:00:01.000,true,null,Balance Correction
+            Cash,-7000.0,Old Transfer Out,"Transferred Balance
+            Cash → Closed",2026-02-02 08:00:00.000,false,null,Balance Correction
+            BCA,1000000.0,Salary,,2026-01-25 08:00:00.000,true,null,Salary
+            """,
+        )
+        val result = file.convert(file.guess(), today)!!
+        val ledger = result.book.ledger
+        assertEquals(emptyList(), result.leftOut)
+        assertEquals(mapOf("BCA" to 50_000_000L), result.startingBalances)
+        assertEquals(
+            listOf(
+                Kind.CORRECTION to Direction.EXPENSE, Kind.DEFAULT to Direction.EXPENSE, Kind.DEFAULT to Direction.TRANSFER,
+                // The other side isn't in the file, so the balance is all that is known.
+                Kind.CORRECTION to Direction.EXPENSE, Kind.DEFAULT to Direction.INCOME,
+            ),
+            ledger.transactions.map { it.kind to it.direction },
+        )
+        assertEquals(mapOf("BCA" to 133_500_000L, "Cash" to 9_300_000L), ledger.sources.associate { result.book.sourceNames.getValue(it.id) to ledger.balance(it.id) })
+        assertEquals(100_000_000L, ledger.total(Direction.INCOME))
+        assertEquals(4_500_000L, ledger.total(Direction.EXPENSE))
+        assertEquals(listOf("Food", "Salary"), result.book.categoryNames.values.toList())
+    }
+
+    @Test
+    fun `more decimals than the currency has are rounded`() {
+        val file = file("date,amount\n2026-01-01,-12345.678\n2026-01-02,-0.30000000000000004\n2026-01-03,-5.5")
+        assertEquals(listOf(1_234_568L, 30L, 550L), file.convert(file.guess())!!.book.ledger.transactions.map { it.amount })
+        val only = file("date,amount\n2026-01-01,12345.678")
+        assertEquals(1_234_568L, only.convert(only.guess())!!.book.ledger.transactions.single().amount)
+        // One point before three digits still means two things, so it isn't decided here.
+        assertNull(NumberStyle.POINT.read("1.005", 2))
+    }
 }

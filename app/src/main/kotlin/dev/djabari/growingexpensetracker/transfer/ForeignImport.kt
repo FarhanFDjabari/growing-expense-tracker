@@ -13,6 +13,7 @@ import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.ParsePosition
 import java.time.LocalDate
 import java.time.YearMonth
@@ -112,9 +113,10 @@ enum class NumberStyle(private val decimal: Char, private val group: Char) {
 
     /**
      * In minor units, or null if [text] doesn't fit this style. Currency signs around it are ignored. Groups must
-     * have three digits, so 1.50 is never read as 150.
+     * have three digits, so 1.50 is never read as 150. With [rounded], more decimals than the currency has are rounded.
+     * Otherwise they don't fit, because 1.005 could as well be a thousand and five in the other style.
      */
-    fun read(text: String, decimals: Int): Long? {
+    fun read(text: String, decimals: Int, rounded: Boolean = false): Long? {
         val first = text.indexOfFirst { it.isDigit() }
         if (first < 0) return null
         val before = text.substring(0, first)
@@ -122,7 +124,7 @@ enum class NumberStyle(private val decimal: Char, private val group: Char) {
         if (!isNumber(body)) return null
         val number = BigDecimal(body.replace("$group", "").replace(decimal, '.')).stripTrailingZeros()
         val minor = try {
-            number.movePointRight(decimals).longValueExact()
+            (if (rounded) number.setScale(decimals, RoundingMode.HALF_UP) else number).movePointRight(decimals).longValueExact()
         } catch (_: ArithmeticException) {
             return null
         }
@@ -185,6 +187,8 @@ data class ForeignResult(
     val book: Book,
     /** Lines that will not be imported, and why. Shown before anything is replaced. */
     val leftOut: List<Pair<Int, LeftOut>>,
+    /** By the name of the source, those the file has. The others start at 0. */
+    val startingBalances: Map<String, Long> = emptyMap(),
 )
 
 /** Everything the screen shows about a [mapping]. Worked out at once, because it means reading the whole file. */
@@ -298,7 +302,10 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
 
     fun numberStyles(columns: Map<ForeignField, Int>): List<NumberStyle> {
         val column = columns[ForeignField.AMOUNT] ?: return emptyList()
-        return stylesOf.getOrPut(column) { best(NumberStyle.entries) { style -> rows.count { style.read(it.cell(column), settings.decimals) != null } } }
+        return stylesOf.getOrPut(column) {
+            fun fitting(rounded: Boolean) = best(NumberStyle.entries) { style -> rows.count { style.read(it.cell(column), settings.decimals, rounded) != null } }
+            fitting(rounded = false).ifEmpty { fitting(rounded = true) }
+        }
     }
 
     private fun <T> best(options: List<T>, fitting: (T) -> Int): List<T> {
@@ -320,7 +327,7 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
 
     /** [text] written with a point as the decimal separator, to show how it would be read. */
     private fun plain(style: NumberStyle, text: String): String =
-        style.read(text, settings.decimals)?.let { BigDecimal.valueOf(it, settings.decimals).toPlainString() }.orEmpty()
+        style.read(text, settings.decimals, rounded = true)?.let { BigDecimal.valueOf(it, settings.decimals).toPlainString() }.orEmpty()
 
     /** Null while something still has to be chosen. [today] decides whether a series is still going on. */
     fun convert(mapping: ForeignMapping, today: LocalDate = LocalDate.now()): ForeignResult? {
@@ -338,22 +345,43 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
         val details = mutableMapOf<Long, Details>()
         val repeating = mutableMapOf<Long, RepeatEvery>()
         val leftOut = mutableListOf<Pair<Int, LeftOut>>()
+        fun amountOf(row: List<String>) = style.read(row.cell(amountColumn), settings.decimals, rounded = true)
+        fun typeOf(row: List<String>, amount: Long?) = when {
+            mapping.columns[ForeignField.TYPE] != null -> mapping.types[row.of(ForeignField.TYPE)] ?: RowType.SKIP
+            mapping.allExpenses || (amount ?: 0) < 0 -> RowType.EXPENSE
+            else -> RowType.INCOME
+        }
+        val balanceLines = balanceLines(rows.withIndex().mapNotNull { (index, row) ->
+            val date = dateOrder.read(row.cell(dateColumn))
+            val amount = amountOf(row)?.takeIf { kotlin.math.abs(it) in 1..Ledger.MAX_AMOUNT }
+            val type = typeOf(row, amount)
+            if (date == null || amount == null || type !in listOf(RowType.INCOME, RowType.EXPENSE)) return@mapNotNull null
+            BalanceLine(
+                index, date, row.cell(dateColumn), kotlin.math.abs(amount), type == RowType.INCOME, row.of(ForeignField.SOURCE).ifEmpty { NO_SOURCE },
+                listOf(ForeignField.CATEGORY, ForeignField.TITLE, ForeignField.NOTES).map { row.of(it) },
+            )
+        })
+        val balances = mutableMapOf<Long, Long>()
         rows.forEachIndexed { index, row ->
+            balanceLines.starts[index]?.let {
+                balances[sources.idOf(it.source)] = it.signed
+                return@forEachIndexed
+            }
+            // It was imported together with the line where the money leaves.
+            if (index in balanceLines.arrivals) return@forEachIndexed
+            val arrival = balanceLines.transfers[index]
+            val isCorrection = index in balanceLines.corrections
             val line = table.lines[index + 1]
             val date = dateOrder.read(row.cell(dateColumn))
-            val amount = style.read(row.cell(amountColumn), settings.decimals)
-            val type = when {
-                mapping.columns[ForeignField.TYPE] != null -> mapping.types[row.of(ForeignField.TYPE)] ?: RowType.SKIP
-                mapping.allExpenses || (amount ?: 0) < 0 -> RowType.EXPENSE
-                else -> RowType.INCOME
-            }
-            val every = mapping.repeats[row.of(ForeignField.REPEAT)]
-            val kind = kindOf(mapping.kinds[row.of(ForeignField.KIND)] ?: Kind.DEFAULT, every, mapping.paid[row.of(ForeignField.PAID)] ?: true)
+            val amount = amountOf(row)
+            val type = if (arrival != null) RowType.TRANSFER else typeOf(row, amount)
+            val every = mapping.repeats[row.of(ForeignField.REPEAT)].takeIf { arrival == null && !isCorrection }
+            val kind = if (isCorrection) Kind.CORRECTION else if (arrival != null) Kind.DEFAULT else kindOf(mapping.kinds[row.of(ForeignField.KIND)] ?: Kind.DEFAULT, every, mapping.paid[row.of(ForeignField.PAID)] ?: true)
             val isBill = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
             val dueText = row.of(ForeignField.DUE_DATE)
             // Without a due date, the date of the bill is the best there is.
             val due = if (dueText.isEmpty()) date else dateOrder.read(dueText)
-            val destination = row.of(ForeignField.DESTINATION)
+            val destination = arrival?.source ?: row.of(ForeignField.DESTINATION)
             val sourceName = row.of(ForeignField.SOURCE).ifEmpty { NO_SOURCE }
             val problem = when {
                 type == RowType.SKIP -> LeftOut.SKIPPED
@@ -363,7 +391,8 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
                 kotlin.math.abs(amount) > Ledger.MAX_AMOUNT -> LeftOut.NOT_ACCEPTED
                 type == RowType.TRANSFER && (destination.isEmpty() || destination.equals(sourceName, ignoreCase = true)) -> LeftOut.NO_DESTINATION
                 isBill && due == null -> LeftOut.NO_DUE_DATE
-                kind == Kind.LENT && type != RowType.EXPENSE || kind == Kind.BORROWED && type != RowType.INCOME -> LeftOut.WRONG_DIRECTION
+                kind == Kind.LENT && type != RowType.EXPENSE || kind == Kind.BORROWED && type != RowType.INCOME ||
+                    kind == Kind.CORRECTION && type == RowType.TRANSFER -> LeftOut.WRONG_DIRECTION
                 else -> null
             }
             if (problem != null) {
@@ -380,9 +409,10 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
                     else -> Direction.EXPENSE
                 },
                 sources.idOf(sourceName), date!!, kind,
-                categoryId = row.of(ForeignField.CATEGORY).takeIf { it.isNotEmpty() }?.let(categories::idOf),
+                // The category of these only says that they are about a balance.
+                categoryId = row.of(ForeignField.CATEGORY).takeIf { it.isNotEmpty() && arrival == null && !isCorrection }?.let(categories::idOf),
                 toSourceId = if (type == RowType.TRANSFER) sources.idOf(destination) else null,
-                budgetPostId = if (type == RowType.EXPENSE && budget.lowercase() in limits) budgets.idOf(budget) else null,
+                budgetPostId = if (type == RowType.EXPENSE && kind != Kind.CORRECTION && budget.lowercase() in limits) budgets.idOf(budget) else null,
                 dueDate = if (isBill) due else null,
                 paid = !isBill || mapping.paid[row.of(ForeignField.PAID)] ?: true,
             )
@@ -397,15 +427,57 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
             val first = transactions.filter { it.budgetPostId == id }.minOf { it.date }
             BudgetPost(id, limits.getValue(name.lowercase()), first.withDayOfMonth(1))
         }
-        val change = Ledger.load(sources.ids.map { Source(it, 0) }, categories.ids, posts, transactions)
+        val change = Ledger.load(sources.ids.map { Source(it, balances[it] ?: 0) }, categories.ids, posts, transactions)
         // Everything the Ledger checks was checked above.
         val ledger = (change as? Change.Accepted)?.ledger ?: error("Converted rows were refused: $change")
-        return ForeignResult(Book(ledger, sources.names, categories.names, budgets.names, details, settings), leftOut)
+        return ForeignResult(
+            Book(ledger, sources.names, categories.names, budgets.names, details, settings), leftOut, balances.mapKeys { sources.names.getValue(it.key) },
+        )
+    }
+
+    /** A line that is about what is in an account, or could be. */
+    private class BalanceLine(
+        val index: Int, val date: LocalDate, val time: String, val amount: Long, val income: Boolean, val source: String, val texts: List<String>,
+    ) {
+        val signed get() = if (income) amount else -amount
+    }
+
+    /** All by the position of their line. */
+    private class BalanceLines(
+        /** The first one of each source. */
+        val starts: Map<Int, BalanceLine>,
+        val corrections: Set<Int>,
+        /** From the line where money leaves to the one where it arrives. */
+        val transfers: Map<Int, BalanceLine>,
+    ) {
+        val arrivals = transfers.values.map { it.index }.toSet()
+    }
+
+    /**
+     * Some apps write everything that isn't spending as a correction: what was in an account at first, later
+     * corrections, and both sides of a transfer. As ordinary lines, all of them would count as income and spending.
+     */
+    private fun balanceLines(all: List<BalanceLine>): BalanceLines {
+        val about = all.filter { line -> line.texts.any { text -> BALANCE_WORDS.any { text.contains(it, ignoreCase = true) } } }
+        val (halves, own) = about.partition { line -> line.texts.any { it.has("transfer", "→", "←") } }
+        val transfers = mutableMapOf<Int, BalanceLine>()
+        halves.groupBy { listOf(it.date, it.amount, it.texts.last()) }.values.forEach { same ->
+            val arriving = same.filter { it.income }.toMutableList()
+            same.filter { !it.income }.forEach { leaving ->
+                arriving.find { !it.source.equals(leaving.source, ignoreCase = true) }?.let {
+                    arriving -= it
+                    transfers[leaving.index] = it
+                }
+            }
+        }
+        val paired = transfers.keys + transfers.values.map { it.index }
+        val starts = own.groupBy { it.source.lowercase() }.values.map { lines -> lines.minWith(compareBy({ it.date }, { it.time })) }.associateBy { it.index }
+        return BalanceLines(starts, (about.map { it.index } - starts.keys - paired).toSet(), transfers)
     }
 
     /** Only a bill can be unpaid, so anything else that still has to be paid becomes one. */
     private fun kindOf(kind: Kind, every: RepeatEvery?, paid: Boolean): Kind = when {
-        kind == Kind.LENT || kind == Kind.BORROWED -> kind
+        kind == Kind.LENT || kind == Kind.BORROWED || kind == Kind.CORRECTION -> kind
         kind == Kind.SUBSCRIPTION -> kind
         kind == Kind.REPEATING || every != null -> if (paid) Kind.REPEATING else Kind.SUBSCRIPTION
         !paid -> Kind.UPCOMING
@@ -463,6 +535,7 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
     }
 
     private fun guessKind(text: String): Kind = when {
+        text.has("correction") -> Kind.CORRECTION
         text.has("subscription") -> Kind.SUBSCRIPTION
         text.has("repeat", "repetitive", "recurring") -> Kind.REPEATING
         text.has("upcoming", "bill") -> Kind.UPCOMING
@@ -502,6 +575,13 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
         private val TYPE_WORDS = listOf("type", "direction", "kind", "income/expense")
         private val REPEAT_WORDS = listOf("repeat", "recurrence", "recurring", "frequency", "interval")
         private val PAID_WORDS = listOf("paid", "status")
+
+        /** The last ones are Cashew's, in English and Indonesian. It writes the first balance of an account as a correction. */
+        private val BALANCE_WORDS = listOf(
+            "starting balance", "opening balance", "initial balance", "saldo awal",
+            "balance correction", "updated total balance", "koreksi keseimbangan", "saldo total yang diperbarui",
+            "transferred balance", "saldo yang ditransfer",
+        )
 
         private val WORDS = linkedMapOf(
             // Before the date, which would take it otherwise.

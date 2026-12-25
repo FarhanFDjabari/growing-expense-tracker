@@ -140,7 +140,8 @@ private fun TransactionField(
         )
         Field.KIND -> Choice(
             label,
-            Kind.entries.filter { fixedDirection == null || it.fits(fixedDirection) }.map { it to it.text() },
+            // A correction goes both ways, so it doesn't belong in a form for one direction.
+            Kind.entries.filter { fixedDirection == null || (it.fits(fixedDirection) && it != Kind.CORRECTION) }.map { it to it.text() },
             draft.kind,
             { onChange(draft.withKind(it, book).copy(direction = fixedDirection ?: draft.withKind(it, book).direction)) },
         )

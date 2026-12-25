@@ -125,6 +125,8 @@ private fun problemsWithForm(screen: ScreenSpec, form: FormSpec): List<String> =
             Kind.REPEATING -> ComponentType.REPEAT_FIELD
             Kind.LENT, Kind.BORROWED -> ComponentType.PERSON_FIELD
             Kind.REPAYMENT -> ComponentType.LOAN_FIELD
+            // It goes up or down, so the user has to be able to say which.
+            Kind.CORRECTION -> ComponentType.DIRECTION_FIELD.takeIf { form.direction == null }
             Kind.DEFAULT, null -> null
         },
     )
@@ -143,7 +145,7 @@ private fun problemsWithForm(screen: ScreenSpec, form: FormSpec): List<String> =
 fun Kind.fits(direction: Direction): Boolean = when (this) {
     Kind.LENT -> direction == Direction.EXPENSE
     Kind.BORROWED -> direction == Direction.INCOME
-    Kind.REPAYMENT -> direction != Direction.TRANSFER
+    Kind.REPAYMENT, Kind.CORRECTION -> direction != Direction.TRANSFER
     else -> true
 }
 

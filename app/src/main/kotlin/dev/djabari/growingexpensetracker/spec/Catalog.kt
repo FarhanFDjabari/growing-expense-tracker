@@ -106,7 +106,7 @@ enum class ComponentType(
     DIRECTION_FIELD(
         "Income, expense or transfer. Hidden: the form's direction, otherwise expense.", fieldOf = setOf(Entity.TRANSACTION),
     ),
-    KIND_FIELD("Normal, bill, subscription, repeating or a loan. Hidden: normal.", fieldOf = setOf(Entity.TRANSACTION)),
+    KIND_FIELD("Normal, bill, subscription, repeating, a loan or a balance correction. Hidden: normal.", fieldOf = setOf(Entity.TRANSACTION)),
     BUDGET_FIELD(
         "The budget post an expense counts toward. Needs category_field. Hidden: unassigned.",
         fieldOf = setOf(Entity.TRANSACTION),

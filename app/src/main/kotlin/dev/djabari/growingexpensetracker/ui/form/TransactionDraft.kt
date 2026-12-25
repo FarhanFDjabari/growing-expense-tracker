@@ -8,6 +8,7 @@ import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.repeats
+import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
 import java.io.Serializable
 import java.time.LocalDate
@@ -41,7 +42,7 @@ data class TransactionDraft(
     fun withDirection(new: Direction) = copy(
         direction = new,
         // These kinds only exist in one direction.
-        kind = if (new != direction && kind in listOf(Kind.LENT, Kind.BORROWED, Kind.REPAYMENT)) Kind.DEFAULT else kind,
+        kind = if (new != direction && kind in listOf(Kind.LENT, Kind.BORROWED, Kind.REPAYMENT) || !kind.fits(new)) Kind.DEFAULT else kind,
     )
 
     fun withKind(new: Kind, book: Book) = copy(
@@ -50,6 +51,8 @@ data class TransactionDraft(
             Kind.LENT -> Direction.EXPENSE
             Kind.BORROWED -> Direction.INCOME
             Kind.REPAYMENT -> loanId?.let { book.ledger.repaymentDirection(it) } ?: Direction.INCOME
+            // Up or down, but a transfer changes two balances.
+            Kind.CORRECTION -> if (direction == Direction.TRANSFER) Direction.EXPENSE else direction
             else -> direction
         },
     )
@@ -74,6 +77,7 @@ data class TransactionDraft(
      */
     fun visible(listed: List<FormItem>): List<FormItem> {
         val needed = buildList {
+            if (kind == Kind.CORRECTION) add(Field.DIRECTION)
             if (direction == Direction.TRANSFER) add(Field.DESTINATION)
             if (isBill) add(Field.DUE_DATE)
             if (kind.repeats) add(Field.REPEAT)
@@ -85,7 +89,8 @@ data class TransactionDraft(
         val shown = listed.filter {
             when ((it as? FormItem.Input)?.field) {
                 in dependent -> (it as FormItem.Input).field in needed
-                Field.BUDGET -> direction == Direction.EXPENSE
+                Field.BUDGET -> direction == Direction.EXPENSE && kind != Kind.CORRECTION
+                Field.CATEGORY -> kind != Kind.CORRECTION
                 else -> true
             }
         }
@@ -112,10 +117,10 @@ data class TransactionDraft(
             sourceId = sourceId!!,
             date = date,
             kind = kind,
-            categoryId = categoryId,
+            categoryId = categoryId.takeIf { kind != Kind.CORRECTION },
             toSourceId = toSourceId.takeIf { transfer },
             loanId = loanId.takeIf { kind == Kind.REPAYMENT },
-            budgetPostId = budgetPostId.takeIf { direction == Direction.EXPENSE },
+            budgetPostId = budgetPostId.takeIf { direction == Direction.EXPENSE && kind != Kind.CORRECTION },
             dueDate = dueDate.takeIf { isBill },
             paid = !isBill || paid,
         )

@@ -1,6 +1,6 @@
 # Verifying the calculations
 
-Status: all 13 statements proven, 2026-12-24. How the app's money calculations are proven correct. The rules themselves are in [PLAN.md](PLAN.md).
+Status: all 14 statements proven, 2026-12-25. How the app's money calculations are proven correct. The rules themselves are in [PLAN.md](PLAN.md).
 
 ## What a proof gives us
 
@@ -32,7 +32,7 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 
 1. A transaction changes only its own source, and a transfer only its source and destination.
 2. The order of transactions doesn't change any result.
-3. All source balances together = starting balances + all income - all expenses, with loans and repayments counted.
+3. All source balances together = starting balances + all income - all expenses + all corrections, with loans and repayments counted.
 4. An unpaid bill changes no balance, total or budget. Marking it paid counts it exactly once.
 5. Deleting a transaction gives the same results as never having added it.
 
@@ -40,7 +40,7 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 
 6. A transfer doesn't change net worth.
 7. Lending, borrowing and repaying don't change net worth.
-8. Net worth = starting balances + income - expenses, without loans and repayments.
+8. Net worth = starting balances + income - expenses + corrections, without loans and repayments.
 9. The setting that counts loans in totals changes no balance and no net worth.
 
 **Totals, budgets and loans**
@@ -53,6 +53,10 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 
 13. Every date from a budget post's start to its end is in exactly one period.
 
+**Corrections**
+
+14. A balance correction changes the balance of its source and net worth by exactly its amount, and no total, category or budget.
+
 ## Exactness
 
 - Amounts are whole numbers of the currency's smallest unit, such as cents. Decimal types like `Double` are never used for money.
@@ -62,7 +66,7 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 
 ## Results
 
-All 13 statements are proven in `verification/LedgerProofs.dfy`, without `assume` or `{:axiom}`.
+All 14 statements are proven in `verification/LedgerProofs.dfy`, without `assume` or `{:axiom}`.
 
 | Statement | Proven by |
 |---|---|
@@ -78,6 +82,7 @@ All 13 statements are proven in `verification/LedgerProofs.dfy`, without `assume
 | 10, 11 | `BreakdownsAddUp`, for any date range |
 | 12 | `OutstandingInRange` |
 | 13 | `InExactlyOnePeriod`, `NothingAfterEnd` |
+| 14 | `CorrectionOnlyChangesBalance` |
 
 Also proven: every accepted change leaves the data valid under the rules in PLAN.md. For adding, editing and deleting transactions, a change is refused only if the result would be invalid (`AddTxCorrect`, `UpdateTxCorrect`, `DeleteTxCorrect`).
 

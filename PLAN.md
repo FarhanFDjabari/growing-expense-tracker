@@ -55,7 +55,7 @@ The app also stores its settings: the currency, how many decimals it has, and wh
 Every transaction has two separate fields:
 
 - **Direction:** income, expense or transfer
-- **Kind:** default, upcoming, subscription, repeating, lent, borrowed or repayment
+- **Kind:** default, upcoming, subscription, repeating, lent, borrowed, repayment or correction
 
 Extra fields:
 
@@ -97,6 +97,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 26. With automatic backup on, every change updates one file per day, in the folder the user chose. The files of the last 7 days with changes are kept. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
 27. A transaction the AI filled in is a suggestion. It becomes a transaction only when the user saves it, and is checked like any other.
 28. Notifications are only read from apps the user chose, on the phone and with fixed rules. A payment found there is a suggestion like in rule 27. Its text is deleted once it is saved or dismissed, or after 3 days, because the text of a bank is private.
+29. A balance correction makes the balance of a source right, up or down. It changes that balance and net worth, but it is neither income nor spending and has no category or budget post, because nobody knows what the money was.
 
 Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
 

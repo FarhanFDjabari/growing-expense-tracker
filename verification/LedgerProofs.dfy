@@ -113,14 +113,14 @@ module LedgerProofs {
 
   lemma SourcesConserved(sources: seq<Source>, txs: seq<Tx>)
     requires UniqueSources(sources) && forall t :: t in txs ==> Shape(t) && Refs(sources, t)
-    ensures SourcesTotal(sources, txs) == Openings(sources) + IncomeTotal(txs, true) - SpendingTotal(txs, true)
+    ensures SourcesTotal(sources, txs) == Openings(sources) + IncomeTotal(txs, true) - SpendingTotal(txs, true) + CorrectionTotal(txs)
   {
     if |txs| == 0 { assert txs == []; SourcesEmpty(sources); }
     else {
       var r, t := txs[..|txs|-1], txs[|txs|-1];
       assert txs == r + [t];
       SourcesConserved(sources, r); SourcesAdd1(sources, r, t); EffectAllSigned(sources, t);
-      SumAdd1(r, t, CountedAs(Income, true)); SumAdd1(r, t, CountedAs(Expense, true));
+      SumAdd1(r, t, CountedAs(Income, true)); SumAdd1(r, t, CountedAs(Expense, true)); SumAdd1(r, t, Corrected());
     }
   }
 
@@ -201,13 +201,13 @@ module LedgerProofs {
   {
     AddTxCorrect(l, t);
     NetWorthConserved(l); NetWorthConserved(AddTx(l, t).value);
-    TransferNotInTotals(l.txs, t, false);
+    TransferNotInTotals(l.txs, t, false); SumAdd1(l.txs, t, Corrected());
   }
 
-  // 2. Net worth = opening balances + income - spending, with loans and repayments left out.
+  // 2. Net worth = opening balances + income - spending + corrections, with loans and repayments left out.
   lemma NetWorthConserved(l: Ledger)
     requires Valid(l)
-    ensures NetWorth(l) == Openings(l.sources) + IncomeTotal(l.txs, false) - SpendingTotal(l.txs, false)
+    ensures NetWorth(l) == Openings(l.sources) + IncomeTotal(l.txs, false) - SpendingTotal(l.txs, false) + CorrectionTotal(l.txs)
   {
     forall t | t in l.txs ensures Shape(t) && Refs(l.sources, t) && LoanSum()(t) <= LoanFlow()(t) <= LoanSum()(t) {
       var i :| 0 <= i < |l.txs| && l.txs[i] == t; assert TxOk(l, l.txs[i]); FlowIsSum(t);
@@ -228,7 +228,27 @@ module LedgerProofs {
   {
     AddTxCorrect(l, t);
     NetWorthConserved(l); NetWorthConserved(AddTx(l, t).value);
-    SumAdd1(l.txs, t, CountedAs(Income, false)); SumAdd1(l.txs, t, CountedAs(Expense, false));
+    SumAdd1(l.txs, t, CountedAs(Income, false)); SumAdd1(l.txs, t, CountedAs(Expense, false)); SumAdd1(l.txs, t, Corrected());
+  }
+
+  // 25. A correction changes the balance of its source and net worth by exactly its amount, and no total or budget.
+  lemma CorrectionOnlyChangesBalance(l: Ledger, t: Tx, s: Source, g: Grouping, key: Option<int>, d: Direction,
+                                     post: int, a: Date, b: Date, loans: bool)
+    requires Valid(l) && t.kind == Correction && AddTx(l, t).Some?
+    ensures var signed := if t.direction == Income then t.amount else -t.amount;
+      && Balance(l.txs + [t], s) == Balance(l.txs, s) + (if s.id == t.source then signed else 0)
+      && NetWorth(AddTx(l, t).value) == NetWorth(l) + signed
+    ensures IncomeTotal(l.txs + [t], loans) == IncomeTotal(l.txs, loans)
+    ensures SpendingTotal(l.txs + [t], loans) == SpendingTotal(l.txs, loans)
+    ensures GroupTotal(l.txs + [t], g, key, d, loans) == GroupTotal(l.txs, g, key, d, loans)
+    ensures BudgetSpent(l.txs + [t], post, a, b, loans) == BudgetSpent(l.txs, post, a, b, loans)
+  {
+    AddTxCorrect(l, t);
+    OnlyItsSources(l.txs, t, s);
+    NetWorthConserved(l); NetWorthConserved(AddTx(l, t).value);
+    SumAdd1(l.txs, t, CountedAs(Income, false)); SumAdd1(l.txs, t, CountedAs(Expense, false)); SumAdd1(l.txs, t, Corrected());
+    SumAdd1(l.txs, t, CountedAs(Income, loans)); SumAdd1(l.txs, t, CountedAs(Expense, loans));
+    SumAdd1(l.txs, t, InGroup(g, key, d, loans)); SumAdd1(l.txs, t, InBudgetOf(post, a, b, loans));
   }
 
   // 3. A transaction changes only its own source, a transfer only its two sources, each by
@@ -729,7 +749,7 @@ module LedgerProofs {
   {
     SumOrder(l.txs, m.txs, EffectOn(s.id));
     NetWorthConserved(l); NetWorthConserved(m);
-    SumOrder(l.txs, m.txs, CountedAs(Income, false)); SumOrder(l.txs, m.txs, CountedAs(Expense, false));
+    SumOrder(l.txs, m.txs, CountedAs(Income, false)); SumOrder(l.txs, m.txs, CountedAs(Expense, false)); SumOrder(l.txs, m.txs, Corrected());
     SumOrder(l.txs, m.txs, CountedAs(Income, loans)); SumOrder(l.txs, m.txs, CountedAs(Expense, loans));
     SumOrder(l.txs, m.txs, InGroup(g, key, d, loans));
     SumOrder(l.txs, m.txs, InBudgetOf(post, a, b, loans));

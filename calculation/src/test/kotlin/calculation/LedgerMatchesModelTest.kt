@@ -194,6 +194,7 @@ class LedgerMatchesModelTest {
             Kind.LENT -> Direction.EXPENSE
             Kind.BORROWED -> Direction.INCOME
             Kind.REPAYMENT -> if (loan?.kind == Kind.LENT) Direction.INCOME else Direction.EXPENSE
+            Kind.CORRECTION -> if (nextBoolean()) Direction.INCOME else Direction.EXPENSE
             else -> Direction.entries.random(this)
         }
         // Mostly things that exist in the ledger, otherwise any small id.
@@ -212,7 +213,7 @@ class LedgerMatchesModelTest {
             dueDate = if (kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION) date() else null,
             toSourceId = if (direction == Direction.TRANSFER) pick(sources, 5) else null,
             loanId = if (kind == Kind.REPAYMENT) loan?.id ?: nextLong(1, 16) else null,
-            budgetPostId = if (direction == Direction.EXPENSE && nextBoolean()) pick(fittingPosts, 4) else null,
+            budgetPostId = if (direction == Direction.EXPENSE && kind != Kind.CORRECTION && nextBoolean()) pick(fittingPosts, 4) else null,
             paid = (kind != Kind.UPCOMING && kind != Kind.SUBSCRIPTION) || nextBoolean(),
         )
         return if (nextInt(5) == 0) mutate(sensible) else sensible
@@ -276,6 +277,7 @@ class LedgerMatchesModelTest {
             Kind.LENT -> LedgerModel.Kind.create_Lent()
             Kind.BORROWED -> LedgerModel.Kind.create_Borrowed()
             Kind.REPAYMENT -> LedgerModel.Kind.create_Repayment()
+            Kind.CORRECTION -> LedgerModel.Kind.create_Correction()
         },
         sourceId.big, toSourceId.toModel(), loanId.toModel(), categoryId.toModel(), budgetPostId.toModel(),
         dueDate.toModelOption(), date.toModel(), paid,
