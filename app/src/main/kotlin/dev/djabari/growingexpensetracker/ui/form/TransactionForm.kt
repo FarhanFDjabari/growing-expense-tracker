@@ -112,7 +112,13 @@ fun TransactionForm(
         )
     }
     var showsAll by rememberSaveable { mutableStateOf(false) }
-    val listed = if (direction == null) items else items.filter { (it as? FormItem.Input)?.field != Field.DIRECTION }
+    // What is fixed isn't asked. A repayment gets the rest from its loan.
+    val fixed = when {
+        kind == Kind.REPAYMENT -> setOf(Field.DIRECTION, Field.KIND, Field.CATEGORY)
+        direction != null -> setOf(Field.DIRECTION)
+        else -> emptySet()
+    }
+    val listed = items.filter { (it as? FormItem.Input)?.field !in fixed }
     val shown = if (showsAll) items.withEverything(direction) else listed
     val finished = draft.copy(amount = money.calculated(draft.amount))
     val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }, onSaved)

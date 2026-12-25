@@ -294,6 +294,8 @@ fun BillList(
                 details = listOfNotNull(
                     stringResource(if (overdue) R.string.overdue_since else R.string.due_on, due.formatted()),
                     book.details[bill.id]?.repeat?.every?.text(),
+                    // The category alone doesn't say which bill it is.
+                    book.details[bill.id]?.notes?.takeIf { it.isNotBlank() },
                 ).joinToString(" · "),
                 detailsColor = if (overdue) palette.danger.content else palette.mutedInk,
                 onClick = { onOpen(bill.id) },

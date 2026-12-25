@@ -290,6 +290,7 @@ private sealed interface Place : Serializable {
         val origin: EntryOrigin? = null,
         /** Set if the transaction can only be this, because that is what was tapped. */
         val direction: Direction? = null,
+        val kind: Kind? = null,
     ) : Place
 
     /** The transactions behind something that was tapped. [about] is the item, if it is one that can be edited. */
@@ -427,7 +428,7 @@ private fun PersonalInterface(
         payBill = { scope.launch { store.payBill(it, today) } },
         repay = { loan, left ->
             val draft = TransactionDraft.startingWith(book, today).withLoan(loan.id, book).copy(sourceId = loan.sourceId, amount = money.toInput(left))
-            open(Place.Edit(Entity.TRANSACTION, null, draft = draft))
+            open(Place.Edit(Entity.TRANSACTION, null, draft = draft, kind = Kind.REPAYMENT))
         },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
@@ -633,6 +634,7 @@ private fun Feature.title(): String = stringResource(
 private fun title(place: Place) = stringResource(
     when {
         place is Place.Edit && place.direction == Direction.TRANSFER -> R.string.transfer
+        place is Place.Edit && place.kind == Kind.REPAYMENT -> R.string.record_repayment
         place !is Place.Edit -> R.string.add_transaction
         place.id == null -> newItemTitle(place.entity)
         else -> place.entity.editText()
@@ -652,7 +654,7 @@ private fun BuiltInForm(
     onMerge: (from: Long, into: Long) -> Unit,
 ) {
     when (place.entity) {
-        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, direction = place.direction, startKind = place.startKind, start = place.draft)
+        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, direction = place.direction, kind = place.kind, startKind = place.startKind, start = place.draft)
         Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier, place.id, onMerge = place.id?.let { id -> { into -> onMerge(id, into) } })
         Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier, place.id)
         Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier, place.id)

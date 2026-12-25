@@ -100,7 +100,7 @@ data class TransactionDraft(
             return take(at) + added.map { FormItem.Input(it) } + drop(at)
         }
         val (destination, others) = (needed - fields.toSet()).partition { it == Field.DESTINATION }
-        return shown.with(others, Field.KIND, Field.DIRECTION).with(destination, Field.SOURCE)
+        return shown.with(others, Field.KIND, Field.DIRECTION, Field.DATE).with(destination, Field.SOURCE)
     }
 
     fun build(book: Book, money: Money): Built<Pair<Transaction, Details>> {

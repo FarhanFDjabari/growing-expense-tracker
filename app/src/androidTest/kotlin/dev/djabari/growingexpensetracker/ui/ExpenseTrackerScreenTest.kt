@@ -333,6 +333,9 @@ class ExpenseTrackerScreenTest {
         waitFor("Record a repayment")
         screen.onNodeWithText("Record a repayment").performClick()
         waitFor("Loan being repaid")
+        // It says what it is for, so it can't become something else.
+        screen.onNodeWithText("Transfer").assertDoesNotExist()
+        screen.onNodeWithText("Upcoming bill").assertDoesNotExist()
         save()
         waitFor("No open loans")
         assertEquals(0, book.ledger.outstanding(book.ledger.transactions.first { it.kind == Kind.LENT }.id))
