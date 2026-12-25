@@ -68,7 +68,7 @@ class ForeignFileTest {
         assertEquals(-500, point("−5.0"))
         assertEquals(100_000_000, NumberStyle.COMMA.read("Rp. 1.000.000,00", 2))
         assertEquals(1_000_000, NumberStyle.COMMA.read("1 000 000", 0))
-        listOf("", "abc", "1,23", "12,3456.00", "1.234.567", "1.005", "99999999999999999999").forEach { assertNull(point(it), it) }
+        listOf("", "abc", "1,23", "12,3456.00", "1.234.567", "1.005", "99999999999999999999", "1,2345", "1234,567", "1,234,56", "1..2", "1.2.3", "1,,234", "1a2").forEach { assertNull(point(it), it) }
         assertEquals(150, point("1.500"))
     }
 
@@ -110,6 +110,16 @@ class ForeignFileTest {
         val mapped = file.withColumns(mapOf(ForeignField.DATE to 0, ForeignField.AMOUNT to 1))
         assertEquals(listOf("Imported"), file.convert(mapped)!!.book.sourceNames.values.toList())
         assertEquals(0, file("date,amount").run { convert(guess().copy(dateOrder = DateOrder.YEAR_FIRST, numberStyle = NumberStyle.POINT)) }!!.book.ledger.transactions.size)
+    }
+
+    @Test
+    fun `what isn't a date is not read as one`() {
+        listOf("", "-", "2026-13-01", "2026-02-30", "2026-1", "1-2-3-4", "2026-01/02", "2026-01-02x", "2026-01-02 lunch", "26-01-02", "12345678901", "abc", "5/6")
+            .forEach { assertNull(DateOrder.YEAR_FIRST.read(it), it) }
+        assertNull(DateOrder.DAY_FIRST.read("31/04/2026"))
+        assertNull(DateOrder.MONTH_FIRST.read("13/04/2026"))
+        assertEquals("2024-02-29", DateOrder.DAY_FIRST.read("29/2/24, 9:05")?.toString())
+        assertNull(DateOrder.MONTH_NAME.read("31 Feb 2026"))
     }
 
     @Test

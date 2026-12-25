@@ -15,7 +15,7 @@ import dev.djabari.growingexpensetracker.data.Settings
 import java.math.BigDecimal
 import java.text.ParsePosition
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import java.time.YearMonth
 import java.time.format.DateTimeFormatterBuilder
 import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
@@ -29,34 +29,78 @@ enum class ForeignField {
     BUDGET, KIND, PAID, DUE_DATE, REPEAT, PERSON,
 }
 
-enum class DateOrder(vararg patterns: String) {
-    YEAR_FIRST("uuuu-M-d", "uuuu/M/d", "uuuu.M.d", "uuuuMMdd"),
-    DAY_FIRST("d/M/uuuu", "d-M-uuuu", "d.M.uuuu", "d/M/uu", "d-M-uu", "d.M.uu"),
-    MONTH_FIRST("M/d/uuuu", "M-d-uuuu", "M.d.uuuu", "M/d/uu", "M-d-uu", "M.d.uu"),
-    MONTH_NAME("d MMM uuuu", "d MMMM uuuu", "MMM d, uuuu", "MMMM d, uuuu", "d-MMM-uuuu", "d-MMM-uu"),
-    ;
-
-    private val formats = patterns.map {
-        DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT)
-    }
+enum class DateOrder {
+    YEAR_FIRST, DAY_FIRST, MONTH_FIRST, MONTH_NAME;
 
     /** A time after the date is ignored. */
     fun read(text: String): LocalDate? {
         val clean = text.trim()
-        val candidates = listOf(clean, clean.substringBefore('T'), clean.replace(TIME, "")).distinct()
-        return candidates.firstNotNullOfOrNull { candidate -> formats.firstNotNullOfOrNull { candidate.dateOrNull(it) } }
+        return if (this == MONTH_NAME) named(clean) else numeric(clean)
+    }
+
+    /**
+     * 2026-12-05, 5.12.2026 or 12/5/26, and 20261205 with the year first. By hand, because Android's formatters need
+     * minutes for the dates of a large file.
+     */
+    private fun numeric(text: String): LocalDate? {
+        val end = text.indexOfFirst { !it.isAsciiDigit() && it !in SEPARATORS }.let { if (it < 0) text.length else it }
+        if (end < text.length && text[end] != 'T' && !isTime(text, end)) return null
+        val date = text.substring(0, end)
+        if (this == YEAR_FIRST && date.length == 8 && date.all { it.isAsciiDigit() }) {
+            return dateOrNull(date.substring(0, 4).toInt(), date.substring(4, 6).toInt(), date.substring(6).toInt())
+        }
+        val separator = date.find { it in SEPARATORS } ?: return null
+        val parts = date.split(separator)
+        if (parts.size != 3 || parts.any { part -> part.isEmpty() || part.length > 4 || part.any { !it.isAsciiDigit() } }) return null
+        val (year, month, day) = when (this) {
+            YEAR_FIRST -> parts
+            DAY_FIRST -> parts.reversed()
+            else -> listOf(parts[2], parts[0], parts[1])
+        }
+        if (month.length > 2 || day.length > 2) return null
+        return when {
+            year.length == 4 -> dateOrNull(year.toInt(), month.toInt(), day.toInt())
+            year.length == 2 && this != YEAR_FIRST -> dateOrNull(2000 + year.toInt(), month.toInt(), day.toInt())
+            else -> null
+        }
+    }
+
+    private fun named(text: String): LocalDate? {
+        if (text.none { it.isLetter() }) return null
+        val candidates = listOf(text, text.replace(TIME, "")).distinct()
+        return candidates.firstNotNullOfOrNull { candidate ->
+            NAMED.firstNotNullOfOrNull { format ->
+                try {
+                    // An exception for each format that doesn't fit would take most of the time.
+                    val position = ParsePosition(0)
+                    if (format.parseUnresolved(candidate, position) == null || position.index != candidate.length) null
+                    else LocalDate.parse(candidate, format)
+                } catch (_: DateTimeParseException) {
+                    null
+                }
+            }
+        }
     }
 
     private companion object {
+        const val SEPARATORS = "-/."
         val TIME = Regex("[, ]+\\d{1,2}:\\d{2}.*$")
-    }
+        val NAMED = listOf("d MMM uuuu", "d MMMM uuuu", "MMM d, uuuu", "MMMM d, uuuu", "d-MMM-uuuu", "d-MMM-uu").map {
+            DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT)
+        }
 
-    private fun String.dateOrNull(format: DateTimeFormatter): LocalDate? = try {
-        // Most formats don't fit, and an exception for each would take most of the time.
-        val position = ParsePosition(0)
-        if (format.parseUnresolved(this, position) == null || position.index != length) null else LocalDate.parse(this, format)
-    } catch (_: DateTimeParseException) {
-        null
+        fun Char.isAsciiDigit() = this in '0'..'9'
+
+        /** Whether a space or comma and then 9:30 or 09:30 starts at [from]. */
+        fun isTime(text: String, from: Int): Boolean {
+            val start = (from until text.length).firstOrNull { text[it] != ' ' && text[it] != ',' } ?: return false
+            val colon = text.indexOf(':', start)
+            return start > from && colon - start in 1..2 && (start until colon).all { text[it].isAsciiDigit() } &&
+                text.length >= colon + 3 && text[colon + 1].isAsciiDigit() && text[colon + 2].isAsciiDigit()
+        }
+
+        fun dateOrNull(year: Int, month: Int, day: Int): LocalDate? =
+            if (month in 1..12 && day in 1..YearMonth.of(year, month).lengthOfMonth()) LocalDate.of(year, month, day) else null
     }
 }
 
@@ -66,8 +110,6 @@ enum class NumberStyle(private val decimal: Char, private val group: Char) {
     COMMA(',', '.'),
     ;
 
-    private val shape = Regex("([0-9]+|[0-9]{1,3}(${Regex.escape("$group")}[0-9]{3})+)(${Regex.escape("$decimal")}[0-9]+)?")
-
     /**
      * In minor units, or null if [text] doesn't fit this style. Currency signs around it are ignored. Groups must
      * have three digits, so 1.50 is never read as 150.
@@ -76,8 +118,8 @@ enum class NumberStyle(private val decimal: Char, private val group: Char) {
         val first = text.indexOfFirst { it.isDigit() }
         if (first < 0) return null
         val before = text.substring(0, first)
-        val body = text.substring(first, text.indexOfLast { it.isDigit() } + 1).replace(SPACES, "")
-        if (!shape.matches(body)) return null
+        val body = text.substring(first, text.indexOfLast { it.isDigit() } + 1).filterNot { it.isWhitespace() || it in SPACES }
+        if (!isNumber(body)) return null
         val number = BigDecimal(body.replace("$group", "").replace(decimal, '.')).stripTrailingZeros()
         val minor = try {
             number.movePointRight(decimals).longValueExact()
@@ -89,8 +131,26 @@ enum class NumberStyle(private val decimal: Char, private val group: Char) {
         return if (negative) -minor else minor
     }
 
+    /** By hand, because a regular expression is slow on Android and this runs for every amount several times. */
+    private fun isNumber(text: String): Boolean {
+        fun digitsFrom(start: Int): Int {
+            var end = start
+            while (end < text.length && text[end] in '0'..'9') end++
+            return end - start
+        }
+        var at = digitsFrom(0)
+        if (at == 0) return false
+        if (at <= 3) while (at < text.length && text[at] == group) {
+            if (digitsFrom(at + 1) != 3) return false
+            at += 4
+        }
+        if (at == text.length) return true
+        val fraction = digitsFrom(at + 1)
+        return text[at] == decimal && fraction > 0 && at + 1 + fraction == text.length
+    }
+
     private companion object {
-        val SPACES = Regex("[\\s\\u00A0\\u202F'’]")
+        const val SPACES = "\u00A0\u202F'’"
     }
 }
 

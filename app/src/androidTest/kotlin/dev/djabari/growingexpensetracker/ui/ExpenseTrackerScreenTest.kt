@@ -647,6 +647,12 @@ class ExpenseTrackerScreenTest {
         type("Life, limit each month", "300")
         screen.onNodeWithText("Next").performScrollTo().performClick()
         waitFor("1 line is left out")
+        // Going back keeps the answers.
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Which date is right?")
+        screen.onNodeWithText("03/04/2026 → Apr 3, 2026").assertExists()
+        screen.onNodeWithText("Next").performScrollTo().performClick()
+        waitFor("1 line is left out")
         screen.onNodeWithText("Line 4: no readable date").assertExists()
         assertEquals(listOf("Old bank"), book.sourceNames.values.toList())
         screen.onNodeWithText("Export it first").performScrollTo().performClick()

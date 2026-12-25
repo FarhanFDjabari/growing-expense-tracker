@@ -49,6 +49,14 @@ class LedgerMatchesModelTest {
             val valid = Model.Valid(MLedger(sources.toModelSources(), categories.toModelIds(), budgets.toModelBudgets(), txs.toModelTxs()))
             val loaded = Ledger.load(sources, categories, budgets, txs)
             assertEquals(valid, loaded is Change.Accepted, "seed $seed: $loaded $sources $categories $budgets $txs")
+            // Loading takes a shorter way than adding one by one, and must end the same, with the same reason.
+            var added: Change = Change.Accepted(Ledger.EMPTY)
+            fun step(next: (Ledger) -> Change) = (added as? Change.Accepted)?.let { added = next(it.ledger) }
+            sources.forEach { step { l -> l.addSource(it) } }
+            categories.forEach { step { l -> l.addCategory(it) } }
+            budgets.forEach { step { l -> l.addBudget(it) } }
+            txs.sortedBy { it.loanId != null }.forEach { step { l -> l.add(it) } }
+            assertEquals((added as? Change.Refused)?.reason, (loaded as? Change.Refused)?.reason, "seed $seed")
             if (txs.isNotEmpty()) outcomes[if (valid) 1 else 0]++
         }
         println("Loaded ledgers with transactions: ${outcomes[1]} valid, ${outcomes[0]} invalid")

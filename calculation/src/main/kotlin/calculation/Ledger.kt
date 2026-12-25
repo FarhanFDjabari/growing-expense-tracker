@@ -224,16 +224,23 @@ public class Ledger private constructor(
             transactions: List<Transaction>,
         ): Change {
             var ledger = EMPTY
-            // Loans go first so that their repayments can find them.
             val steps = sources.map { s -> { l: Ledger -> l.addSource(s) } } +
                 categories.map { c -> { l: Ledger -> l.addCategory(c) } } +
-                budgets.map { b -> { l: Ledger -> l.addBudget(b) } } +
-                transactions.sortedBy { it.loanId != null }.map { t -> { l: Ledger -> l.add(t) } }
+                budgets.map { b -> { l: Ledger -> l.addBudget(b) } }
             for (step in steps) {
                 when (val change = step(ledger)) {
                     is Change.Accepted -> ledger = change.ledger
                     is Change.Refused -> return change
                 }
+            }
+            // The same checks as add, but a new Ledger for each one would make a long history slow.
+            val ids = HashSet<Long>()
+            val checked = ArrayList<Transaction>(transactions.size)
+            // Loans go first so that their repayments can find them.
+            for (transaction in transactions.sortedBy { it.loanId != null }) {
+                if (!ids.add(transaction.id)) return Change.Refused(DUPLICATE_ID)
+                ledger.problemWith(transaction, others = checked)?.let { return Change.Refused(it) }
+                checked += transaction
             }
             return Change.Accepted(Ledger(sources.toList(), categories.toList(), budgets.toList(), transactions.toList()))
         }

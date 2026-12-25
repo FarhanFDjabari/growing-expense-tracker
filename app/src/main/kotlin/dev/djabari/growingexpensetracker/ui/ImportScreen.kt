@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -72,6 +73,9 @@ private class Matching(private val file: ForeignFile, first: ForeignQuestions, c
         private set
     var working by mutableStateOf(false)
         private set
+    /** Until the file is read again, the questions belong to the column before. */
+    var outdated by mutableStateOf(false)
+        private set
     val mapping get() = questions.mapping
 
     /** What was typed as the limit of each budget. Starts with the limits the user already has for the same names. */
@@ -93,10 +97,12 @@ private class Matching(private val file: ForeignFile, first: ForeignQuestions, c
         val columns = if (column == null) mapping.columns - field else mapping.columns + (field to column)
         // The choice is seen at once. What it means for the rest follows.
         questions = questions.copy(mapping = mapping.copy(columns = columns), examples = questions.examples - field)
+        outdated = true
         work {
             val new = withContext(Dispatchers.Default) { file.questions(file.withColumns(columns, before = settled)) }
             questions = new
             settled = new.mapping
+            outdated = false
         }
     }
 
@@ -126,17 +132,20 @@ fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImpor
     val opened by produceState<Opened?>(null, bytes) { value = withContext(Dispatchers.Default) { open(bytes, current) } }
     var foreign by remember { mutableStateOf<ForeignResult?>(null) }
     val scope = rememberCoroutineScope()
-    BuiltInScreen(stringResource(R.string.import_title), onBack = { if (foreign != null) foreign = null else onBack() }) {
-        when (val file = opened) {
-            null -> Text(stringResource(R.string.reading_file), color = palette.mutedInk)
-            is Opened.Failed -> Failed(file.result)
-            Opened.NeedsCurrency -> Message(stringResource(R.string.import_needs_currency))
-            is Opened.Restore -> Summary(file.import, emptyList(), current, onExport, onImport)
-            is Opened.Foreign -> {
-                val matching = remember(file) { Matching(file.file, file.questions, current, Money.of(file.settings), scope) }
-                val result = foreign
-                if (result == null) MatchingQuestions(matching) { foreign = it }
-                else Summary(Import(result.book, null), result.leftOut, current, onExport, onImport)
+    val matching = (opened as? Opened.Foreign)?.let { remember(it) { Matching(it.file, it.questions, current, Money.of(it.settings), scope) } }
+    // The summary starts at its top, not where the questions were scrolled to.
+    key(foreign != null) {
+        BuiltInScreen(stringResource(R.string.import_title), onBack = { if (foreign != null) foreign = null else onBack() }) {
+            when (val file = opened) {
+                null -> Text(stringResource(R.string.reading_file), color = palette.mutedInk)
+                is Opened.Failed -> Failed(file.result)
+                Opened.NeedsCurrency -> Message(stringResource(R.string.import_needs_currency))
+                is Opened.Restore -> Summary(file.import, emptyList(), current, onExport, onImport)
+                is Opened.Foreign -> {
+                    val result = foreign
+                    if (result == null) MatchingQuestions(matching!!) { foreign = it }
+                    else Summary(Import(result.book, null), result.leftOut, current, onExport, onImport)
+                }
             }
         }
     }
@@ -187,7 +196,10 @@ private fun MatchingQuestions(matching: Matching, onDone: (ForeignResult) -> Uni
     val mapping = matching.mapping
     Text(stringResource(R.string.match_text), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
     val columns = matching.header.mapIndexed { index, name -> index to name.ifEmpty { stringResource(R.string.column_number, index + 1) } }
-    ForeignField.entries.forEach { field ->
+    // Few files have these, so they are only shown when they are needed.
+    val (more, usual) = remember { ForeignField.entries.partition { it >= ForeignField.BUDGET } }
+    var showMore by rememberSaveable(matching) { mutableStateOf(more.any { it in mapping.columns }) }
+    (if (showMore) usual + more else usual).forEach { field ->
         if (field == ForeignField.BUDGET) {
             Text(stringResource(R.string.match_more), Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium)
         }
@@ -201,10 +213,12 @@ private fun MatchingQuestions(matching: Matching, onDone: (ForeignResult) -> Uni
         )
         val examples = questions.examples[field].orEmpty()
         if (examples.isNotEmpty()) Hint(stringResource(R.string.for_example, examples.joinToString(" · ")), maxLines = 2)
-        // Until the file is read again, the questions belong to the column before.
-        if (!matching.working) Questions(field, matching)
+        if (!matching.outdated) Questions(field, matching)
     }
 
+    if (!showMore) {
+        OutlinedButton({ showMore = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.match_more)) }
+    }
     Button(
         { matching.convert(onDone) }, Modifier.fillMaxWidth().heightIn(min = 56.dp),
         enabled = !matching.working && mapping.dateOrder != null && mapping.numberStyle != null && questions.tooMany.isEmpty(),
