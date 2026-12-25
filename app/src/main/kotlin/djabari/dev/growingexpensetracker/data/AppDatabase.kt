@@ -165,6 +165,15 @@ interface LedgerDao {
     @Insert suspend fun insert(row: BudgetPostRow): Long
     @Insert suspend fun insert(rows: List<BudgetPostCategoryRow>)
     @Insert suspend fun insert(row: TransactionRow): Long
+    @Insert suspend fun insertTransactions(rows: List<TransactionRow>)
+
+    // Only to replace everything with an imported file.
+    @Query("DELETE FROM settings") suspend fun deleteSettings()
+    @Query("DELETE FROM sources") suspend fun deleteSources()
+    @Query("DELETE FROM categories") suspend fun deleteCategories()
+    @Query("DELETE FROM budget_posts") suspend fun deleteBudgetPosts()
+    @Query("DELETE FROM budget_post_categories") suspend fun deleteBudgetPostCategories()
+    @Query("DELETE FROM transactions") suspend fun deleteTransactions()
 
     @Update suspend fun update(row: SourceRow)
     @Update suspend fun update(row: CategoryRow)

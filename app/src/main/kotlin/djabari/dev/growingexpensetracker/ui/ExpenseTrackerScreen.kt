@@ -48,6 +48,8 @@ import djabari.dev.growingexpensetracker.spec.SavedInterface
 import djabari.dev.growingexpensetracker.spec.ScreenSpec
 import djabari.dev.growingexpensetracker.spec.TabIcon
 import djabari.dev.growingexpensetracker.spec.validate
+import djabari.dev.growingexpensetracker.transfer.Backup
+import djabari.dev.growingexpensetracker.transfer.Csv
 import djabari.dev.growingexpensetracker.ui.design.Link
 import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.form.BudgetForm
@@ -59,7 +61,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What covers the personal interface. */
-private enum class Cover { CHAT, AI_SETTINGS, LAYOUTS }
+private enum class Cover { CHAT, SETTINGS, LAYOUTS }
 
 /**
  * The whole app. First the currency, because no amount means anything without it, then the first interface, from
@@ -68,7 +70,7 @@ private enum class Cover { CHAT, AI_SETTINGS, LAYOUTS }
 @Composable
 fun ExpenseTracker(
     book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, vault: KeyVault,
-    today: LocalDate,
+    today: LocalDate, documents: Documents = AndroidDocuments,
 ) {
     val scope = rememberCoroutineScope()
     val assets = LocalContext.current.assets
@@ -95,9 +97,33 @@ fun ExpenseTracker(
         }
     }
 
+    // The file being imported. Not kept when Android closes the app: the user then simply opens it again.
+    var importing by remember { mutableStateOf<OpenedFile?>(null) }
+    var exported by remember { mutableStateOf<Boolean?>(null) }
+    val openFile = documents.opener { importing = OpenedFile(it) }
+    val saveFile = documents.saver({ Csv.encode(Backup.export(book, spec)) }) { exported = it }
+    val export = { saveFile("expense-tracker-$today.csv") }
+
+    importing?.let { file ->
+        BackHandler { importing = null }
+        ImportScreen(
+            file.bytes, book, onExport = export,
+            onImport = {
+                scope.launch {
+                    interfaces.replaceWith(it, store)
+                    store.addDueRepeats(today)
+                    importing = null
+                    exported = null
+                    covers = arrayListOf()
+                }
+            },
+            onBack = { importing = null },
+        )
+        return
+    }
     if (book.settings == null) {
         if (welcomed) CurrencyScreen { code, decimals -> scope.launch { store.chooseCurrency(code, decimals) } }
-        else WelcomeScreen { welcomed = true }
+        else WelcomeScreen(onStart = { welcomed = true }, onRestore = openFile)
         return
     }
     BackHandler(covers.isNotEmpty()) { back() }
@@ -106,17 +132,23 @@ fun ExpenseTracker(
     val onBack = if (covers.isEmpty()) null else ::back
     when (cover) {
         Cover.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
-        Cover.AI_SETTINGS -> AiSettings(vault, chat, onBack = ::back)
+        Cover.SETTINGS -> SettingsScreen(
+            vault, chat, onExport = export, onImport = openFile, exported,
+            onBack = {
+                exported = null
+                back()
+            },
+        )
         Cover.CHAT ->
             if (hasKey) {
                 ChatScreen(
                     chat, spec, saved, book,
                     onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
-                    onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.AI_SETTINGS) },
+                    onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
                     onBack = onBack,
                 )
             } else {
-                ConnectAi(vault, onSkip = { open(Cover.LAYOUTS) }, onBack = onBack)
+                ConnectAi(vault, onSkip = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) }, onBack = onBack)
             }
         null -> state.SaveableStateProvider("interface") {
             PersonalInterface(
@@ -127,6 +159,9 @@ fun ExpenseTracker(
         }
     }
 }
+
+/** [bytes] is null if the file couldn't be read. */
+private class OpenedFile(val bytes: ByteArray?)
 
 private sealed interface Place : Serializable {
     /** A screen of the interface spec. */

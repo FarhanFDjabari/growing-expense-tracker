@@ -1,0 +1,172 @@
+package djabari.dev.growingexpensetracker.transfer
+
+import android.content.Context
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import calculation.BudgetCycle
+import calculation.BudgetPost
+import calculation.CategoryRule
+import calculation.Direction
+import calculation.Kind
+import calculation.Transaction
+import djabari.dev.growingexpensetracker.ai.layout
+import djabari.dev.growingexpensetracker.data.AppDatabase
+import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.data.Details
+import djabari.dev.growingexpensetracker.data.LedgerStore
+import djabari.dev.growingexpensetracker.data.Repeat
+import djabari.dev.growingexpensetracker.data.RepeatEvery
+import djabari.dev.growingexpensetracker.data.SaveResult
+import djabari.dev.growingexpensetracker.spec.ComponentSpec
+import djabari.dev.growingexpensetracker.spec.ComponentType
+import djabari.dev.growingexpensetracker.spec.Entity
+import djabari.dev.growingexpensetracker.spec.InterfaceStore
+import djabari.dev.growingexpensetracker.spec.ItemRef
+import djabari.dev.growingexpensetracker.spec.ReadyLayout
+import java.time.LocalDate
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class BackupTest {
+    private val databases = mutableListOf<AppDatabase>()
+    private val day = LocalDate.parse("2027-01-31")
+
+    private fun database() = Room
+        .inMemoryDatabaseBuilder<AppDatabase>(ApplicationProvider.getApplicationContext<Context>())
+        .setDriver(AndroidSQLiteDriver()).build().also { databases += it }
+
+    @AfterTest
+    fun close() = databases.forEach { it.close() }
+
+    private fun SaveResult.id() = (this as SaveResult.Saved).id
+    private fun Book.content() = listOf(
+        ledger.sources, ledger.categories, ledger.budgets, ledger.transactions, sourceNames, categoryNames, budgetPostNames, details, settings,
+    )
+
+    private fun read(csv: String) = Backup.read(Csv.read(csv)!!)
+
+    /** Some of everything, with names that are hard to write down. */
+    private suspend fun fill(store: LedgerStore) {
+        store.load()
+        store.chooseCurrency("USD", 2)
+        store.setCountLoansInTotals(true)
+        store.deleteSource(store.addSource("Gone").id()) // So the IDs don't start at 1.
+        val bank = store.addSource("=SUM(A1:A9)", 100_050).id()
+        val cash = store.addSource("Cash, \"small\"", -250).id()
+        val food = store.addCategory("Food\nand drinks").id()
+        val other = store.addCategory("'quoted").id()
+        val post = store.addBudgetPost("-Life-", BudgetPost(0, 50_000, day, day.plusYears(1), BudgetCycle.YEARLY, CategoryRule.Except(setOf(other)))).id()
+        store.addBudgetPost("Only", BudgetPost(0, 5, day, rule = CategoryRule.Only(setOf(food, other))))
+        store.addTransaction(Transaction(0, 1_299, Direction.EXPENSE, bank, day, categoryId = food, budgetPostId = post), Details(notes = "+1; \"a\", b\r\nc"))
+        store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, day, toSourceId = cash))
+        val loan = store.addTransaction(Transaction(0, 300, Direction.EXPENSE, cash, day, Kind.LENT), Details(person = "@Sam")).id()
+        store.addTransaction(Transaction(0, 100, Direction.INCOME, cash, day, Kind.REPAYMENT, loanId = loan))
+        store.addTransaction(Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING), Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)))
+        store.addDueRepeats(day.plusMonths(2))
+        val films = store.addTransaction(
+            Transaction(0, 1_099, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        store.payBill(films, day)
+    }
+
+    @Test
+    fun `an export restores everything on another phone`() = runBlocking {
+        val old = LedgerStore(database()).also { fill(it) }.book.value!!
+        val card = ComponentSpec("life", ComponentType.BUDGET_CARD, budget = ItemRef.Item(Entity.BUDGET, old.budgetPostNames.keys.first()))
+        val basic = layout(ReadyLayout.BASIC)
+        val spec = basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = it.components + card) else it })
+        val csv = Backup.export(old, spec)
+
+        val import = assertIs<BackupResult.Ready>(read(Csv.decode(Csv.encode(csv)))).import
+        assertEquals(old.content(), import.book.content())
+        assertEquals(spec, import.spec)
+        assertEquals(csv, Backup.export(import.book, import.spec))
+
+        val phone = database()
+        val store = LedgerStore(phone).apply { load() }
+        val interfaces = InterfaceStore(phone).apply { load() }
+        interfaces.replaceWith(import, store)
+        assertEquals(old.content(), store.book.value!!.content())
+        assertEquals(old.content(), LedgerStore(phone).run { load(); book.value!!.content() })
+        assertEquals(spec, InterfaceStore(phone).run { load(); saved.value!!.spec })
+        // The app goes on normally, with new IDs.
+        val before = store.book.value!!.sourceNames.keys
+        assertFalse(store.addSource("New").id() in before)
+    }
+
+    @Test
+    fun `importing replaces what was there and forgets old items in the layout`() = runBlocking {
+        val database = database()
+        val store = LedgerStore(database).also { fill(it) }
+        val interfaces = InterfaceStore(database).apply { load() }
+        val basic = layout(ReadyLayout.BASIC)
+        val card = ComponentSpec("bank", ComponentType.TRANSACTION_LIST, source = ItemRef.Item(Entity.SOURCE, store.book.value!!.sourceNames.keys.first()))
+        interfaces.save(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = it.components + card) else it }), store.book.value!!)
+
+        val file = ForeignFile(Csv.read("date,amount\n2026-01-01,-5\n2026-01-02,7")!!, store.book.value!!.settings!!)
+        val new = file.convert(file.guess())!!.book
+        interfaces.replaceWith(Import(new, null), store)
+        assertEquals(new.content(), store.book.value!!.content())
+        assertEquals(ItemRef.AskUser, interfaces.saved.value!!.spec!!.screens[0].components.last().source)
+    }
+
+    @Test
+    fun `text that looks like a formula is made harmless`() = runBlocking {
+        val csv = Backup.export(LedgerStore(database()).also { fill(it) }.book.value!!, null)
+        val cells = Csv.read(csv)!!.rows.drop(1).flatten()
+        assertContains(cells, "'=SUM(A1:A9)")
+        assertTrue(cells.none { it.startsWith("=") || it.startsWith("@") || it.startsWith("+") })
+    }
+
+    @Test
+    fun `a spreadsheet may change the separators`() = runBlocking {
+        val old = LedgerStore(database()).also { fill(it) }.book.value!!
+        val rows = Csv.read(Backup.export(old, null))!!.rows
+        val amount = rows[0].indexOf("amount")
+        val german = rows.joinToString("\n") { row ->
+            row.mapIndexed { i, cell -> "\"${(if (i == amount) cell.replace('.', ',') else cell).replace("\"", "\"\"")}\"" }.joinToString(";")
+        }
+        assertEquals(old.content(), assertIs<BackupResult.Ready>(read(german)).import.book.content())
+    }
+
+    @Test
+    fun `a damaged file is refused with its line`() = runBlocking {
+        val good = Csv.read(Backup.export(LedgerStore(database()).also { fill(it) }.book.value!!, null))!!.rows
+        fun broken(record: String, column: String, value: String): BackupResult.Broken {
+            val index = good.indexOfLast { it[0] == record }
+            val rows = good.mapIndexed { i, row -> if (i == index) row.toMutableList().also { it[good[0].indexOf(column)] = value } else row }
+            val table = Csv.read(Csv.write(rows))!!
+            val result = assertIs<BackupResult.Broken>(Backup.read(table), "$record $column $value")
+            if (result.line != null) assertEquals(table.lines[index], result.line, "$record $column")
+            return result
+        }
+        listOf(
+            Triple("transaction", "date", "31.01.2027"), Triple("transaction", "amount", "1.234"), Triple("transaction", "amount", ""),
+            Triple("transaction", "kind", "gift"), Triple("transaction", "paid", "maybe"), Triple("transaction", "source_id", "Bank"),
+            Triple("transaction", "repeat_next", "2020-01-01"), Triple("source", "name", " "), Triple("budget", "rule", "some"),
+            Triple("settings", "name", "XYZ"), Triple("settings", "decimals", "99"), Triple("source", "record", "wallet"),
+        ).forEach { (record, column, value) ->
+            val result = broken(record, column, value)
+            assertEquals(BackupResult.Problem.BAD_VALUE, result.problem, "$record $column")
+            assertEquals(column, result.detail)
+        }
+        assertEquals(BackupResult.Problem.BREAKS_RULE, broken("transaction", "source_id", "999").problem)
+        assertEquals(BackupResult.Problem.BREAKS_RULE, broken("transaction", "id", good.first { it[0] == "transaction" }[1]).problem)
+        assertEquals(BackupResult.Problem.TOO_NEW, broken("settings", "id", "2").problem)
+        assertEquals(BackupResult.Problem.MISSING_SETTINGS, (read(Csv.write(good.filter { it[0] != "settings" })) as BackupResult.Broken).problem)
+        assertFalse(Backup.isBackup(Csv.read("date,amount\n1,2")!!))
+        assertNotEquals(0, good.size)
+    }
+}

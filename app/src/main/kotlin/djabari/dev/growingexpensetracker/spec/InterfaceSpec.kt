@@ -23,6 +23,13 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
     fun withItem(componentId: String, parameter: Parameter, item: ItemRef): InterfaceSpec =
         mapComponents { if (it.id == componentId) it.withItem(parameter, item) else it }
 
+    /** Asks again for every item. For when the IDs belong to other items now. */
+    fun withoutItems(): InterfaceSpec = mapComponents { component ->
+        component.items().filterValues { it is ItemRef.Item }.keys.fold(component) { result, parameter ->
+            result.withItem(parameter, ItemRef.AskUser)
+        }
+    }
+
     /** Asks again for items that were deleted. */
     fun withoutDeletedItems(book: Book): InterfaceSpec = mapComponents { component ->
         component.items().entries.fold(component) { result, (parameter, item) ->
