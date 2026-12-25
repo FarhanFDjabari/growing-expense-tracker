@@ -44,7 +44,7 @@ class WidgetPreviewTest {
         val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(picture))
         assertEquals(0, picture.getPixel(0, 0), "The corners are transparent")
-        val file = File("src/main/res/drawable-xxhdpi/widget_preview.png").apply { parentFile!!.mkdirs() }
+        val file = File("src/main/res/drawable-nodpi/widget_preview.png").apply { parentFile!!.mkdirs() }
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
