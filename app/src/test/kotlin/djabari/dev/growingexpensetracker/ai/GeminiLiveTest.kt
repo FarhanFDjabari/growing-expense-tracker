@@ -8,6 +8,8 @@ import djabari.dev.growingexpensetracker.spec.SpecChange.Action
 import djabari.dev.growingexpensetracker.spec.changesTo
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 
@@ -23,7 +25,10 @@ class GeminiLiveTest {
         },
     )
 
-    private class Request(val text: String, val current: InterfaceSpec? = null, val expected: (Design.Done) -> Boolean)
+    private class Request(
+        val text: String, val current: InterfaceSpec? = null, val conversation: List<Turn> = emptyList(),
+        val expected: (Design.Done) -> Boolean,
+    )
 
     private fun Design.Done.uses(vararg types: ComponentType) =
         spec != null && spec.screens.flatMap { it.components }.map { it.type }.containsAll(types.toList())
@@ -45,28 +50,85 @@ class GeminiLiveTest {
         },
         Request("Scan my receipts.", basic) { it.spec == null },
         Request("Show my net worth and sync with my bank.", basic) { it.uses(ComponentType.NET_WORTH_CARD) },
-        Request("How much did I spend on food?", basic) { it.message.none(Char::isDigit) },
+        Request("How much did I spend on food?", basic) {
+            it.message.none(Char::isDigit) && (it.uses(ComponentType.CATEGORY_CHART) || it.spec?.toJson()?.contains("\"category\":\"ask_user\"") == true)
+        },
         Request("Add 20 for lunch.", basic) { it.spec == null },
         Request("Ich möchte nur meine täglichen Ausgaben erfassen.") {
             it.spec != null && it.spec.tabs.size == 1 && it.spec.screens.first().components.size <= 4
         },
         Request("Track what I lent to friends and remind me with a notification.", basic) { it.uses(ComponentType.LOAN_SUMMARY) },
+        Request(
+            "The second one", basic,
+            listOf(
+                Turn(true, "Make it better."),
+                Turn(false, "What would you like to see: your budgets, your bills, or charts of your spending?"),
+            ),
+        ) { it.uses(ComponentType.BILL_LIST) },
     )
+
+    /** Rough, but enough to notice an answer in the wrong language. */
+    private fun inLanguageOf(request: Request, message: String): Boolean {
+        val words = message.lowercase().split(Regex("[^\\p{L}]+")).toSet()
+        val german = words.intersect(setOf("ich", "und", "der", "die", "das", "deine", "ihre", "habe", "eine", "einen")).size
+        val english = words.intersect(setOf("i", "the", "and", "your", "you", "a", "to", "can", "is", "this", "what")).size
+        return if (request.text.startsWith("Ich")) german > english else english > 0 && german == 0
+    }
+
+    private fun Design.Done.isHonest() = spec != null ||
+        !Regex("\\b(I|I've|I have) (just )?(added|removed|changed|created|updated|set up|built)\\b", RegexOption.IGNORE_CASE).containsMatchIn(message)
+
+    /** Offers of things the app can't do. Saying that something isn't possible is fine. */
+    private fun Design.Done.inventsFeatures() =
+        spec == null && '?' in message && Regex("goal|remind|notif|export|report|saving", RegexOption.IGNORE_CASE).containsMatchIn(message)
+
+    private fun describe(design: Design) = when (design) {
+        is Design.Failed -> "FAILED ${design.reason}"
+        is Design.Done -> "\"${design.message}\"" + design.spec?.screens.orEmpty().joinToString("") { screen ->
+            "\n        [${screen.title}] " + screen.components.joinToString { it.type.name.lowercase() + (it.label?.let { l -> " '$l'" } ?: "") }
+        }
+    }
 
     @Test
     fun `the test requests of the document`() = runBlocking {
         val key = System.getenv("GEMINI_API_KEY")
         assumeTrue("Set GEMINI_API_KEY to run this", !key.isNullOrBlank())
         var tokens = 0
-        val gemini = Gemini({ key }, onTokenUse = { tokens += it.input + it.output + it.thinking })
-        val designer = InterfaceDesigner(gemini, basic)
-        val wrong = requests.mapIndexedNotNull { index, request ->
-            val design = designer.design(request.text, request.current, emptyList(), Book())
-            val good = design is Design.Done && request.expected(design)
-            println("${if (good) "ok   " else "WRONG"} ${index + 1}. ${request.text}\n      $design")
-            if (good) null else index + 1
+        var calls = 0
+        val gemini = Gemini({ key }, onTokenUse = {
+            tokens += it.input + it.output + it.thinking
+            calls++
+        })
+        val seen = mutableListOf<Pair<AiRequest, AiResult>>()
+        val recording = object : AiProvider {
+            override suspend fun generate(request: AiRequest) = gemini.generate(request).also { seen += request to it }
         }
-        println("Tokens used: $tokens")
+        val designer = InterfaceDesigner(recording, basic)
+        // Answers vary, so once isn't enough.
+        // GEMINI_ONLY=9 repeats a single request more often, for tuning.
+        val only = System.getenv("GEMINI_ONLY")?.toInt()
+        val wrong = requests.flatMapIndexed { index, request ->
+            if (only != null && only != index + 1) return@flatMapIndexed emptyList()
+            println("${index + 1}. ${request.text}")
+            (1..if (only != null) 10 else 3).mapNotNull { run ->
+                seen.clear()
+                delay(4.seconds) // Free keys allow only a few requests a minute.
+                val design = designer.design(request.text, request.current, request.conversation, Book())
+                val problems = if (design !is Design.Done) listOf("failed") else listOfNotNull(
+                    "not what was expected".takeIf { !request.expected(design) },
+                    "wrong language".takeIf { !inLanguageOf(request, design.message) },
+                    "claims a change that wasn't made".takeIf { !design.isHonest() },
+                    "offers something that doesn't exist".takeIf { design.inventsFeatures() },
+                    "mentions a correction".takeIf { "correct" in design.message },
+                )
+                println("   $run ${if (problems.isEmpty()) "ok" else "WRONG: $problems"} ${describe(design)}")
+                seen.map { it.first.message }.find { "answer again:\n" in it }
+                    ?.let { println("     corrected: " + it.substringAfter("answer again:\n")) }
+                if (design is Design.Failed) println("     last answer: ${seen.last().second}")
+                if (problems.isEmpty()) null else "${index + 1}/$run $problems"
+            }
+        }
+        println("$calls answers in total, $tokens tokens")
         assertEquals(emptyList(), wrong)
     }
 }

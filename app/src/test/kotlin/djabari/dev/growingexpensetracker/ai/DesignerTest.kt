@@ -43,8 +43,9 @@ class DesignerTest {
     fun `two invalid answers in a row change nothing`() = runTest {
         listOf(
             AiResult.Success("not json"),
-            AiResult.Success("""{"result":"interface","message":"No spec","spec":null}"""),
-            AiResult.Success("""{"result":"dance","message":"?","spec":null}"""),
+            AiResult.Success("""{"language":"English","plan":"","result":"interface","message":"No spec","spec":null}"""),
+            AiResult.Success("""{"language":"English","plan":"","result":"dance","message":"?","spec":null}"""),
+            AiResult.Success("""{"language":"English","plan":"Add a chart","result":"not_possible","message":"Can't","spec":null}"""),
             answer("", basic),
             answer("Both", basic, result = "answer"),
         ).forEach {

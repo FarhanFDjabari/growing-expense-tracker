@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import calculation.Kind
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.ai.AiChat
 import djabari.dev.growingexpensetracker.ai.KeyVault
@@ -131,8 +132,8 @@ private sealed interface Place : Serializable {
     /** A screen of the interface spec. */
     data class Screen(val id: String) : Place
 
-    /** A complete built-in form. Without an [id] it adds a new item. */
-    data class Edit(val entity: Entity, val id: Long?) : Place
+    /** A complete built-in form. Without an [id] it adds a new item, for a transaction of [startKind]. */
+    data class Edit(val entity: Entity, val id: Long?, val startKind: Kind? = null) : Place
 }
 
 /** Shows [spec]: its tabs, its screens and the way between them. */
@@ -143,6 +144,7 @@ private fun PersonalInterface(
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onChat: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val add = stringResource(R.string.add)
     val start = Place.Screen(spec.tabs.first().screen)
     // The first place is a tab. The interface may have changed since the places were remembered.
     var remembered by rememberSaveable { mutableStateOf<List<Place>>(arrayListOf(start)) }
@@ -175,6 +177,7 @@ private fun PersonalInterface(
             val icon = if (target.form == null) R.drawable.ic_open else R.drawable.ic_add
             Link(target.title, icon, target.icon()) { open(Place.Screen(id)) }
         },
+        addLink = { entity, startKind -> Link(add, R.drawable.ic_add, R.drawable.ic_add) { open(Place.Edit(entity, null, startKind)) } },
         edit = { entity, id -> open(Place.Edit(entity, id)) },
         payBill = { scope.launch { store.payBill(it, today) } },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
@@ -252,7 +255,7 @@ private fun BuiltInForm(
     place: Place.Edit, book: Book, money: Money, store: LedgerStore, today: LocalDate, onDone: () -> Unit, modifier: Modifier,
 ) {
     when (place.entity) {
-        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id)
+        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, startKind = place.startKind)
         Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier, place.id)
         Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier, place.id)
         Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier, place.id)

@@ -23,4 +23,4 @@ class FakeProvider(vararg answers: AiResult) : AiProvider {
 fun layout(layout: ReadyLayout) = InterfaceSpec.parse(File("src/main/assets/${layout.file}").readText())
 
 fun answer(message: String, spec: InterfaceSpec? = null, result: String = if (spec == null) "answer" else "interface") =
-    AiResult.Success("""{"result":"$result","message":${Json.encodeToString(message)},"spec":${spec?.toJson()}}""")
+    AiResult.Success("""{"language":"English","plan":"","result":"$result","message":${Json.encodeToString(message)},"spec":${spec?.toJson()}}""")

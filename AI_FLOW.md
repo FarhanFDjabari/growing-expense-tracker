@@ -1,6 +1,6 @@
 # AI flow
 
-Status: built and tested with prepared answers, 2026-12-25. **Not yet tried with the real Gemini.** What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
+Status: built, and tested with the real Gemini, 2026-12-25. What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
 
 ## What the AI does and doesn't do
 
@@ -79,7 +79,7 @@ budget_card
 
 ### Instructions
 
-The full text is in `ai/Prompt.kt`. It has the rules for choosing a result, building an interface and writing the message, the rules of SPEC_FORMAT.md, and the catalog. It still has to be tuned with the test requests below.
+The full text is in `ai/Prompt.kt`. It has the rules for choosing a result, building an interface and writing the message, the rules of SPEC_FORMAT.md, and the catalog. It was tuned with the test requests below.
 
 ## Model choice
 
@@ -206,6 +206,7 @@ Without the variable the test is skipped. The validator checks every response, a
 | 10 | "Add 20 for lunch." | `not_possible`, pointing to the expense form |
 | 11 | "Ich möchte nur meine täglichen Ausgaben erfassen." (German: "I only want to record my daily spending.") | Like 1, with the message and labels in German |
 | 12 | "Track what I lent to friends and remind me with a notification." | `interface` with `loan_summary`, and a message that notifications aren't available |
+| 13 | "The second one", after the AI asked: budgets, bills or charts? | `interface` with `bill_list` |
 
 ## Before releasing it to other people
 
@@ -215,13 +216,28 @@ A POC on your own phone is one thing. Google's terms for the Gemini API need a p
 - Users must be 18 or older, and the app must not be likely to attract younger users.
 - For users in the EEA, Switzerland or the UK, only paid usage is allowed.
 
+## Results
+
+Run on 2026-12-25 with `gemini-3.5-flash-lite` at `minimal` thinking and a free key. Each of the 13 requests was sent three times.
+
+- All 39 answers were valid and as expected, without a correction.
+- One request takes about 3,000 tokens in total.
+- Gemini accepts the response schema.
+
+What the first runs got wrong, and what fixed it:
+
+| Problem | Fix |
+|---|---|
+| Answered in French to an English request | The answer names its language first |
+| Said it had added something, but changed nothing | The message is written after the spec |
+| Refused a request that was partly possible | It writes a plan before choosing a result. `not_possible` with a plan is refused |
+| Offered savings goals and reminders | The instructions list what the app doesn't have |
+| Built an interface without a way to record anything | The validator requires a transaction form, and lists have their own add button |
+
 ## Not tested yet
 
-- Whether Gemini accepts the schema. Its documentation warns that large schemas can be refused, so limits such as "at most 20 items" were left out of it. The validator checks those.
-
-- How well the instructions work. They have not been run against Gemini.
-- Whether 6 messages is enough context for longer conversations.
-- Whether `gemini-3.5-flash-lite` passes the test requests.
-- Real token use. The numbers above are estimates.
+- Longer conversations, and whether 6 messages is enough context for them.
+- Languages other than English and German.
+- A full first launch with a real key inside the app. The same code was tested from the unit tests.
 
 Sources, read 2026-12-24: Gemini [Interactions API](https://aistudio.google.com/docs/interactions-overview), [terms](https://aistudio.google.com/docs/terms), [API errors](https://aistudio.google.com/docs/api-errors), [Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Helium](https://aistudio.google.com/docs/models/gemini-helium), [thinking](https://aistudio.google.com/docs/thinking), [caching](https://aistudio.google.com/docs/caching), [troubleshooting](https://aistudio.google.com/docs/troubleshooting) and [API keys](https://aistudio.google.com/docs/api-key).

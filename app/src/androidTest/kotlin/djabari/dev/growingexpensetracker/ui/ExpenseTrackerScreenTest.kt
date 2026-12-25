@@ -287,7 +287,12 @@ class ExpenseTrackerScreenTest {
             size = reached.size
             reached += reached.flatMap { it.components }.mapNotNull { it.opens }.map { screen(it)!! }
         }
-        return copy(tabs = listOf(TabSpec(first.id, TabIcon.HOME)), screens = reached.toList())
+        // Every interface needs a form for transactions.
+        val form = screens.first { it.form?.entity == Entity.TRANSACTION }.takeIf { reached.none { it.form?.entity == Entity.TRANSACTION } }
+        return copy(
+            tabs = listOfNotNull(TabSpec(first.id, TabIcon.HOME), form?.let { TabSpec(it.id, TabIcon.WALLET) }),
+            screens = reached.toList() + listOfNotNull(form),
+        )
     }
 
     private suspend fun addSomeOfEverything() {
@@ -302,6 +307,25 @@ class ExpenseTrackerScreenTest {
         store.addTransaction(
             Transaction(0, 70, Direction.EXPENSE, bank, today, Kind.UPCOMING, dueDate = today.minusDays(1), paid = false),
         )
+    }
+
+    @Test
+    fun aListWithoutALinkCanStillAddItems() {
+        start(ReadyLayout.BASIC)
+        runBlocking {
+            val basic = spec(ReadyLayout.BASIC)
+            val lists = listOf(ComponentSpec("bills", ComponentType.BILL_LIST), ComponentSpec("budgets", ComponentType.BUDGET_CARD))
+            show(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = lists) else it.copy() }, tabs = basic.tabs + TabSpec("add_expense", TabIcon.WALLET)))
+        }
+        waitFor("Budget posts")
+        screen.onAllNodesWithText("Add").onLast().performClick()
+        waitFor("New budget post")
+        type("Name", "Life")
+        type("Spending limit", "10")
+        save()
+        waitFor("$0.00 of $10.00")
+        screen.onAllNodesWithText("Add").onFirst().performClick()
+        waitFor("Due date")
     }
 
     @Test
@@ -324,7 +348,7 @@ class ExpenseTrackerScreenTest {
 
     private fun answer(message: String, spec: InterfaceSpec? = null) {
         val result = if (spec == null) "answer" else "interface"
-        answers += AiResult.Success("""{"result":"$result","message":"$message","spec":${spec?.toJson()}}""")
+        answers += AiResult.Success("""{"language":"English","plan":"","result":"$result","message":"$message","spec":${spec?.toJson()}}""")
     }
 
     private fun say(text: String) {

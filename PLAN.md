@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, three ready-made layouts and the AI chat (all build order steps), 2026-12-25. The chat has not been tried with the real Gemini yet. The name is a placeholder.
+Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, three ready-made layouts and the AI chat (all build order steps), 2026-12-25. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
 
 ## Idea
 

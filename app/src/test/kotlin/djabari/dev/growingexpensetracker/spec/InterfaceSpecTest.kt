@@ -118,7 +118,7 @@ class InterfaceSpecTest {
         wrong(spec("$card,$card"), "Component ID 'a' is used more than once")
         // 3
         wrong(spec("""{"id":"a","type":"net_worth_card","opens":"nowhere"}"""), "opens screen 'nowhere'")
-        wrong(spec(card).let { it.copy(tabs = it.tabs + it.tabs) }, "more than one tab")
+        wrong(spec(card).let { it.copy(tabs = it.tabs + it.tabs[0]) }, "more than one tab")
         // 4
         wrong(spec(card).let { it.copy(screens = it.screens + it.screens[0].copy(id = "lost", components = spec(card.replace("\"a\"", "\"b\"")).screens[0].components)) }, "'lost' can't be reached")
         // 5
@@ -154,6 +154,8 @@ class InterfaceSpecTest {
         wrong(spec("""{"id":"a","type":"budget_card","budget":"budget_8"}"""), "doesn't exist. Use ask_user")
         wrong(spec("""{"id":"a","type":"budget_card","budget":"source_1"}"""), "doesn't exist. Use ask_user")
         assertEquals(emptyList(), spec("""{"id":"a","type":"budget_card","budget":"budget_7"}""").validate(book))
+        // 14
+        wrong(spec(card).let { it.copy(tabs = it.tabs.take(1), screens = it.screens.take(1)) }, "can't record anything")
     }
 
     @Test
@@ -165,12 +167,18 @@ class InterfaceSpecTest {
     }
 
     private fun spec(home: String) = InterfaceSpec.parse(
-        """{"version":1,"tabs":[{"screen":"home","icon":"home"}],
-            "screens":[{"id":"home","title":"Home","form":null,"components":[$home]}]}""",
+        """{"version":1,"tabs":[{"screen":"home","icon":"home"},{"screen":"record","icon":"wallet"}],
+            "screens":[{"id":"home","title":"Home","form":null,"components":[$home]},$RECORD]}""",
     )
 
     private fun withForm(fields: String, form: String = """{"entity":"transaction"}""") = InterfaceSpec.parse(
-        """{"version":1,"tabs":[{"screen":"form","icon":"home"}],
-            "screens":[{"id":"form","title":"Add","form":$form,"components":[$fields]}]}""",
+        """{"version":1,"tabs":[{"screen":"form","icon":"home"},{"screen":"record","icon":"wallet"}],
+            "screens":[{"id":"form","title":"Add","form":$form,"components":[$fields]},$RECORD]}""",
     )
+
+    private companion object {
+        /** The transaction form every interface needs. */
+        const val RECORD = """{"id":"record","title":"Record","form":{"entity":"transaction"},"components":[
+            {"id":"record_amount","type":"amount_field"},{"id":"record_source","type":"source_field"}]}"""
+    }
 }

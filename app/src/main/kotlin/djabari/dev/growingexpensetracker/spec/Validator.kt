@@ -31,6 +31,11 @@ fun InterfaceSpec.validate(book: Book): List<String> = buildList {
     // 4. Every screen can be reached
     (ids - reachableScreens()).forEach { add("Screen '$it' can't be reached from a tab") }
 
+    // 14. Without a form for transactions, nothing could be recorded
+    if (screens.none { it.form?.entity == Entity.TRANSACTION }) {
+        add("The interface needs a form screen for a transaction, opened by an action_button or a tab. Otherwise the user can't record anything")
+    }
+
     screens.forEach { screen ->
         screen.components.forEach { addAll(problemsWith(it, book)) }
         addAll(if (screen.form == null) problemsWithNormalScreen(screen) else problemsWithForm(screen, screen.form))

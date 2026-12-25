@@ -48,6 +48,8 @@ import java.time.LocalDate
 class ScreenActions(
     /** The link of the `opens` parameter. */
     val link: (screenId: String) -> Link,
+    /** The link of components that can add something, when the spec gives them no `opens`. */
+    val addLink: (Entity, startKind: Kind?) -> Link,
     /** Opens the complete built-in form. Without an id it adds a new item. */
     val edit: (Entity, id: Long?) -> Unit,
     val payBill: (id: Long) -> Unit,
@@ -108,7 +110,13 @@ private fun List<ComponentSpec>.groupActions(): List<List<ComponentSpec>> {
 
 @Composable
 private fun Component(component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions) {
-    val link = component.opens?.let(actions.link)
+    val link = component.opens?.let(actions.link) ?: when (component.type) {
+        ComponentType.SOURCE_LIST -> actions.addLink(Entity.SOURCE, null)
+        ComponentType.CATEGORY_LIST -> actions.addLink(Entity.CATEGORY, null)
+        ComponentType.BILL_LIST -> actions.addLink(Entity.TRANSACTION, Kind.UPCOMING)
+        ComponentType.LOAN_SUMMARY -> actions.addLink(Entity.TRANSACTION, Kind.LENT)
+        else -> null
+    }
     @Composable
     fun label(usual: Int) = component.label ?: stringResource(usual)
     fun edit(entity: Entity): (Long) -> Unit = { actions.edit(entity, it) }
@@ -162,16 +170,17 @@ private fun budgetCards(
         }
         return
     }
+    val linkOrAdd = link ?: actions.addLink(Entity.BUDGET, null)
     if (book.budgetPostNames.isEmpty()) {
         part(component.id) {
-            Panel(component.label ?: stringResource(R.string.budget_posts), link = link) {
+            Panel(component.label ?: stringResource(R.string.budget_posts), link = linkOrAdd) {
                 EmptyText(stringResource(R.string.no_budget_posts))
             }
         }
         return
     }
     part(component.id) {
-        PanelHeader(component.label ?: stringResource(R.string.budget_posts), link, Modifier.padding(horizontal = 4.dp))
+        PanelHeader(component.label ?: stringResource(R.string.budget_posts), linkOrAdd, Modifier.padding(horizontal = 4.dp))
     }
     book.budgetPostNames.forEach { (id, name) ->
         part("${component.id}-$id") { BudgetCard(book, money, name, today, id, onOpen = open) }

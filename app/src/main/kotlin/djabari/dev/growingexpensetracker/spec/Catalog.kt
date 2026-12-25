@@ -66,13 +66,13 @@ enum class ComponentType(
         setOf(LABEL, PERIOD, OPENS),
     ),
     CATEGORY_CHART(
-        "Bars comparing categories by the amount spent, or earned with direction income. Use for 'where does my " +
-            "money go'. Without a period: this month.",
+        "Bars comparing categories by the amount spent, or earned with direction income. Always shows every category. " +
+            "Use for 'where does my money go'. Without a period: this month.",
         setOf(LABEL, PERIOD, DIRECTION, OPENS),
     ),
     TRANSACTION_LIST(
         "Transactions, newest first, narrowed by any of its parameters. Use with a limit for recent ones, or " +
-            "without for the full history. Without a period: all time.",
+            "without for the full history. A filter_bar next to it lets the user filter. Without a period: all time.",
         setOf(LABEL, PERIOD, DIRECTION, KIND, SOURCE, BUDGET, CATEGORY, LIMIT, OPENS),
     ),
     BILL_LIST(

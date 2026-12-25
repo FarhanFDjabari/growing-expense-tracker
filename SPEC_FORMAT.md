@@ -1,6 +1,6 @@
 # Interface spec format
 
-Status: the app validates and renders it, 2026-12-24. Not tried with an AI yet. The format the AI returns and the app renders. See [PLAN.md](PLAN.md) for the idea, data model and rules.
+Status: the app validates and renders it, 2026-12-24. Gemini accepts it. The format the AI returns and the app renders. See [PLAN.md](PLAN.md) for the idea, data model and rules.
 
 ## Design choices
 
@@ -14,9 +14,13 @@ Status: the app validates and renders it, 2026-12-24. Not tried with an AI yet. 
 
 | Field | Meaning |
 |---|---|
+| `language` | The language of the user's message. The app ignores it |
+| `plan` | What the AI will change now, in a few words. Empty if nothing. The app refuses `not_possible` with a plan |
 | `result` | `interface`, `not_possible` or `answer` |
-| `message` | What the chat shows the user |
 | `spec` | The full interface spec for `interface`, otherwise `null` |
+| `message` | What the chat shows the user |
+
+The order matters, because the AI writes from top to bottom. Naming the language first keeps the whole answer in it. Planning before choosing `result` stops it from refusing a request that is partly possible. Writing `message` last makes it describe what was built instead of promising it.
 
 - `interface`: a new or changed interface. If only part of the request was possible, `message` says what was left out and why.
 - `not_possible`: nothing in the catalog fits. `message` explains why. The interface stays as it is.
@@ -125,6 +129,7 @@ These don't appear in the spec, so the AI can't get them wrong:
 
 - Shows the chat and the save button on forms.
 - Tapping an item in a list opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
+- `source_list`, `category_list`, `budget_card` for all posts, `bill_list` and `loan_summary` have a button that opens the built-in form to add an item, unless `opens` says otherwise.
 - Pickers can create a new item. A beginner can add their first source from the expense form.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
 - Bills can be marked as paid from `bill_list`.
@@ -152,6 +157,7 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 11. `filter_bar` needs exactly one `transaction_list` on the same screen, which it controls. A screen has at most one `filter_bar`.
 12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
+14. At least one form saves a transaction. Otherwise nothing could be recorded.
 
 If a response fails, the app sends the errors back to the AI once. If the second response also fails, the current interface stays and the chat says the change didn't work.
 
@@ -163,8 +169,9 @@ If a response fails, the app sends the errors back to the AI once. If the second
 
 ```json
 {
+  "language": "English",
+  "plan": "Add this month's spending, an expense button and form, and recent expenses",
   "result": "interface",
-  "message": "Here's a simple start: this month's spending, your recent expenses and a button to add one. Ask me any time you want more, such as budgets or charts.",
   "spec": {
     "version": 1,
     "tabs": [{ "screen": "home", "icon": "home" }],
@@ -190,7 +197,8 @@ If a response fails, the app sends the errors back to the AI once. If the second
         ]
       }
     ]
-  }
+  },
+  "message": "Here's a simple start: this month's spending, your recent expenses and a button to add one. Ask me any time you want more, such as budgets or charts."
 }
 ```
 
@@ -202,8 +210,9 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
 
 ```json
 {
+  "language": "English",
+  "plan": "Add a budget card, a budget field and a History tab with filters",
   "result": "interface",
-  "message": "I added a budget card to Home, a budget field to the expense form and a History tab with filters. Pick which budget the card should show. History can be filtered, but searching by text isn't available.",
   "spec": {
     "version": 1,
     "tabs": [
@@ -243,7 +252,8 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
         ]
       }
     ]
-  }
+  },
+  "message": "I added a budget card to Home, a budget field to the expense form and a History tab with filters. Pick which budget the card should show. History can be filtered, but searching by text isn't available."
 }
 ```
 
@@ -253,9 +263,11 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
 
 ```json
 {
+  "language": "English",
+  "plan": "",
   "result": "not_possible",
-  "message": "This app can't read receipts, because it has no camera or scanning component. I can make a shorter expense form instead, so typing one in is quicker.",
-  "spec": null
+  "spec": null,
+  "message": "This app can't read receipts, because it has no camera or scanning component. I can make a shorter expense form instead, so typing one in is quicker."
 }
 ```
 
@@ -267,10 +279,11 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["result", "message", "spec"],
+  "required": ["language", "plan", "result", "spec", "message"],
   "properties": {
+    "language": {"type": "string", "description": "The language of the user's new message"},
+    "plan": {"type": "string", "description": "What will be added, changed or removed now. Empty if nothing"},
     "result": {"type": "string", "enum": ["interface", "not_possible", "answer"]},
-    "message": {"type": "string", "description": "What the chat shows the user"},
     "spec": {
       "type": ["object", "null"],
       "description": "The full interface when result is interface, otherwise null",
@@ -359,14 +372,14 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
           }
         }
       }
-    }
+    },
+    "message": {"type": "string", "description": "What the chat shows the user"}
   }
 }
 ```
 
 ## Not tested yet
 
-- Whether Gemini accepts a schema of this size. Its documentation gives no exact limits. If it is rejected, the first thing to try is moving the parameter lists out of the schema and into the prompt, since the app checks them anyway.
 - Whether the AI reliably keeps IDs and order when it changes an existing interface.
 
 Source: [Gemini structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output), read 2026-12-24.

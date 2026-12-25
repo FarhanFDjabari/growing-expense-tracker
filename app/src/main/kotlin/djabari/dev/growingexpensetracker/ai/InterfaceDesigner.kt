@@ -17,6 +17,10 @@ internal object ResultTypeSerializer : LowercaseSerializer<ResultType>(ResultTyp
 /** The response format of SPEC_FORMAT.md. */
 @Serializable
 data class AiAnswer(
+    /** Not used by the app. Naming it first makes the AI stay in the user's language. */
+    val language: String,
+    /** What the AI is going to change, in its own words. Only used to notice a contradiction. */
+    val plan: String,
     @Serializable(ResultTypeSerializer::class) val result: ResultType,
     val message: String,
     val spec: InterfaceSpec?,
@@ -74,6 +78,8 @@ class InterfaceDesigner(private val provider: AiProvider, private val example: I
         val errors = when {
             answer.message.isBlank() -> listOf("message is empty")
             answer.result == ResultType.INTERFACE -> answer.spec?.validate(book) ?: listOf("spec is null, but result is interface")
+            answer.result == ResultType.NOT_POSSIBLE && answer.plan.isNotBlank() ->
+                listOf("plan says that something can be built, so build it and use the result interface")
             answer.spec != null -> listOf("spec must be null unless result is interface")
             else -> emptyList()
         }

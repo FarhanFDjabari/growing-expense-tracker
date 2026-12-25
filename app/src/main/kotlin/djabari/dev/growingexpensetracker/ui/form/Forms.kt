@@ -77,13 +77,15 @@ fun TransactionForm(
     items: List<FormItem> = TRANSACTION_ITEMS,
     direction: Direction? = null,
     kind: Kind? = null,
+    /** Chosen at first, but not fixed. */
+    startKind: Kind? = null,
 ) {
     var draft by rememberSaveable {
         mutableStateOf(
             if (id != null) TransactionDraft.of(id, book, money)
             // With a single source there is nothing to choose.
             else TransactionDraft(today, sourceId = book.ledger.sources.singleOrNull()?.id)
-                .withDirection(direction ?: Direction.EXPENSE).withKind(kind ?: Kind.DEFAULT, book),
+                .withDirection(direction ?: Direction.EXPENSE).withKind(kind ?: startKind ?: Kind.DEFAULT, book),
         )
     }
     val built = draft.build(book, money)
