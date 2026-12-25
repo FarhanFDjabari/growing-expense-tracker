@@ -1,16 +1,5 @@
 package djabari.dev.growingexpensetracker.ai
 
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.SocketTimeoutException
-import java.net.URL
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -20,9 +9,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-
-/** Token counts of one request. Never its content. */
-data class TokenUse(val input: Int, val output: Int, val thinking: Int, val cached: Int)
 
 /**
  * Gemini's Interactions API, as documented on 2026-12-25:
@@ -37,14 +23,8 @@ class Gemini(
 
     override suspend fun generate(request: AiRequest): AiResult {
         val key = key() ?: return AiResult.Failure(AiFailure.NO_KEY)
-        return try {
-            val (status, body) = post(key, body(request).toString())
-            if (status in 200..299) read(body) else AiResult.Failure(failure(status, body))
-        } catch (_: SocketTimeoutException) {
-            AiResult.Failure(AiFailure.UNAVAILABLE)
-        } catch (_: IOException) {
-            AiResult.Failure(AiFailure.OFFLINE)
-        }
+        val headers = mapOf("Api-Revision" to "2026-05-20", "x-goog-api-key" to key)
+        return postJson(address, headers, body(request)) { if (it.isSuccess) read(it) else AiResult.Failure(failure(it)) }
     }
 
     private fun body(request: AiRequest): JsonObject = buildJsonObject {
@@ -61,38 +41,8 @@ class Gemini(
         }
     }
 
-    private suspend fun post(key: String, body: String): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val connection = URL(address).openConnection() as HttpURLConnection
-        // Reading blocks and doesn't notice a cancel, so closing the connection has to end it.
-        val closeOnCancel = launch {
-            try {
-                awaitCancellation()
-            } finally {
-                connection.disconnect()
-            }
-        }
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 60_000
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Api-Revision", "2026-05-20")
-            connection.setRequestProperty("x-goog-api-key", key)
-            connection.outputStream.use { it.write(body.toByteArray()) }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            status to stream?.use { it.readBytes().decodeToString() }.orEmpty()
-        } catch (e: IOException) {
-            ensureActive() // Closed because of a cancel, not a problem.
-            throw e
-        } finally {
-            closeOnCancel.cancel()
-        }
-    }
-
-    private fun read(body: String): AiResult {
-        val answer = parse(body) ?: return AiResult.Failure(AiFailure.UNAVAILABLE)
+    private fun read(response: HttpAnswer): AiResult {
+        val answer = response.json ?: return AiResult.Failure(AiFailure.UNAVAILABLE)
         (answer["usage"] as? JsonObject)?.let { usage ->
             fun count(name: String) = usage[name]?.jsonPrimitive?.intOrNull ?: 0
             onTokenUse(
@@ -102,7 +52,7 @@ class Gemini(
                 ),
             )
         }
-        if (answer["status"]?.jsonPrimitive?.contentOrNull == "failed") return AiResult.Failure(failure(200, body))
+        if (answer["status"]?.jsonPrimitive?.contentOrNull == "failed") return AiResult.Failure(failure(response))
         val text = (answer["steps"] as? JsonArray).orEmpty().map { it.jsonObject }
             .filter { it["type"]?.jsonPrimitive?.contentOrNull == "model_output" }
             .flatMap { (it["content"] as? JsonArray).orEmpty() }.map { it.jsonObject }
@@ -112,8 +62,9 @@ class Gemini(
         return AiResult.Success(text)
     }
 
-    private fun failure(status: Int, body: String): AiFailure {
-        val error = parse(body)?.get("error") as? JsonObject
+    private fun failure(response: HttpAnswer): AiFailure {
+        val status = response.status
+        val error = response.json?.get("error") as? JsonObject
         val code = error?.get("code")?.jsonPrimitive?.contentOrNull
         return when {
             code == "quota_exceeded" -> AiFailure.QUOTA_REACHED
@@ -128,12 +79,6 @@ class Gemini(
         }
     }
 
-    private fun parse(text: String): JsonObject? = try {
-        Json.parseToJsonElement(text) as? JsonObject
-    } catch (_: SerializationException) {
-        null
-    }
-
     companion object {
         /** Chosen as described in AI_FLOW.md. */
         const val MODEL = "gemini-3.5-flash-lite"
@@ -142,8 +87,5 @@ class Gemini(
         private val BLOCKED = setOf(
             "safety", "recitation", "language", "prohibited_content", "spii", "blocklist", "content_blocked",
         )
-
-        /** A key is sent in a header, which can't hold spaces or special characters. */
-        fun looksLikeKey(text: String): Boolean = text.length >= 20 && text.all { it in '!'..'~' }
     }
 }

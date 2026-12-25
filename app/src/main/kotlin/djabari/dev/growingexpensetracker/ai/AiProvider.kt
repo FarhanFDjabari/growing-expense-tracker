@@ -32,6 +32,8 @@ enum class AiFailure {
     BLOCKED,
     /** The provider doesn't accept what the app sends. Only an app update can fix it. */
     REJECTED,
+    /** The service has no such model, or nobody who offers it under the app's conditions. */
+    NO_MODEL,
     /** Two answers in a row broke the rules of SPEC_FORMAT.md. */
     INVALID_ANSWER,
 }

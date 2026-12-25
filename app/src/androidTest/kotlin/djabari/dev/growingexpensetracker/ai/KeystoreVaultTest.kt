@@ -30,13 +30,27 @@ class KeystoreVaultTest {
     fun keyIsEncryptedAndReadBack() = runBlocking {
         val vault = KeystoreVault(context)
         assertNull(vault.read())
-        vault.save("example-key-0123456789")
+        val setup = AiSetup(AiService.OPENROUTER, "some/model")
+        vault.save("example-key-0123456789", setup)
         assertTrue(vault.hasKey.value)
         assertFalse("example" in file.all.toString())
-        assertEquals("example-key-0123456789", KeystoreVault(context).read())
+        val restarted = KeystoreVault(context)
+        assertEquals("example-key-0123456789", restarted.read()!!.key)
+        assertEquals(setup, restarted.read()!!.setup)
+        restarted.useModel("other/model")
+        assertEquals(setup.copy(model = "other/model"), restarted.setup.value)
+        assertEquals("example-key-0123456789", restarted.read()!!.key)
         vault.remove()
         assertFalse(vault.hasKey.value)
         assertNull(vault.read())
+    }
+
+    /** A key from before there was a choice. */
+    @Test
+    fun aKeyWithoutAServiceIsForGemini() = runBlocking {
+        KeystoreVault(context).save("example-key-0123456789")
+        file.edit().remove("service").remove("model").remove("address").commit()
+        assertEquals(AiSetup(AiService.GEMINI), KeystoreVault(context).read()!!.setup)
     }
 
     @Test

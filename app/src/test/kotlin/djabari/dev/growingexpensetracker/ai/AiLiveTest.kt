@@ -18,10 +18,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 
 /**
- * The test requests of AI_FLOW.md against the real Gemini. Only runs with a GEMINI_API_KEY, and uses a few cents of
- * its credit. It checks what can be checked automatically. A person still has to read the printed answers.
+ * The test requests of AI_FLOW.md against the real AI. Only runs with a GEMINI_API_KEY, or with an OPENROUTER_API_KEY and
+ * AI_MODEL, and uses a few cents of its credit. It checks what can be checked automatically. A person still has to read the printed answers.
  */
-class GeminiLiveTest {
+class AiLiveTest {
     private val basic = layout(ReadyLayout.BASIC)
     private val withChart = basic.copy(
         screens = basic.screens.map {
@@ -121,27 +121,32 @@ class GeminiLiveTest {
     @Test
     fun `the test requests of the document`() = runBlocking {
         val key = System.getenv("GEMINI_API_KEY")
-        assumeTrue("Set GEMINI_API_KEY to run this", !key.isNullOrBlank())
+        val gatewayKey = System.getenv("OPENROUTER_API_KEY")
+        assumeTrue("Set GEMINI_API_KEY or OPENROUTER_API_KEY to run this", !key.isNullOrBlank() || !gatewayKey.isNullOrBlank())
         var tokens = 0
         var calls = 0
-        val gemini = Gemini({ key }, onTokenUse = {
-            tokens += it.input + it.output + it.thinking
+        val count: (TokenUse) -> Unit = { use ->
+            tokens += use.input + use.output + use.thinking
             calls++
-        })
+        }
+        val real = if (gatewayKey.isNullOrBlank()) Gemini({ key }, onTokenUse = count) else object : AiProvider {
+            val gateway = Gateway(AiSetup(AiService.OPENROUTER, System.getenv("AI_MODEL") ?: Gateway.SUGGESTED.first()), count)
+            override suspend fun generate(request: AiRequest) = gateway.generate(request, gatewayKey)
+        }
         val seen = mutableListOf<Pair<AiRequest, AiResult>>()
         val recording = object : AiProvider {
-            override suspend fun generate(request: AiRequest) = gemini.generate(request).also { seen += request to it }
+            override suspend fun generate(request: AiRequest) = real.generate(request).also { seen += request to it }
         }
         val designer = InterfaceDesigner(recording, basic) { today }
         // Answers vary, so once isn't enough.
-        // GEMINI_ONLY=9 repeats a single request more often, for tuning.
-        val only = System.getenv("GEMINI_ONLY")?.toInt()
+        // AI_ONLY=9 repeats a single request more often, for tuning.
+        val only = System.getenv("AI_ONLY")?.toInt()
         val wrong = requests.flatMapIndexed { index, request ->
             if (only != null && only != index + 1) return@flatMapIndexed emptyList()
             println("${index + 1}. ${request.text}")
             (1..if (only != null) 10 else 3).mapNotNull { run ->
                 seen.clear()
-                delay(4.seconds) // Free keys allow only a few requests a minute.
+                if (gatewayKey.isNullOrBlank()) delay(4.seconds) // Free keys allow only a few requests a minute.
                 val design = designer.design(request.text, request.current, request.conversation, Book(settings = Settings(if (request.text.startsWith("Tadi")) "IDR" else "USD", 2)))
                 val problems = if (design !is Design.Done) listOf("failed") else listOfNotNull(
                     "not what was expected".takeIf { !request.expected(design) },

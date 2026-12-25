@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,12 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -46,17 +50,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.ai.AiChat
+import djabari.dev.growingexpensetracker.ai.AiService
+import djabari.dev.growingexpensetracker.ai.AiSetup
+import djabari.dev.growingexpensetracker.ai.Gateway
 import djabari.dev.growingexpensetracker.ai.Gemini
 import djabari.dev.growingexpensetracker.ai.KeyVault
 import djabari.dev.growingexpensetracker.transfer.AutoBackup
 import djabari.dev.growingexpensetracker.ui.design.Panel
 import djabari.dev.growingexpensetracker.ui.design.Space
 import djabari.dev.growingexpensetracker.ui.design.palette
+import djabari.dev.growingexpensetracker.ui.form.Choice
 import djabari.dev.growingexpensetracker.ui.form.SecretInput
+import djabari.dev.growingexpensetracker.ui.form.TextInput
 import kotlinx.coroutines.launch
 
 // The built-in screens around the AI. They aren't part of the interface spec.
@@ -100,8 +110,9 @@ fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
 fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?) {
     BuiltInScreen(stringResource(R.string.connect_title), onBack, onSettings) {
         Text(stringResource(R.string.connect_intro), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
-        KeyForm(vault, onSaved = {})
-        WhatIsSent()
+        var service by rememberSaveable { mutableStateOf(AiService.GEMINI) }
+        KeyForm(vault, service, { service = it }, onSaved = {})
+        WhatIsSent(service)
         TextButton(onSkip, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.use_without_ai)) }
     }
 }
@@ -116,6 +127,7 @@ fun SettingsScreen(
     val hasKey by vault.hasKey.collectAsState()
     val state by chat.state.collectAsState()
     var replacing by rememberSaveable { mutableStateOf(false) }
+    var changingModel by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
 
@@ -140,18 +152,35 @@ fun SettingsScreen(
             TextButton(onPayments, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.set_up)) }
         }
         SectionHeader(stringResource(R.string.ai_settings))
+        val setup by vault.setup.collectAsState()
+        var service by rememberSaveable { mutableStateOf(setup.service) }
         if (hasKey && !replacing) {
-            Panel(stringResource(R.string.key_saved)) {
+            Panel(stringResource(R.string.key_saved, setup.service.text())) {
                 Text(stringResource(R.string.key_stored), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
+                if (setup.service != AiService.GEMINI) {
+                    Text(stringResource(R.string.model_now, setup.model), Modifier.padding(horizontal = Space.edge, vertical = 4.dp))
+                }
                 Column(Modifier.padding(horizontal = 4.dp)) {
-                    TextButton({ replacing = true }) { Text(stringResource(R.string.replace_key)) }
+                    if (setup.service != AiService.GEMINI) {
+                        TextButton({ changingModel = true }) { Text(stringResource(R.string.change_model)) }
+                    }
+                    TextButton({
+                        service = setup.service
+                        replacing = true
+                    }) { Text(stringResource(R.string.replace_key)) }
                     TextButton({ removing = true }) { Text(stringResource(R.string.remove_key), color = palette.danger.content) }
                 }
             }
         } else {
-            KeyForm(vault, onSaved = { replacing = false })
+            KeyForm(vault, service, { service = it }, onSaved = { replacing = false })
         }
-        WhatIsSent()
+        WhatIsSent(if (hasKey && !replacing) setup.service else service)
+        if (changingModel) {
+            ModelDialog(setup, onDismiss = { changingModel = false }) {
+                changingModel = false
+                scope.launch { vault.useModel(it) }
+            }
+        }
         if (state.messages.isNotEmpty()) {
             OutlinedButton({ deleting = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.delete_conversation), color = palette.danger.content)
@@ -200,26 +229,68 @@ private fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
 }
 
 @Composable
-private fun KeyForm(vault: KeyVault, onSaved: () -> Unit) {
+private fun AiService.text() = stringResource(
+    when (this) {
+        AiService.GEMINI -> R.string.service_gemini
+        AiService.OPENROUTER -> R.string.service_openrouter
+        AiService.OTHER -> R.string.service_other
+    },
+)
+
+/** The key and where it belongs. They are always entered together, so a key never goes to another service's address. */
+@Composable
+private fun KeyForm(vault: KeyVault, service: AiService, onService: (AiService) -> Unit, onSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
     // Not rememberTextFieldState: Android would write the key down unencrypted when it closes the app.
-    val input = remember { TextFieldState() }
-    var tried by remember { mutableStateOf(false) }
+    val input = remember(service) { TextFieldState() }
+    var tried by remember(service) { mutableStateOf(false) }
+    var model by rememberSaveable(service) { mutableStateOf(if (service == AiService.OPENROUTER) Gateway.SUGGESTED.first() else "") }
+    var address by rememberSaveable(service) { mutableStateOf("") }
     val key = input.text.trim().toString()
-    val valid = Gemini.looksLikeKey(key)
+    val setup = AiSetup(
+        service, if (service == AiService.GEMINI) "" else model.trim(), if (service == AiService.OTHER) address.trim() else "",
+    )
+    val goodKey = AiSetup.looksLikeKey(key)
+    val goodModel = service == AiService.GEMINI || AiSetup.looksLikeModel(setup.model)
+    val goodAddress = service != AiService.OTHER || AiSetup.looksLikeAddress(setup.address)
 
-    OutlinedButton({ browser.openUri(Gemini.KEY_PAGE) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.get_key))
+    Choice(stringResource(R.string.service), AiService.entries.map { it to it.text() }, service, onService)
+    Text(
+        stringResource(
+            when (service) {
+                AiService.GEMINI -> R.string.service_gemini_text
+                AiService.OPENROUTER -> R.string.service_openrouter_text
+                AiService.OTHER -> R.string.service_other_text
+            },
+        ),
+        Modifier.padding(horizontal = 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodySmall,
+    )
+    if (service != AiService.OTHER) {
+        val gemini = service == AiService.GEMINI
+        OutlinedButton({ browser.openUri(if (gemini) Gemini.KEY_PAGE else Gateway.KEY_PAGE) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(if (gemini) R.string.get_key else R.string.get_openrouter_key))
+        }
     }
-    SecretInput(stringResource(R.string.api_key), input, stringResource(R.string.api_key_error).takeIf { tried && !valid })
+    if (service == AiService.OTHER) {
+        TextInput(
+            stringResource(R.string.address), address, { address = it }, stringResource(R.string.address_error).takeIf { tried && !goodAddress },
+            KeyboardType.Uri,
+        )
+        Text(
+            stringResource(R.string.address_hint), Modifier.padding(horizontal = 4.dp), palette.mutedInk,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    if (service != AiService.GEMINI) ModelInput(service, model, { model = it }, wrong = tried && !goodModel)
+    SecretInput(stringResource(R.string.api_key), input, stringResource(R.string.api_key_error).takeIf { tried && !goodKey })
     Text(stringResource(R.string.key_stored), Modifier.padding(horizontal = 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodySmall)
     Button(
         {
             tried = true
-            if (valid) {
+            if (goodKey && goodModel && goodAddress) {
                 scope.launch {
-                    vault.save(key)
+                    vault.save(key, setup)
                     onSaved()
                 }
             }
@@ -228,12 +299,49 @@ private fun KeyForm(vault: KeyVault, onSaved: () -> Unit) {
     ) { Text(stringResource(R.string.connect), style = MaterialTheme.typography.titleMedium) }
 }
 
+/** Any model by its ID, and for OpenRouter a few good ones to tap. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WhatIsSent() {
-    Panel(stringResource(R.string.sent_title)) {
+private fun ModelInput(service: AiService, model: String, onChange: (String) -> Unit, wrong: Boolean) {
+    val browser = LocalUriHandler.current
+    TextInput(stringResource(R.string.model), model, onChange, stringResource(R.string.model_error).takeIf { wrong })
+    if (service == AiService.OPENROUTER) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Gateway.SUGGESTED.forEach { suggested ->
+                FilterChip(suggested == model.trim(), { onChange(suggested) }, { Text(suggested.substringAfter('/')) }, shape = CircleShape)
+            }
+        }
+        TextButton({ browser.openUri(Gateway.MODELS_PAGE) }) { Text(stringResource(R.string.all_models)) }
+    }
+}
+
+@Composable
+private fun ModelDialog(setup: AiSetup, onDismiss: () -> Unit, onChoose: (String) -> Unit) {
+    var model by rememberSaveable { mutableStateOf(setup.model) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.change_model)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) { ModelInput(setup.service, model, { model = it }, wrong = false) }
+        },
+        confirmButton = {
+            TextButton({ onChoose(model.trim()) }, enabled = AiSetup.looksLikeModel(model.trim())) { Text(stringResource(R.string.use)) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun WhatIsSent(service: AiService) {
+    Panel(stringResource(R.string.sent_title, service.text())) {
         Column(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.sent_text), style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(R.string.sent_warning), style = MaterialTheme.typography.bodyMedium)
+            val more = when (service) {
+                AiService.GEMINI -> R.string.sent_warning
+                AiService.OPENROUTER -> R.string.sent_openrouter
+                AiService.OTHER -> R.string.sent_other
+            }
+            Text(stringResource(more), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

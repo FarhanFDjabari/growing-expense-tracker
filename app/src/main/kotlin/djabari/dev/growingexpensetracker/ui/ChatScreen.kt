@@ -325,6 +325,7 @@ private fun Failure(reason: AiFailure, onRetry: () -> Unit, onSettings: () -> Un
         AiFailure.UNAVAILABLE -> R.string.fail_unavailable
         AiFailure.BLOCKED -> R.string.fail_blocked
         AiFailure.REJECTED -> R.string.fail_rejected
+        AiFailure.NO_MODEL -> R.string.fail_no_model
         AiFailure.INVALID_ANSWER -> R.string.fail_invalid_answer
     }
     Column(
@@ -336,7 +337,7 @@ private fun Failure(reason: AiFailure, onRetry: () -> Unit, onSettings: () -> Un
             if (reason != AiFailure.NO_KEY) {
                 TextButton(onRetry) { Text(stringResource(R.string.retry), color = palette.danger.content) }
             }
-            if (reason in listOf(AiFailure.NO_KEY, AiFailure.INVALID_KEY, AiFailure.NO_ACCESS, AiFailure.NO_CREDIT)) {
+            if (reason in listOf(AiFailure.NO_KEY, AiFailure.INVALID_KEY, AiFailure.NO_ACCESS, AiFailure.NO_CREDIT, AiFailure.NO_MODEL)) {
                 TextButton(onSettings) { Text(stringResource(R.string.open_ai_settings), color = palette.danger.content) }
             }
         }

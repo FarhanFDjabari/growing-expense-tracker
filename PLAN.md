@@ -28,7 +28,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Chat onboarding, and chat to change the interface later
 - Chat to add transactions, which the user checks and saves
 - Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)
-- User brings their own AI API key (Gemini first)
+- User brings their own AI API key, for Gemini, OpenRouter or another gateway
 - One currency, chosen once
 - Ready-made layouts for using the app without an API key
 - CSV export of everything, and import of that file or of a table from another app
@@ -183,7 +183,7 @@ The AI provider receives only the user's chat messages, the component catalog, t
 - One plain Kotlin module for all calculations, checked against a model proven in Dafny. See [VERIFICATION.md](VERIFICATION.md)
 - Room or DataStore for the saved spec
 - API key encrypted on the device
-- AI access behind one provider interface: request in, JSON or a known error out. Gemini is the first implementation. Adding another provider means adding an implementation, with no change to the chat, validator or renderer.
+- AI access behind one provider interface: request in, JSON or a known error out. Gemini was the first implementation, and a second one covers OpenRouter and similar gateways. Adding another provider means adding an implementation, with no change to the chat, validator or renderer.
 - Best-value model for each provider: the cheapest one that reliably turns requests into the right interface. Gemini starts with `gemini-3.5-flash-lite`. See [AI_FLOW.md](AI_FLOW.md)
 - Generation takes a few seconds, so the chat needs a loading state
 

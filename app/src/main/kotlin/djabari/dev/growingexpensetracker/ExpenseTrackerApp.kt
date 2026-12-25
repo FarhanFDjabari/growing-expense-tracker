@@ -6,7 +6,7 @@ import android.util.Log
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import djabari.dev.growingexpensetracker.ai.AiChat
-import djabari.dev.growingexpensetracker.ai.Gemini
+import djabari.dev.growingexpensetracker.ai.ChosenProvider
 import djabari.dev.growingexpensetracker.ai.InterfaceDesigner
 import djabari.dev.growingexpensetracker.ai.KeyVault
 import djabari.dev.growingexpensetracker.ai.KeystoreVault
@@ -50,8 +50,8 @@ class ExpenseTrackerApp : Application() {
     val interfaces by lazy { InterfaceStore(database) }
     val vault: KeyVault by lazy { KeystoreVault(this) }
     val chat by lazy {
-        val gemini = Gemini(vault::read, onTokenUse = ::logTokenUse)
-        val designer = InterfaceDesigner(gemini, ReadyLayout.BASIC.read(assets))
+        val provider = ChosenProvider(vault, ::logTokenUse)
+        val designer = InterfaceDesigner(provider, ReadyLayout.BASIC.read(assets))
         AiChat(database, interfaces, designer, { store.book.value ?: Book() }, scope)
     }
     val backup by lazy { AutoBackup(getSharedPreferences(AutoBackup.STORE, MODE_PRIVATE), ChosenFolder(this)) }

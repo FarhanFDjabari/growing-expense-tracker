@@ -6,6 +6,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -39,7 +41,10 @@ import djabari.dev.growingexpensetracker.ai.AiChat
 import djabari.dev.growingexpensetracker.ai.AiFailure
 import djabari.dev.growingexpensetracker.ai.AiProvider
 import djabari.dev.growingexpensetracker.ai.AiRequest
+import djabari.dev.growingexpensetracker.ai.AiConnection
 import djabari.dev.growingexpensetracker.ai.AiResult
+import djabari.dev.growingexpensetracker.ai.AiService
+import djabari.dev.growingexpensetracker.ai.AiSetup
 import djabari.dev.growingexpensetracker.ai.InterfaceDesigner
 import djabari.dev.growingexpensetracker.ai.KeyVault
 import djabari.dev.growingexpensetracker.data.AppDatabase
@@ -86,7 +91,7 @@ import org.junit.Test
  */
 class ExpenseTrackerScreenTest {
     @get:Rule
-    val screen = createComposeRule()
+    val screen = createComposeRule(ComposeUiTestConfig(effectContext = ShortAnimations))
 
     private val today = LocalDate.of(2027, 1, 3)
     private val database = Room
@@ -508,6 +513,41 @@ class ExpenseTrackerScreenTest {
         waitFor("Hello")
     }
 
+    @Test
+    fun anotherServiceIsConnectedWithItsModel() {
+        start(ReadyLayout.BASIC)
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        waitFor("What is sent to Google Gemini")
+        choose("AI service", "OpenRouter")
+        waitFor("What is sent to OpenRouter")
+        screen.onNodeWithText("gpt-6-luna").performScrollTo().performClick()
+        screen.onNode(hasSetTextAction() and hasText("API key")).performScrollTo().performTextInput("example-key-0123456789")
+        screen.onNodeWithText("Connect").performScrollTo().performClick()
+        waitFor("What did you spend, or what should change?")
+        assertEquals(AiSetup(AiService.OPENROUTER, "openai/gpt-6-luna"), vault.setup.value)
+
+        screen.onNodeWithContentDescription("Settings").performClick()
+        waitFor("Connected to OpenRouter")
+        screen.onNodeWithText("Change model").performScrollTo().performClick()
+        screen.onNode(hasSetTextAction() and hasText("Model")).performTextReplacement("some/model")
+        screen.onNodeWithText("Use").performClick()
+        waitFor("Model: some/model")
+
+        // Another gateway needs its own address, and never gets the old key.
+        screen.onNodeWithText("Replace key").performScrollTo().performClick()
+        choose("AI service", "Another gateway")
+        type("Address", "http://example.com/v1/chat/completions")
+        type("Model", "small")
+        type("API key", "example-key-0123456789")
+        screen.onNodeWithText("Connect").performScrollTo().performClick()
+        screen.onNodeWithText("Enter the full address", substring = true).assertExists()
+        assertEquals(AiService.OPENROUTER, vault.setup.value.service)
+        screen.onNode(hasSetTextAction() and hasText("Address")).performScrollTo().performTextReplacement("https://example.com/v1/chat/completions")
+        screen.onNodeWithText("Connect").performScrollTo().performClick()
+        waitFor("Connected to Another gateway")
+        assertEquals(AiSetup(AiService.OTHER, "small", "https://example.com/v1/chat/completions"), vault.setup.value)
+    }
+
     private fun openSettings() {
         screen.onNodeWithContentDescription("Assistant").performClick()
         screen.onNodeWithContentDescription("Settings").performClick()
@@ -618,6 +658,14 @@ private class FakeAccess : PaymentAccess {
     override fun apps(context: Context) = listOf(InstalledApp("bank", "My Bank"), InstalledApp("chat", "Chatter"))
 }
 
+/**
+ * The test clock runs all frames of an animation without a break. On a slow emulator that can block the app for longer
+ * than Android allows. A few frames are enough to have both screens of a transition at the same time.
+ */
+private object ShortAnimations : MotionDurationScale {
+    override val scaleFactor = 0.2f
+}
+
 /** A folder that is always gone. */
 private object NoFolder : BackupFolder {
     override suspend fun create(folder: String, name: String) = null
@@ -648,10 +696,15 @@ private class FakeDocuments : Documents {
 private class FakeVault : KeyVault {
     private var key: String? = null
     override val hasKey = MutableStateFlow(false)
-    override suspend fun read() = key
-    override suspend fun save(key: String) {
+    override val setup = MutableStateFlow(AiSetup())
+    override suspend fun read() = key?.let { AiConnection(it, setup.value) }
+    override suspend fun save(key: String, setup: AiSetup) {
         this.key = key
+        this.setup.value = setup
         hasKey.value = true
+    }
+    override suspend fun useModel(model: String) {
+        setup.value = setup.value.copy(model = model)
     }
     override suspend fun remove() {
         key = null

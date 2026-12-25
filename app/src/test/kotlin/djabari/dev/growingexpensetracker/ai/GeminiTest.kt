@@ -113,8 +113,8 @@ class GeminiTest {
 
     @Test
     fun `recognizes what can't be a key`() {
-        assertTrue(Gemini.looksLikeKey("AQ.Ab8RN6J_example-key-0123456789"))
+        assertTrue(AiSetup.looksLikeKey("AQ.Ab8RN6J_example-key-0123456789"))
         listOf("", "short", "has a space in the middle of it", "line\nbreak-0123456789012345", "ключ-0123456789-0123456789")
-            .forEach { assertFalse(Gemini.looksLikeKey(it), it) }
+            .forEach { assertFalse(AiSetup.looksLikeKey(it), it) }
     }
 }

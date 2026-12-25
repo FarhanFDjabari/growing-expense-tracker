@@ -104,11 +104,15 @@ To choose a model for a provider:
 3. The model passes if every response is valid after at most one retry and every result is the expected one.
 4. If it fails, improve the instructions first. If it still fails, raise its thinking level, then try the provider's next model up.
 
-Each provider has one model, set in its `AiProvider` implementation.
+For Gemini the model is fixed. A gateway offers hundreds, so there the user chooses.
 
 | Provider | Model | Thinking | Price per 1M tokens (input / output) | If it fails |
 |---|---|---|---|---|
 | Gemini | `gemini-3.5-flash-lite` | `minimal` | $0.30 / $2.50, with a free tier | `gemini-helium` at `low`, $1.50 / $7.50 |
+| OpenRouter | The user's choice. Suggested first: `deepseek/deepseek-v4.1-flash-1214` | Off, if the model allows it | From $0.02 / $0.10 | Choose another model in Settings |
+| Another gateway | The user's choice | The model's default | Its own | Choose another model in Settings |
+
+**The models suggested for OpenRouter were chosen by price and by support for JSON schemas only.** None of them has run the test requests yet (see Results). Prices were read on 2026-12-25.
 
 ## Token use
 
@@ -129,7 +133,7 @@ Considered and left out:
 
 ## Privacy
 
-What Gemini's documentation says, and what the app does about it:
+What Gemini's documentation says, and what the app does about it. For OpenRouter and others, see their own section above:
 
 | Gemini | The app |
 |---|---|
@@ -151,13 +155,23 @@ The user's message is kept, so they never have to type it again. The current int
 | No connection | none | Says so and shows Retry |
 | Key is wrong or expired | 401 | Opens AI settings. A new key can fail for about a minute, so it suggests waiting first |
 | Key has no access | 403 | Explains and links to the provider. No retry |
-| No credit left | 402 | Explains and links to the provider. No retry |
+| No credit left | 402. OpenRouter also: 403 when the limit of the key is spent | Explains and links to the provider. No retry |
 | Too many requests | 429, `rate_limit_exceeded` or `too_many_requests` | Retries by itself up to 2 times, waiting longer each time, then shows Retry |
 | Daily limit reached | 429, `quota_exceeded` | Says the AI is available again when the limit resets. No automatic retry |
 | Provider busy or down | 503, 504, other 5xx | Same as too many requests |
 | Answer stopped by safety rules | `safety` and similar | Says so and suggests rewording |
 | Request not accepted | 400, 404 | Says the app probably needs an update. No retry |
+| Model not offered (gateways) | none | Says so and opens AI settings |
 | Invalid response twice | none | Says the change didn't work and suggests rewording |
+
+## OpenRouter and other gateways
+
+One key gives access to the models of many companies, often much cheaper. `Gateway` speaks the "chat completions" format, which OpenRouter and most other gateways share. The user chooses the service, the model and, for another gateway, its address.
+
+- **The key and the address belong together.** They are entered and saved in one step, and only `https` is accepted. Redirects are not followed. So a key can't reach another server.
+- **Models accept different things.** The first request asks for the strictest form: a strict schema and no thinking. If the service refuses it, the app asks for less, down to a schema that is only part of the instructions. It remembers what worked until the app restarts. The app checks every answer either way.
+- **Messages must not be stored.** Every request to OpenRouter has `data_collection: deny`, so it only goes to companies that don't. If nobody offers the model that way, the chat says so. For another gateway, the app can't know, and the key screen says that.
+- **A limit for the answer** (12,000 tokens) keeps the credit that has to be available small.
 
 ## Adding other providers
 
@@ -181,7 +195,7 @@ sealed interface AiResult {
 
 enum class AiFailure {
     NO_KEY, OFFLINE, INVALID_KEY, NO_ACCESS, NO_CREDIT, RATE_LIMITED, QUOTA_REACHED, UNAVAILABLE,
-    BLOCKED, REJECTED, INVALID_ANSWER,
+    BLOCKED, REJECTED, NO_MODEL, INVALID_ANSWER,
 }
 ```
 
@@ -200,7 +214,8 @@ The app provides these, and they are not part of the spec: the first-launch step
 
 Run these against the real provider whenever the instructions, catalog or model change:
 
-    GEMINI_API_KEY=... ./gradlew :app:testDebugUnitTest --tests '*GeminiLiveTest*'
+    GEMINI_API_KEY=... ./gradlew :app:testDebugUnitTest --tests '*AiLiveTest*'
+    OPENROUTER_API_KEY=... AI_MODEL=some/model ./gradlew :app:testDebugUnitTest --tests '*AiLiveTest*'
 
 Without the variable the test is skipped. The validator checks every response, and a person checks whether the choice makes sense.
 
@@ -260,4 +275,6 @@ What the first runs got wrong, and what fixed it:
 - Languages other than English and German.
 - A full first launch with a real key inside the app. The same code was tested from the unit tests.
 
-Sources, read 2026-12-24: Gemini [Interactions API](https://aistudio.google.com/docs/interactions-overview), [terms](https://aistudio.google.com/docs/terms), [API errors](https://aistudio.google.com/docs/api-errors), [Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Helium](https://aistudio.google.com/docs/models/gemini-helium), [thinking](https://aistudio.google.com/docs/thinking), [caching](https://aistudio.google.com/docs/caching), [troubleshooting](https://aistudio.google.com/docs/troubleshooting) and [API keys](https://aistudio.google.com/docs/api-key).
+Sources for OpenRouter, read 2026-12-25: [API](https://openrouter.ai/docs/api_reference/overview), [structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs), [errors](https://openrouter.ai/docs/api_reference/errors-and-debugging), [limits](https://openrouter.ai/docs/api_reference/limits), [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection), [data collection](https://openrouter.ai/docs/guides/privacy/data-collection).
+
+Sources for Gemini, read 2026-12-24: Gemini [Interactions API](https://aistudio.google.com/docs/interactions-overview), [terms](https://aistudio.google.com/docs/terms), [API errors](https://aistudio.google.com/docs/api-errors), [Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Helium](https://aistudio.google.com/docs/models/gemini-helium), [thinking](https://aistudio.google.com/docs/thinking), [caching](https://aistudio.google.com/docs/caching), [troubleshooting](https://aistudio.google.com/docs/troubleshooting) and [API keys](https://aistudio.google.com/docs/api-key).
