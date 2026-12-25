@@ -1,6 +1,7 @@
 package dev.djabari.growingexpensetracker.ui
 
 import calculation.BudgetCycle
+import calculation.BudgetPost
 import calculation.DateRange
 import dev.djabari.growingexpensetracker.data.Book
 import java.time.LocalDate
@@ -49,6 +50,10 @@ data class BudgetPace(
 fun Book.budgetPace(budgetPostId: Long, today: LocalDate): BudgetPace? {
     val post = ledger.budgets.find { it.id == budgetPostId } ?: return null
     val period = post.periodOn(today) ?: post.takeIf { it.cycle == BudgetCycle.ONCE }?.periodOn(post.start) ?: return null
+    return budgetPace(post, period, today)
+}
+
+fun Book.budgetPace(post: BudgetPost, period: DateRange, today: LocalDate): BudgetPace {
     val spent = ledger.budgetSpent(post.id, period, settings?.countLoansInTotals == true)
     return BudgetPace(spent, post.limit, post.percentUsed(spent), period, today)
 }

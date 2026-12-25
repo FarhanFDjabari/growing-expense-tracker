@@ -133,7 +133,10 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Shows the chat and the save button on forms.
 - Shows a floating button that adds a transaction, on every screen that isn't a form. It hides while an `action_button` that opens a simple transaction form is in view.
 - Shows a simple transaction form as a quick entry with its own keypad. Simple means: no `kind` other than `default`, and only the fields amount, direction, category, source, destination, budget, date and notes. The fields and labels are the ones the form lists.
-- Tapping something that is made of transactions shows them: a source, a category, a budget, a category in a chart, or a total of income or spending. That list has the same amount at the top, filters that start with what was tapped, and a button to edit the source, category or budget.
+- Tapping something that is made of transactions shows them: a source, a category, a budget, a category in a chart, or a total of income or spending. That screen has the same amount at the top and a button to edit the source, category or budget. These screens are the same in every interface:
+  - A budget shows how it is doing, its spending day by day against the limit and the period before, its categories, and its other periods. Choosing a category narrows the chart and the list to it.
+  - A source shows its balance over the last 6 months, and buttons to transfer from it and to correct its balance.
+  - A category or total shows each of the last 6 months, and filters that start with what was tapped.
 - Tapping a transaction, bill or loan opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
 - `source_list`, `category_list`, `budget_card` for all posts, `bill_list` and `loan_summary` have a button that opens the built-in form to add an item, unless `opens` says otherwise.
 - Pickers can create a new item. A beginner can add their first source from the expense form.

@@ -1,7 +1,10 @@
 package dev.djabari.growingexpensetracker.ui
 
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import calculation.Direction
 import calculation.Kind
@@ -12,11 +15,30 @@ import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.ui.form.usualLabel
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Formatter
 import java.util.Locale
 
 fun LocalDate.formatted(): String = format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+/** Without saying anything twice: "Dec 1 – 31, 2026". */
+@Composable
+fun formattedRange(first: LocalDate, last: LocalDate): String {
+    val context = LocalContext.current
+    return remember(first, last, context) {
+        fun LocalDate.noon() = atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR
+        DateUtils.formatDateRange(context, Formatter(), first.noon(), last.noon(), flags, "UTC").toString()
+    }
+}
+
+fun LocalDate.shortMonth(): String = month.getDisplayName(TextStyle.SHORT_STANDALONE, Locale.getDefault())
+
+fun LocalDate.monthAndYear(locale: Locale = Locale.getDefault()): String =
+    format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMy"), locale))
 
 /** With the day of the week, and the year only if it isn't this one: "Fri, Dec 25". */
 fun LocalDate.withWeekday(today: LocalDate, locale: Locale = Locale.getDefault()): String {

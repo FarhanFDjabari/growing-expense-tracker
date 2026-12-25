@@ -61,7 +61,11 @@ import dev.djabari.growingexpensetracker.ai.AiSetup
 import dev.djabari.growingexpensetracker.ai.Gateway
 import dev.djabari.growingexpensetracker.ai.Gemini
 import dev.djabari.growingexpensetracker.ai.KeyVault
+import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
+import dev.djabari.growingexpensetracker.ui.design.Chip
+import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
@@ -127,6 +131,7 @@ fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBac
 @Composable
 fun SettingsScreen(
     vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, data: DataActions,
+    store: LedgerStore,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -140,6 +145,7 @@ fun SettingsScreen(
     BuiltInScreen(stringResource(R.string.settings), onBack) {
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
+        DecimalsPanel(store)
         Panel(stringResource(R.string.payments_title)) {
             Text(stringResource(R.string.payments_row), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
             TextButton(onPayments, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.set_up)) }
@@ -212,6 +218,34 @@ internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? =
                 stringResource(if (data.exported) R.string.export_done else R.string.export_failed),
                 Modifier.padding(horizontal = Space.edge).semantics { liveRegion = LiveRegionMode.Polite },
                 if (data.exported) palette.income.content else palette.danger.content,
+            )
+        }
+    }
+}
+
+/** How exact amounts are. Not there before a currency was chosen. */
+@Composable
+private fun DecimalsPanel(store: LedgerStore) {
+    val scope = rememberCoroutineScope()
+    val book by store.book.collectAsState()
+    val settings = book?.settings ?: return
+    var refused by remember(settings) { mutableStateOf(false) }
+    val money = remember(settings) { Money.of(settings) }
+    Panel(stringResource(R.string.decimals)) {
+        Text(
+            stringResource(R.string.decimals_text), Modifier.padding(horizontal = Space.edge).padding(bottom = 8.dp), palette.mutedInk,
+        )
+        ChipRow {
+            Settings.DECIMALS.forEach { count ->
+                Chip(if (count == 0) stringResource(R.string.no_decimals) else "0${money.decimalMark}${"0".repeat(count)}", count == settings.decimals) {
+                    scope.launch { refused = !store.setDecimals(count) }
+                }
+            }
+        }
+        if (refused) {
+            Text(
+                stringResource(R.string.decimals_refused), Modifier.padding(horizontal = Space.edge).padding(top = 8.dp),
+                palette.danger.content, style = MaterialTheme.typography.bodySmall,
             )
         }
     }

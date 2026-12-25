@@ -43,6 +43,15 @@ class CurrencyFormatTest {
     }
 
     @Test
+    fun `more decimals are only shown if they say something`() {
+        val dollars = Money.of(Settings("USD", 4), english)
+        assertEquals("$12.50", dollars.format(125_000).plain())
+        assertEquals("$12.3456", dollars.format(123_456).plain())
+        val rupiah = Money.of(Settings("IDR", 4), indonesian)
+        assertEquals(listOf("Rp 45", "Rp 45,125"), listOf(450_000L, 451_250L).map { rupiah.format(it).plain() })
+    }
+
+    @Test
     fun `a day has its weekday, and its year only if that isn't clear`() {
         val today = LocalDate.parse("2026-12-26")
         assertEquals("Fri, Dec 25", LocalDate.parse("2026-12-25").withWeekday(today, english))

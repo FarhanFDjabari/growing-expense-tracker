@@ -188,7 +188,7 @@ fun BudgetCard(
 }
 
 @Composable
-private fun BudgetProgress(pace: BudgetPace, money: Money) {
+internal fun BudgetProgress(pace: BudgetPace, money: Money) {
     val color = when {
         pace.isOver -> palette.danger.content
         pace.percent >= 80 -> palette.warning.content

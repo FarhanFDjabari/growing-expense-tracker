@@ -169,6 +169,13 @@ class InterfaceSpecTest {
     }
 
     @Test
+    fun `a merged item is pointed to by its new ID`() {
+        val spec = spec("""{"id":"a","type":"transaction_list","source":"source_1"},{"id":"b","type":"transaction_list","source":"source_3"}""")
+        val merged = spec.replacing(ItemRef.Item(Entity.SOURCE, 1), ItemRef.Item(Entity.SOURCE, 2))
+        assertEquals(listOf(2L, 3L), merged.screens[0].components.map { (it.source as ItemRef.Item).id })
+    }
+
+    @Test
     fun `a saved screen with only a heading gets something below it, or goes away`() {
         val heading = """{"id":"a","type":"section_header","label":"Data Management"}"""
         val tools = """{"id":"a","type":"data_tools","label":"Data Management"}"""

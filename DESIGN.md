@@ -96,6 +96,13 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 - The source used last is already chosen. Categories used most come first. There is no budget to choose, unless the user made one that only counts what they pick.
 - The add button floats on every screen that isn't a form. It hides while a button of the interface that does the same is in view, so there are never two.
 
+## Charts
+
+- **The form follows the question.** A line for how something went over time, bars from the largest to the smallest for what it was spent on, columns to compare months or periods. No pie or donut: close slices can't be compared, and the six tints aren't different enough for everyone to tell slices apart.
+- **One color.** The bars and lines are teal. What is chosen keeps its color and the rest gets paler, so nothing depends on telling hues apart. Only a column over its limit is red.
+- **What it is compared with is quiet:** the period before is a thin gray line, and a limit is dashed. A key below says which is which.
+- **A tap answers.** Dragging along a line shows the amount on that day. Tapping a column or category narrows everything below it, and tapping it again goes back. The amounts shown are always exact.
+
 ## Budget pace
 
 The line on a budget bar is today. A bar that ends before it is within the limit so far. Below it is what can be spent per day until the period ends, rounded down to whole units. A budget with dates of its own has no line before it starts and after it ends.

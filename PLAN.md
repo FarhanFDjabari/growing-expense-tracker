@@ -31,6 +31,8 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - User brings their own AI API key, for Gemini, OpenRouter or another gateway
 - One currency, chosen once
 - Ready-made layouts for using the app without an API key
+- A detail screen for each budget, source and category, with charts that react to a tap
+- Transfers from a source, balance corrections, and merging two sources
 - CSV export of everything, and import of that file or of a table from another app
 - Automatic backup of that CSV to a folder of the user's choice
 - A home screen widget with one budget, and a shortcut to add a transaction
@@ -50,7 +52,7 @@ Four stored entities. Balances, bills, debts and net worth are calculated from t
 | Budget post | Name, which expenses it counts, spending limit, period (monthly, yearly, or once between two dates), start and end dates |
 | Transaction | Amount, date, direction, kind, category, source, budget post (only if the user picks one), notes; plus the fields below |
 
-The app also stores its settings: the currency, how many decimals it has (at least 2, whatever the phone says, because newer Android versions give currencies such as IDR none), and whether loans count in totals (rule 13).
+The app also stores its settings: the currency, how many decimals it has (at least 2 at first, whatever the phone says, because newer Android versions give currencies such as IDR none; the user can change it as long as no amount would be rounded), and whether loans count in totals (rule 13).
 
 Every transaction has two separate fields:
 
@@ -98,6 +100,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 27. A transaction the AI filled in is a suggestion. It becomes a transaction only when the user saves it, and is checked like any other.
 28. Notifications are only read from apps the user chose, on the phone and with fixed rules. A payment found there is a suggestion like in rule 27. Its text is deleted once it is saved or dismissed, or after 3 days, because the text of a bank is private.
 29. A balance correction makes the balance of a source right, up or down. It changes that balance and net worth, but it is neither income nor spending and has no category or budget post, because nobody knows what the money was.
+30. Merging a source into another moves all its transactions and its starting balance, so the other one then has what was in both, and net worth stays the same. Transfers between the two are deleted, because they would go from a source to itself.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 

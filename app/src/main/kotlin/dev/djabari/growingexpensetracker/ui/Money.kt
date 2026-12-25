@@ -24,6 +24,8 @@ class Money(
     val symbol: String = Currency.getInstance(settings.currency).getSymbol(locale),
     /** Leaves out ".00". For currencies whose smallest unit exists on paper but isn't used, such as IDR. */
     private val hidesEmptyDecimals: Boolean = false,
+    /** How many decimals are always written. More of them are only shown if they aren't 0. */
+    private val usualDecimals: Int = 2,
 ) {
     val decimals = settings.decimals
 
@@ -36,7 +38,7 @@ class Money(
 
     fun format(minor: Long): String {
         val number = NumberFormat.getNumberInstance(locale)
-        number.minimumFractionDigits = if (hidesEmptyDecimals && minor % whole == 0L) 0 else decimals
+        number.minimumFractionDigits = if (hidesEmptyDecimals && minor % whole == 0L) 0 else minOf(decimals, usualDecimals)
         number.maximumFractionDigits = decimals
         return sign(minor) + withSymbol(number.format(BigDecimal.valueOf(minor, decimals).abs()))
     }
@@ -109,7 +111,8 @@ class Money(
         fun of(settings: Settings, locale: Locale = Locale.getDefault()): Money {
             val cashDigits = android.icu.util.Currency.getInstance(settings.currency)
                 .getDefaultFractionDigits(android.icu.util.Currency.CurrencyUsage.CASH)
-            return Money(settings, locale, symbolOf(settings.currency, locale), hidesEmptyDecimals = cashDigits == 0)
+            val usual = android.icu.util.Currency.getInstance(settings.currency).defaultFractionDigits.coerceAtLeast(2)
+            return Money(settings, locale, symbolOf(settings.currency, locale), hidesEmptyDecimals = cashDigits == 0, usual)
         }
 
         /**

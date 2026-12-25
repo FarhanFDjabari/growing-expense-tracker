@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -377,6 +378,7 @@ class ExpenseTrackerScreenTest {
             store.addTransaction(Transaction(0, 4_400, Direction.EXPENSE, bank, today, Kind.LENT), Details(person = "Sam"))
         }
         screen.onNode(hasContentDescription("Charts") and isSelectable()).performClick()
+        waitFor("Net worth over time")
         open("Food")
         waitFor("2 transactions")
         screen.onNodeWithText("$17.75").assertIsDisplayed()
@@ -411,8 +413,9 @@ class ExpenseTrackerScreenTest {
         runBlocking { store.addBudgetPost("Trip", BudgetPost(0, 10_000, today, today.plusDays(4), BudgetCycle.ONCE)) }
         waitFor("$75.00 left")
         open("Trip")
-        waitFor("1 transaction")
-        screen.onNodeWithText("$25.00").assertIsDisplayed()
+        waitFor("Spending")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Today") and hasText("−$25.00"))
+        screen.onNodeWithText("−$9.00").assertDoesNotExist()
         screen.onNodeWithContentDescription("Back").performClick()
 
         // The form of this layout has no dates, but shows them for such a budget, which can't be saved without an end.
@@ -429,6 +432,65 @@ class ExpenseTrackerScreenTest {
         save()
         // It starts with the month, so both expenses are in it.
         waitFor("$16.00 left")
+    }
+
+    @Test
+    fun aBudgetIsLookedAtByCategoryAndPeriod() {
+        start(ReadyLayout.BUDGETS) {
+            val bank = store.addSource("Bank").id()
+            val food = store.addCategory("Food").id()
+            val taxi = store.addCategory("Taxi").id()
+            store.addBudgetPost("Life", BudgetPost(0, 10_000, today.withDayOfMonth(1).minusMonths(3)))
+            store.addTransaction(Transaction(0, 2_500, Direction.EXPENSE, bank, today, categoryId = food))
+            store.addTransaction(Transaction(0, 900, Direction.EXPENSE, bank, today, categoryId = taxi))
+            store.addTransaction(Transaction(0, 4_200, Direction.EXPENSE, bank, today.minusMonths(1), categoryId = food))
+        }
+        open("Life")
+        waitFor("Spending")
+        fun find(what: SemanticsMatcher) = screen.onNode(hasScrollToNodeAction()).performScrollToNode(what)
+        find(hasText("Taxi") and isSelectable())
+        screen.onNode(hasText("Taxi") and isSelectable()).performClick()
+        find(hasText("Spending · Taxi"))
+        find(hasText("Today") and hasText("−$9.00"))
+        // Another period, chosen in the chart that compares them.
+        find(hasContentDescription("Dec 1 – 31, 2026: $42.00"))
+        screen.onNodeWithContentDescription("Dec 1 – 31, 2026: $42.00").performClick()
+        find(hasText("$58.00 left"))
+        screen.onNodeWithText("Ended Dec 31, 2026").assertExists()
+        screen.onNodeWithContentDescription("Next period").performClick()
+        waitFor("$66.00 left")
+    }
+
+    @Test
+    fun aBalanceIsCorrectedTransferredAndMerged() {
+        start {
+            store.addSource("Bank", 10_000)
+            store.addSource("Cash")
+        }
+        open("Bank")
+        waitFor("Balance · 0 transactions")
+        screen.onNodeWithText("Correct balance").performClick()
+        screen.onNode(hasSetTextAction()).performTextReplacement("80.50")
+        save()
+        waitFor("Balance · 1 transaction")
+        assertEquals(8_050, book.ledger.balance(1))
+
+        screen.onNodeWithText("Transfer").performClick()
+        press("30")
+        screen.onNode(hasText("Cash") and isSelectable()).performScrollTo().performClick()
+        save()
+        waitFor("Balance · 2 transactions")
+        assertEquals(3_000, book.ledger.balance(2))
+
+        screen.onNodeWithContentDescription("Edit source").performClick()
+        screen.onNodeWithText("Merge into another source").performScrollTo().performClick()
+        screen.onNode(hasText("Source")).performClick()
+        screen.onAllNodesWithText("Cash").onLast().performClick()
+        waitFor("Transfers between the two disappear, because no money moves anymore.")
+        screen.onNodeWithText("Merge").performClick()
+        waitFor("Net worth")
+        assertEquals(listOf("Cash"), book.sourceNames.values.toList())
+        assertEquals(8_050, book.ledger.balance(2))
     }
 
     @Test
@@ -776,8 +838,8 @@ class ExpenseTrackerScreenTest {
         assertEquals(listOf("2026-04-03", "2026-06-05", "2026-08-07"), book.ledger.transactions.map { it.date.toString() })
         assertEquals(listOf(true, true, false), book.ledger.transactions.map { it.paid })
         assertEquals(30_000L, book.ledger.budgets.single().limit)
-        // All the food is in it, so it counts food by itself.
-        assertEquals(CategoryRule.Only(setOf(book.ledger.transactions.first().categoryId!!)), book.ledger.budgets.single().rule)
+        // Every expense is in it, so it goes on counting everything by itself.
+        assertEquals(CategoryRule.Every, book.ledger.budgets.single().rule)
     }
 
     @Test

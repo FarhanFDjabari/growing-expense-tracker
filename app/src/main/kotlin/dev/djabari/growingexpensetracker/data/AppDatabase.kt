@@ -209,6 +209,11 @@ interface LedgerDao {
     @Insert suspend fun insert(row: TransactionRow): Long
     @Insert suspend fun insertTransactions(rows: List<TransactionRow>)
 
+    // Only to change how many decimals amounts are stored with.
+    @Query("UPDATE sources SET openingBalance = openingBalance * :up / :down") suspend fun scaleSources(up: Long, down: Long)
+    @Query("UPDATE budget_posts SET spendingLimit = spendingLimit * :up / :down") suspend fun scaleBudgetPosts(up: Long, down: Long)
+    @Query("UPDATE transactions SET amount = amount * :up / :down") suspend fun scaleTransactions(up: Long, down: Long)
+
     // Only to replace everything with an imported file.
     @Query("DELETE FROM settings") suspend fun deleteSettings()
     @Query("DELETE FROM sources") suspend fun deleteSources()

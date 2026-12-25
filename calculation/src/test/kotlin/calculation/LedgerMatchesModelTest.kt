@@ -129,7 +129,11 @@ class LedgerMatchesModelTest {
     private fun compareNumbers(app: Ledger, model: MLedger, r: Random, where: String) {
         val txs = model.dtor_txs()
         val day = r.date()
-        for (s in app.sources) assertEquals(Model.Balance(txs, s.toModel()), app.balance(s.id).big, "$where: balance ${s.id}")
+        val untilDay = Model.UpTo(txs, day.plusDays(1).toModel())
+        for (s in app.sources) {
+            assertEquals(Model.Balance(txs, s.toModel()), app.balance(s.id).big, "$where: balance ${s.id}")
+            assertEquals(Model.Balance(untilDay, s.toModel()), app.balanceOn(s.id, day).big, "$where: balance ${s.id} on $day")
+        }
         assertEquals(Model.NetWorth(model), app.netWorth().big, "$where: net worth")
         assertEquals(Model.NetWorthAt(model, day.plusDays(1).toModel()), app.netWorthOn(day).big, "$where: net worth on $day")
         for (t in app.transactions) {

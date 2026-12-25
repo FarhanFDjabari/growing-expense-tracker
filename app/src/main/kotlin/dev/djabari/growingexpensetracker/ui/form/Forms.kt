@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import calculation.BudgetCycle
 import calculation.Direction
 import calculation.Kind
+import calculation.Ledger
 import calculation.Refusal
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
@@ -56,6 +59,7 @@ import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 private fun inputs(vararg fields: Field) = fields.map { FormItem.Input(it) }
@@ -226,6 +230,8 @@ private fun RepeatField(label: String, draft: TransactionDraft, onChange: (Trans
 fun SourceForm(
     book: Book, money: Money, store: LedgerStore, onSaved: () -> Unit, modifier: Modifier = Modifier,
     id: Long? = null, items: List<FormItem> = SOURCE_ITEMS,
+    /** Moves everything into another source. Null where that isn't offered. */
+    onMerge: ((into: Long) -> Unit)? = null,
 ) {
     var draft by rememberSaveable { mutableStateOf(if (id == null) SourceDraft() else SourceDraft.of(id, book, money)) }
     Form(modifier, draft.build(money), { (name, balance) ->
@@ -241,7 +247,61 @@ fun SourceForm(
                 else -> error("$field is not a source field")
             }
         }
+        if (id != null && onMerge != null && book.sourceNames.size > 1) MergeSource(id, book, onMerge)
     }
+}
+
+/** First which one, then what that means. */
+@Composable
+private fun MergeSource(id: Long, book: Book, onMerge: (into: Long) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var into by rememberSaveable { mutableStateOf<Long?>(null) }
+    TextButton({ choosing = true }) { Text(stringResource(R.string.merge_source)) }
+    if (!choosing) return
+    fun dismiss() {
+        choosing = false
+        into = null
+    }
+    val name = book.sourceNames[id].orEmpty()
+    val target = into?.let { book.sourceNames[it] }
+    AlertDialog(
+        onDismissRequest = ::dismiss,
+        title = { Text(stringResource(R.string.merge_source)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(Space.gap)) {
+                Choice(stringResource(R.string.source), (book.sourceNames - id).toList(), into, { into = it }) { other, text -> LetterTile(text, other, 32.dp) }
+                if (target != null) {
+                    Text(stringResource(R.string.merge_text, name, target))
+                    val between = book.ledger.transactions.any { it.toSourceId != null && setOf(it.sourceId, it.toSourceId) == setOf(id, into) }
+                    if (between) Text(stringResource(R.string.merge_transfers))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({ into?.let { dismiss(); onMerge(it) } }, enabled = into != null) { Text(stringResource(R.string.merge), color = palette.danger.content) }
+        },
+        dismissButton = { TextButton(::dismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Asks what is really in a source. */
+@Composable
+internal fun CorrectBalanceDialog(source: Long, book: Book, money: Money, onDismiss: () -> Unit, onSave: (actual: Long) -> Unit) {
+    val now = book.ledger.balance(source)
+    var typed by rememberSaveable { mutableStateOf(money.toInput(now)) }
+    val actual = money.parse(typed, allowNegative = true)?.takeIf { abs(it) <= Ledger.MAX_AMOUNT }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.correct_balance)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+                Text(stringResource(R.string.correct_balance_text))
+                AmountInput(stringResource(R.string.balance_now), money, typed, { typed = it }, stringResource(R.string.balance_error).takeIf { actual == null })
+            }
+        },
+        confirmButton = { TextButton({ actual?.let(onSave) }, enabled = actual != null && actual != now) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

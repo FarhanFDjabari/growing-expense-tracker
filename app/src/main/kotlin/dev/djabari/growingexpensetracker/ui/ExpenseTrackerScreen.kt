@@ -65,6 +65,7 @@ import dev.djabari.growingexpensetracker.ai.EntryState
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.payments.InstalledApps
 import dev.djabari.growingexpensetracker.payments.PaymentAccess
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
@@ -96,6 +97,7 @@ import dev.djabari.growingexpensetracker.ui.design.ignoreTouches
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.form.BudgetForm
 import dev.djabari.growingexpensetracker.ui.form.CategoryForm
+import dev.djabari.growingexpensetracker.ui.form.CorrectBalanceDialog
 import dev.djabari.growingexpensetracker.ui.form.QuickEntry
 import dev.djabari.growingexpensetracker.ui.form.SourceForm
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
@@ -165,7 +167,7 @@ fun ExpenseTracker(
     LaunchedEffect(adding) {
         if (adding) {
             covers = arrayListOf()
-            asked = Place.Quick
+            asked = Place.Quick()
             onAddingShown()
         }
     }
@@ -225,7 +227,7 @@ fun ExpenseTracker(
                 }
                 Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
-                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, ::back,
+                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store, ::back,
                 )
                 Stage.Name.CHAT -> ChatScreen(
                     chat, spec, saved, book, store, today,
@@ -248,6 +250,7 @@ fun ExpenseTracker(
                             foundPayments = found.size, onPayments = { open(Cover.PAYMENTS) },
                             onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
                             data, asked, onAskedShown = { asked = null },
+                            onMerged = { from, into -> interfaces.replaceItem(ItemRef.Item(Entity.SOURCE, from), ItemRef.Item(Entity.SOURCE, into)) },
                             onEntered = { origin, source ->
                                 when (origin) {
                                     is EntryOrigin.Payment -> scope.launch {
@@ -287,9 +290,7 @@ private sealed interface Place : Serializable {
     data class History(val filter: TransactionFilter, val about: Subject?) : Place
 
     /** What the app's own add button opens. */
-    data object Quick : Place {
-        private fun readResolve(): Any = Quick
-    }
+    data class Quick(/** Starts as a transfer out of this source. */ val transferFrom: Long? = null) : Place
 }
 
 /** A [place] the user went to, and the item it grew out of, if any. */
@@ -316,6 +317,8 @@ private fun PersonalInterface(
     asked: Place?, onAskedShown: () -> Unit,
     /** A filled-in transaction was saved in its form. */
     onEntered: (EntryOrigin, source: Long) -> Unit,
+    /** Two sources became one. */
+    onMerged: suspend (from: Long, into: Long) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val add = stringResource(R.string.add)
@@ -326,6 +329,8 @@ private fun PersonalInterface(
     val place = stops.last().place
     val screen = (place as? Place.Screen)?.let { spec.screen(it.id) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    // The source whose balance is being corrected.
+    var correcting by rememberSaveable { mutableStateOf<Long?>(null) }
     var formsSaved by rememberSaveable { mutableIntStateOf(0) }
     // Whether the interface has a button of its own in view that does the same as the app's add button.
     var ownAddButton by remember { mutableStateOf(true) }
@@ -350,6 +355,14 @@ private fun PersonalInterface(
         val left = stops.dropLast(1).filterNot { (it.place as? Place.History)?.about == item }
         (left.size..stops.lastIndex).forEach { state.removeState(key(it)) }
         remembered = ArrayList(left)
+    }
+    fun merge(from: Long, into: Long) {
+        scope.launch {
+            if (store.mergeSource(from, into) is SaveResult.Saved) {
+                onMerged(from, into)
+                leaveDeleted(Subject(Entity.SOURCE, from))
+            }
+        }
     }
     fun formDone() {
         // The form only closes after saving, so the newest transaction is the one from this form.
@@ -461,7 +474,7 @@ private fun PersonalInterface(
                         FloatingActionButton(
                             onClick = {
                                 tapped[0] = ADD_BUTTON
-                                open(Place.Quick)
+                                open(Place.Quick())
                             },
                             Modifier.grownFrom(ADD_BUTTON), shape = MaterialTheme.shapes.medium,
                             containerColor = palette.primary, contentColor = palette.onPrimary,
@@ -493,12 +506,13 @@ private fun PersonalInterface(
                             val aboveTabs = Modifier.padding(bottom).consumeWindowInsets(bottom)
                             val form = aboveTabs.imePadding()
                             when (val there = visible.stop.place) {
-                                is Place.Edit -> BuiltInForm(there, book, money, store, today, ::formDone, form)
+                                is Place.Edit -> BuiltInForm(there, book, money, store, today, ::formDone, form, ::merge)
                                 is Place.History -> HistoryContent(
                                     there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
                                     covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
-                                ) { open(Place.Edit(Entity.TRANSACTION, it)) }
-                                Place.Quick -> QuickEntry(book, money, store, today, ::formDone, ::more, form)
+                                    onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onTransfer = { open(Place.Quick(it)) }, onCorrect = { correcting = it },
+                                )
+                                is Place.Quick -> QuickEntry(book, money, store, today, ::formDone, ::more, form, transferFrom = there.transferFrom)
                                 is Place.Screen -> {
                                     // On its way out it may already be gone from the interface.
                                     val content = spec.screen(there.id)
@@ -518,6 +532,12 @@ private fun PersonalInterface(
                     }
                 }
             }
+        }
+    }
+    correcting?.takeIf { it in book.sourceNames }?.let { source ->
+        CorrectBalanceDialog(source, book, money, { correcting = null }) { actual ->
+            correcting = null
+            scope.launch { store.correctBalance(source, actual, today) }
         }
     }
     if (deleting && place is Place.Edit && place.id != null) {
@@ -550,6 +570,7 @@ private fun ScreenSpec.addsQuickly(): Boolean =
 @Composable
 private fun title(place: Place) = stringResource(
     when {
+        place is Place.Quick && place.transferFrom != null -> R.string.transfer
         place !is Place.Edit -> R.string.add_transaction
         place.id == null -> newItemTitle(place.entity)
         else -> place.entity.editText()
@@ -566,10 +587,11 @@ private fun Entity.editText(): Int = when (this) {
 @Composable
 private fun BuiltInForm(
     place: Place.Edit, book: Book, money: Money, store: LedgerStore, today: LocalDate, onDone: () -> Unit, modifier: Modifier,
+    onMerge: (from: Long, into: Long) -> Unit,
 ) {
     when (place.entity) {
         Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, startKind = place.startKind, start = place.draft)
-        Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier, place.id)
+        Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier, place.id, onMerge = place.id?.let { id -> { into -> onMerge(id, into) } })
         Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier, place.id)
         Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier, place.id)
     }

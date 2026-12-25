@@ -70,7 +70,7 @@ fun FilterBar(
                     stringResource(R.string.date),
                     (Period.entries - Period.ALL_TIME).map { it to it.text() },
                     filter.period.takeIf { it != Period.ALL_TIME },
-                    other = if (filter.from != null && filter.until != null) "${filter.from.formatted()} – ${filter.until.formatted()}" else null,
+                    other = if (filter.from != null && filter.until != null) formattedRange(filter.from, filter.until) else null,
                 ) { onChange(filter.copy(period = it ?: Period.ALL_TIME, from = null, until = null)) }
                 FilterType.DIRECTION -> FilterMenu(
                     stringResource(R.string.direction), Direction.entries.map { it to it.text() }, filter.direction,

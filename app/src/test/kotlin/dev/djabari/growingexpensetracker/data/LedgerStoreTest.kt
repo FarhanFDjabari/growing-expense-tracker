@@ -267,6 +267,72 @@ class LedgerStoreTest {
     }
 
     @Test
+    fun `merging moves everything, and the balance is what was in both`() = runBlocking {
+        val old = store.addSource("Old", 1_000).id()
+        val bank = store.addSource("Bank", -300).id()
+        val cash = store.addSource("Cash").id()
+        val lunch = store.addTransaction(expense(old, 120), Details("Lunch")).id()
+        store.addTransaction(Transaction(0, 500, Direction.TRANSFER, old, day, toSourceId = bank))
+        store.addTransaction(Transaction(0, 50, Direction.TRANSFER, cash, day, toSourceId = old))
+        val loan = store.addTransaction(Transaction(0, 70, Direction.EXPENSE, old, day, Kind.LENT), Details(person = "Sam")).id()
+        store.addTransaction(Transaction(0, 20, Direction.INCOME, bank, day, Kind.REPAYMENT, loanId = loan))
+        val both = book.ledger.balance(old) + book.ledger.balance(bank)
+        val worth = book.ledger.netWorth()
+
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.mergeSource(old, old))
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.mergeSource(old, 99))
+        assertEquals(SaveResult.Saved(bank), store.mergeSource(old, bank))
+        assertEquals(both, book.ledger.balance(bank))
+        assertEquals(worth, book.ledger.netWorth())
+        assertEquals(setOf(bank, cash), book.sourceNames.keys)
+        assertEquals("Lunch", book.details.getValue(lunch).notes)
+        // The transfer between the two is gone, the one from cash isn't.
+        assertEquals(listOf(cash to bank), book.ledger.transactions.filter { it.toSourceId != null }.map { it.sourceId to it.toSourceId })
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a corrected balance is right, and neither income nor spending`() = runBlocking {
+        val bank = store.addSource("Bank", 1_000).id()
+        store.addTransaction(expense(bank, 100))
+        store.correctBalance(bank, 750, day)
+        assertEquals(750, book.ledger.balance(bank))
+        store.correctBalance(bank, 1_234, day)
+        assertEquals(1_234, book.ledger.balance(bank))
+        val before = book.ledger.transactions.size
+        store.correctBalance(bank, 1_234, day)
+        assertEquals(before, book.ledger.transactions.size)
+        assertEquals(listOf(0L, 100L), listOf(book.ledger.total(Direction.INCOME), book.ledger.total(Direction.EXPENSE)))
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `decimals can be changed as long as nothing is rounded`() = runBlocking {
+        store.load()
+        store.chooseCurrency("IDR", 0)
+        val bank = store.addSource("Bank", 100_000).id()
+        store.addBudgetPost("Life", BudgetPost(0, 50_000, day))
+        val lunch = store.addTransaction(expense(bank, 1_200)).id()
+        assertTrue(store.setDecimals(4))
+        assertEquals(4, book.settings!!.decimals)
+        assertEquals(listOf(9_880_000L, 5_000_000L, 120_000L), book.ledger.run { listOf(balance(bank), budgets.single().limit, transactions.single().amount) })
+        assertSame(book, reloaded())
+        assertTrue(store.setDecimals(0))
+        assertEquals(988, book.ledger.balance(bank))
+
+        assertTrue(store.setDecimals(2))
+        store.updateTransaction(book.ledger.transactions.single().copy(amount = 1_250), Details())
+        assertEquals(false, store.setDecimals(0))
+        assertTrue(store.setDecimals(1))
+        assertEquals(125, book.ledger.transactions.single { it.id == lunch }.amount)
+        // Too large to get more.
+        store.addTransaction(expense(bank, calculation.Ledger.MAX_AMOUNT / 10))
+        assertEquals(false, store.setDecimals(3))
+        assertEquals(1, book.settings!!.decimals)
+        assertSame(book, reloaded())
+    }
+
+    @Test
     fun `a currency stored without decimals gets them, and every amount keeps its value`() = runBlocking {
         fun SQLiteDatabase.fill(decimals: Int) {
             addLunch()

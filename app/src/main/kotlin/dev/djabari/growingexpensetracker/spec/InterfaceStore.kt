@@ -63,6 +63,12 @@ class InterfaceStore(database: AppDatabase) {
         if (picked.validate(book).isEmpty()) write(now.copy(spec = picked))
     }
 
+    /** After two items became one. */
+    suspend fun replaceItem(old: ItemRef.Item, new: ItemRef.Item) {
+        val now = current.value ?: return
+        if (now.spec != null) write(SavedInterface(now.spec.replacing(old, new), now.previous?.replacing(old, new)))
+    }
+
     /** Goes back one step. Returns false if there is nothing to go back to. */
     suspend fun undo(): Boolean {
         val previous = current.value?.previous ?: return false

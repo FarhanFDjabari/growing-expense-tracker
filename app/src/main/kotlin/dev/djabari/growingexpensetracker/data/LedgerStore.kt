@@ -4,12 +4,15 @@ import androidx.room3.withWriteTransaction
 import calculation.BudgetPost
 import calculation.CategoryRule
 import calculation.Change
+import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
 import calculation.Refusal
 import calculation.Source
 import calculation.Transaction
+import java.math.BigDecimal
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +58,30 @@ class LedgerStore(private val database: AppDatabase) {
     /** Returns false if no currency was chosen yet. */
     suspend fun setCountLoansInTotals(count: Boolean): Boolean = settings { current ->
         current?.copy(countLoansInTotals = count)?.also { dao.update(it.toRow()) }
+    }
+
+    /**
+     * Stores every amount with [decimals] from now on. Nothing is ever rounded: returns false, and changes nothing, if
+     * an amount needs more decimals than that or would become too large.
+     */
+    suspend fun setDecimals(decimals: Int): Boolean = withContext(NonCancellable + Dispatchers.Default) {
+        oneAtATime.withLock {
+            val book = loaded()
+            val settings = book.settings ?: return@withLock false
+            if (decimals == settings.decimals) return@withLock true
+            val up = BigDecimal.TEN.pow((decimals - settings.decimals).coerceAtLeast(0)).toLong()
+            val down = BigDecimal.TEN.pow((settings.decimals - decimals).coerceAtLeast(0)).toLong()
+            val amounts = book.ledger.run { sources.map { it.openingBalance } + budgets.map { it.limit } + transactions.map { it.amount } }
+            if (amounts.any { it % down != 0L || abs(it) > Ledger.MAX_AMOUNT / up }) return@withLock false
+            database.withWriteTransaction {
+                dao.scaleSources(up, down)
+                dao.scaleBudgetPosts(up, down)
+                dao.scaleTransactions(up, down)
+                dao.update(settings.copy(decimals = decimals).toRow())
+            }
+            current.value = readBook()
+            true
+        }
     }
 
     // Settings aren't money, so the Ledger has nothing to check.
@@ -118,6 +145,37 @@ class LedgerStore(private val database: AppDatabase) {
         dao.deleteSource(id)
         book = book.copy(sourceNames = book.sourceNames - id)
         id
+    }
+
+    /**
+     * Moves everything of [from] into [into] and deletes [from], so [into] then has what was in both. Transfers between
+     * them are deleted, because they would go from a source to itself.
+     */
+    suspend fun mergeSource(from: Long, into: Long): SaveResult = change {
+        val moving = ledger.sources.find { it.id == from } ?: throw RefusedException(Refusal.NOT_FOUND)
+        val target = ledger.sources.find { it.id == into && it.id != from } ?: throw RefusedException(Refusal.NOT_FOUND)
+        val both = Source(into, Math.addExact(moving.openingBalance, target.openingBalance))
+        fun Long.moved() = if (this == from) into else this
+        val moved = ledger.transactions.map { it.copy(sourceId = it.sourceId.moved(), toSourceId = it.toSourceId?.moved()) }
+        val (pointless, kept) = moved.partition { it.sourceId == it.toSourceId }
+        val changed = kept.toSet() - ledger.transactions.toSet()
+        val sources = ledger.sources.filter { it.id != from }.map { if (it.id == into) both else it }
+        // All at once, because checking them one by one would take long with a long history.
+        apply(Ledger.load(sources, ledger.categories, ledger.budgets, kept))
+        changed.forEach { dao.update(it.toRow(book.details[it.id] ?: Details())) }
+        pointless.forEach { dao.deleteTransaction(it.id) }
+        dao.update(SourceRow(into, book.sourceNames.getValue(into), both.openingBalance))
+        dao.deleteSource(from)
+        book = book.copy(sourceNames = book.sourceNames - from, details = book.details - pointless.map { it.id }.toSet())
+        into
+    }
+
+    /** Records the difference to what is really in the source, if there is one. */
+    suspend fun correctBalance(source: Long, actual: Long, today: LocalDate): SaveResult {
+        val difference = actual - (book.value ?: return SaveResult.Refused(Refusal.NOT_FOUND)).ledger.balance(source)
+        if (difference == 0L) return SaveResult.Saved(source)
+        val direction = if (difference > 0) Direction.INCOME else Direction.EXPENSE
+        return addTransaction(Transaction(0, abs(difference), direction, source, today, Kind.CORRECTION))
     }
 
     // ---------- Categories ----------

@@ -27,6 +27,12 @@ public class Ledger private constructor(
         return transactions.fold(source.openingBalance) { sum, t -> Math.addExact(sum, t.effectOn(sourceId)) }
     }
 
+    /** The balance at the end of [date], for a chart. */
+    public fun balanceOn(sourceId: Long, date: LocalDate): Long {
+        val source = requireNotNull(sources.find { it.id == sourceId }) { "No source $sourceId" }
+        return transactions.filter { it.date <= date }.fold(source.openingBalance) { sum, t -> Math.addExact(sum, t.effectOn(sourceId)) }
+    }
+
     /**
      * Money in all sources, plus what others still owe the user, minus what the user still owes.
      * So lending, borrowing and repaying never change it.

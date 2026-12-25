@@ -95,10 +95,13 @@ fun QuickEntry(
     modifier: Modifier = Modifier,
     items: List<FormItem> = QUICK_ITEMS,
     direction: Direction? = null,
+    /** Starts as a transfer out of this source. */
+    transferFrom: Long? = null,
 ) {
     // Here the amount of the draft is what was typed, which may be a calculation.
     var draft by rememberSaveable {
-        mutableStateOf(TransactionDraft.startingWith(book, today).withDirection(direction ?: Direction.EXPENSE))
+        val start = TransactionDraft.startingWith(book, today)
+        mutableStateOf(if (transferFrom != null) start.withDirection(Direction.TRANSFER).copy(sourceId = transferFrom) else start.withDirection(direction ?: Direction.EXPENSE))
     }
     val finished = draft.copy(amount = money.calculated(draft.amount))
     val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }, onSaved)

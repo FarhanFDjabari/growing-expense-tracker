@@ -30,6 +30,11 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
         }
     }
 
+    /** Points to [new] wherever it pointed to [old]. */
+    fun replacing(old: ItemRef.Item, new: ItemRef.Item): InterfaceSpec = mapComponents { component ->
+        component.items().filterValues { it == old }.keys.fold(component) { result, parameter -> result.withItem(parameter, new) }
+    }
+
     /** Asks again for items that were deleted. */
     fun withoutDeletedItems(book: Book): InterfaceSpec = mapComponents { component ->
         component.items().entries.fold(component) { result, (parameter, item) ->
