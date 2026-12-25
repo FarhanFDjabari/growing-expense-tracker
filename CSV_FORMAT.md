@@ -21,19 +21,38 @@ If the file has no usable layout, the current one stays, but asks again for ever
 
 ## Files from other apps
 
-The first line has to name the columns. The user matches them to date, amount, income or expense, category, source, second account for transfers, and notes. Only date and amount are required.
+The first line has to name the columns. The user matches them to what the app knows. Only date and amount are required. The app proposes a column for each from its name, and for some also from what is in it. The columns of a Cashew export are found without help.
+
+- **For every transaction:** date, amount, income or expense, category, source, second account for transfers, title and notes. The title comes first in the notes.
+- **For budgets, bills and loans:** budget post, kind, paid or unpaid, due date, how often it repeats, and the person of a loan.
 
 | Question | When the app asks |
 |---|---|
 | Which date is right? | The dates fit more than one order, such as 03/04/2026 |
 | Which amount is right? | The amounts fit both 1,234.56 and 1.234,56, and mean something else in each |
-| What does this type mean? | Always, with a proposal, if there is a column for income or expense |
+| What does this value mean? | Always, with a proposal, if there is a column for income or expense, kind, paid or unpaid, or how often it repeats |
+| How much does this budget allow a month? | If there is a column for budgets, because a file only has their names. Without a limit, the budget is left out and its expenses stay unassigned |
 
-Without that column, amounts below zero are expenses, or every line is one.
+Without a column for income or expense, amounts below zero are expenses, or every line is one.
 
-Lines without a readable date or amount are listed with their line number before anything changes. Budgets, loans, bills and schedules of other apps are not read. Sources start at 0, so their balances may need a new starting balance.
+Lines without a readable date or amount are listed with their line number before anything changes. Sources start at 0, so their balances may need a new starting balance.
+
+### How bills and series are read
+
+- Only a bill can be unpaid. So an unpaid line becomes an upcoming bill, or a subscription if it repeats. It changes no balance until it is paid.
+- A bill without a due date is due on its own date.
+- A file has a line for each time something was paid. Lines with the same direction, source, category and notes are one series, and only its last line gets the schedule.
+- A series that should have come back before today has ended. Going on with it would add transactions the file doesn't have.
+- A budget starts in the month of its first expense, counts by month and accepts every category. All of that can be changed in the app.
+
+### Speed
+
+All of it runs in the background, and the screen only shows the results. Choosing another column keeps the answers about the others.
 
 ## Not supported yet
 
+- Repayments, because a file can't say which loan they belong to
+- The amounts of accounts in different currencies. All are read as the app's currency
+- Transfers that a file writes as two lines, an expense and an income, as Cashew does
 - Separate columns for money in and money out, as some banks have
 - A sample from a real other app. The tests use files written for them.

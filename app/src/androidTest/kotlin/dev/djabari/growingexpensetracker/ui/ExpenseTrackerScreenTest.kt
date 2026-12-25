@@ -637,12 +637,14 @@ class ExpenseTrackerScreenTest {
             val bank = store.addSource("Old bank").id()
             store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, today))
         }
-        documents.toOpen = "Date,Amount,Account,Category\n03/04/2026,-5.00,Wallet,Food\n05/06/2026,20.00,Wallet,Salary\nsomeday,1.00,Wallet,Food"
+        documents.toOpen = "Date,Amount,Account,Category,Budget,Paid\n03/04/2026,-5.00,Wallet,Food,Life,yes\n" +
+            "05/06/2026,20.00,Wallet,Salary,,yes\nsomeday,1.00,Wallet,Food,,yes\n07/08/2026,-7.00,Wallet,Food,Life,no"
         openSettings()
         screen.onNodeWithText("Import a file").performClick()
         waitFor("Which date is right?")
         screen.onNodeWithText("Next").performScrollTo().assertIsNotEnabled()
         choose("Which date is right?", "03/04/2026 → Apr 3, 2026")
+        type("Life, limit each month", "300")
         screen.onNodeWithText("Next").performScrollTo().performClick()
         waitFor("1 line is left out")
         screen.onNodeWithText("Line 4: no readable date").assertExists()
@@ -652,7 +654,10 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Delete and replace").performScrollTo().performClick()
         waitFor("Spent this month")
         assertEquals(listOf("Wallet"), book.sourceNames.values.toList())
-        assertEquals(listOf("2026-04-03", "2026-06-05"), book.ledger.transactions.map { it.date.toString() })
+        assertEquals(listOf("2026-04-03", "2026-06-05", "2026-08-07"), book.ledger.transactions.map { it.date.toString() })
+        assertEquals(listOf(true, true, false), book.ledger.transactions.map { it.paid })
+        assertEquals(30_000L, book.ledger.budgets.single().limit)
+        assertEquals(listOf(1L, null, 1L), book.ledger.transactions.map { it.budgetPostId })
     }
 
     @Test

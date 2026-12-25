@@ -150,48 +150,6 @@ The user brings their own API key, for Gemini, OpenRouter or another gateway tha
 
 Saved specs stay valid, because nothing in them changes. An app update that removes or renames a component is different: a spec that can't be read anymore is ignored, and the user chooses an interface again.
 
-## Building
-
-You need JDK 21 and the Android SDK. Android Studio brings both.
-
-```bash
-./gradlew :app:installDebug
-```
-
-Unit tests, including the database on the JVM and the comparison with the proven model:
-
-```bash
-./gradlew :calculation:test :app:testDebugUnitTest
-```
-
-Screen tests, on a connected device or emulator:
-
-```bash
-./gradlew :app:connectedDebugAndroidTest
-```
-
-`verification/check.sh` checks the proofs again after a change in the `.dfy` files. It needs Dafny.
-
-## Releasing
-
-Pushing a tag starts [release.yml](.github/workflows/release.yml). It runs the unit tests and lint, builds a signed APK and publishes it as a GitHub release. It doesn't run the screen tests, so run those first.
-
-1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`. The tag has to be `v` and the `versionName`.
-2. Merge that into `main`, and push the tag from there.
-
-**The signing key, once.** Android only installs an update that is signed with the same key as the app on the phone. If the key is lost, users have to uninstall the app, and lose their data unless they exported it. So keep the file and its password somewhere safe, and never in this repository.
-
-```bash
-keytool -genkeypair -v -keystore release.keystore -storetype PKCS12 -alias release -keyalg RSA -keysize 4096 -validity 10000
-```
-
-Then add two repository secrets under Settings, Secrets and variables, Actions:
-
-| Secret | Value |
-|---|---|
-| `KEYSTORE_BASE64` | The output of `base64 -i release.keystore` |
-| `KEYSTORE_PASSWORD` | The password you chose |
-
 ## More detail
 
 | Document | About |

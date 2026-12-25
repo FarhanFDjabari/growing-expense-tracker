@@ -1,7 +1,9 @@
 package dev.djabari.growingexpensetracker.transfer
 
 import calculation.Direction
+import calculation.Kind
 import dev.djabari.growingexpensetracker.data.Settings
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -117,5 +119,99 @@ class ForeignFileTest {
             "5.12.2026" to DateOrder.DAY_FIRST, "05-12-26" to DateOrder.DAY_FIRST, "12/5/2026 9:30 PM" to DateOrder.MONTH_FIRST,
             "5 Dec 2026" to DateOrder.MONTH_NAME, "December 5, 2026" to DateOrder.MONTH_NAME,
         ).forEach { (text, order) -> assertEquals("2026-12-05", order.read(text)?.toString(), text) }
+    }
+
+    private val today = LocalDate.of(2026, 12, 25)
+
+    /** The columns and values are those of Cashew's own export. */
+    @Test
+    fun `an export of Cashew needs only the budget limits`() {
+        val file = file(
+            """
+            account,amount,currency,title,note,date,income,type,category name,subcategory name,color,icon,emoji,budget,objective
+            BCA,-45000.0,IDR,Nasi goreng,with Rani,2026-12-01 12:30:00.000,false,null,Food,,,,,Daily life,
+            BCA,12500000.0,IDR,Salary,,2026-12-02 09:00:00.000,true,null,Salary,,,,,,
+            GoPay,-54000.0,IDR,Spotify,,2026-12-03 00:00:00.000,false,TransactionSpecialType.subscription,Fun,,,,,Fun money,
+            BCA,-300000.0,IDR,Rani,,2026-12-04 00:00:00.000,false,TransactionSpecialType.credit,Loans,,,,,,
+            """,
+        )
+        val guess = file.guess()
+        assertEquals(listOf("Daily life", "Fun money"), file.questions(guess).budgets)
+        val result = file.convert(guess.copy(budgetLimits = mapOf("Daily life" to 200_000_000L)), today)!!
+        assertEquals(emptyList(), result.leftOut)
+        val (food, salary, spotify, lent) = result.book.ledger.transactions
+        assertEquals(listOf(4_500_000L, 1_250_000_000L, 5_400_000L, 30_000_000L), result.book.ledger.transactions.map { it.amount })
+        assertEquals(listOf(Kind.DEFAULT, Kind.DEFAULT, Kind.SUBSCRIPTION, Kind.LENT), result.book.ledger.transactions.map { it.kind })
+        assertEquals(Direction.INCOME, salary.direction)
+        assertEquals(LocalDate.of(2026, 12, 3), spotify.dueDate)
+        assertEquals("Nasi goreng · with Rani", result.book.details.getValue(food.id).notes)
+        val budget = result.book.ledger.budgets.single()
+        assertEquals(budget.id, food.budgetPostId)
+        assertEquals(LocalDate.of(2026, 12, 1), budget.start)
+        assertEquals(200_000_000L, budget.limit)
+        // Without a limit there is no budget to assign it to.
+        assertNull(spotify.budgetPostId)
+        assertEquals(Direction.EXPENSE, lent.direction)
+    }
+
+    @Test
+    fun `an unpaid line becomes a bill and changes no balance`() {
+        val file = file(
+            """
+            date,amount,account,paid,due date,repeat,notes
+            2026-12-01,-10,Bank,yes,,,Lunch
+            2026-12-01,-20,Bank,no,2026-12-28,,Electricity
+            2026-12-02,-30,Bank,no,,,Water
+            2026-12-02,-40,Bank,no,soon,,Gas
+            2026-12-05,-50,Bank,no,2026-12-30,monthly,Internet
+            """,
+        )
+        val result = file.convert(file.guess(), today)!!
+        assertEquals(listOf(5 to LeftOut.NO_DUE_DATE), result.leftOut)
+        val (lunch, electricity, water, internet) = result.book.ledger.transactions
+        assertEquals(listOf(true, false, false, false), listOf(lunch, electricity, water, internet).map { it.paid })
+        assertEquals(listOf(Kind.DEFAULT, Kind.UPCOMING, Kind.UPCOMING, Kind.SUBSCRIPTION), listOf(lunch, electricity, water, internet).map { it.kind })
+        assertEquals(listOf(null, "2026-12-28", "2026-12-02", "2026-12-30"), listOf(lunch, electricity, water, internet).map { it.dueDate?.toString() })
+        assertEquals("2027-01-30", result.book.details.getValue(internet.id).repeat!!.next.toString())
+        assertEquals(-1_000, result.book.ledger.balance(lunch.sourceId))
+    }
+
+    @Test
+    fun `only the last line of a series that goes on repeats`() {
+        val file = file(
+            """
+            date,amount,frequency,notes
+            2026-10-01,-9,Monthly,Kos
+            2026-12-01,-9,Monthly,Kos
+            2026-11-01,-9,Monthly,Kos
+            2025-01-01,-5,Monthly,Old gym
+            2025-02-01,-5,Monthly,Old gym
+            """,
+        )
+        val result = file.convert(file.guess(), today)!!
+        assertEquals(List(5) { Kind.REPEATING }, result.book.ledger.transactions.map { it.kind })
+        val schedules = result.book.details.filterValues { it.repeat != null }
+        assertEquals(setOf(2L), schedules.keys)
+        assertEquals("2027-01-01", schedules.getValue(2).repeat!!.next.toString())
+        assertEquals(listOf(null, 1L, 1L, null, null), result.book.details.values.map { it.series })
+    }
+
+    @Test
+    fun `a loan in the wrong direction is reported`() {
+        val file = file("date,amount,kind,person\n2026-01-01,-5,lent,Rani\n2026-01-01,5,lent,Rani\n2026-01-01,5,borrowed,Budi")
+        val result = file.convert(file.guess(), today)!!
+        assertEquals(listOf(3 to LeftOut.WRONG_DIRECTION), result.leftOut)
+        assertEquals(listOf("Rani", "Budi"), result.book.details.values.map { it.person })
+    }
+
+    @Test
+    fun `answers survive a change of another column`() {
+        val file = file("date,amount,type,a,b\n03/04/2026,5.00,x,1,2\n05/06/2026,6.00,y,1,2")
+        val answered = file.withColumns(file.guess().columns + (ForeignField.TYPE to 2))
+            .let { it.copy(dateOrder = DateOrder.DAY_FIRST, types = it.types + ("x" to RowType.INCOME)) }
+        val changed = file.withColumns(answered.columns + (ForeignField.NOTES to 3), before = answered)
+        assertEquals(DateOrder.DAY_FIRST, changed.dateOrder)
+        assertEquals(RowType.INCOME, changed.types["x"])
+        assertNull(file.withColumns(answered.columns + (ForeignField.DATE to 3), before = answered).dateOrder)
     }
 }

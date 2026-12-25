@@ -50,7 +50,7 @@ object AndroidDocuments : Documents {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-            if (uri != null) scope.launch { onSaved(write(context, uri, content())) }
+            if (uri != null) scope.launch { onSaved(write(context, uri, withContext(Dispatchers.Default) { content() })) }
         }
         return { launcher.launch(it) }
     }

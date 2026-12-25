@@ -245,6 +245,12 @@
     <string name="import_breaks_rule">In line %1$d, something doesn\'t fit the rest of the file (%2$s).</string>
     <string name="import_needs_currency">This file comes from another app. Start the app and choose your currency first, then import it under Settings.</string>
     <string name="match_text">This file comes from another app. Check which column holds what.</string>
+    <string name="match_more">Budgets, bills and loans</string>
+    <string name="budget_limits_text">The file only has the names of the budgets. Enter how much each one allows a month. Without a limit, a budget is left out and its expenses stay unassigned.</string>
+    <string name="limit_each_month">%1$s, limit each month</string>
+    <string name="limit_error">Enter an amount above 0, or nothing</string>
+    <string name="title_column">Title</string>
+    <string name="paid_or_unpaid">Paid or unpaid</string>
     <string name="column_number">Column %1$d</string>
     <string name="not_in_file">Not in the file</string>
     <string name="choose_column">Choose a column</string>
@@ -256,7 +262,7 @@
     <string name="no_amounts_here">There are no amounts in this column that the app can read.</string>
     <string name="all_expenses">Every line is an expense</string>
     <string name="all_expenses_text">Otherwise amounts below zero are expenses, and the others are income.</string>
-    <string name="too_many_types">This column has too many different values to say what is income or an expense.</string>
+    <string name="too_many_values">This column has too many different values to say what each one means.</string>
     <string name="type_means">“%1$s” means</string>
     <string name="empty_value">empty</string>
     <string name="leave_out">Leave out</string>
@@ -274,6 +280,8 @@
     <string name="left_no_amount">no readable amount</string>
     <string name="left_zero">the amount is 0</string>
     <string name="left_skipped">left out by its type</string>
+    <string name="left_no_due_date">no readable due date</string>
+    <string name="left_wrong_direction">lent money has to be an expense, and borrowed money income</string>
     <string name="left_no_destination">a transfer without a second account</string>
     <string name="more">More</string>
     <string name="payments_title">Payments from notifications</string>
