@@ -48,6 +48,8 @@ data class TransactionFilter(
     val onlyCounted: Boolean = false,
     /** Whether those totals count loans. */
     val countLoans: Boolean = false,
+    /** Only bills that aren't paid yet, by when they are due. */
+    val unpaid: Boolean = false,
     /** Words that all have to be in the notes or a name, or the start of an amount. */
     val search: String = "",
 ) : Serializable {
@@ -56,8 +58,8 @@ data class TransactionFilter(
         val all = copy(limit = null).apply(book, today)
         val shown = if (limit == null) all else all.take(limit)
         // The limit may end in the middle of a day.
-        val incomplete = all.getOrNull(shown.size)?.date
-        return shown.groupBy { it.date }.map { (date, transactions) ->
+        val incomplete = all.getOrNull(shown.size)?.listedOn
+        return shown.groupBy { it.listedOn }.map { (date, transactions) ->
             Day(date, transactions, if (date == incomplete) null else transactions.sumOrNull())
         }
     }
@@ -69,6 +71,8 @@ data class TransactionFilter(
     /** Transfers never have one, so there is nothing missing. */
     private val Transaction.hasNoCategory get() = categoryId == null && direction != Direction.TRANSFER
 
+    private val Transaction.listedOn: LocalDate get() = if (unpaid) dueDate ?: date else date
+
     /** Newest first. */
     fun apply(book: Book, today: LocalDate): List<Transaction> {
         val ledger = book.ledger
@@ -77,16 +81,18 @@ data class TransactionFilter(
         val budget = ledger.budgets.find { it.id == budgetPostId }
         return ledger.transactions
             .filter {
-                (range == null || it.date in range) &&
+                (range == null || it.listedOn in range) &&
                     (direction == null || it.direction == direction) &&
                     (kind == null || it.kind == kind) &&
                     (sourceId == null || it.sourceId == sourceId || it.toSourceId == sourceId) &&
                     (budgetPostId == null || budget?.lists(it) == true) &&
                     (categoryId == null || it.categoryId == categoryId || (categoryId == UNCATEGORIZED && it.hasNoCategory)) &&
+                    (!unpaid || !it.paid) &&
                     (!onlyCounted || ledger.counts(it, countLoans)) &&
                     (words.isEmpty() || book.matches(it, words))
             }
-            .sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
+            // What has to be paid first is what matters about a bill.
+            .sortedWith(if (unpaid) compareBy({ it.listedOn }, { it.id }) else compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
             .let { if (limit == null) it else it.take(limit) }
     }
 

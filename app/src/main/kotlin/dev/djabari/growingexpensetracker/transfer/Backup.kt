@@ -62,7 +62,9 @@ object Backup {
 
     // ---------- Export ----------
 
-    fun export(book: Book, spec: InterfaceSpec?): String {
+    fun export(book: Book, spec: InterfaceSpec?): String = Csv.write(rows(book, spec))
+
+    private fun rows(book: Book, spec: InterfaceSpec?): List<List<String>> {
         val settings = requireNotNull(book.settings) { "There is nothing to export before a currency is chosen" }
         fun amount(minor: Long) = BigDecimal.valueOf(minor, settings.decimals).toPlainString()
         fun row(vararg cells: Pair<String, Any?>): List<String> {
@@ -111,7 +113,45 @@ object Backup {
                 "repeat_next" to details.repeat?.next, "series_id" to details.series,
             )
         }
-        return Csv.write(rows)
+        return rows
+    }
+
+    // ---------- The same as tables of a database ----------
+
+    /** The table of each kind of row, with the columns such a row can fill. */
+    private val TABLE_OF = mapOf(
+        "settings" to ("settings" to listOf("id", "name", "decimals", "count_loans")),
+        "layout" to ("layout" to listOf("notes")),
+        "source" to ("sources" to listOf("id", "name", "amount")),
+        "category" to ("categories" to listOf("id", "name")),
+        "budget" to ("budgets" to listOf("id", "name", "date", "amount", "end_date", "cycle", "rule", "rule_category_ids")),
+        "transaction" to ("transactions" to COLUMNS - setOf("record", "name", "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans")),
+    )
+    val TABLES: Set<String> = TABLE_OF.values.map { it.first }.toSet()
+    private val WRITTEN_BY_USER = setOf("name", "source", "to_source", "category", "budget", "person", "notes")
+
+    /** For [SqliteFile.write]: one table for each kind of row, so it can be queried. */
+    fun tables(book: Book, spec: InterfaceSpec?): Map<String, List<List<String>>> {
+        val ofType = rows(book, spec).drop(1).map { COLUMNS.zip(it).toMap() }.groupBy { it.getValue("record") }
+        return TABLE_OF.entries.associate { (record, table) ->
+            val (name, columns) = table
+            // Only a spreadsheet needs the apostrophe.
+            name to listOf(columns) + ofType[record].orEmpty().map { row -> columns.map { if (it in WRITTEN_BY_USER) unsafe(row.getValue(it)) else row.getValue(it) } }
+        }
+    }
+
+    /** Null if they aren't the tables of this app. */
+    fun fromTables(tables: Map<String, List<Map<String, Any?>>>): CsvTable? {
+        if (!tables.keys.containsAll(TABLES)) return null
+        val rows = TABLE_OF.flatMap { (record, table) ->
+            tables.getValue(table.first).map { row ->
+                COLUMNS.map { column ->
+                    val value = row[column]?.toString().orEmpty()
+                    if (column == "record") record else if (column in WRITTEN_BY_USER) safe(value).orEmpty() else value
+                }
+            }
+        }
+        return CsvTable(listOf(COLUMNS) + rows, (1..rows.size + 1).toList())
     }
 
     /**

@@ -32,9 +32,10 @@ class InterfaceSpecTest {
     }
 
     @Test
-    fun `the full layout uses every display and structure component`() {
-        val used = layout(ReadyLayout.FULL).screens.flatMap { it.components }.map { it.type }.toSet()
-        assertEquals(emptyList(), ComponentType.entries.filter { !it.isField && it !in used })
+    fun `the ready-made layouts show every component, except what is in the app's settings anyway`() {
+        val used = ReadyLayout.entries.flatMap { layout(it).screens }.flatMap { it.components }.map { it.type }.toSet()
+        val other = setOf(ComponentType.SECTION_HEADER, ComponentType.FILTER_BAR, ComponentType.SETTING_SWITCH, ComponentType.DATA_TOOLS)
+        assertEquals(other, ComponentType.entries.filter { !it.isField && it !in used }.toSet())
     }
 
     @Test

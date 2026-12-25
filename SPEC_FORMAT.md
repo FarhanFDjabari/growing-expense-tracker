@@ -64,7 +64,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `source`, `budget`, `category` | `all`, `ask_user`, or an ID already in the current spec |
 | `status` | `upcoming`, `overdue`, `all` |
 | `limit` | 1 to 50 items |
-| `filters` | Any of `direction`, `kind`, `date`, `category`, `source`, `budget` |
+| `filters` | Any of `direction`, `kind`, `date`, `category`, `source`, `budget`, `unpaid` |
 | `setting` | `count_loans_in_totals` |
 | `opens` | A screen ID |
 
@@ -374,7 +374,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                     "limit": {"type": "integer"},
                     "filters": {
                       "type": "array",
-                      "items": {"type": "string", "enum": ["direction", "kind", "date", "category", "source", "budget"]}
+                      "items": {"type": "string", "enum": ["direction", "kind", "date", "category", "source", "budget", "unpaid"]}
                     },
                     "setting": {"type": "string", "enum": ["count_loans_in_totals"]},
                     "opens": {"type": "string", "description": "A screen ID"}

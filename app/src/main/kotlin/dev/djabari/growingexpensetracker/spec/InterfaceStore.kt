@@ -91,6 +91,7 @@ class InterfaceStore(database: AppDatabase) {
 /** The handwritten layouts for using the app without AI. */
 enum class ReadyLayout(val file: String) {
     BASIC("layouts/basic.json"),
+    BILLS("layouts/bills.json"),
     BUDGETS("layouts/budgets.json"),
     FULL("layouts/full.json"),
 }

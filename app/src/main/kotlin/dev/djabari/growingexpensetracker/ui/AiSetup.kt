@@ -146,6 +146,8 @@ fun SettingsScreen(
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
         DecimalsPanel(store)
+        val book by store.book.collectAsState()
+        book?.takeIf { it.settings != null }?.let { CountLoansSwitch(it) { count -> scope.launch { store.setCountLoansInTotals(count) } } }
         Panel(stringResource(R.string.payments_title)) {
             Text(stringResource(R.string.payments_row), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
             TextButton(onPayments, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.set_up)) }
@@ -196,7 +198,7 @@ fun SettingsScreen(
 
 /** Export, import, and what became of the last export. */
 class DataActions(
-    val export: () -> Unit, val import: () -> Unit, val settings: () -> Unit,
+    val export: () -> Unit, val exportDatabase: () -> Unit, val import: () -> Unit, val settings: () -> Unit,
     /** Whether the last export was saved. Null if there was none. */
     val exported: Boolean?, val onExportShown: () -> Unit,
 )
@@ -210,6 +212,7 @@ internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? =
         Text(stringResource(R.string.your_data_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
         Column(Modifier.padding(horizontal = 4.dp)) {
             TextButton(data.export) { Text(stringResource(R.string.export_button)) }
+            TextButton(data.exportDatabase) { Text(stringResource(R.string.export_database)) }
             TextButton(data.import) { Text(stringResource(R.string.import_file)) }
             if (onMore != null) TextButton(onMore) { Text(stringResource(R.string.more_settings)) }
         }

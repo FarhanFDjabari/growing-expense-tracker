@@ -16,7 +16,7 @@ import dev.djabari.growingexpensetracker.spec.Parameter.STATUS
 enum class Entity { TRANSACTION, SOURCE, CATEGORY, BUDGET }
 enum class TabIcon { HOME, HISTORY, BUDGET, CHART, WALLET, BILL, LOAN, SETTINGS }
 enum class BillStatus { UPCOMING, OVERDUE, ALL }
-enum class FilterType { DIRECTION, KIND, DATE, CATEGORY, SOURCE, BUDGET }
+enum class FilterType { DIRECTION, KIND, DATE, CATEGORY, SOURCE, BUDGET, UNPAID }
 enum class Setting { COUNT_LOANS_IN_TOTALS }
 
 /** [entity] is set for parameters that point at one of the user's items. */
@@ -79,8 +79,8 @@ enum class ComponentType(
         setOf(LABEL, PERIOD, DIRECTION, KIND, SOURCE, CATEGORY, LIMIT),
     ),
     BILL_LIST(
-        "Unpaid bills and subscriptions with their due dates and a button to mark each as paid. Without a " +
-            "status: all.",
+        "Unpaid bills and subscriptions with their due dates and a button to mark each as paid. With a limit, the next " +
+            "ones. Without, all of them, for a user who mainly wants to manage bills. The history has them, too. Without a status: all.",
         setOf(LABEL, STATUS, LIMIT),
     ),
     LOAN_SUMMARY("Money the user lent or borrowed and what is left of each loan."),

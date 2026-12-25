@@ -24,7 +24,7 @@ class FeatureTest {
 
     @Test
     fun `the app has a complete screen for every feature, and it isn't only a part`() {
-        Feature.entries.forEach {
+        Feature.entries.filter { it.part == null }.forEach {
             val own = ScreenSpec(it.name, "", null, it.components)
             assertNotNull(it.homeIn(own), it.name)
             assertEquals(emptyList(), it.components.mapNotNull(Feature::behind), it.name)
@@ -75,6 +75,28 @@ class FeatureTest {
     @Test
     fun `the ready-made layouts have a home for what they show in part`() {
         val full = InterfaceSpec.parse(File("src/main/assets/${ReadyLayout.FULL.file}").readText())
-        assertEquals(listOf("history", "charts", "bills", "home"), Feature.entries.map { full.home(it) })
+        assertEquals(listOf("history", "charts", null, "accounts"), Feature.entries.map { full.home(it) })
+        // Bills have no tab there, because a bill is a transaction.
+        val bills = full.whereIs(Feature.BILLS)
+        assertEquals(listOf(Feature.HISTORY, "history", TransactionFilter(unpaid = true)), listOf(bills.feature, bills.screen?.id, bills.filter))
+        // Even without a history, they lead to the app's own one.
+        val basic = InterfaceSpec.parse(File("src/main/assets/${ReadyLayout.BASIC.file}").readText()).whereIs(Feature.BILLS)
+        assertEquals(listOf(Feature.HISTORY, null, TransactionFilter(unpaid = true)), listOf(basic.feature, basic.screen?.id, basic.filter))
+        // This one is about them.
+        val only = InterfaceSpec.parse(File("src/main/assets/${ReadyLayout.BILLS.file}").readText()).whereIs(Feature.BILLS)
+        assertEquals(listOf(Feature.BILLS, "home", null), listOf(only.feature, only.screen?.id, only.filter))
+    }
+
+    /** Two tabs with the same purpose would leave the user wondering which one to use. */
+    @Test
+    fun `no ready-made layout shows the same thing in two places`() {
+        ReadyLayout.entries.forEach { layout ->
+            val spec = InterfaceSpec.parse(File("src/main/assets/${layout.file}").readText())
+            Feature.entries.forEach { feature -> assertEquals(1, maxOf(1, spec.screens.count { feature.homeIn(it) != null }), "$layout $feature") }
+            // All bills and a history of everything would be such a pair.
+            assertEquals(false, spec.home(Feature.BILLS) != null && spec.home(Feature.HISTORY) != null, "$layout")
+            val shown = spec.screens.filter { it.form == null }.flatMap { it.components }.filter { it.type != ComponentType.ACTION_BUTTON }
+            assertEquals(shown.size, shown.map { it.copy(id = "", label = null) }.toSet().size, "$layout")
+        }
     }
 }

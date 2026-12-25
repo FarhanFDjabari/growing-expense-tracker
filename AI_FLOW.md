@@ -34,7 +34,7 @@ The rest of the app works without the AI and without a connection.
    Tapping an example doesn't call the AI. The first two open the Basic and Budgets layouts, and the third shows built-in text.
 5. **First interface.** The chosen layout, or the AI's first valid interface, opens as the home screen.
 
-**Without a key**, the user picks a ready-made layout: Basic, Budgets or Full. These are handwritten specs, the same ones used to test the renderer. They can connect the AI later and continue from that layout.
+**Without a key**, the user picks a ready-made layout: Basic, Bills, Budgets or Full. These are handwritten specs, the same ones used to test the renderer. They can connect the AI later and continue from that layout.
 
 **Clarifying questions.** If the request is too vague to act on, the AI may ask one question, returned as an `answer`. After that it builds something simple instead of asking again.
 

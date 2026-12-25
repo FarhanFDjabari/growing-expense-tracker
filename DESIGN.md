@@ -109,12 +109,14 @@ Every user has a different layout, so it can't be what the app's behavior depend
 4. **The frame never changes.** Search and the assistant are at the top of every screen that isn't a form. Back closes what was opened, then goes to the first tab, then leaves the app.
 5. **An action is where it makes sense.** The add button is on the first tab and wherever transactions are listed, and fills in what the screen is about. A complete list has a link to add to it. Two things that do the same are never in view together.
 6. **Hiding removes a shortcut, not a feature.** What is recorded can still be found through search and the detail screens.
+7. **What is a kind of something else isn't a second place.** A bill is a transaction that isn't paid yet, so it is in the history with the others, with a filter for unpaid ones and a button to pay it. A tab with only bills makes sense for someone who only wants bills, not next to a history.
 
 | Tapped | Leads to | If no tab shows it |
 |---|---|---|
 | Net worth card | The tab with the net worth chart | The app's net worth screen |
 | Some transactions, search | The tab with the full history | The app's history |
-| Some bills or sources | The tab with all of them | The app's screen with all of them |
+| Some bills | The tab with all bills, or else the history with only the unpaid ones | The app's history, the same way |
+| Some sources | The tab with all of them | The app's screen with all of them |
 | A source, category or budget | Its detail screen | The same |
 | Income or expenses, a bar of a chart | The transactions behind it | The same |
 | A transaction, bill or loan | Its form | The same |

@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.djabari.growingexpensetracker.R
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -100,7 +102,9 @@ fun PanelHeader(label: String, link: Link?, modifier: Modifier = Modifier, linkC
                     .heightIn(min = 44.dp).padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(link.title, color = linkColor, style = MaterialTheme.typography.labelLarge)
+                // The same words twice would say nothing about what the link does.
+                val title = if (link.title.equals(label, ignoreCase = true)) stringResource(R.string.see_all) else link.title
+                Text(title, color = linkColor, style = MaterialTheme.typography.labelLarge)
                 Icon(painterResource(link.icon), null, Modifier.padding(start = 2.dp).size(18.dp), linkColor)
             }
         }

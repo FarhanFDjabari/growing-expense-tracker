@@ -19,6 +19,8 @@
         <item quantity="one">%1$d transaction</item>
         <item quantity="other">%1$d transactions</item>
     </plurals>
+    <string name="record_repayment">Record a repayment</string>
+    <string name="see_all">See all</string>
     <string name="no_match">Nothing matches</string>
     <string name="history">History</string>
     <string name="search_history">Search notes, names and amounts</string>
@@ -165,10 +167,12 @@
     <string name="layout_button">Ready-made layouts</string>
     <string name="layout_basic">Basic</string>
     <string name="layout_basic_text">Record what you spend and see the total for this month.</string>
+    <string name="layout_bills">Bills</string>
+    <string name="layout_bills_text">Only bills and subscriptions: what is due, and what they cost.</string>
     <string name="layout_budgets">Budgets</string>
-    <string name="layout_budgets_text">Income, expenses and several accounts, with budgets and a history you can filter.</string>
+    <string name="layout_budgets_text">Income and expenses, budgets that count by themselves, and your accounts.</string>
     <string name="layout_full">Full</string>
-    <string name="layout_full_text">Everything: net worth, budgets, bills, loans and charts.</string>
+    <string name="layout_full_text">Net worth, the next bills, budgets, accounts, loans and charts. One tab for each, and nothing twice.</string>
     <string name="choose_which_source">Choose a source</string>
     <string name="choose_which_budget">Choose a budget</string>
     <string name="choose_which_category">Choose a category</string>
@@ -233,7 +237,7 @@
     <string name="example_spent">Lunch 12 from cash</string>
     <string name="example_chart">Show where my money goes</string>
     <string name="example_bills">Remind me which bills are due</string>
-    <string name="example_what_answer">You can record income, expenses and transfers between accounts, set budgets, keep track of bills and subscriptions, repeat transactions automatically, and note what you lent or borrowed. You see it as lists, balances, charts and your net worth. I can arrange all of that into the screens and forms you want. You can also tell me what you paid, such as “lunch 12 from cash”, and I fill it in for you to check. I can\'t see or change what you recorded, read receipts or connect to your bank. Under Settings, you can export everything or import a CSV file.</string>
+    <string name="example_what_answer">You can record income, expenses and transfers between accounts, set budgets, keep track of bills and subscriptions, repeat transactions automatically, and note what you lent or borrowed. You see it as lists, balances, charts and your net worth. I can arrange all of that into the screens and forms you want. You can also tell me what you paid, such as “lunch 12 from cash”, and I fill it in for you to check. I can\'t see or change what you recorded, read receipts or connect to your bank. Under Settings, you can export everything or import a CSV file or a Cashew backup.</string>
     <string name="working">Working on it</string>
     <string name="change_added">Added: %1$s</string>
     <string name="change_changed">Changed: %1$s</string>
@@ -268,8 +272,9 @@
     <string name="category_comparison">Chart by category</string>
     <string name="settings">Settings</string>
     <string name="your_data">Your data</string>
-    <string name="your_data_text">An export is one CSV file with everything: your records, budgets and layout. A file from the automatic backup can be imported too.</string>
-    <string name="export_button">Export everything</string>
+    <string name="your_data_text">An export is one file with everything: your records, budgets and layout. You can import it again, as well as a backup from Cashew (its data file, not the CSV) or a table from another app.</string>
+    <string name="export_button">Export everything as CSV</string>
+    <string name="export_database">Export everything as SQLite</string>
     <string name="import_file">Import a file</string>
     <string name="more_settings">Backup and more settings</string>
     <string name="export_done">Saved</string>
@@ -278,7 +283,7 @@
     <string name="import_title">Import</string>
     <string name="reading_file">Reading the file</string>
     <string name="import_nothing_changed">Nothing was changed</string>
-    <string name="import_unreadable">This file can\'t be read as a table. Choose a CSV file with the column names in its first line.</string>
+    <string name="import_unreadable">This file can\'t be read. Choose an export of this app, a backup from Cashew, or a CSV file with the column names in its first line.</string>
     <string name="import_too_new">This file was made by a newer version of the app. Update the app first.</string>
     <string name="import_no_settings">The line with the settings is missing from this export.</string>
     <string name="import_bad_value">In line %1$d, the value in the column %2$s can\'t be read.</string>
@@ -313,6 +318,23 @@
     <string name="starting_balances">Starting balances</string>
     <string name="starting_balances_text">Taken from the first line that says what was in each account. That line and later balance corrections aren\'t counted as income or spending. An account without such a line starts at 0. You can change this after the import: tap the source, then the pencil.</string>
     <string name="starting_balances_missing">The file doesn\'t say what was in the accounts at the start, so they start at 0. You can change this after the import: tap the source, then the pencil.</string>
+    <string name="balances_after">Balances after the import</string>
+    <string name="balances_match">The same as in Cashew.</string>
+    <string name="balances_differ">Not the same as in Cashew: %1$s. Compare them before you go on.</string>
+    <string name="not_the_same">What is different from Cashew</string>
+    <string name="cashew_skipped">Left out: skipped payments (%1$d)</string>
+    <string name="cashew_no_amount">Left out: entries and budgets with an amount of 0 (%1$d)</string>
+    <string name="cashew_income_budgets">Left out: budgets for income (%1$d)</string>
+    <string name="cashew_archived">Left out: archived budgets (%1$d)</string>
+    <string name="cashew_periods">Left out: budgets with a period this app doesn\'t have, such as a week (%1$d)</string>
+    <string name="cashew_limits">Left out: limits for single categories in a budget (%1$d)</string>
+    <string name="cashew_no_rate">Left out: accounts in a currency without an exchange rate, with their transactions (%1$d)</string>
+    <string name="cashew_refused">Left out: entries this app can\'t hold, such as very large amounts (%1$d)</string>
+    <string name="cashew_subcategories">Subcategories become categories of their own (%1$d)</string>
+    <string name="cashew_goals">Goals become a note on their transactions</string>
+    <string name="cashew_intervals">Bills that repeat at an interval this app doesn\'t have don\'t repeat any more (%1$d)</string>
+    <string name="cashew_budget_accounts">Budgets for certain accounts now count every account (%1$d)</string>
+    <string name="cashew_converted">Accounts in another currency are converted with the rates in the file (%1$d)</string>
     <string name="this_is_lost">This is deleted</string>
     <string name="export_first">Export it first</string>
     <string name="replace_everything">Delete and replace</string>

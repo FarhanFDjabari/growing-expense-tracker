@@ -81,11 +81,12 @@ import dev.djabari.growingexpensetracker.spec.SavedInterface
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
-import dev.djabari.growingexpensetracker.spec.homeOf
 import dev.djabari.growingexpensetracker.spec.validate
+import dev.djabari.growingexpensetracker.spec.whereIs
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.Backup
 import dev.djabari.growingexpensetracker.transfer.Csv
+import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.ui.design.Growth
 import dev.djabari.growingexpensetracker.ui.design.Link
 import dev.djabari.growingexpensetracker.ui.design.LocalGrowth
@@ -156,9 +157,12 @@ fun ExpenseTracker(
     var importing by remember { mutableStateOf<OpenedFile?>(null) }
     var exported by remember { mutableStateOf<Boolean?>(null) }
     val openFile = documents.opener { importing = OpenedFile(it) }
-    val saveFile = documents.saver({ Csv.encode(Backup.export(book, spec)) }) { exported = it }
+    val saveFile = documents.saver("text/csv", { Csv.encode(Backup.export(book, spec)) }) { exported = it }
+    val cache = LocalContext.current.cacheDir
+    // Android has no type for it, and would add the ending of another one.
+    val saveDatabase = documents.saver("application/octet-stream", { SqliteFile(cache).write(Backup.tables(book, spec)) }) { exported = it }
     val export = { saveFile("expense-tracker-$today.csv") }
-    val data = DataActions(export, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
+    val data = DataActions(export, { saveDatabase("expense-tracker-$today.sqlite") }, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
 
     val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
     val backupState by backup.state.collectAsState()
@@ -383,10 +387,10 @@ private fun PersonalInterface(
     var arrival by remember { mutableStateOf<Arrival?>(null) }
     /** To all of a feature: the tab that shows it, or else a screen of its own. The one way there, from everywhere. */
     fun go(wanted: Arrival) {
-        val home = spec.homeOf(wanted.feature)
-        val tab = spec.tabs.indexOfFirst { it.screen == home?.id }
-        val target = if (home != null) Place.Screen(home.id) else Place.Whole(wanted.feature)
-        arrival = wanted
+        val home = spec.whereIs(wanted.feature)
+        val tab = spec.tabs.indexOfFirst { it.screen == home.screen?.id }
+        val target = if (home.screen != null) Place.Screen(home.screen.id) else Place.Whole(home.feature)
+        arrival = Arrival(home.feature, home.filter ?: wanted.filter, wanted.searches)
         when {
             place == target -> Unit
             tab >= 0 -> showTab(tab)
@@ -403,6 +407,7 @@ private fun PersonalInterface(
     }
 
     val titles = Feature.entries.associateWith { it.title() }
+    val seeAll = stringResource(R.string.see_all)
     val actions = ScreenActions(
         link = { id ->
             val target = spec.screen(id)!!
@@ -411,14 +416,19 @@ private fun PersonalInterface(
         },
         addLink = { entity, startKind -> Link(add, R.drawable.ic_add, R.drawable.ic_add) { open(Place.Edit(entity, null, startKind)) } },
         whole = { feature, from, filter ->
-            val home = spec.homeOf(feature)
-            if (from == (home?.id ?: feature.name)) null
-            else Link(home?.title ?: titles.getValue(feature), R.drawable.ic_open, R.drawable.ic_open) { go(Arrival(feature, filter)) }
+            val home = spec.whereIs(feature)
+            if (from == (home.screen?.id ?: home.feature.name)) null
+            // Only a part of what is there, so its name would promise something else.
+            else Link(if (home.filter != null) seeAll else home.screen?.title ?: titles.getValue(home.feature), R.drawable.ic_open, R.drawable.ic_open) { go(Arrival(feature, filter)) }
         },
         edit = { entity, id -> open(Place.Edit(entity, id)) },
         form = { spec.screen(it)?.form },
         history = { filter, about -> open(Place.History(filter, about)) },
         payBill = { scope.launch { store.payBill(it, today) } },
+        repay = { loan, left ->
+            val draft = TransactionDraft.startingWith(book, today).withLoan(loan.id, book).copy(sourceId = loan.sourceId, amount = money.toInput(left))
+            open(Place.Edit(Entity.TRANSACTION, null, draft = draft))
+        },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
         data = data,
@@ -427,7 +437,8 @@ private fun PersonalInterface(
     val isForm = if (place is Place.Screen) screen?.form != null else place is Place.Edit
     // Only where transactions are looked at, and filled in with what they are about.
     val newHere = when (place) {
-        is Place.Screen -> if (place == start.place || (screen != null && Feature.HISTORY.homeIn(screen) != null)) TransactionDraft.startingWith(book, today) else null
+        // On the first tab, unless the layout is about something else, such as only bills.
+        is Place.Screen -> if ((place == start.place && spec.screens.any { it.addsAnything() }) || (screen != null && Feature.HISTORY.homeIn(screen) != null)) TransactionDraft.startingWith(book, today) else null
         is Place.Whole -> if (place.feature == Feature.HISTORY) TransactionDraft.startingWith(book, today) else null
         is Place.History -> TransactionDraft.startingWith(book, today).about(place.filter, book)
         is Place.Edit -> null
@@ -469,7 +480,7 @@ private fun PersonalInterface(
                             if (!isForm) {
                                 IconAction(R.drawable.ic_search, R.string.search) {
                                     // A new search looks at everything, whatever was filtered before.
-                                    val home = spec.homeOf(Feature.HISTORY)
+                                    val home = spec.whereIs(Feature.HISTORY).screen
                                     val isThere = place == (home?.let { Place.Screen(it.id) } ?: Place.Whole(Feature.HISTORY))
                                     go(Arrival(Feature.HISTORY, if (isThere) null else TransactionFilter(), searches = true))
                                 }
@@ -549,7 +560,7 @@ private fun PersonalInterface(
                                 is Place.History -> HistoryContent(
                                     there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
                                     covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
-                                    onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onTransfer = { open(Place.Edit(Entity.TRANSACTION, null, draft = TransactionDraft(today, direction = Direction.TRANSFER, sourceId = it), direction = Direction.TRANSFER)) }, onCorrect = { correcting = it },
+                                    onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onPay = actions.payBill, onTransfer = { open(Place.Edit(Entity.TRANSACTION, null, draft = TransactionDraft(today, direction = Direction.TRANSFER, sourceId = it), direction = Direction.TRANSFER)) }, onCorrect = { correcting = it },
                                 )
                                 is Place.Whole -> ScreenContent(
                                     ScreenSpec(there.feature.name, "", null, there.feature.components), book, money, today, actions,
@@ -603,6 +614,10 @@ private fun Notice(text: String, tint: Tint, onOpen: () -> Unit) {
         TextButton(onOpen) { Text(stringResource(R.string.check), color = tint.content) }
     }
 }
+
+/** Whether this is a form for ordinary transactions, like the one the app's own add button opens. */
+private fun ScreenSpec.addsAnything(): Boolean =
+    form?.entity == Entity.TRANSACTION && (form.kind == null || form.kind == Kind.DEFAULT)
 
 @Composable
 private fun Feature.title(): String = stringResource(

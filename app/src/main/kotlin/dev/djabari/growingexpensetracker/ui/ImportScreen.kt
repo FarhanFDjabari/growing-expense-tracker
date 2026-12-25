@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,9 @@ import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.transfer.Backup
 import dev.djabari.growingexpensetracker.transfer.BackupResult
+import dev.djabari.growingexpensetracker.transfer.CashewFile
+import dev.djabari.growingexpensetracker.transfer.CashewRemark
+import dev.djabari.growingexpensetracker.transfer.CashewResult
 import dev.djabari.growingexpensetracker.transfer.Csv
 import dev.djabari.growingexpensetracker.transfer.ForeignField
 import dev.djabari.growingexpensetracker.transfer.ForeignFile
@@ -42,6 +46,7 @@ import dev.djabari.growingexpensetracker.transfer.ForeignResult
 import dev.djabari.growingexpensetracker.transfer.Import
 import dev.djabari.growingexpensetracker.transfer.LeftOut
 import dev.djabari.growingexpensetracker.transfer.RowType
+import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -49,6 +54,7 @@ import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.form.AmountInput
 import dev.djabari.growingexpensetracker.ui.form.Choice
 import dev.djabari.growingexpensetracker.ui.form.SwitchRow
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,6 +66,7 @@ private sealed interface Opened {
     data class Failed(val result: BackupResult.Broken) : Opened
     data class Restore(val import: Import) : Opened
     data class Foreign(val file: ForeignFile, val questions: ForeignQuestions, val settings: Settings) : Opened
+    data class Cashew(val result: CashewResult) : Opened
     data object NeedsCurrency : Opened
 }
 
@@ -129,7 +136,8 @@ private class Matching(private val file: ForeignFile, first: ForeignQuestions, c
  */
 @Composable
 fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImport: (Import) -> Unit, onBack: () -> Unit) {
-    val opened by produceState<Opened?>(null, bytes) { value = withContext(Dispatchers.Default) { open(bytes, current) } }
+    val folder = LocalContext.current.cacheDir
+    val opened by produceState<Opened?>(null, bytes) { value = withContext(Dispatchers.Default) { open(bytes, current, folder) } }
     var foreign by remember { mutableStateOf<ForeignResult?>(null) }
     val scope = rememberCoroutineScope()
     val matching = (opened as? Opened.Foreign)?.let { remember(it) { Matching(it.file, it.questions, current, Money.of(it.settings), scope) } }
@@ -141,6 +149,7 @@ fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImpor
                 is Opened.Failed -> Failed(file.result)
                 Opened.NeedsCurrency -> Message(stringResource(R.string.import_needs_currency))
                 is Opened.Restore -> Summary(file.import, emptyList(), current, onExport, onImport)
+                is Opened.Cashew -> Summary(file.result.import, emptyList(), current, onExport, onImport) { CashewNotes(file.result) }
                 is Opened.Foreign -> {
                     val result = foreign
                     if (result == null) MatchingQuestions(matching!!) { foreign = it }
@@ -151,9 +160,16 @@ fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImpor
     }
 }
 
-private fun open(bytes: ByteArray?, current: Book): Opened {
+private fun open(bytes: ByteArray?, current: Book, folder: File): Opened {
     val unreadable = Opened.Failed(BackupResult.Broken(BackupResult.Problem.UNREADABLE))
-    val table = Csv.read(Csv.decode(bytes ?: return unreadable)) ?: return unreadable
+    if (bytes == null) return unreadable
+    val table = if (SqliteFile.isOne(bytes)) {
+        val tables = SqliteFile(folder).read(bytes, CashewFile.TABLES + Backup.TABLES) ?: return unreadable
+        if (CashewFile.isOne(tables)) return CashewFile(tables).read(current.settings)?.let { Opened.Cashew(it) } ?: Opened.NeedsCurrency
+        Backup.fromTables(tables) ?: return unreadable
+    } else {
+        Csv.read(Csv.decode(bytes)) ?: return unreadable
+    }
     val header = table.rows.firstOrNull() ?: return unreadable
     if (Backup.isBackup(table)) {
         return when (val result = Backup.read(table)) {
@@ -383,6 +399,52 @@ private fun StartingBalances(result: ForeignResult, money: Money) {
         result.book.sourceNames.values.forEach { ItemRow(it, value = money.format(result.startingBalances[it] ?: 0)) }
         Hint(stringResource(if (result.startingBalances.isEmpty()) R.string.starting_balances_missing else R.string.starting_balances_text))
     }
+}
+
+/** What isn't exactly as it was, so nothing gets lost without the user knowing. */
+@Composable
+private fun CashewNotes(result: CashewResult) {
+    val money = Money.of(result.import.book.settings!!)
+    Panel(stringResource(R.string.balances_after)) {
+        val book = result.import.book
+        book.sourceNames.forEach { (id, name) -> ItemRow(name, value = money.format(book.ledger.balance(id))) }
+        Hint(
+            if (result.different.isEmpty()) stringResource(R.string.balances_match)
+            else stringResource(R.string.balances_differ, result.different.joinToString()),
+        )
+    }
+    if (result.remarks.isEmpty()) return
+    Panel(stringResource(R.string.not_the_same)) {
+        Column(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(12.dp)) {
+            CashewRemark.entries.forEach { remark ->
+                val about = result.remarks[remark] ?: return@forEach
+                val names = about.filter { it.isNotBlank() }.distinct()
+                Column {
+                    Text(stringResource(remark.text(), about.size), style = MaterialTheme.typography.bodyMedium)
+                    if (names.isNotEmpty()) {
+                        val more = if (names.size > SHOWN) ", …" else ""
+                        Text(names.take(SHOWN).joinToString() + more, color = palette.mutedInk, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun CashewRemark.text(): Int = when (this) {
+    CashewRemark.SKIPPED_PAYMENTS -> R.string.cashew_skipped
+    CashewRemark.WITHOUT_AMOUNT -> R.string.cashew_no_amount
+    CashewRemark.INCOME_BUDGETS -> R.string.cashew_income_budgets
+    CashewRemark.ARCHIVED_BUDGETS -> R.string.cashew_archived
+    CashewRemark.BUDGET_PERIODS -> R.string.cashew_periods
+    CashewRemark.CATEGORY_LIMITS -> R.string.cashew_limits
+    CashewRemark.UNKNOWN_RATE -> R.string.cashew_no_rate
+    CashewRemark.NOT_ACCEPTED -> R.string.cashew_refused
+    CashewRemark.SUBCATEGORIES -> R.string.cashew_subcategories
+    CashewRemark.GOALS -> R.string.cashew_goals
+    CashewRemark.INTERVALS -> R.string.cashew_intervals
+    CashewRemark.BUDGET_ACCOUNTS -> R.string.cashew_budget_accounts
+    CashewRemark.CONVERTED -> R.string.cashew_converted
 }
 
 private const val SHOWN = 10

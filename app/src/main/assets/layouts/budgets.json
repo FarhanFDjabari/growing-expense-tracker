@@ -3,7 +3,7 @@
   "tabs": [
     {"screen": "home", "icon": "home"},
     {"screen": "history", "icon": "history"},
-    {"screen": "set_up", "icon": "settings"}
+    {"screen": "accounts", "icon": "wallet"}
   ],
   "screens": [
     {
@@ -15,7 +15,6 @@
         {"id": "add_expense_button", "type": "action_button", "label": "Add expense", "opens": "add_expense"},
         {"id": "add_income_button", "type": "action_button", "label": "Add income", "opens": "add_income"},
         {"id": "budgets", "type": "budget_card", "label": "Budgets", "budget": "all"},
-        {"id": "sources", "type": "source_list", "label": "Sources"},
         {"id": "recent", "type": "transaction_list", "label": "Recent", "limit": 5}
       ]
     },
@@ -24,17 +23,16 @@
       "title": "History",
       "form": null,
       "components": [
-        {"id": "history_filters", "type": "filter_bar", "filters": ["date", "direction", "category", "source"]},
-        {"id": "history_list", "type": "transaction_list", "period": "all_time"}
+        {"id": "history_list", "type": "transaction_list"}
       ]
     },
     {
-      "id": "set_up",
-      "title": "Set up",
+      "id": "accounts",
+      "title": "Accounts",
       "form": null,
       "components": [
-        {"id": "all_categories", "type": "category_list", "label": "Categories"},
-        {"id": "data", "type": "data_tools"}
+        {"id": "sources", "type": "source_list", "label": "Accounts"},
+        {"id": "categories", "type": "category_list", "label": "Categories"}
       ]
     },
     {

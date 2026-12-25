@@ -1,6 +1,7 @@
 package dev.djabari.growingexpensetracker.ui
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -9,8 +10,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,8 +23,8 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -47,10 +48,10 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.ai.AiChat
+import dev.djabari.growingexpensetracker.ai.AiConnection
 import dev.djabari.growingexpensetracker.ai.AiFailure
 import dev.djabari.growingexpensetracker.ai.AiProvider
 import dev.djabari.growingexpensetracker.ai.AiRequest
-import dev.djabari.growingexpensetracker.ai.AiConnection
 import dev.djabari.growingexpensetracker.ai.AiResult
 import dev.djabari.growingexpensetracker.ai.AiService
 import dev.djabari.growingexpensetracker.ai.AiSetup
@@ -81,6 +82,7 @@ import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.BackupFolder
 import dev.djabari.growingexpensetracker.transfer.Csv
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
+import java.io.File
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
@@ -175,6 +177,12 @@ class ExpenseTrackerScreenTest {
     private fun open(text: String) {
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text) and hasClickAction())
         screen.onNode(hasText(text) and hasClickAction()).performClick()
+    }
+
+    /** For what would otherwise end up under the tabs: scrolls [past] it and back. */
+    private fun openFromAbove(text: String, past: String) {
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(past))
+        open(text)
     }
 
     private fun type(field: String, text: String) =
@@ -287,21 +295,47 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
         pressBack()
         tab("Home").assertIsSelected()
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("History"))
-        screen.onNodeWithText("History").performClick()
+        openFromAbove("History", past = "−$1.04")
         waitFor("Search notes, names and amounts")
         tab("History").assertIsSelected()
         screen.onNodeWithContentDescription("Add transaction").assertIsDisplayed()
 
         // The search is in the frame, and there is only one.
-        tab("Set up").performClick()
-        waitFor("Categories")
+        tab("Accounts").performClick()
+        waitFor("Lent and borrowed")
         screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
         screen.onNodeWithContentDescription("Search").performClick()
         tab("History").assertIsSelected()
         screen.onNode(hasSetTextAction()).performTextInput("lunch 6")
         screen.waitUntil(30_000) { screen.onAllNodesWithText("Lunch", substring = true).fetchSemanticsNodes().size == 1 }
         screen.onNode(hasText("−$1.06") and hasClickAction()).assertIsDisplayed()
+    }
+
+    /** A bill is a transaction, so it is found and paid where the others are. */
+    @Test
+    fun billsAreInTheHistoryAndLoansAreRepaidWhereTheyAre() {
+        start {
+            val bank = store.addSource("Bank", 100_000).id()
+            repeat(4) { store.addTransaction(Transaction(0, 1_000L + it, Direction.EXPENSE, bank, today, Kind.UPCOMING, dueDate = today.plusDays(it.toLong()), paid = false)) }
+            store.addTransaction(Transaction(0, 777, Direction.EXPENSE, bank, today))
+            store.addTransaction(Transaction(0, 5_000, Direction.EXPENSE, bank, today, Kind.LENT), Details(person = "Sam"))
+        }
+        // The next three, and the way to all of them.
+        openFromAbove("See all", past = "Recent")
+        waitFor("Search notes, names and amounts")
+        screen.onNode(hasText("Unpaid") and isSelectable()).assertIsSelected()
+        screen.onNodeWithText("−$7.77").assertDoesNotExist()
+        screen.onAllNodes(hasContentDescription("Mark paid")).onFirst().performClick()
+        screen.waitUntil(30_000) { book.ledger.transactions.count { !it.paid } == 3 }
+        assertEquals(true, book.ledger.transactions.first().paid)
+
+        tab("Accounts").performClick()
+        waitFor("Record a repayment")
+        screen.onNodeWithText("Record a repayment").performClick()
+        waitFor("Loan being repaid")
+        save()
+        waitFor("No open loans")
+        assertEquals(0, book.ledger.outstanding(book.ledger.transactions.first { it.kind == Kind.LENT }.id))
     }
 
     /** The same taps in a layout without those tabs. */
@@ -317,7 +351,7 @@ class ExpenseTrackerScreenTest {
             show(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = listOf(ComponentSpec("worth", ComponentType.NET_WORTH_CARD)) + it.components) else it }))
         }
         waitFor("Net worth")
-        screen.onNode(hasText("Net worth") and hasClickAction()).performClick()
+        open("See all")
         waitFor("Net worth over time")
         screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
         pressBack()
@@ -402,15 +436,15 @@ class ExpenseTrackerScreenTest {
             repeat(20) { moveBy(Offset(width / 4f, 0f)) }
             up()
         }
-        tab("Set up").assertIsSelected()
-        screen.onNodeWithText("Categories").assertExists()
-        // The name only shows while a tab is held.
-        screen.onNodeWithText("Charts").assertDoesNotExist()
-        tab("Charts").performTouchInput { longClick() }
-        screen.onNodeWithText("Charts").assertExists()
-        tab("Charts").performClick()
-        waitFor("Net worth over time")
         tab("Charts").assertIsSelected()
+        screen.onNodeWithText("Net worth over time").assertExists()
+        // The name only shows while a tab is held.
+        screen.onNodeWithText("Accounts").assertDoesNotExist()
+        tab("Accounts").performTouchInput { longClick() }
+        screen.onNodeWithText("Accounts").assertExists()
+        tab("Accounts").performClick()
+        waitFor("Lent and borrowed")
+        tab("Accounts").assertIsSelected()
     }
 
     @Test
@@ -448,7 +482,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Every month").assertIsDisplayed()
         save()
         waitFor("Net worth")
-        screen.onNode(hasContentDescription("Bills") and isSelectable()).performClick()
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Recent"))
         waitFor("Due Jan 3, 2027 · Every month")
         screen.onNodeWithText("Mark paid").performClick()
         waitFor("Due Feb 3, 2027 · Every month")
@@ -456,12 +490,13 @@ class ExpenseTrackerScreenTest {
 
     @Test
     fun deletingACategoryMovesItsTransactions() {
-        start {
+        start(ReadyLayout.BUDGETS) {
             val bank = store.addSource("Bank").id()
             val food = store.addCategory("Food").id()
             repeat(2) { store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, today, categoryId = food)) }
         }
-        screen.onNode(hasContentDescription("Set up") and isSelectable()).performClick()
+        tab("Accounts").performClick()
+        waitFor("Categories")
         open("Food")
         // Its transactions first, with what they add up to.
         waitFor("2 transactions")
@@ -510,7 +545,8 @@ class ExpenseTrackerScreenTest {
         }
         screen.onNode(hasContentDescription("Charts") and isSelectable()).performClick()
         waitFor("Net worth over time")
-        open("Food")
+        // Its row in the chart, not the category in the list below.
+        open("86%")
         waitFor("2 transactions")
         screen.onNodeWithText("$17.75").assertIsDisplayed()
         // The day adds up to the same.
@@ -525,10 +561,12 @@ class ExpenseTrackerScreenTest {
         open("Uncategorized")
         waitFor("1 transaction")
 
-        screen.onNode(hasContentDescription("Home") and isSelectable()).performClick()
+        tab("Accounts").performClick()
+        waitFor("Lent and borrowed")
         open("Bank")
         waitFor("Balance · 5 transactions")
-        screen.onNodeWithContentDescription("Back").performClick()
+        tab("Home").performClick()
+        waitFor("Next bills")
         open("Expenses")
         waitFor("3 transactions")
         screen.onNodeWithText("$20.75").assertIsDisplayed()
@@ -597,6 +635,8 @@ class ExpenseTrackerScreenTest {
             store.addSource("Bank", 10_000)
             store.addSource("Cash")
         }
+        tab("Accounts").performClick()
+        waitFor("Lent and borrowed")
         open("Bank")
         waitFor("Balance · 0 transactions")
         screen.onNodeWithText("Correct balance").performClick()
@@ -622,7 +662,7 @@ class ExpenseTrackerScreenTest {
         screen.onAllNodesWithText("Cash").onLast().performClick()
         waitFor("Transfers between the two disappear, because no money moves anymore.")
         screen.onNodeWithText("Merge").performClick()
-        waitFor("Net worth")
+        waitFor("Lent and borrowed")
         assertEquals(listOf("Cash"), book.sourceNames.values.toList())
         assertEquals(8_050, book.ledger.balance(2))
     }
@@ -638,7 +678,7 @@ class ExpenseTrackerScreenTest {
         waitFor("Spent this month")
         screen.onNode(hasContentDescription("Settings") and isSelectable()).performClick()
         waitFor("Data Management")
-        screen.onNodeWithText("Export everything").performClick()
+        screen.onNodeWithText("Export everything as CSV").performClick()
         waitFor("Saved")
         screen.onNodeWithText("Backup and more settings").performClick()
         waitFor("Automatic backup")
@@ -704,7 +744,7 @@ class ExpenseTrackerScreenTest {
         fun show(vararg home: ComponentSpec) = runBlocking {
             val layout = spec(ReadyLayout.BUDGETS)
             val form = ScreenSpec("add_budget", "Plan", FormSpec(Entity.BUDGET), listOf(ComponentType.NAME_FIELD, ComponentType.SPENDING_LIMIT_FIELD, ComponentType.BUDGET_PERIOD_FIELD).map { ComponentSpec(it.name, it) })
-            show(layout.copy(screens = layout.screens.map { if (it.id == "home") it.copy(components = home.toList()) else it } + form))
+            show(layout.copy(screens = layout.screens.map { if (it.id == "home") it.copy(components = home.toList() + it.components.filter { old -> old.type == ComponentType.ACTION_BUTTON }) else it } + form))
         }
         waitFor("Budgets")
         screen.onAllNodesWithText("Add").onFirst().performClick()
@@ -980,6 +1020,41 @@ class ExpenseTrackerScreenTest {
         assertEquals(CategoryRule.Every, book.ledger.budgets.single().rule)
     }
 
+    /** Cashew's own backup says more than its CSV, so there is nothing to match. */
+    @Test
+    fun aCashewBackupIsImportedAsItIs() {
+        start(ReadyLayout.BASIC) { store.addSource("Old bank") }
+        val folder = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val file = File.createTempFile("cashew", ".sql", folder).also { it.delete() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
+            listOf(
+                "CREATE TABLE wallets (wallet_pk TEXT, name TEXT, \"order\" INTEGER, currency TEXT, decimals INTEGER)",
+                "CREATE TABLE categories (category_pk TEXT, name TEXT, main_category_pk TEXT)",
+                "CREATE TABLE transactions (transaction_pk TEXT, paired_transaction_fk TEXT, name TEXT, amount REAL, note TEXT, category_fk TEXT, wallet_fk TEXT, " +
+                    "date_created INTEGER, income INTEGER, paid INTEGER, skip_paid INTEGER)",
+                "INSERT INTO wallets VALUES ('0', 'Jago', 0, 'idr', 2), ('1', 'Cash', 1, 'idr', 2)",
+                "INSERT INTO categories VALUES ('0', 'Balance Correction', NULL), ('1', 'Food', NULL), ('2', 'Coffee', '1')",
+                "INSERT INTO transactions VALUES ('a', NULL, '', 1000000.0, '', '0', '0', 1797000000, 1, 1, 0), " +
+                    "('b', NULL, 'Lunch', -25000.5, '', '1', '0', 1797100000, 0, 1, 0), " +
+                    "('c', NULL, '', 200000.0, '', '0', '1', 1797200001, 1, 1, 0), ('d', 'c', '', -200000.0, '', '0', '0', 1797200000, 0, 1, 0), " +
+                    "('e', NULL, 'Gym', -9000.0, '', '1', '0', 1797300000, 0, 0, 1)",
+            ).forEach(database::execSQL)
+        }
+        documents.bytes = file.readBytes()
+        file.delete()
+        openSettings()
+        screen.onNodeWithText("Import a file").performScrollTo().performClick()
+        waitFor("The same as in Cashew.")
+        waitFor("Left out: skipped payments (1)")
+        assertEquals(listOf("Old bank"), book.sourceNames.values.toList())
+        screen.onNodeWithText("Delete and replace").performScrollTo().performClick()
+        waitFor("Spent this month")
+        assertEquals(listOf(77_499_950L, 20_000_000L), book.ledger.sources.map { book.ledger.balance(it.id) })
+        assertEquals("IDR", book.settings!!.currency)
+        // The layout stays as it was.
+        assertEquals(spec(ReadyLayout.BASIC), interfaces.saved.value!!.spec)
+    }
+
     @Test
     fun anExportIsRestoredOnANewPhone() {
         val card = """{"version":1,"tabs":[{"screen":"home","icon":"home"},{"screen":"add","icon":"wallet"}],"screens":[
@@ -1030,13 +1105,14 @@ private object NoFolder : BackupFolder {
 /** Opens [toOpen] and keeps what is saved. */
 private class FakeDocuments : Documents {
     var toOpen = ""
+    var bytes: ByteArray? = null
     var saved: Pair<String, String>? = null
 
     @Composable
-    override fun opener(onRead: (ByteArray?) -> Unit) = { onRead(toOpen.toByteArray()) }
+    override fun opener(onRead: (ByteArray?) -> Unit) = { onRead(bytes ?: toOpen.toByteArray()) }
 
     @Composable
-    override fun saver(content: () -> ByteArray, onSaved: (Boolean) -> Unit): (String) -> Unit = {
+    override fun saver(type: String, content: () -> ByteArray, onSaved: (Boolean) -> Unit): (String) -> Unit = {
         saved = it to Csv.decode(content())
         onSaved(true)
     }

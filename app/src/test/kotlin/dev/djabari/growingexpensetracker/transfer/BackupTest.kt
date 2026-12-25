@@ -95,6 +95,17 @@ class BackupTest {
         assertEquals(spec, import.spec)
         assertEquals(csv, Backup.export(import.book, import.spec))
 
+        // The database holds the same.
+        val sqlite = SqliteFile(ApplicationProvider.getApplicationContext<Context>().cacheDir)
+        val bytes = sqlite.write(Backup.tables(old, spec))
+        assertTrue(SqliteFile.isOne(bytes))
+        val tables = sqlite.read(bytes, CashewFile.TABLES + Backup.TABLES)!!
+        assertFalse(CashewFile.isOne(tables))
+        assertEquals("=SUM(A1:A9)", tables.getValue("sources").first()["name"])
+        val again = assertIs<BackupResult.Ready>(Backup.read(Backup.fromTables(tables)!!)).import
+        assertEquals(old.content(), again.book.content())
+        assertEquals(spec, again.spec)
+
         val phone = database()
         val store = LedgerStore(phone).apply { load() }
         val interfaces = InterfaceStore(phone).apply { load() }

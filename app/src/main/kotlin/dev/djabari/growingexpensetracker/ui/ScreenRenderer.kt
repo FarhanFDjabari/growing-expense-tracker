@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
+import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.BillStatus
@@ -76,6 +77,8 @@ class ScreenActions(
     /** Shows the transactions that match, and lets the user edit the item they are about. */
     val history: (TransactionFilter, about: Subject?) -> Unit,
     val payBill: (id: Long) -> Unit,
+    /** Records that [loan] was paid back, with what is left of it filled in. */
+    val repay: (loan: Transaction, left: Long) -> Unit,
     val setCountLoans: (Boolean) -> Unit,
     /** The answer to an `ask_user` parameter. */
     val pick: (ComponentSpec, Parameter, ItemRef) -> Unit,
@@ -182,7 +185,7 @@ fun ScreenContent(
                     ActionTiles(group.map { action -> actions.link(action.opens!!).let { Action(action.label!!, it.actionIcon, it.open) } })
                 }
                 component.type == ComponentType.TRANSACTION_LIST -> {
-                    if (addsFilterBar && component.showsEverything) filterBar("${component.id}-filters", FilterType.entries - FilterType.BUDGET)
+                    if (addsFilterBar && component.showsEverything) filterBar("${component.id}-filters", Feature.FILTERS)
                     val partly = Feature.behind(component)
                     // On a history screen, the title already says what this is.
                     val isAlone = screen.components.all { it == component || it.type == ComponentType.FILTER_BAR }
@@ -190,6 +193,7 @@ fun ScreenContent(
                         component.id, book, money, component.label ?: if (isAlone) NO_LABEL else null, today, days.getValue(component.id),
                         partly?.let { actions.whole(it, screen.id, component.filter().copy(limit = null)) }, isLast = group === groups.last(),
                         isNarrowed = filter != listFilter && (ownFilterBar || addsFilterBar),
+                        onPay = actions.payBill,
                     ) { actions.edit(Entity.TRANSACTION, it) }
                 }
                 component.type == ComponentType.BUDGET_CARD ->
@@ -273,7 +277,7 @@ private fun Component(
             edit(Entity.TRANSACTION), actions.payBill,
         )
         ComponentType.LOAN_SUMMARY ->
-            LoanSummary(book, money, label(R.string.loans), link, edit(Entity.TRANSACTION))
+            LoanSummary(book, money, label(R.string.loans), link, edit(Entity.TRANSACTION), actions.repay)
         ComponentType.CATEGORY_LIST -> CategoryList(book, label(R.string.categories), link) {
             actions.history(TransactionFilter(categoryId = it), Subject(Entity.CATEGORY, it))
         }

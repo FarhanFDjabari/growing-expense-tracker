@@ -51,7 +51,7 @@ import java.time.LocalDate
 internal fun BudgetContent(
     post: BudgetPost, book: Book, money: Money, today: LocalDate, modifier: Modifier,
     /** How much of the bottom is under the tabs. */
-    covered: Dp, onOpen: (Long) -> Unit,
+    covered: Dp, onOpen: (Long) -> Unit, onPay: (Long) -> Unit,
 ) {
     // Any day in the period, so it stays the right one when the budget is changed.
     var day by rememberSaveable { mutableStateOf<LocalDate?>(null) }
@@ -101,7 +101,7 @@ internal fun BudgetContent(
                 part("periods") { PeriodsPanel(post, periods, period, book, money) { day = it.start } }
             }
         }
-        transactionList("list", book, money, null, today, days, isLast = true, onOpen = onOpen)
+        transactionList("list", book, money, null, today, days, isLast = true, onPay = onPay, onOpen = onOpen)
     }
 }
 

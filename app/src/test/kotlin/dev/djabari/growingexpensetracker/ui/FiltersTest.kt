@@ -81,6 +81,25 @@ class FiltersTest {
     }
 
     @Test
+    fun `unpaid bills come in the order they are due`() {
+        val today = date("2027-01-03")
+        fun bill(id: Long, due: String, paid: Boolean = false) =
+            Transaction(id, 100, Direction.EXPENSE, 1, date("2027-01-01"), Kind.UPCOMING, dueDate = date(due), paid = paid)
+        val ledger = (
+            Ledger.load(
+                listOf(Source(1, 0)), emptyList(), emptyList(),
+                listOf(bill(1, "2027-02-01"), bill(2, "2027-01-02"), bill(3, "2027-01-10", paid = true), bill(4, "2027-02-01"), Transaction(5, 7, Direction.INCOME, 1, today)),
+            ) as Change.Accepted
+            ).ledger
+        val days = TransactionFilter(unpaid = true).days(Book(ledger), today)
+        assertEquals(listOf("2027-01-02" to listOf(2L), "2027-02-01" to listOf(1L, 4L)), days.map { "${it.date}" to it.transactions.map { t -> t.id } })
+        assertEquals(listOf(null, null), days.map { it.total })
+        // This month is about when they are due, not when they were written down.
+        val month = TransactionFilter(unpaid = true, period = Period.THIS_MONTH).apply(Book(ledger), today)
+        assertEquals(listOf(2L), month.map { it.id })
+    }
+
+    @Test
     fun `a search finds notes, names and amounts, and every word has to fit`() {
         val today = date("2027-01-03")
         val ledger = (

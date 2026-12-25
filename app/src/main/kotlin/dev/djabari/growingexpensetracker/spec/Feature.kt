@@ -10,10 +10,15 @@ package dev.djabari.growingexpensetracker.spec
  *
  * What is about one item, such as a budget, needs no home: its detail screen is the same everywhere.
  */
-enum class Feature(val components: List<ComponentSpec>) {
+enum class Feature(
+    val components: List<ComponentSpec>,
+    /** What this is only a view of, if it is no feature of its own. Then its home, if no layout has one, is there. */
+    val part: Part? = null,
+) {
     HISTORY(listOf(ComponentSpec("history", ComponentType.TRANSACTION_LIST))),
     NET_WORTH(listOf(ComponentSpec("net_worth", ComponentType.NET_WORTH_CHART), ComponentSpec("net_worth_sources", ComponentType.SOURCE_LIST))),
-    BILLS(listOf(ComponentSpec("bills", ComponentType.BILL_LIST))),
+    /** A bill is a transaction that isn't paid yet, so the history has them all. */
+    BILLS(emptyList(), Part(HISTORY, TransactionFilter(unpaid = true))),
     SOURCES(listOf(ComponentSpec("sources", ComponentType.SOURCE_LIST))),
     ;
 
@@ -28,7 +33,12 @@ enum class Feature(val components: List<ComponentSpec>) {
         }
     }
 
+    class Part(val of: Feature, val filter: TransactionFilter)
+
     companion object {
+        /** The filters of a history that the layout says nothing about. */
+        val FILTERS = listOf(FilterType.DATE, FilterType.UNPAID, FilterType.DIRECTION, FilterType.KIND, FilterType.CATEGORY, FilterType.SOURCE)
+
         /** What [component] shows only a part of, or null if there is nothing more to see. */
         fun behind(component: ComponentSpec): Feature? = when (component.type) {
             ComponentType.NET_WORTH_CARD -> NET_WORTH
@@ -50,4 +60,12 @@ fun InterfaceSpec.homeOf(feature: Feature): ScreenSpec? {
     val homes = screens.filter { feature.homeIn(it) != null }
     fun isTab(screen: ScreenSpec) = tabs.any { it.screen == screen.id }
     return homes.minWithOrNull(compareBy({ !isTab(it) }, { it.components.size }))
+}
+
+/** Where [feature] is: on a [screen] of the interface, or on the app's own screen for it. */
+class Home(val feature: Feature, val screen: ScreenSpec?, /** What its list has to show. */ val filter: TransactionFilter?)
+
+fun InterfaceSpec.whereIs(feature: Feature): Home {
+    val screen = homeOf(feature)
+    return if (screen != null || feature.part == null) Home(feature, screen, null) else Home(feature.part.of, homeOf(feature.part.of), feature.part.filter)
 }

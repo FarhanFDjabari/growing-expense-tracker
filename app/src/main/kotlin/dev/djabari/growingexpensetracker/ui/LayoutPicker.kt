@@ -58,6 +58,7 @@ fun LayoutPicker(assets: AssetManager, onChoose: (ReadyLayout) -> Unit, onCancel
             ReadyLayout.entries.forEach { layout ->
                 val (name, text) = when (layout) {
                     ReadyLayout.BASIC -> R.string.layout_basic to R.string.layout_basic_text
+                    ReadyLayout.BILLS -> R.string.layout_bills to R.string.layout_bills_text
                     ReadyLayout.BUDGETS -> R.string.layout_budgets to R.string.layout_budgets_text
                     ReadyLayout.FULL -> R.string.layout_full to R.string.layout_full_text
                 }
