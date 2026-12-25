@@ -14,7 +14,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 2. **Red means a problem.** Overdue, over the limit, below zero, or an error. Ordinary spending is ink-colored, because spending money isn't a mistake.
 3. **Green means income.** Nothing else.
 4. **Marigold is rare.** The line on the net worth panel, the selected tab, filter or choice. If everything is marigold, nothing is.
-5. **One dark panel.** Only net worth uses it, so a screen has one clear starting point.
+5. **One dark panel.** Only net worth uses it, so a screen has one clear starting point. The widget has the same look, because on a home screen it is the app's only panel.
 6. **Color never speaks alone.** A state also has words ("Overdue since", "over", "Unpaid"), and an item's color comes with its first letter.
 7. **An item keeps its color.** A category, source or person gets a tint from its ID, so Food looks the same in every list and chart.
 
@@ -97,6 +97,18 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 ## Budget pace
 
 The line on a budget bar is today. A bar that ends before it is within the limit so far. Below it is what can be spent per day until the period ends, rounded down to whole units.
+
+## Widget
+
+What is left of one budget, as large as it fits. It has three layouts, chosen by the size the user gives it:
+
+| Size | Shows |
+|---|---|
+| One cell wide | Only the add button |
+| A row | Name, amount and an add button. From 80 dp high also the bar, from 95 dp also what can be spent per day |
+| 200 dp high and more | All of it, with the percentage and a wide add button |
+
+The bar is drawn as a picture, because no widget view can show today on it. Android 12 and newer show the real layout in the widget list, with example texts. Older versions show a picture of it, which `WidgetPreviewTest` draws from the same layout. Draw it again after changing the layout.
 
 ## Building blocks
 

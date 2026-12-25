@@ -1,9 +1,9 @@
 package djabari.dev.growingexpensetracker.widget
 
 import android.content.Context
+import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import calculation.BudgetPost
@@ -18,6 +18,7 @@ import djabari.dev.growingexpensetracker.data.Settings
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -42,21 +43,24 @@ class BudgetWidgetTest {
         settings = Settings("USD", 2),
     )
 
-    /** What someone would see on the home screen. */
-    private fun shown(book: Book, chosen: Long): List<String> {
-        val view = BudgetWidget.views(context, book, chosen, today).apply(context, FrameLayout(context))
-        val bar = listOf(R.id.widget_bar to "bar", R.id.widget_bar_over to "red bar").map { (id, name) -> view.findViewById<ProgressBar>(id) to name }
-            .filter { (bar, _) -> bar.visibility == View.VISIBLE }.map { (bar, name) -> "$name ${bar.progress}" }
-        return listOf(R.id.widget_name, R.id.widget_amount, R.id.widget_details).map { view.findViewById<TextView>(it) }
-            .filter { it.visibility == View.VISIBLE }.map { "${it.text}" } + bar
+    private fun view(book: Book, chosen: Long, size: WidgetSize): View =
+        BudgetWidget.views(context, book, chosen, today, size).apply(context, FrameLayout(context))
+
+    /** What someone would read on the home screen. */
+    private fun shown(book: Book, chosen: Long, size: WidgetSize = full): List<String> {
+        val view = view(book, chosen, size)
+        return listOf(R.id.widget_name, R.id.widget_percent, R.id.widget_amount, R.id.widget_details).mapNotNull { view.findViewById<TextView>(it) }
+            .filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }.map { "${it.text}" }
     }
+
+    private val full = WidgetSize(270, 220)
 
     @Test
     fun `shows the chosen post`() {
-        assertEquals(listOf("Life", "$100.00 left", "$14.00 a day for 7 days", "bar 80"), shown(book, 1))
-        assertEquals(listOf("Fun", "$2.00 over", "$12.00 of $10.00", "red bar 100"), shown(book, 2))
+        assertEquals(listOf("Life", "80%", "$100.00 left", "$14.00 a day for 7 days"), shown(book, 1))
+        assertEquals(listOf("Fun", "120%", "$2.00 over", "$12.00 of $10.00"), shown(book, 2))
         assertEquals(listOf("Ended", "Not active today"), shown(book, 3))
-        assertEquals(listOf("Spent this month", "$412.00"), shown(book, BudgetWidget.MONTH))
+        assertEquals(listOf("Spent this month", "$412.00", "Income $0.00"), shown(book, BudgetWidget.MONTH))
     }
 
     @Test
@@ -65,7 +69,25 @@ class BudgetWidgetTest {
         assertEquals("Life", shown(book, -1).first())
         assertEquals("Life", shown(book, 99).first())
         val withoutPosts = Book(settings = Settings("USD", 2))
-        assertEquals(listOf("Spent this month", "$0.00"), shown(withoutPosts, 99))
+        assertEquals(listOf("Spent this month", "$0.00", "Income $0.00"), shown(withoutPosts, 99))
         assertEquals(listOf("Expense Tracker", "Open the app to start"), shown(Book(), -1))
+    }
+
+    @Test
+    fun `fits its size`() {
+        assertEquals(listOf("Life", "$100.00 left", "$14.00 a day for 7 days"), shown(book, 1, WidgetSize(270, 105)))
+        assertEquals(listOf("Life", "$100.00 left"), shown(book, 1, WidgetSize(270, 60)))
+        val small = WidgetSize(65, 105)
+        assertEquals(emptyList(), shown(book, 1, small))
+        // The button is always there.
+        listOf(full, WidgetSize(270, 60), small).forEach { assertTrue(view(book, 1, it).findViewById<View>(R.id.widget_add).hasOnClickListeners()) }
+        assertEquals(View.GONE, view(book, 1, WidgetSize(270, 60)).findViewById<View>(R.id.widget_bar).visibility)
+        // A bar only where there is a limit.
+        fun bar(chosen: Long) = view(book, chosen, full).findViewById<View>(R.id.widget_bar).visibility
+        assertEquals(View.VISIBLE, bar(1))
+        assertEquals(View.GONE, bar(BudgetWidget.MONTH))
+        assertEquals(View.GONE, bar(3))
+        // What a launcher says before it knows the size.
+        assertEquals(WidgetShape.ROW, WidgetSize.of(Bundle()).shape)
     }
 }

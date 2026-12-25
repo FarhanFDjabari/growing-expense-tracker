@@ -1,0 +1,16 @@
+<!-- What BudgetWidget draws, for the example in Android's widget list. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="300dp"
+    android:height="18dp"
+    android:viewportWidth="300"
+    android:viewportHeight="18">
+    <path
+        android:fillColor="@color/widget_quiet"
+        android:pathData="M5,4h290a5,5 0 0 1 0,10h-290a5,5 0 0 1 0,-10z" />
+    <path
+        android:fillColor="@color/widget_accent"
+        android:pathData="M5,4h170a5,5 0 0 1 0,10h-170a5,5 0 0 1 0,-10z" />
+    <path
+        android:fillColor="@color/widget_ink"
+        android:pathData="M209,1h2v16h-2z" />
+</vector>

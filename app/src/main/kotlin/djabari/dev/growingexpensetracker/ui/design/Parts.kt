@@ -185,13 +185,16 @@ private fun Tile(tint: Tint, size: Dp, content: @Composable () -> Unit) {
 /** The number is what is read, so everything around it, such as the symbol, steps back in the style [other]. */
 private fun String.withLargeNumber(other: SpanStyle): AnnotatedString = buildAnnotatedString {
     append(this@withLargeNumber)
+    aroundNumber().forEach { addStyle(other, it.first, it.last + 1) }
+}
+
+/** Where a text has something else than its number and the sign in front of it. */
+fun String.aroundNumber(): List<IntRange> {
     val first = indexOfFirst { it.isDigit() }
-    if (first < 0) return@buildAnnotatedString
+    if (first < 0) return emptyList()
     // The sign belongs to the number, wherever the symbol is.
-    val afterSign = if (first() == '−' || first() == '+') 1 else 0
-    if (first > afterSign) addStyle(other, afterSign, first)
-    val last = indexOfLast { it.isDigit() } + 1
-    if (last < length) addStyle(other, last, length)
+    val start = if (first() == '−' || first() == '+') 1 else 0
+    return listOf(start until first, indexOfLast { it.isDigit() } + 1 until length).filter { !it.isEmpty() }
 }
 
 /** A large amount on one line. It gets smaller instead of being cut off, because a cut amount is a wrong amount. */

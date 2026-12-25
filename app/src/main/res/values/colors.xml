@@ -3,11 +3,11 @@
     <!-- Shown before Compose draws. The same as the background in ui/design/Color.kt. -->
     <color name="window_background">#EFF3F2</color>
     <!-- For the widget, which can't use ui/design/Color.kt. PaletteTest checks that they are the same. -->
-    <color name="widget_panel">#FFFFFF</color>
-    <color name="widget_quiet">#E3EAE8</color>
-    <color name="widget_ink">#10211F</color>
-    <color name="widget_muted">#50625E</color>
-    <color name="widget_primary">#0E5257</color>
-    <color name="widget_on_primary">#FFFFFF</color>
-    <color name="widget_danger">#A32A18</color>
+    <color name="widget_panel">#0C3B40</color>
+    <color name="widget_ink">#F3F9F7</color>
+    <color name="widget_muted">#A9C8C5</color>
+    <color name="widget_quiet">#2A565A</color>
+    <color name="widget_accent">#FFB938</color>
+    <color name="widget_on_accent">#0C3B40</color>
+    <color name="widget_danger">#FFB4A5</color>
 </resources>

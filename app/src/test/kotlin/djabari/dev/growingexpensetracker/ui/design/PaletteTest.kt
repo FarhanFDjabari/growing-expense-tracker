@@ -36,6 +36,7 @@ class PaletteTest {
                 put("hero", p.onHero to p.hero)
                 put("muted on hero", p.mutedOnHero to p.hero)
                 put("link on hero", p.accent to p.hero)
+                put("problem on hero", DarkPalette.danger.content to p.hero)
                 put("income on panel", p.income.content to p.panel)
                 put("danger on panel", p.danger.content to p.panel)
                 put("danger on background", p.danger.content to p.background)
@@ -65,10 +66,13 @@ class PaletteTest {
 
     private fun assertWidgetColors(palette: Palette) {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        fun color(id: Int) = Color(context.getColor(id))
+        assertTrue(contrast(color(R.color.widget_accent), color(R.color.widget_quiet)) >= 4.5f, "The text on the quiet button")
         mapOf(
-            R.color.widget_panel to palette.panel, R.color.widget_quiet to palette.quiet, R.color.widget_ink to palette.ink,
-            R.color.widget_muted to palette.mutedInk, R.color.widget_primary to palette.primary,
-            R.color.widget_on_primary to palette.onPrimary, R.color.widget_danger to palette.danger.content,
+            R.color.widget_panel to palette.hero, R.color.widget_ink to palette.onHero, R.color.widget_muted to palette.mutedOnHero,
+            R.color.widget_accent to palette.accent, R.color.widget_on_accent to palette.hero,
+            // The panel is dark in both modes, so a problem always has the color for dark.
+            R.color.widget_danger to DarkPalette.danger.content,
         ).forEach { (resource, color) -> assertEquals(color, Color(context.getColor(resource)), context.resources.getResourceName(resource)) }
     }
 }
