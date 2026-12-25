@@ -3,11 +3,15 @@ package dev.djabari.growingexpensetracker
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,8 +29,13 @@ class MainActivity : ComponentActivity() {
     /** The widget or the shortcut asked to add a transaction. */
     private var adding by mutableStateOf(false)
 
+    /** Whether the first screen is there. Until then the splash screen stays. */
+    private var ready = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_ExpenseTracker)
         super.onCreate(savedInstanceState)
+        keepSplashUntilReady()
         // The app's own background goes on behind the phone's buttons, so Android must not paint a strip there.
         // It does with the automatic style.
         val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -58,7 +67,24 @@ class MainActivity : ComponentActivity() {
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
                     ExpenseTracker(currentBook, store, currentInterface, app.interfaces, app.chat, app.vault, app.backup, app.payments, today, adding, { adding = false })
+                    SideEffect { ready = true }
                 }
+            }
+        }
+    }
+
+    /** It ends as soon as the data is loaded, also in the middle of its animation, so it never makes anyone wait. */
+    private fun keepSplashUntilReady() {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                return ready
+            }
+        })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                splash.animate().alpha(0f).setDuration(200).withEndAction(splash::remove)
             }
         }
     }

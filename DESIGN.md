@@ -110,6 +110,14 @@ What is left of one budget, as large as it fits. It has three layouts, chosen by
 
 The bar is drawn as a picture, because no widget view can show today on it. Android 12 and newer show the real layout in the widget list, with example texts. Older versions show a picture of it, which `WidgetPreviewTest` draws from the same layout. Draw it again after changing the layout.
 
+## Splash screen
+
+The icon grows: three ledger bars rise from the ground, then the tallest one sprouts. It is the app's idea in 0.7 seconds, on the same dark green as the icon and the net worth panel, in light and dark.
+
+- It never makes the user wait. It stays only until the data is loaded and then fades out, even if the animation isn't finished.
+- It hides the empty moment before the first screen, so the app never opens on a blank page.
+- Before Android 12 the icon stands still, because Android can't move it there.
+
 ## Tabs
 
 Inspired by the Claude app. The tabs are part of the screen, not a bar with its own color: solid icons without names, and one quiet pill that slides to the chosen tab. The finger can also slide along them. The name is the title at the top of the screen, and appears when a tab is held. A screen reader always gets it. If the AI gives two tabs the same icon, the names are shown, because the icons alone would say nothing.

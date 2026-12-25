@@ -75,12 +75,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
     val window = LocalActivity.current?.window
-    // The only screen that is dark in light mode, so the status bar needs light icons here.
+    // The only screen that is dark in light mode, so the status bar and the phone's buttons need light icons here.
     DisposableEffect(window) {
         val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        val before = bars?.isAppearanceLightStatusBars ?: false
+        val statusBefore = bars?.isAppearanceLightStatusBars ?: false
+        val buttonsBefore = bars?.isAppearanceLightNavigationBars ?: false
         bars?.isAppearanceLightStatusBars = false
-        onDispose { bars?.isAppearanceLightStatusBars = before }
+        bars?.isAppearanceLightNavigationBars = false
+        onDispose {
+            bars?.isAppearanceLightStatusBars = statusBefore
+            bars?.isAppearanceLightNavigationBars = buttonsBefore
+        }
     }
     Box(Modifier.fillMaxSize().background(palette.hero).safeDrawingPadding().padding(24.dp)) {
         Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())) {
