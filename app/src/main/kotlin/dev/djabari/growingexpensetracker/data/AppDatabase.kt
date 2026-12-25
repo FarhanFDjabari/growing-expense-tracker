@@ -106,7 +106,7 @@ data class ChatMessageRow(
     val entries: String?,
 )
 
-/** A payment found in a notification, until the user saves or dismisses it. Only on this device. Added in version 6. */
+/** A payment found in a notification, until the user saves or dismisses it, or for 3 days. Only on this device. Added in version 6. */
 @Entity(tableName = "found_payments")
 data class FoundPaymentRow(
     @PrimaryKey(autoGenerate = true) val id: Long,
@@ -136,6 +136,10 @@ interface PaymentDao {
 
     @Query("DELETE FROM found_payments WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /** Returns how many there were. */
+    @Query("DELETE FROM found_payments WHERE time < :time")
+    suspend fun deleteBefore(time: Long): Int
 }
 
 /** What became of a change the AI made. */

@@ -15,7 +15,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Payments found in notifications, waiting for the user. Only notifications of apps the user chose are read, and only
- * those with a payment in them are kept, until the user has saved or dismissed them. Nothing is ever sent anywhere.
+ * those with a payment in them are kept, until the user has saved or dismissed them, but for [KEEP_DAYS] days at most.
+ * Nothing is ever sent anywhere.
  */
 class PaymentInbox(
     database: AppDatabase,
@@ -61,6 +62,12 @@ class PaymentInbox(
         }
     }
 
+    /** Deletes what has waited too long. [now] is in milliseconds. */
+    suspend fun deleteOld(now: Long) = oneAtATime.withLock {
+        settled.removeAll { it.time < now - SAME_WITHIN }
+        if (dao.deleteBefore(now - KEEP_DAYS * DAY) > 0) waiting.value = dao.all()
+    }
+
     /** Saved or dismissed. Its text is deleted, too. */
     suspend fun settle(id: Long) = oneAtATime.withLock {
         settled += waiting.value.filter { it.id == id }
@@ -75,6 +82,10 @@ class PaymentInbox(
 
     companion object {
         const val STORE = "payments"
+
+        /** The text of a bank's notification is private, so a forgotten one doesn't stay. */
+        const val KEEP_DAYS = 3
+        private const val DAY = 24 * 60 * 60 * 1000L
         private const val APPS = "apps"
         private const val SOURCE = "source:"
         private const val SAME_WITHIN = 10 * 60 * 1000L

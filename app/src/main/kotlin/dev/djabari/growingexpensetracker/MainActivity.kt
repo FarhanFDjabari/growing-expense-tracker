@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 today = LocalDate.now()
                 store.addDueRepeats(today)
+                app.payments.deleteOld(System.currentTimeMillis())
             }
         }
         setContent {

@@ -50,7 +50,7 @@ fun PaymentSettingsScreen(payments: PaymentInbox, access: PaymentAccess, onBack:
     var search by rememberSaveable { mutableStateOf("") }
 
     BuiltInScreen(stringResource(R.string.payments_title), onBack) {
-        Text(stringResource(R.string.payments_text), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.payments_text, PaymentInbox.KEEP_DAYS), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
         if (!allowed) {
             Panel(stringResource(R.string.payments_allow)) {
                 Column(Modifier.padding(horizontal = Space.edge)) {
@@ -89,6 +89,10 @@ fun FoundPaymentsScreen(
     val money = remember(book.settings) { book.settings?.let(Money::of) } ?: return
     BuiltInScreen(stringResource(R.string.payments_found), onBack) {
         if (found.isEmpty()) EmptyText(stringResource(R.string.payments_none))
+        else Text(
+            stringResource(R.string.payments_kept, PaymentInbox.KEEP_DAYS), Modifier.padding(horizontal = 4.dp), palette.mutedInk,
+            style = MaterialTheme.typography.bodyMedium,
+        )
         found.forEach { payment ->
             key(payment.id) {
                 val draft = remember(payment, book) { TransactionDraft.of(payment, payments.sourceOf(payment.app), book, money, today) }

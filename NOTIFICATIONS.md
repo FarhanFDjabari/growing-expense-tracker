@@ -8,6 +8,7 @@ Status: built, 2026-12-25. Tested with made-up texts only. How the app fills in 
 2. When a chosen app shows a notification, the phone looks for a payment in its text. Android wakes the app for this, so it also works while the app is closed.
 3. A payment waits in the app. Every screen says how many there are.
 4. The user saves, edits or dismisses it. Its text is deleted at that moment.
+5. What still waits after 3 days is deleted, unsaved. This happens when the app is opened, and at most once an hour when any app shows a notification, so it also works while the app is closed. If the permission was taken back, it happens the next time the app is opened.
 
 The app sends nothing anywhere. The AI is not involved, even if it is connected. If backup is on in Android's own settings, a payment that still waits is part of that copy, like everything else in the app's database.
 

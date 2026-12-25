@@ -75,6 +75,21 @@ class PaymentInboxTest {
     }
 
     @Test
+    fun `a payment nobody checks is deleted after 3 days`() = runBlocking {
+        val inbox = inbox().apply { choose("com.gojek.gopay", true) }
+        val hour = 60 * minute
+        inbox.get(text)
+        inbox.get("Pembayaran Rp7.000 berhasil", time = 24 * hour)
+        inbox.deleteOld(72 * hour)
+        assertEquals(2, inbox.found.value.size)
+        inbox.deleteOld(72 * hour + 1)
+        assertEquals(listOf("7000"), inbox.found.value.map { it.amount })
+        // Also from the database, and without the app having been opened since.
+        inbox().deleteOld(96 * hour + 1)
+        assertTrue(inbox().apply { load() }.found.value.isEmpty())
+    }
+
+    @Test
     fun `nothing is read before there is a currency`() = runBlocking {
         settings = null
         val inbox = inbox().apply { choose("com.gojek.gopay", true) }

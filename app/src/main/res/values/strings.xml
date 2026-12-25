@@ -285,7 +285,7 @@
     <string name="left_no_destination">a transfer without a second account</string>
     <string name="more">More</string>
     <string name="payments_title">Payments from notifications</string>
-    <string name="payments_text">When your bank or wallet app shows a payment, this app can fill it in for you. It waits until you have checked and saved it.</string>
+    <string name="payments_text">When your bank or wallet app shows a payment, this app can fill it in for you. It waits for you to check and save it, and is deleted after %1$d days if you don\'t.</string>
     <string name="payments_row">Reads the notifications of the apps you choose, and fills in their payments for you to check.</string>
     <string name="payments_allow">Android has to allow it first</string>
     <string name="payments_allow_text">Android\'s permission covers every notification. This app only looks at the apps you choose next. It reads them on this phone, keeps only payments, and sends nothing anywhere.</string>
@@ -294,6 +294,7 @@
     <string name="payments_apps">Read the notifications of</string>
     <string name="payments_no_app">No app with this name</string>
     <string name="payments_found">Payments found</string>
+    <string name="payments_kept">Anything you don\'t save is deleted after %1$d days.</string>
     <string name="payments_none">Nothing is waiting.</string>
     <string name="set_up">Set up</string>
     <plurals name="payments_waiting">

@@ -19,8 +19,16 @@ import kotlinx.coroutines.launch
 
 /** Android calls this for every notification once the user has allowed it, also while the app is closed. */
 class PaymentListener : NotificationListenerService() {
+    private var cleaned = 0L
+
     override fun onNotificationPosted(shown: StatusBarNotification) {
         val app = application as ExpenseTrackerApp
+        // Any notification is a chance to delete old payments, because the app itself may stay closed for days.
+        val now = System.currentTimeMillis()
+        if (now - cleaned > HOUR) {
+            cleaned = now
+            app.scope.launch { app.payments.deleteOld(now) }
+        }
         // First, so the text of any other app is never even looked at.
         if (shown.packageName !in app.payments.apps.value) return
         val notification = shown.notification
@@ -38,6 +46,10 @@ class PaymentListener : NotificationListenerService() {
         val title = getCharSequence(Notification.EXTRA_TITLE)
         val text = getCharSequence(Notification.EXTRA_BIG_TEXT) ?: getCharSequence(Notification.EXTRA_TEXT)
         return listOfNotNull(title, text).joinToString("\n") { it.trim() }
+    }
+
+    private companion object {
+        const val HOUR = 60 * 60 * 1000L
     }
 }
 
