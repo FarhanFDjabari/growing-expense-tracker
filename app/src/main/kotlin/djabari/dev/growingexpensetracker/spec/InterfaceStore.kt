@@ -3,6 +3,8 @@ package djabari.dev.growingexpensetracker.spec
 import djabari.dev.growingexpensetracker.data.AppDatabase
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.InterfaceRow
+import djabari.dev.growingexpensetracker.data.LedgerStore
+import djabari.dev.growingexpensetracker.transfer.Import
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +41,19 @@ class InterfaceStore(database: AppDatabase) {
         val errors = spec.validate(book)
         if (errors.isEmpty()) write(SavedInterface(spec, current.value?.spec.takeIf { undoable }))
         return errors
+    }
+
+    /**
+     * Replaces the data in [store] and, together with it, the interface. The IDs in the current interface would point
+     * to the wrong items afterwards, so without a usable layout from the file it asks for them again.
+     */
+    suspend fun replaceWith(new: Import, store: LedgerStore) {
+        val fromFile = new.spec?.takeIf { it.validate(new.book).isEmpty() }
+        val spec = fromFile ?: current.value?.spec?.withoutItems()
+        store.replaceEverything(new.book) {
+            if (spec != null) dao.save(InterfaceRow(json = spec.toJson(), previousJson = null))
+        }
+        current.value = SavedInterface(spec)
     }
 
     /** Fills in an item the user picked. It belongs to the last change, so undo still goes back before that. */

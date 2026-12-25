@@ -80,7 +80,7 @@ class GeminiLiveTest {
 
     /** Offers of things the app can't do. Saying that something isn't possible is fine. */
     private fun Design.Done.inventsFeatures() =
-        spec == null && '?' in message && Regex("goal|remind|notif|export|report|saving", RegexOption.IGNORE_CASE).containsMatchIn(message)
+        spec == null && '?' in message && Regex("goal|remind|notif|report|saving", RegexOption.IGNORE_CASE).containsMatchIn(message)
 
     private fun describe(design: Design) = when (design) {
         is Design.Failed -> "FAILED ${design.reason}"

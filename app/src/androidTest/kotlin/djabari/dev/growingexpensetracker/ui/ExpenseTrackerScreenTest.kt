@@ -1,12 +1,14 @@
 package djabari.dev.growingexpensetracker.ui
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -57,6 +59,7 @@ import djabari.dev.growingexpensetracker.spec.ReadyLayout
 import djabari.dev.growingexpensetracker.spec.ScreenSpec
 import djabari.dev.growingexpensetracker.spec.TabIcon
 import djabari.dev.growingexpensetracker.spec.TabSpec
+import djabari.dev.growingexpensetracker.transfer.Csv
 import djabari.dev.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -68,6 +71,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -90,6 +94,7 @@ class ExpenseTrackerScreenTest {
     private val shown = mutableStateOf<String?>(null)
     private val book get() = store.book.value!!
     private val vault = FakeVault()
+    private val documents = FakeDocuments()
     private val answers = ArrayDeque<AiResult>()
     private val provider = object : AiProvider {
         override suspend fun generate(request: AiRequest) = answers.removeFirst()
@@ -119,7 +124,7 @@ class ExpenseTrackerScreenTest {
         screen.setContent {
             val book by store.book.collectAsState()
             val saved by interfaces.saved.collectAsState()
-            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, today) } }
+            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, today, documents) } }
         }
     }
 
@@ -416,9 +421,75 @@ class ExpenseTrackerScreenTest {
         answers += AiResult.Failure(AiFailure.INVALID_KEY)
         answer("Hello")
         say("Hi")
-        waitFor("AI settings")
+        waitFor("Try again")
         screen.onNodeWithText("Try again").performClick()
         waitFor("Hello")
+    }
+
+    private fun openSettings() {
+        screen.onNodeWithContentDescription("Change this app").performClick()
+        screen.onNodeWithContentDescription("Settings").performClick()
+    }
+
+    @Test
+    fun aFileFromAnotherAppReplacesEverythingAfterAWarning() {
+        start(ReadyLayout.BASIC) {
+            val bank = store.addSource("Old bank").id()
+            store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, today))
+        }
+        documents.toOpen = "Date,Amount,Account,Category\n03/04/2026,-5.00,Wallet,Food\n05/06/2026,20.00,Wallet,Salary\nsomeday,1.00,Wallet,Food"
+        openSettings()
+        screen.onNodeWithText("Import a file").performClick()
+        waitFor("Which date is right?")
+        screen.onNodeWithText("Next").performScrollTo().assertIsNotEnabled()
+        choose("Which date is right?", "03/04/2026 → Apr 3, 2026")
+        screen.onNodeWithText("Next").performScrollTo().performClick()
+        waitFor("1 line is left out")
+        screen.onNodeWithText("Line 4: no readable date").assertExists()
+        assertEquals(listOf("Old bank"), book.sourceNames.values.toList())
+        screen.onNodeWithText("Export it first").performScrollTo().performClick()
+        assertTrue("Old bank" in documents.saved!!.second)
+        screen.onNodeWithText("Delete and replace").performScrollTo().performClick()
+        waitFor("Spent this month")
+        assertEquals(listOf("Wallet"), book.sourceNames.values.toList())
+        assertEquals(listOf("2026-04-03", "2026-06-05"), book.ledger.transactions.map { it.date.toString() })
+    }
+
+    @Test
+    fun anExportIsRestoredOnANewPhone() {
+        val card = """{"version":1,"tabs":[{"screen":"home","icon":"home"},{"screen":"add","icon":"wallet"}],"screens":[
+            {"id":"home","title":"Mine","form":null,"components":[{"id":"n","type":"net_worth_card"}]},
+            {"id":"add","title":"Add","form":{"entity":"transaction"},"components":[{"id":"a","type":"amount_field"},{"id":"s","type":"source_field"}]}]}"""
+        documents.toOpen = Csv.write(
+            listOf(
+                listOf("record", "id", "name", "amount", "decimals", "count_loans", "notes"),
+                listOf("settings", "1", "USD", "", "2", "false", ""),
+                listOf("layout", "", "", "", "", "", card),
+                listOf("source", "4", "Bank", "12.50", "", "", ""),
+            ),
+        )
+        start(layout = null)
+        screen.onNodeWithText("Restore from a file").performClick()
+        waitFor("In this file")
+        screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
+        waitFor("$12.50")
+        assertEquals(setOf(4L), book.sourceNames.keys)
+        screen.onNode(hasText("Mine") and isSelectable()).assertIsDisplayed()
+    }
+}
+
+/** Opens [toOpen] and keeps what is saved. */
+private class FakeDocuments : Documents {
+    var toOpen = ""
+    var saved: Pair<String, String>? = null
+
+    @Composable
+    override fun opener(onRead: (ByteArray?) -> Unit) = { onRead(toOpen.toByteArray()) }
+
+    @Composable
+    override fun saver(content: () -> ByteArray, onSaved: (Boolean) -> Unit): (String) -> Unit = {
+        saved = it to Csv.decode(content())
+        onSaved(true)
     }
 }
 

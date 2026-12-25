@@ -29,11 +29,11 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - User brings their own AI API key (Gemini first)
 - One currency, chosen once
 - Ready-made layouts for using the app without an API key
+- CSV export of everything, and import of that file or of a table from another app
 
 **Raised on the call, not confirmed for the POC**
 
 - Comparing one month to another
-- CSV export
 
 ## Data model
 
@@ -89,6 +89,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 22. The currency is chosen once, before anything else, and can't be changed, because every stored amount depends on it.
 23. Marking a bill as paid from the bills list sets its date to that day, so it counts in the month and budget period it was paid in.
 24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Deleting that bill can skip it or end the subscription.
+25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes.
 
 Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
 

@@ -43,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import djabari.dev.growingexpensetracker.R
@@ -59,7 +62,7 @@ import kotlinx.coroutines.launch
 
 /** The very first screen. */
 @Composable
-fun WelcomeScreen(onStart: () -> Unit) {
+fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
     val window = LocalActivity.current?.window
     // The only screen that is dark in light mode, so the status bar needs light icons here.
     DisposableEffect(window) {
@@ -74,22 +77,27 @@ fun WelcomeScreen(onStart: () -> Unit) {
             Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(200.dp).offset(x = (-60).dp))
             Text(stringResource(R.string.welcome_title), color = palette.onHero, style = MaterialTheme.typography.displaySmall)
             Text(
-                stringResource(R.string.welcome_text), Modifier.padding(top = 12.dp, bottom = 88.dp),
+                stringResource(R.string.welcome_text), Modifier.padding(top = 12.dp, bottom = 136.dp),
                 color = palette.mutedOnHero, style = MaterialTheme.typography.bodyLarge,
             )
         }
-        Button(
-            onStart, Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(min = 56.dp),
-            shape = MaterialTheme.shapes.medium,
-            colors = ButtonDefaults.buttonColors(palette.accent, palette.hero),
-        ) { Text(stringResource(R.string.get_started), style = MaterialTheme.typography.titleMedium) }
+        Column(Modifier.align(Alignment.BottomCenter)) {
+            Button(
+                onStart, Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.buttonColors(palette.accent, palette.hero),
+            ) { Text(stringResource(R.string.get_started), style = MaterialTheme.typography.titleMedium) }
+            TextButton(onRestore, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.restore_from_file), color = palette.mutedOnHero)
+            }
+        }
     }
 }
 
 /** Asks for an API key. The app works without one, so it can always be skipped. */
 @Composable
-fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onBack: (() -> Unit)?) {
-    BuiltInScreen(stringResource(R.string.connect_title), onBack) {
+fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?) {
+    BuiltInScreen(stringResource(R.string.connect_title), onBack, onSettings) {
         Text(stringResource(R.string.connect_intro), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
         KeyForm(vault, onSaved = {})
         WhatIsSent()
@@ -97,8 +105,9 @@ fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onBack: (() -> Unit)?) {
     }
 }
 
+/** The user's data, and the AI. */
 @Composable
-fun AiSettings(vault: KeyVault, chat: AiChat, onBack: () -> Unit) {
+fun SettingsScreen(vault: KeyVault, chat: AiChat, onExport: () -> Unit, onImport: () -> Unit, exported: Boolean?, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val hasKey by vault.hasKey.collectAsState()
     val state by chat.state.collectAsState()
@@ -106,7 +115,22 @@ fun AiSettings(vault: KeyVault, chat: AiChat, onBack: () -> Unit) {
     var removing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
 
-    BuiltInScreen(stringResource(R.string.ai_settings), onBack) {
+    BuiltInScreen(stringResource(R.string.settings), onBack) {
+        Panel(stringResource(R.string.your_data)) {
+            Text(stringResource(R.string.your_data_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                TextButton(onExport) { Text(stringResource(R.string.export_button)) }
+                TextButton(onImport) { Text(stringResource(R.string.import_file)) }
+            }
+            if (exported != null) {
+                Text(
+                    stringResource(if (exported) R.string.export_done else R.string.export_failed),
+                    Modifier.padding(horizontal = Space.edge).semantics { liveRegion = LiveRegionMode.Polite },
+                    if (exported) palette.income.content else palette.danger.content,
+                )
+            }
+        }
+        SectionHeader(stringResource(R.string.ai_settings))
         if (hasKey && !replacing) {
             Panel(stringResource(R.string.key_saved)) {
                 Text(stringResource(R.string.key_stored), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
@@ -190,12 +214,15 @@ private fun Confirm(title: Int, text: Int, onDismiss: () -> Unit, onConfirm: () 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BuiltInScreen(title: String, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+internal fun BuiltInScreen(
+    title: String, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title, style = MaterialTheme.typography.headlineMedium) },
                 navigationIcon = { if (onBack != null) IconAction(R.drawable.ic_back, R.string.back, onBack) },
+                actions = { if (onSettings != null) IconAction(R.drawable.ic_settings, R.string.settings, onSettings) },
             )
         },
     ) { insets ->

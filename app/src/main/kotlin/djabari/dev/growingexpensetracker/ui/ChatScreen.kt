@@ -103,7 +103,7 @@ fun ChatScreen(
                 navigationIcon = { if (onBack != null) IconAction(R.drawable.ic_back, R.string.back, onBack) },
                 actions = {
                     IconAction(R.drawable.ic_layout, R.string.layout_button, onLayouts)
-                    IconAction(R.drawable.ic_settings, R.string.ai_settings, onSettings)
+                    IconAction(R.drawable.ic_settings, R.string.settings, onSettings)
                 },
             )
         },

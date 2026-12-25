@@ -46,7 +46,7 @@ First write plan: what you will add, change or remove now, using the catalog. Go
 # Choosing a result
 - interface: plan is not empty. Build exactly that now. Don't offer to build it, do it.
 - not_possible: plan is empty, because no part of the request can be met. Explain why in plain words and name the closest thing the app can do, if there is one. Recording, changing or deleting money data through the chat is not possible: point to the form or button that does it.
-- answer: the user asked something about the app, or the request is too vague to act on. A question about their own money ("How much...", "Did I...") is a request to see it: plan the component that shows it. Ask at most one clarifying question in a conversation, then build something simple. If they ask what the app can do, name the main things from the catalog. Never suggest something that isn't in the catalog: the app has no savings goals, reminders, notifications, reports, export or bank connection.
+- answer: the user asked something about the app, or the request is too vague to act on. A question about their own money ("How much...", "Did I...") is a request to see it: plan the component that shows it. Ask at most one clarifying question in a conversation, then build something simple. If they ask what the app can do, name the main things from the catalog. Never suggest something that isn't in the catalog: the app has no savings goals, reminders, notifications, reports or bank connection. It can export and import CSV files, but only under Settings, which the user opens at the top of this chat.
 spec is the complete interface for the result interface, and null otherwise.
 
 # Building an interface

@@ -66,6 +66,36 @@ class LedgerStore(private val database: AppDatabase) {
         }
     }
 
+    // ---------- Import ----------
+
+    /**
+     * Replaces everything with [new], whose ledger can only exist if every rule holds. [also] runs in the same
+     * database transaction, so the data and what belongs to it are replaced together or not at all.
+     */
+    suspend fun replaceEverything(new: Book, also: suspend () -> Unit) = withContext(NonCancellable + Dispatchers.Default) {
+        oneAtATime.withLock {
+            database.withWriteTransaction {
+                dao.deleteSettings()
+                dao.deleteTransactions()
+                dao.deleteBudgetPostCategories()
+                dao.deleteBudgetPosts()
+                dao.deleteCategories()
+                dao.deleteSources()
+                new.settings?.let { dao.insert(it.toRow()) }
+                new.ledger.sources.forEach { dao.insert(SourceRow(it.id, new.sourceNames.getValue(it.id), it.openingBalance)) }
+                new.ledger.categories.forEach { dao.insert(CategoryRow(it, new.categoryNames.getValue(it))) }
+                new.ledger.budgets.forEach { post ->
+                    dao.insert(post.toRow(new.budgetPostNames.getValue(post.id)))
+                    dao.insert(post.rule.mentioned.map { BudgetPostCategoryRow(post.id, it) })
+                }
+                dao.insertTransactions(new.ledger.transactions.map { it.toRow(new.details[it.id] ?: Details()) })
+                also()
+            }
+            // Read back, so what is shown is what was really saved.
+            current.value = readBook()
+        }
+    }
+
     // ---------- Sources ----------
 
     suspend fun addSource(name: String, openingBalance: Long = 0): SaveResult = change {
