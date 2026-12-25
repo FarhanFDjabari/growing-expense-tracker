@@ -204,11 +204,13 @@ private fun BudgetProgress(pace: BudgetPace, money: Money) {
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
             // How far the period has come. A bar that is shorter than that is within its limit so far.
             Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.today), Modifier.align(BiasAlignment.Horizontal(pace.elapsed * 2 - 1)),
-                    color = palette.mutedInk, style = MaterialTheme.typography.labelSmall,
-                )
-                Bar(pace.percent / 100f, color, Modifier.padding(vertical = 5.dp), marker = pace.elapsed)
+                if (pace.isRunning) {
+                    Text(
+                        stringResource(R.string.today), Modifier.align(BiasAlignment.Horizontal(pace.elapsed * 2 - 1)),
+                        color = palette.mutedInk, style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                Bar(pace.percent / 100f, color, Modifier.padding(vertical = 5.dp), marker = pace.elapsed.takeIf { pace.isRunning })
             }
             Text("${pace.percent}%", color = color, style = MaterialTheme.typography.labelLarge)
         }
@@ -218,7 +220,12 @@ private fun BudgetProgress(pace: BudgetPace, money: Money) {
                 stringResource(R.string.spent_of, money.short(pace.spent), money.short(pace.limit)), Modifier.weight(1f),
                 color = palette.mutedInk, style = small,
             )
-            Text(stringResource(R.string.until, pace.lastDay.formatted()), color = palette.mutedInk, style = small)
+            val dates = when {
+                pace.isRunning -> stringResource(R.string.until, pace.lastDay.formatted())
+                pace.hasEnded -> stringResource(R.string.ended, pace.lastDay.formatted())
+                else -> stringResource(R.string.starts_on, pace.period.start.formatted())
+            }
+            Text(dates, color = palette.mutedInk, style = small)
         }
         val perDay = pace.perDay(money.whole)
         if (perDay > 0) {

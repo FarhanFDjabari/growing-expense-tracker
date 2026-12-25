@@ -1,5 +1,7 @@
 package dev.djabari.growingexpensetracker.ui
 
+import calculation.BudgetCycle
+import calculation.BudgetPost
 import calculation.Change
 import calculation.DateRange
 import calculation.Direction
@@ -36,6 +38,20 @@ class BudgetPaceTest {
     fun `today is on the scale of the period`() {
         assertEquals(0.5f / 30, pace(1, 0).elapsed)
         assertEquals(29.5f / 30, pace(30, 0).elapsed)
+    }
+
+    @Test
+    fun `a budget with its own dates can be seen before and after them`() {
+        val trip = BudgetPost(1, 10_000, day(10), day(19), BudgetCycle.ONCE)
+        // Recorded before the budget was made.
+        val food = Transaction(1, 4_000, Direction.EXPENSE, 1, day(12))
+        val book = Book((Ledger.load(listOf(Source(1, 0)), emptyList(), listOf(trip), listOf(food)) as Change.Accepted).ledger)
+        val paces = listOf(5, 15, 25).map { book.budgetPace(1, day(it))!! }
+        assertEquals(listOf(6_000L, 6_000L, 6_000L), paces.map { it.left })
+        assertEquals(listOf(false, true, false), paces.map { it.isRunning })
+        assertEquals(listOf(false, false, true), paces.map { it.hasEnded })
+        assertEquals(listOf(10, 5, 0), paces.map { it.daysLeft })
+        assertEquals(listOf(600L, 1_200L, 0L), paces.map { it.perDay(100) })
     }
 
     @Test

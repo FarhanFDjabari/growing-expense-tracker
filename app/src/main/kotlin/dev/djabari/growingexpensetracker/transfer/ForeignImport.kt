@@ -1,6 +1,7 @@
 package dev.djabari.growingexpensetracker.transfer
 
 import calculation.BudgetPost
+import calculation.CategoryRule
 import calculation.Change
 import calculation.Direction
 import calculation.Kind
@@ -424,15 +425,32 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
         }
         addSeries(transactions.filter { it.id in repeating }, repeating, details, today)
         val posts = budgets.names.map { (id, name) ->
-            val first = transactions.filter { it.budgetPostId == id }.minOf { it.date }
-            BudgetPost(id, limits.getValue(name.lowercase()), first.withDayOfMonth(1))
+            val start = transactions.filter { it.budgetPostId == id }.minOf { it.date }.withDayOfMonth(1)
+            BudgetPost(id, limits.getValue(name.lowercase()), start, rule = ruleOf(id, start, transactions))
         }
+        val counting = posts.filter { it.rule != CategoryRule.Chosen }.map { it.id }.toSet()
+        transactions.replaceAll { if (it.budgetPostId in counting) it.copy(budgetPostId = null) else it }
         val change = Ledger.load(sources.ids.map { Source(it, balances[it] ?: 0) }, categories.ids, posts, transactions)
         // Everything the Ledger checks was checked above.
         val ledger = (change as? Change.Accepted)?.ledger ?: error("Converted rows were refused: $change")
         return ForeignResult(
             Book(ledger, sources.names, categories.names, budgets.names, details, settings), leftOut, balances.mapKeys { sources.names.getValue(it.key) },
         )
+    }
+
+    /**
+     * The file only says which expenses are in a budget. If they are all there are, or all of some categories, the budget
+     * can go on counting new ones by itself. Otherwise someone picked them, and only they are counted.
+     */
+    private fun ruleOf(budget: Long, start: LocalDate, transactions: List<Transaction>): CategoryRule {
+        val expenses = transactions.filter { it.direction == Direction.EXPENSE && it.kind != Kind.CORRECTION && it.date >= start }
+        val (own, others) = expenses.partition { it.budgetPostId == budget }
+        val categories = own.map { it.categoryId }.toSet()
+        return when {
+            others.isEmpty() -> CategoryRule.Every
+            null in categories || others.any { it.categoryId in categories } -> CategoryRule.Chosen
+            else -> CategoryRule.Only(categories.filterNotNull().toSet())
+        }
     }
 
     /** A line that is about what is in an account, or could be. */

@@ -1,10 +1,10 @@
-// Class Grouping_ByCategory
-// Dafny class Grouping_ByCategory compiled into Java
+// Class Rule_Chosen
+// Dafny class Rule_Chosen compiled into Java
 package LedgerModel;
 
 @SuppressWarnings({"unchecked", "deprecation"})
-public class Grouping_ByCategory extends Grouping {
-  public Grouping_ByCategory () {
+public class Rule_Chosen extends Rule {
+  public Rule_Chosen () {
     super();
   }
 
@@ -13,20 +13,20 @@ public class Grouping_ByCategory extends Grouping {
     if (this == other) return true;
     if (other == null) return false;
     if (getClass() != other.getClass()) return false;
-    Grouping_ByCategory o = (Grouping_ByCategory)other;
+    Rule_Chosen o = (Rule_Chosen)other;
     return true;
   }
   @Override
   public int hashCode() {
     long hash = 5381;
-    hash = ((hash << 5) + hash) + 0;
+    hash = ((hash << 5) + hash) + 3;
     return (int)hash;
   }
 
   @Override
   public String toString() {
     StringBuilder s = new StringBuilder();
-    s.append("LedgerModel.Grouping.ByCategory");
+    s.append("LedgerModel.Rule.Chosen");
     return s.toString();
   }
 }

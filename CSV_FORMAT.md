@@ -43,7 +43,7 @@ Lines without a readable date or amount are listed with their line number before
 - A bill without a due date is due on its own date.
 - A file has a line for each time something was paid. Lines with the same direction, source, category and notes are one series, and only its last line gets the schedule.
 - A series that should have come back before today has ended. Going on with it would add transactions the file doesn't have.
-- A budget starts in the month of its first expense, counts by month and accepts every category. All of that can be changed in the app.
+- A budget starts in the month of its first expense and counts by month. If the file puts every expense of some categories in it, it counts those categories, and new expenses with them, on its own. If it only has some of them, it counts just the ones in the file and those the user picks later. All of that can be changed in the app.
 
 ### How balances are read
 

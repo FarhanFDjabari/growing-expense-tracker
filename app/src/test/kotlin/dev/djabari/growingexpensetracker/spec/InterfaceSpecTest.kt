@@ -133,8 +133,6 @@ class InterfaceSpecTest {
         wrong(withForm("""$amount,$source,{"id":"x","type":"name_field"}"""), "has no name_field")
         wrong(withForm("""$amount,$source,{"id":"x","type":"amount_field"}"""), "amount_field more than once")
         wrong(withForm("""{"id":"x","type":"name_field"}""", """{"entity":"category","kind":"lent"}"""), "can't have a direction or kind")
-        // 8
-        wrong(withForm("""$amount,$source,{"id":"x","type":"budget_field"}"""), "needs category_field")
         // 9
         wrong(withForm("$amount,$source", """{"entity":"transaction","direction":"transfer"}"""), "needs destination_field")
         wrong(withForm("$amount,$source", """{"entity":"transaction","kind":"subscription"}"""), "needs due_date_field")
@@ -157,7 +155,7 @@ class InterfaceSpecTest {
         assertEquals(emptyList(), spec("""{"id":"a","type":"budget_card","budget":"budget_7"}""").validate(book))
         // 14
         wrong(spec(card).let { it.copy(tabs = it.tabs.take(1), screens = it.screens.take(1)) }, "can't record anything")
-        // 15
+        // 8
         wrong(spec("""{"id":"a","type":"section_header","label":"Data"}"""), "ends with the section_header 'a'")
         wrong(withForm("""$amount,$source,{"id":"x","type":"section_header","label":"More"}"""), "ends with the section_header 'x'")
     }

@@ -48,7 +48,7 @@ data class BudgetPostRow(
     val rule: RuleType,
 )
 
-enum class RuleType { EVERY, ONLY, EXCEPT }
+enum class RuleType { EVERY, ONLY, EXCEPT, CHOSEN }
 
 /** A category named by a budget post's ONLY or EXCEPT rule. */
 @Entity(tableName = "budget_post_categories", primaryKeys = ["budgetPostId", "categoryId"])
@@ -241,9 +241,17 @@ interface LedgerDao {
 /**
  * On newer phones a currency such as IDR was stored without decimals, so cents couldn't be recorded. Every amount
  * keeps its value: 45000 becomes 45000.00.
+ *
+ * Budgets now count by category on their own. An expense is only assigned to a budget that counts chosen ones, and
+ * no budget did that before.
  */
-class AddDecimals : AutoMigrationSpec {
+class ToVersion7 : AutoMigrationSpec {
     override suspend fun onPostMigrate(connection: SQLiteConnection) {
+        connection.execSQL("UPDATE transactions SET budgetPostId = NULL")
+        addDecimals(connection)
+    }
+
+    private suspend fun addDecimals(connection: SQLiteConnection) {
         val amounts = listOf("sources" to "openingBalance", "budget_posts" to "spendingLimit", "transactions" to "amount")
         suspend fun exists(query: String) = connection.prepare("SELECT EXISTS ($query)").use { it.step() && it.getLong(0) == 1L }
         if (!exists("SELECT 1 FROM settings WHERE decimals = 0")) return
@@ -262,7 +270,7 @@ class AddDecimals : AutoMigrationSpec {
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
-        AutoMigration(from = 6, to = 7, spec = AddDecimals::class),
+        AutoMigration(from = 6, to = 7, spec = ToVersion7::class),
     ],
     entities = [
         SourceRow::class,

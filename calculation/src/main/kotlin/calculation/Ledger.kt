@@ -66,15 +66,11 @@ public class Ledger private constructor(
         includeLoans: Boolean = false,
     ): Map<Long?, Long> = grouped(direction, range, includeLoans) { it.categoryId }
 
-    /** Spending per budget post. The null key is unassigned. Adds up to [total]. */
-    public fun spendingByBudget(range: DateRange? = null, includeLoans: Boolean = false): Map<Long?, Long> =
-        grouped(Direction.EXPENSE, range, includeLoans) { it.budgetPostId }
-
-    /** [period] normally comes from [BudgetPost.periodOn]. */
-    public fun budgetSpent(postId: Long, period: DateRange, includeLoans: Boolean = false): Long =
-        dated(period)
-            .filter { it.budgetPostId == postId }
-            .sumExact { it.countedAs(Direction.EXPENSE, includeLoans) }
+    /** Everything in [period] that the post takes, also what was recorded before the post was made. [period] normally comes from [BudgetPost.periodOn]. */
+    public fun budgetSpent(postId: Long, period: DateRange, includeLoans: Boolean = false): Long {
+        val post = budgets.find { it.id == postId } ?: return 0
+        return dated(period).filter(post::takes).sumExact { it.countedAs(Direction.EXPENSE, includeLoans) }
+    }
 
     /** What is still owed on a lent or borrowed transaction. */
     public fun outstanding(loanId: Long): Long {
@@ -136,13 +132,11 @@ public class Ledger private constructor(
         return accept(budgets = budgets + post)
     }
 
-    /** Replaces the post with the same id. Its rule must still accept every expense assigned to it. */
+    /** Replaces the post with the same id. While expenses are chosen for it, it has to go on counting chosen ones. */
     public fun updateBudget(post: BudgetPost): Change {
         if (budgets.none { it.id == post.id }) return refuse(NOT_FOUND)
         problemWith(post)?.let { return refuse(it) }
-        if (transactions.any { it.budgetPostId == post.id && !post.rule.accepts(it.categoryId) }) {
-            return refuse(CATEGORY_NOT_ACCEPTED)
-        }
+        if (post.rule != CategoryRule.Chosen && transactions.any { it.budgetPostId == post.id }) return refuse(BUDGET_NOT_CHOSEN)
         return accept(budgets = budgets.map { if (it.id == post.id) post else it })
     }
 
@@ -153,7 +147,8 @@ public class Ledger private constructor(
     }
 
     private fun problemWith(post: BudgetPost): Refusal? = when {
-        post.limit <= 0 || (post.end != null && post.end < post.start) -> INVALID_FIELDS
+        post.limit <= 0 || (post.end != null && post.end < post.start) ||
+            (post.cycle == BudgetCycle.ONCE && post.end == null) -> INVALID_FIELDS
         post.limit > MAX_AMOUNT -> AMOUNT_TOO_LARGE
         !categories.containsAll(post.rule.mentioned) -> UNKNOWN_CATEGORY
         else -> null
@@ -191,7 +186,7 @@ public class Ledger private constructor(
         if (t.categoryId != null && t.categoryId !in categories) return UNKNOWN_CATEGORY
         if (t.budgetPostId != null) {
             val post = budgets.find { it.id == t.budgetPostId } ?: return UNKNOWN_BUDGET
-            if (!post.rule.accepts(t.categoryId)) return CATEGORY_NOT_ACCEPTED
+            if (post.rule != CategoryRule.Chosen) return BUDGET_NOT_CHOSEN
         }
         if (t.loanId != null) {
             val loan = others.find { it.id == t.loanId } ?: return INVALID_LOAN_LINK

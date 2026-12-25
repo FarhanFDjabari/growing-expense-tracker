@@ -2,6 +2,7 @@ package dev.djabari.growingexpensetracker.data
 
 import androidx.room3.withWriteTransaction
 import calculation.BudgetPost
+import calculation.CategoryRule
 import calculation.Change
 import calculation.Kind
 import calculation.Ledger
@@ -160,7 +161,9 @@ class LedgerStore(private val database: AppDatabase) {
         id
     }
 
+    /** If the post now counts by category, no expense stays assigned to it. */
     suspend fun updateBudgetPost(name: String, post: BudgetPost): SaveResult = change {
+        if (post.rule != CategoryRule.Chosen) unassign(post.id)
         apply(ledger.updateBudget(post))
         dao.update(post.toRow(name))
         dao.deleteBudgetPostCategories(post.id)
@@ -174,15 +177,16 @@ class LedgerStore(private val database: AppDatabase) {
      * a post in use is refused.
      */
     suspend fun deleteBudgetPost(id: Long, moveTransactions: Boolean = false): SaveResult = change {
-        if (moveTransactions) {
-            ledger.transactions.filter { it.budgetPostId == id }.forEach { save(it.copy(budgetPostId = null)) }
-        }
+        if (moveTransactions) unassign(id)
         apply(ledger.deleteBudget(id))
         dao.deleteBudgetPost(id)
         dao.deleteBudgetPostCategories(id)
         book = book.copy(budgetPostNames = book.budgetPostNames - id)
         id
     }
+
+    private suspend fun Edit.unassign(post: Long) =
+        ledger.transactions.filter { it.budgetPostId == post }.forEach { save(it.copy(budgetPostId = null)) }
 
     // ---------- Transactions ----------
 

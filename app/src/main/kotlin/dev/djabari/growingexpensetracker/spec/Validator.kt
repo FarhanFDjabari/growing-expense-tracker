@@ -36,7 +36,7 @@ fun InterfaceSpec.validate(book: Book): List<String> = buildList {
         add("The interface needs a form screen for a transaction, opened by an action_button or a tab. Otherwise the user can't record anything")
     }
 
-    // 15. A heading without anything below it looks broken
+    // 8. A heading without anything below it looks broken
     screens.filter { it.components.lastOrNull()?.type == ComponentType.SECTION_HEADER }.forEach {
         add("Screen '${it.id}' ends with the section_header '${it.components.last().id}'. Put what it is about below it, or leave it out")
     }
@@ -110,11 +110,6 @@ private fun problemsWithForm(screen: ScreenSpec, form: FormSpec): List<String> =
     types.filter { it.isField }.repeated().forEach { add("$name has ${it.name.lowercase()} more than once") }
     ComponentType.entries.filter { it.mustBeShown && form.entity in it.fieldOf && it !in types }.forEach {
         add("$name must show ${it.name.lowercase()}")
-    }
-
-    // 8. Budget posts accept transactions by category
-    if (ComponentType.BUDGET_FIELD in types && ComponentType.CATEGORY_FIELD !in types) {
-        add("$name has budget_field, so it needs category_field")
     }
 
     if (form.entity != Entity.TRANSACTION) {

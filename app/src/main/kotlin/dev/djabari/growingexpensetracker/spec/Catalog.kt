@@ -57,7 +57,8 @@ enum class ComponentType(
         setOf(LABEL, PERIOD, DIRECTION, OPENS),
     ),
     BUDGET_CARD(
-        "One budget or all of them: the limit, the amount spent this period and a progress bar. Use when " +
+        "One budget or all of them: the limit, the amount spent this period and a progress bar. A budget counts every " +
+            "expense in its period that fits its categories, also ones recorded earlier. Use when " +
             "the user wants to control spending or know what they can still spend. Without a budget: all.",
         setOf(LABEL, BUDGET, OPENS),
     ),
@@ -112,7 +113,8 @@ enum class ComponentType(
     ),
     KIND_FIELD("Normal, bill, subscription, repeating, a loan or a balance correction. Hidden: normal.", fieldOf = setOf(Entity.TRANSACTION)),
     BUDGET_FIELD(
-        "The budget an expense counts toward. Needs category_field. Hidden: unassigned.",
+        "Chooses a budget that only counts expenses the user picks for it. Most budgets count by category on their own, " +
+            "so leave this out unless the user wants to pick expenses for a budget. The app hides it if there is no such budget.",
         fieldOf = setOf(Entity.TRANSACTION),
     ),
     DESTINATION_FIELD("The source a transfer goes to.", fieldOf = setOf(Entity.TRANSACTION)),
@@ -124,9 +126,9 @@ enum class ComponentType(
     NAME_FIELD("The name.", fieldOf = setOf(Entity.SOURCE, Entity.CATEGORY, Entity.BUDGET), mustBeShown = true),
     STARTING_BALANCE_FIELD("The balance to start from. Hidden: 0.", fieldOf = setOf(Entity.SOURCE)),
     SPENDING_LIMIT_FIELD("The most to spend each period.", fieldOf = setOf(Entity.BUDGET), mustBeShown = true),
-    BUDGET_PERIOD_FIELD("Whether the budget starts again every month or year.", fieldOf = setOf(Entity.BUDGET), mustBeShown = true),
-    DATE_RANGE_FIELD("When the budget starts and ends. Hidden: from today, no end.", fieldOf = setOf(Entity.BUDGET)),
-    CATEGORY_RULES_FIELD("Which categories the budget accepts. Hidden: all.", fieldOf = setOf(Entity.BUDGET)),
+    BUDGET_PERIOD_FIELD("Whether the budget starts again every month or year, or has a start and end date of its own, such as for a holiday.", fieldOf = setOf(Entity.BUDGET), mustBeShown = true),
+    DATE_RANGE_FIELD("When the budget starts and ends. Hidden: from the first day of this month or year, no end. The app shows it for a budget with dates of its own.", fieldOf = setOf(Entity.BUDGET)),
+    CATEGORY_RULES_FIELD("Which expenses the budget counts: all, some categories, all but some, or only ones the user picks. Hidden: all.", fieldOf = setOf(Entity.BUDGET)),
     ;
 
     val isField: Boolean get() = fieldOf.isNotEmpty()

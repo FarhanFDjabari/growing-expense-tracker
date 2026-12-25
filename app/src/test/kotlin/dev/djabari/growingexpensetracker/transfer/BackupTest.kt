@@ -66,9 +66,10 @@ class BackupTest {
         val cash = store.addSource("Cash, \"small\"", -250).id()
         val food = store.addCategory("Food\nand drinks").id()
         val other = store.addCategory("'quoted").id()
-        val post = store.addBudgetPost("-Life-", BudgetPost(0, 50_000, day, day.plusYears(1), BudgetCycle.YEARLY, CategoryRule.Except(setOf(other)))).id()
+        store.addBudgetPost("-Life-", BudgetPost(0, 50_000, day, day.plusYears(1), BudgetCycle.YEARLY, CategoryRule.Except(setOf(other))))
+        val picked = store.addBudgetPost("Trip", BudgetPost(0, 9, day, day.plusDays(5), BudgetCycle.ONCE, CategoryRule.Chosen)).id()
         store.addBudgetPost("Only", BudgetPost(0, 5, day, rule = CategoryRule.Only(setOf(food, other))))
-        store.addTransaction(Transaction(0, 1_299, Direction.EXPENSE, bank, day, categoryId = food, budgetPostId = post), Details(notes = "+1; \"a\", b\r\nc"))
+        store.addTransaction(Transaction(0, 1_299, Direction.EXPENSE, bank, day, categoryId = food, budgetPostId = picked), Details(notes = "+1; \"a\", b\r\nc"))
         store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, day, toSourceId = cash))
         val loan = store.addTransaction(Transaction(0, 300, Direction.EXPENSE, cash, day, Kind.LENT), Details(person = "@Sam")).id()
         store.addTransaction(Transaction(0, 100, Direction.INCOME, cash, day, Kind.REPAYMENT, loanId = loan))
@@ -168,6 +169,16 @@ class BackupTest {
         assertEquals(BackupResult.Problem.MISSING_SETTINGS, (read(Csv.write(good.filter { it[0] != "settings" })) as BackupResult.Broken).problem)
         assertFalse(Backup.isBackup(Csv.read("date,amount\n1,2")!!))
         assertNotEquals(0, good.size)
+    }
+
+    /** Files from before budgets counted by category. */
+    @Test
+    fun `an expense in an older file isn't assigned to a budget that counts by itself`() {
+        val file = "record,id,name,date,amount,direction,kind,paid,source_id,budget_id,cycle,rule,decimals,count_loans\nsettings,1,USD,,,,,,,,,,2,false\n" +
+            "source,1,Bank,,0,,,,,,,,,\nbudget,3,Life,2026-12-01,50,,,,,,monthly,every,,\ntransaction,1,,2026-12-05,12.5,expense,default,true,1,3,,,,"
+        val ledger = assertIs<BackupResult.Ready>(Backup.read(Csv.read(file)!!)).import.book.ledger
+        assertEquals(null, ledger.transactions.single().budgetPostId)
+        assertEquals(1_250, ledger.budgetSpent(3, ledger.budgets.single().periodOn(LocalDate.parse("2026-12-05"))!!))
     }
 
     @Test

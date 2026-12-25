@@ -1,5 +1,7 @@
 package dev.djabari.growingexpensetracker.data
 
+import calculation.BudgetPost
+import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
@@ -23,11 +25,8 @@ data class Book(
     /** The source of the newest transaction the user entered. Without any, the only source, or null if there are several. */
     fun usualSource(): Long? = enteredNewestFirst.firstOrNull()?.sourceId ?: ledger.sources.singleOrNull()?.id
 
-    /** The budget post last used with this category, if it still accepts it and is active [today]. */
-    fun usualBudget(categoryId: Long, today: LocalDate): Long? {
-        val last = enteredNewestFirst.find { it.categoryId == categoryId && it.direction == Direction.EXPENSE }?.budgetPostId
-        return ledger.budgets.find { it.id == last && it.rule.accepts(categoryId) && it.periodOn(today) != null }?.id
-    }
+    /** Budgets the user fills by choosing them for an expense. All others count by category on their own. */
+    val chosenBudgets: List<BudgetPost> get() = ledger.budgets.filter { it.rule == CategoryRule.Chosen }
 
     /** Categories of the last 100 transactions in this direction, the most used first. */
     fun categoriesByUse(direction: Direction): List<Long> = enteredNewestFirst.filter { it.direction == direction }

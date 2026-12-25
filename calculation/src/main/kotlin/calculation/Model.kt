@@ -51,8 +51,8 @@ public enum class Refusal {
     UNKNOWN_SOURCE,
     UNKNOWN_CATEGORY,
     UNKNOWN_BUDGET,
-    /** The budget post doesn't accept the category of an expense assigned to it. */
-    CATEGORY_NOT_ACCEPTED,
+    /** An expense is assigned to a budget post that counts by category on its own. */
+    BUDGET_NOT_CHOSEN,
     /** The repaid loan is missing, is not a loan, or runs the wrong way. */
     INVALID_LOAN_LINK,
     /** Repayments would add up to more than the loan. */

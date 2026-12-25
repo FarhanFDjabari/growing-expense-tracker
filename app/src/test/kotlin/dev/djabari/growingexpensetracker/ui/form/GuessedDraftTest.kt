@@ -28,7 +28,7 @@ class GuessedDraftTest {
                 listOf(Source(1, 0), Source(2, 0), Source(3, 0)), listOf(1, 2, 3),
                 listOf(BudgetPost(1, 100, today.minusMonths(2))),
                 listOf(
-                    Transaction(1, 5, Direction.EXPENSE, 1, today, categoryId = 2, budgetPostId = 1),
+                    Transaction(1, 5, Direction.EXPENSE, 1, today, categoryId = 2),
                     Transaction(2, 5, Direction.EXPENSE, 2, today, categoryId = 1),
                 ),
             ) as Change.Accepted
@@ -66,10 +66,9 @@ class GuessedDraftTest {
     }
 
     @Test
-    fun `the same words as before get the same category and budget`() {
+    fun `the same words as before get the same category`() {
         val ride = draft(expense(categories = listOf("Makan"), notes = "gojek"))
         assertEquals(2, ride.categoryId)
-        assertEquals(1, ride.budgetPostId)
     }
 
     @Test

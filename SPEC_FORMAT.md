@@ -120,10 +120,10 @@ Defaults for hidden fields:
 | Direction | The form's `direction`, otherwise `expense` |
 | Kind | The form's `kind`, otherwise `default` |
 | Category | Uncategorized |
-| Budget post | Unassigned |
+| Budget post | None picked. Most budgets count by category on their own |
 | Notes | Empty |
 | Starting balance | 0 |
-| Budget dates | Starts today, no end date |
+| Budget dates | From the first day of this month or year, no end date |
 | Budget category rules | Accepts every category |
 
 ## What the app does by itself
@@ -137,6 +137,8 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Tapping a transaction, bill or loan opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
 - `source_list`, `category_list`, `budget_card` for all posts, `bill_list` and `loan_summary` have a button that opens the built-in form to add an item, unless `opens` says otherwise.
 - Pickers can create a new item. A beginner can add their first source from the expense form.
+- Shows `budget_field` only if there is a budget that counts expenses the user picks. Every other budget counts by category on its own.
+- Shows the dates of a budget if it has dates of its own instead of a month or year, even if the form leaves out `date_range_field`.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
 - Bills can be marked as paid from `bill_list`.
 - If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app treats that parameter as `ask_user` again.
@@ -152,7 +154,7 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 5. Each component has only the parameters its type allows, and all the ones it requires.
 6. Normal screens have display and structure components. Forms have fields and `section_header` only.
 7. A form has only its entity's fields, no field twice, and every field that must be shown.
-8. `budget_field` needs `category_field`, because budget posts accept transactions by category.
+8. A screen doesn't end with a `section_header`, because a heading with nothing below it looks broken. A saved interface that still has one is repaired when it is loaded: on a settings screen `data_tools` takes its place, and any other screen that is empty without it goes away.
 9. A form with a fixed `direction` or `kind` shows the field it needs:
    - `transfer`: `destination_field`
    - `upcoming` or `subscription`: `due_date_field`
@@ -165,7 +167,6 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
 14. At least one form saves a transaction. Otherwise nothing could be recorded.
-15. A screen doesn't end with a `section_header`, because a heading with nothing below it looks broken. A saved interface that still has one is repaired when it is loaded: on a settings screen `data_tools` takes its place, and any other screen that is empty without it goes away.
 
 If a response fails, the app sends the errors back to the AI once. If the second response also fails, the current interface stays and the chat says the change didn't work.
 
@@ -212,7 +213,7 @@ If a response fails, the app sends the errors back to the AI once. If the second
 
 ### 2. The same user, later
 
-> I made a Life budget. Show how much is left, let me choose a budget when I add an expense, and give me a place to search my history.
+> I made a Life budget and one for our wedding. Show how much is left of Life, let me pick what belongs to the wedding when I add an expense, and give me a place to search my history.
 
 The existing components keep their IDs and order. The AI adds a budget card, a field and a tab.
 

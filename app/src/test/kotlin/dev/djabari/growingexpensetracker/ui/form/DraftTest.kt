@@ -1,8 +1,10 @@
 package dev.djabari.growingexpensetracker.ui.form
 
+import calculation.BudgetCycle
 import calculation.BudgetPost
 import calculation.CategoryRule
 import calculation.Change
+import calculation.DateRange
 import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
@@ -29,13 +31,13 @@ class DraftTest {
     private val money = Money(Settings("USD", 2), Locale.US)
     private val monthly = Repeat.startingOn(day, RepeatEvery.MONTH)
 
-    /** Sources 1 and 2, categories 1 and 2, post 1 only takes category 1. */
+    /** Sources 1 and 2, categories 1 and 2, post 1 counts category 1, post 2 what the user picks. */
     private val book = Book(
         ledger = (
             Ledger.load(
                 listOf(Source(1, 0), Source(2, 0)),
                 listOf(1, 2),
-                listOf(BudgetPost(1, 100, day, rule = CategoryRule.Only(setOf(1))), BudgetPost(2, 100, day)),
+                listOf(BudgetPost(1, 100, day, rule = CategoryRule.Only(setOf(1))), BudgetPost(2, 100, day, rule = CategoryRule.Chosen)),
                 listOf(
                     Transaction(1, 100_000, Direction.EXPENSE, 1, day, Kind.LENT),
                     Transaction(2, 100_000, Direction.INCOME, 1, day, Kind.BORROWED),
@@ -75,7 +77,7 @@ class DraftTest {
     fun `a balance correction goes up or down, without a category or budget`() {
         val expense = TransactionDraft.startingWith(book, day).copy(amount = "5", categoryId = 1, budgetPostId = 1)
         val correction = expense.withKind(Kind.CORRECTION, book)
-        val shown = correction.visible(listOf(Field.AMOUNT, Field.KIND, Field.CATEGORY, Field.BUDGET).map { FormItem.Input(it) })
+        val shown = correction.visible(listOf(Field.AMOUNT, Field.KIND, Field.CATEGORY, Field.BUDGET).map { FormItem.Input(it) }, book)
         assertEquals(listOf(Field.AMOUNT, Field.KIND, Field.DIRECTION), shown.map { (it as FormItem.Input).field })
         val (transaction, _) = correction.withDirection(Direction.INCOME).ready()
         assertEquals(Kind.CORRECTION, transaction.kind)
@@ -88,29 +90,32 @@ class DraftTest {
     }
 
     @Test
-    fun `a category brings the budget post last used with it`() {
-        val used = book.copy(
-            ledger = (
-                Ledger.load(
-                    book.ledger.sources, book.ledger.categories,
-                    listOf(BudgetPost(1, 100, day, rule = CategoryRule.Only(setOf(1))), BudgetPost(2, 100, day, end = day)),
-                    listOf(
-                        Transaction(1, 5, Direction.EXPENSE, 1, day, categoryId = 1, budgetPostId = 1),
-                        Transaction(2, 5, Direction.EXPENSE, 1, day, categoryId = 2, budgetPostId = 2),
-                    ),
-                ) as Change.Accepted
-                ).ledger,
-            details = emptyMap(),
-        )
-        val draft = TransactionDraft.startingWith(used, day)
-        assertEquals(1, draft.withCategoryAndUsualBudget(1, used, day).budgetPostId)
-        assertEquals(2, draft.withCategoryAndUsualBudget(2, used, day).budgetPostId)
-        // Post 2 has ended by then.
-        assertNull(draft.withCategoryAndUsualBudget(2, used, day.plusDays(1)).budgetPostId)
-        // The user's own choice stays, as long as it fits.
-        assertEquals(2, draft.copy(budgetPostId = 2).withCategoryAndUsualBudget(1, used, day).budgetPostId)
-        assertNull(draft.withCategoryAndUsualBudget(null, used, day).budgetPostId)
-        assertEquals(listOf(1L, 2L), used.categoriesByUse(Direction.EXPENSE).sorted())
+    fun `a budget is only asked for if there is one to pick`() {
+        val listed = listOf(FormItem.Input(Field.AMOUNT), FormItem.Input(Field.BUDGET))
+        assertEquals(listed, TransactionDraft(day).visible(listed, book))
+        val automatic = (Ledger.load(emptyList(), emptyList(), listOf(BudgetPost(1, 100, day)), emptyList()) as Change.Accepted).ledger
+        assertEquals(listed.take(1), TransactionDraft(day).visible(listed, Book(automatic)))
+    }
+
+    @Test
+    fun `a new budget starts with its month or year, and one with its own dates needs an end`() {
+        val new = BudgetDraft.startingWith(day).copy(name = "Trip", limit = "5")
+        fun start(draft: BudgetDraft) = draft.start.toString()
+        assertEquals("2027-01-01", start(new))
+        val march = LocalDate.parse("2027-03-15")
+        assertEquals("2027-01-01", start(new.withCycle(BudgetCycle.YEARLY, march)))
+        assertEquals("2027-03-01", start(new.withCycle(BudgetCycle.YEARLY, march).withCycle(BudgetCycle.MONTHLY, march)))
+        val once = new.withCycle(BudgetCycle.ONCE, march)
+        assertEquals("2027-03-15", start(once))
+        // What the user chose stays.
+        assertEquals("2027-02-02", start(new.copy(start = LocalDate.parse("2027-02-02"), startChosen = true).withCycle(BudgetCycle.YEARLY, march)))
+        assertEquals(setOf(Field.DATE_RANGE), assertIs<Built.Incomplete>(once.build(money)).fields)
+        val post = assertIs<Built.Ready<Pair<String, BudgetPost>>>(once.copy(end = march.plusDays(9)).build(money)).item.second
+        assertEquals(DateRange(march, march.plusDays(10)), post.periodOn(march))
+        // A form without dates still shows them for this budget.
+        val short = listOf(Field.NAME, Field.BUDGET_PERIOD, Field.CATEGORY_RULES).map { FormItem.Input(it) }
+        assertEquals(short, new.visible(short))
+        assertEquals(listOf(Field.NAME, Field.BUDGET_PERIOD, Field.DATE_RANGE, Field.CATEGORY_RULES), once.visible(short).map { (it as FormItem.Input).field })
     }
 
     @Test
@@ -133,11 +138,8 @@ class DraftTest {
                     0 -> draft.withDirection(Direction.entries.random(random))
                     1 -> draft.withKind(Kind.entries.random(random), book)
                     2 -> draft.withLoan(random.nextLong(1, 3), book)
-                    3 -> draft.withCategory(listOf(null, 1L, 2L).random(random), book)
-                    // The picker only offers posts that accept the category.
-                    4 -> draft.copy(
-                        budgetPostId = book.ledger.budgets.filter { it.rule.accepts(draft.categoryId) }.random(random).id,
-                    )
+                    3 -> draft.copy(categoryId = listOf(null, 1L, 2L).random(random))
+                    4 -> draft.copy(budgetPostId = book.chosenBudgets.random(random).id)
                     5 -> draft.copy(toSourceId = random.nextLong(1, 3))
                     else -> draft.copy(sourceId = random.nextLong(1, 3), paid = random.nextBoolean())
                 }
@@ -177,24 +179,17 @@ class DraftTest {
         fun inputs(vararg fields: Field) = fields.map { FormItem.Input(it) }
         val listed = inputs(Field.AMOUNT, Field.KIND, Field.BUDGET)
         val draft = TransactionDraft(day)
-        assertEquals(listed, draft.visible(listed))
+        assertEquals(listed, draft.visible(listed, book))
         assertEquals(
             inputs(Field.AMOUNT, Field.KIND, Field.DUE_DATE, Field.BUDGET),
-            draft.withKind(Kind.UPCOMING, book).visible(listed),
+            draft.withKind(Kind.UPCOMING, book).visible(listed, book),
         )
         assertEquals(
             inputs(Field.AMOUNT, Field.KIND, Field.PERSON),
-            draft.withKind(Kind.BORROWED, book).visible(listed),
+            draft.withKind(Kind.BORROWED, book).visible(listed, book),
         )
         val withHeader = listOf(FormItem.Header("More")) + inputs(Field.REPEAT, Field.DESTINATION)
-        assertEquals(listOf(FormItem.Header("More")), draft.visible(withHeader))
-    }
-
-    @Test
-    fun `changing the category lets go of a post that doesn't accept it`() {
-        val draft = TransactionDraft(day, categoryId = 1, budgetPostId = 1)
-        assertNull(draft.withCategory(2, book).budgetPostId)
-        assertEquals(2, draft.copy(budgetPostId = 2).withCategory(2, book).budgetPostId)
+        assertEquals(listOf(FormItem.Header("More")), draft.visible(withHeader, book))
     }
 
     @Test
@@ -219,7 +214,7 @@ class DraftTest {
         assertEquals(Repeat.startingOn(due, RepeatEvery.MONTH), draft.ready().second.repeat)
         assertEquals(
             listOf(Field.DUE_DATE, Field.REPEAT),
-            draft.visible(emptyList()).map { (it as FormItem.Input).field },
+            draft.visible(emptyList(), book).map { (it as FormItem.Input).field },
         )
         assertNull(draft.withKind(Kind.UPCOMING, book).ready().second.repeat)
     }

@@ -61,7 +61,8 @@ class LedgerStoreTest {
         ).id()
         store.addBudgetPost("Fun only", BudgetPost(0, 1, day, rule = CategoryRule.Only(setOf(fun_))))
         store.addBudgetPost("All", BudgetPost(0, 1, day))
-        store.addTransaction(expense(bank, 1_200, food, post), Details(notes = "Lunch"))
+        val picked = store.addBudgetPost("Trip", BudgetPost(0, 1, day, day.plusDays(9), BudgetCycle.ONCE, CategoryRule.Chosen)).id()
+        store.addTransaction(expense(bank, 1_200, food, picked), Details(notes = "Lunch"))
         store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, day, toSourceId = cash))
         val loan = store.addTransaction(
             Transaction(0, 300, Direction.EXPENSE, cash, day, Kind.LENT), Details(person = "Sam"),
@@ -78,6 +79,8 @@ class LedgerStoreTest {
         val after = reloaded()
         assertSame(book, after)
         assertEquals(9_200, after.ledger.balance(bank))
+        val year = after.ledger.budgets.single { it.id == post }.periodOn(day)!!
+        assertEquals(listOf(1_200L, 1_200L), listOf(post, picked).map { after.ledger.budgetSpent(it, year) })
         assertEquals(300, after.ledger.balance(cash))
         assertEquals(200, after.ledger.outstanding(loan))
     }
@@ -105,7 +108,7 @@ class LedgerStoreTest {
     fun `deleting a category in use can move its transactions to Uncategorized`() = runBlocking {
         val bank = store.addSource("Bank").id()
         val food = store.addCategory("Food").id()
-        val post = store.addBudgetPost("Life", BudgetPost(0, 1_000, day)).id()
+        val post = store.addBudgetPost("Trip", BudgetPost(0, 1_000, day, rule = CategoryRule.Chosen)).id()
         val lunch = store.addTransaction(expense(bank, 100, food, post), Details(notes = "Lunch")).id()
 
         assertEquals(SaveResult.Refused(Refusal.CATEGORY_IN_USE), store.deleteCategory(food))
@@ -137,8 +140,7 @@ class LedgerStoreTest {
     fun `deleting a budget post in use can make its expenses unassigned`() = runBlocking {
         val bank = store.addSource("Bank").id()
         val food = store.addCategory("Food").id()
-        val post = store
-            .addBudgetPost("Life", BudgetPost(0, 1_000, day, rule = CategoryRule.Only(setOf(food)))).id()
+        val post = store.addBudgetPost("Trip", BudgetPost(0, 1_000, day, rule = CategoryRule.Chosen)).id()
         store.addTransaction(expense(bank, 100, food, post))
 
         assertEquals(SaveResult.Refused(Refusal.BUDGET_IN_USE), store.deleteBudgetPost(post))
@@ -251,10 +253,25 @@ class LedgerStoreTest {
     }
 
     @Test
+    fun `a budget that starts to count by category lets go of what was picked`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val food = store.addCategory("Food").id()
+        val trip = BudgetPost(0, 1_000, day, rule = CategoryRule.Chosen)
+        val post = store.addBudgetPost("Trip", trip).id()
+        store.addTransaction(expense(bank, 100, null, post))
+        store.addTransaction(expense(bank, 30, food))
+        assertEquals(SaveResult.Saved(post), store.updateBudgetPost("Trip", trip.copy(id = post, rule = CategoryRule.Only(setOf(food)))))
+        assertTrue(book.ledger.transactions.all { it.budgetPostId == null })
+        assertEquals(30, book.ledger.budgetSpent(post, trip.periodOn(day)!!))
+        assertSame(book, reloaded())
+    }
+
+    @Test
     fun `a currency stored without decimals gets them, and every amount keeps its value`() = runBlocking {
         fun SQLiteDatabase.fill(decimals: Int) {
             addLunch()
             execSQL("INSERT INTO budget_posts (id, name, spendingLimit, startDate, cycle, rule) VALUES (4, 'Life', 900, '2026-12-01', 'MONTHLY', 'EVERY')")
+            execSQL("UPDATE transactions SET budgetPostId = 4")
             execSQL("INSERT INTO settings (id, currency, decimals, countLoansInTotals) VALUES (1, 'IDR', $decimals, 1)")
         }
         val rupiah = updatedFrom(6) { it.fill(decimals = 0) }
@@ -262,6 +279,9 @@ class LedgerStoreTest {
         assertEquals(38_000, rupiah.ledger.balance(3))
         assertEquals(90_000, rupiah.ledger.budgets.single().limit)
         assertEquals(12_000, rupiah.ledger.transactions.single().amount)
+        // The budget counts it without having it assigned now.
+        assertNull(rupiah.ledger.transactions.single().budgetPostId)
+        assertEquals(12_000, rupiah.ledger.budgetSpent(4, rupiah.ledger.budgets.single().periodOn(LocalDate.parse("2026-12-24"))!!))
         // Already had them.
         assertEquals(380, updatedFrom(6) { it.fill(decimals = 2) }.ledger.balance(3))
     }
@@ -369,7 +389,8 @@ class LedgerStoreTest {
         var refused = 0
         fun id() = random.nextLong(1, 9)
         fun maybeId() = if (random.nextBoolean()) null else id()
-        fun rule() = when (random.nextInt(3)) {
+        fun rule() = when (random.nextInt(5)) {
+            3, 4 -> CategoryRule.Chosen
             0 -> CategoryRule.Every
             1 -> CategoryRule.Only(setOf(id()))
             else -> CategoryRule.Except(setOf(id()))

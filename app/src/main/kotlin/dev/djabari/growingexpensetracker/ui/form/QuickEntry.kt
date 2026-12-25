@@ -103,22 +103,21 @@ fun QuickEntry(
     val finished = draft.copy(amount = money.calculated(draft.amount))
     val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }, onSaved)
     val haptics = LocalHapticFeedback.current
-    val showsBudget = items.any { it is FormItem.Input && it.field == Field.BUDGET }
 
     Column(modifier.fillMaxSize()) {
         TypedAmount(draft.amount, money, wrong = saver.wrong(Field.AMOUNT)) { key -> draft = draft.copy(amount = money.press(draft.amount, key)) }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), Arrangement.spacedBy(Space.gap),
         ) {
-            draft.visible(items).filterIsInstance<FormItem.Input>().forEach { item ->
+            draft.visible(items, book).filterIsInstance<FormItem.Input>().forEach { item ->
                 val label = item.label ?: item.field.usualLabel()
                 when (item.field) {
                     Field.DIRECTION -> Box(Modifier.padding(horizontal = Space.edge)) {
                         Segments(label, Direction.entries.map { it to it.text() }, draft.direction, { draft = draft.withDirection(it) })
                     }
                     Field.CATEGORY -> Labelled(label) {
-                        Categories(book, draft.direction, draft.categoryId, store) { chosen, now ->
-                            draft = if (showsBudget) draft.withCategoryAndUsualBudget(chosen, now, today) else draft.withCategory(chosen, now)
+                        Categories(book, draft.direction, draft.categoryId, store) { chosen ->
+                            draft = draft.copy(categoryId = chosen)
                         }
                     }
                     Field.SOURCE -> Labelled(label, stringResource(R.string.source_error).takeIf { saver.wrong(Field.SOURCE) }) {
@@ -128,7 +127,7 @@ fun QuickEntry(
                         Sources(book.sourceNames - setOfNotNull(draft.sourceId), draft.toSourceId, store) { draft = draft.copy(toSourceId = it) }
                     }
                     Field.BUDGET -> {
-                        val fitting = book.ledger.budgets.filter { it.rule.accepts(draft.categoryId) && it.periodOn(draft.date) != null }
+                        val fitting = book.chosenBudgets.filter { it.periodOn(draft.date) != null }
                         if (fitting.isNotEmpty()) {
                             Labelled(label) {
                                 ChipRow {
@@ -247,7 +246,7 @@ private fun Labelled(label: String, error: String? = null, content: @Composable 
 
 /** Categories used most often first, in two rows, so most are visible at once. */
 @Composable
-private fun Categories(book: Book, direction: Direction, selected: Long?, store: LedgerStore, onSelect: (Long?, Book) -> Unit) {
+private fun Categories(book: Book, direction: Direction, selected: Long?, store: LedgerStore, onSelect: (Long?) -> Unit) {
     // Not sorted again while the form is open: a chip must not move under the finger.
     val order = remember(direction) { book.categoriesByUse(direction) }
     val categories = (order + (book.categoryNames.keys - order.toSet())).filter { it in book.categoryNames }
@@ -259,13 +258,10 @@ private fun Categories(book: Book, direction: Direction, selected: Long?, store:
     ) {
         items(categories, key = { it }) { id ->
             val name = book.categoryNames.getValue(id)
-            Chip(name, id == selected, { LetterTile(name, id, 28.dp) }) { onSelect(if (id == selected) null else id, book) }
+            Chip(name, id == selected, { LetterTile(name, id, 28.dp) }) { onSelect(if (id == selected) null else id) }
         }
         item(key = "new") {
-            NewChip(stringResource(R.string.new_category), { store.addCategory(it) }) { id ->
-                // The new one isn't in [book] yet.
-                onSelect(id, store.book.value ?: book)
-            }
+            NewChip(stringResource(R.string.new_category), { store.addCategory(it) }, onSelect)
         }
     }
 }

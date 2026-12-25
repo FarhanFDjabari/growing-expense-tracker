@@ -73,7 +73,6 @@ fun Period.text(): String = stringResource(
 @Composable
 fun refusalText(reason: Refusal): String = when (reason) {
     Refusal.AMOUNT_TOO_LARGE -> stringResource(R.string.amount_too_large)
-    Refusal.CATEGORY_NOT_ACCEPTED -> stringResource(R.string.refused_category_not_accepted)
     Refusal.MORE_THAN_LOAN -> stringResource(R.string.refused_more_than_loan)
     Refusal.LOAN_HAS_REPAYMENTS -> stringResource(R.string.refused_loan_has_repayments)
     Refusal.SOURCE_IN_USE -> stringResource(R.string.refused_source_in_use)

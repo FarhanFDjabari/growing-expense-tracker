@@ -67,6 +67,7 @@ class LedgerMatchesModelTest {
         val firstDay = LocalDate.of(2023, 12, 1)
         for (offset in 0L..100L) for (cycle in BudgetCycle.entries) for (length in listOf(null, 0L, 45L, 800L)) {
             val start = firstDay.plusDays(offset)
+            if (cycle == BudgetCycle.ONCE && length == null) continue // Never accepted.
             val post = BudgetPost(1, 1, start, length?.let(start::plusDays), cycle)
             val model = post.toModel()
             var date = start.minusDays(2)
@@ -144,20 +145,15 @@ class LedgerMatchesModelTest {
             for (direction in listOf(Direction.INCOME, Direction.EXPENSE)) {
                 val groups = app.totalByCategory(direction, within, loans)
                 for (key in app.categories + null) assertEquals(
-                    Model.GroupTotal(modelTxs, LedgerModel.Grouping.create_ByCategory(), key.toModel(), direction.toModel(), loans),
+                    Model.GroupTotal(modelTxs, key.toModel(), direction.toModel(), loans),
                     (groups[key] ?: 0L).big, "$where: category $key $within",
                 )
             }
-            val posts = app.spendingByBudget(within, loans)
-            for (key in app.budgets.map { it.id } + null) assertEquals(
-                Model.GroupTotal(modelTxs, LedgerModel.Grouping.create_ByPost(), key.toModel(), Direction.EXPENSE.toModel(), loans),
-                (posts[key] ?: 0L).big, "$where: budget $key $within",
-            )
         }
         for (post in app.budgets) {
             val period = post.periodOn(day) ?: continue
             for (loans in listOf(false, true)) assertEquals(
-                Model.BudgetSpent(txs, post.id.big, period.start.toModel(), period.endExclusive.toModel(), loans),
+                Model.BudgetSpent(txs, post.toModel(), period.start.toModel(), period.endExclusive.toModel(), loans),
                 app.budgetSpent(post.id, period, loans).big, "$where: budget ${post.id} in $period",
             )
         }
@@ -176,9 +172,10 @@ class LedgerMatchesModelTest {
             id = nextLong(1, 4),
             limit = nextLong(if (nextInt(6) == 0) -1 else 1, 100),
             start = start,
-            end = if (nextInt(3) == 0) start.plusDays(nextLong(-10, 100)) else null,
+            end = if (nextInt(2) == 0) start.plusDays(nextLong(-10, 100)) else null,
             cycle = BudgetCycle.entries.random(this),
-            rule = when (nextInt(4)) {
+            rule = when (nextInt(6)) {
+                2, 3 -> CategoryRule.Chosen
                 0 -> CategoryRule.Only(ids)
                 1 -> CategoryRule.Except(ids)
                 else -> CategoryRule.Every
@@ -201,7 +198,7 @@ class LedgerMatchesModelTest {
         fun pick(ids: List<Long>, until: Long) = ids.randomOrNull(this)?.takeIf { nextInt(10) > 0 } ?: nextLong(1, until)
         val sources = ledger.sources.map { it.id }
         val category = if (nextInt(4) == 0) null else pick(ledger.categories, 5)
-        val fittingPosts = ledger.budgets.filter { it.rule.accepts(category) }.map { it.id }
+        val fittingPosts = ledger.budgets.filter { it.rule == CategoryRule.Chosen }.map { it.id }
         val sensible = Transaction(
             id = nextLong(1, 26),
             amount = nextLong(1, if (kind == Kind.REPAYMENT) 40 else 100),
@@ -257,12 +254,19 @@ class LedgerMatchesModelTest {
 
     private fun CategoryRule.toModel() = when (this) {
         CategoryRule.Every -> LedgerModel.Rule.create_Every()
+        CategoryRule.Chosen -> LedgerModel.Rule.create_Chosen()
         is CategoryRule.Only -> LedgerModel.Rule.create_Only(categoryIds.toList().toModelIds())
         is CategoryRule.Except -> LedgerModel.Rule.create_Except(categoryIds.toList().toModelIds())
     }
 
+    private fun BudgetCycle.toModel() = when (this) {
+        BudgetCycle.MONTHLY -> LedgerModel.Cycle.create_Monthly()
+        BudgetCycle.YEARLY -> LedgerModel.Cycle.create_Yearly()
+        BudgetCycle.ONCE -> LedgerModel.Cycle.create_Once()
+    }
+
     private fun BudgetPost.toModel() =
-        MBudget(id.big, limit.big, rule.toModel(), cycle == BudgetCycle.YEARLY, start.toModel(), end.toModelOption())
+        MBudget(id.big, limit.big, rule.toModel(), cycle.toModel(), start.toModel(), end.toModelOption())
 
     private fun LocalDate.toModel() = MDate(year.big, monthValue.big, dayOfMonth.big)
     private fun Source.toModel() = MSource(id.big, openingBalance.big)

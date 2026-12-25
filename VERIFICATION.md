@@ -46,12 +46,12 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 **Totals, budgets and loans**
 
 10. Spending by category, including Uncategorized, adds up to total spending.
-11. Spending by budget post, including unassigned, adds up to total spending.
+11. A budget post that counts every category shows exactly the total spending in its period, and one for some categories exactly what was spent in those, no matter when the post was made.
 12. What is left of a loan is never below zero or above the loan amount.
 
 **Budget periods**
 
-13. Every date from a budget post's start to its end is in exactly one period.
+13. Every date from a budget post's start to its end is in exactly one period. A post with dates of its own has only one.
 
 **Corrections**
 
@@ -79,9 +79,10 @@ All 14 statements are proven in `verification/LedgerProofs.dfy`, without `assume
 | 7 | `LoansKeepNetWorth` |
 | 8 | `NetWorthConserved` |
 | 9 | Nothing to prove: balances and net worth don't take the setting as an input. `LoanSettingIsExact` shows what it does change |
-| 10, 11 | `BreakdownsAddUp`, for any date range |
+| 10 | `BreakdownsAddUp`, for any date range |
+| 11 | `EverythingIsAllSpending`, `SomeCategoriesAddUp` |
 | 12 | `OutstandingInRange` |
-| 13 | `InExactlyOnePeriod`, `NothingAfterEnd` |
+| 13 | `InExactlyOnePeriod`, `OnceIsOnePeriod`, `NothingAfterEnd` |
 | 14 | `CorrectionOnlyChangesBalance` |
 
 Also proven: every accepted change leaves the data valid under the rules in PLAN.md. For adding, editing and deleting transactions, a change is refused only if the result would be invalid (`AddTxCorrect`, `UpdateTxCorrect`, `DeleteTxCorrect`).
@@ -104,8 +105,8 @@ To change a rule: edit `Ledger.dfy`, run `check.sh`, change the Kotlin code, run
 Confirmed on 2026-12-24. The core uses the strictest option for each.
 
 - A category can't be deleted while a transaction or a budget rule uses it.
-- A budget post can't be deleted while expenses are assigned to it.
+- A budget post can't be deleted while expenses are picked for it.
 - For both, the app can move the transactions to Uncategorized or unassigned and then delete, as ordinary changes saved together. The core and its proofs stay as they are.
-- A budget post's category rule can't be changed so that it excludes an expense already assigned to it.
+- Expenses can only be picked for a budget post that counts picked ones, and it can't stop doing so while it has any.
 - A loan with repayments can be edited, but not to another kind or to less than what was repaid.
 - Source balances may go below zero.

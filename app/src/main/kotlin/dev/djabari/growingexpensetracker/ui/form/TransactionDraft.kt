@@ -60,22 +60,11 @@ data class TransactionDraft(
     /** The loan being repaid decides the direction. */
     fun withLoan(new: Long, book: Book) = copy(loanId = new).withKind(Kind.REPAYMENT, book)
 
-    fun withCategory(new: Long?, book: Book): TransactionDraft {
-        val post = book.ledger.budgets.find { it.id == budgetPostId }
-        return copy(categoryId = new, budgetPostId = post?.takeIf { it.rule.accepts(new) }?.id)
-    }
-
-    /** Also chooses the budget post last used with this category, unless one that fits is chosen already. */
-    fun withCategoryAndUsualBudget(new: Long?, book: Book, today: LocalDate): TransactionDraft {
-        val changed = withCategory(new, book)
-        return if (changed.budgetPostId != null) changed else changed.copy(budgetPostId = new?.let { book.usualBudget(it, today) })
-    }
-
     /**
      * The lines to show, given the ones a form lists: without fields that don't apply now, and with the ones
      * the chosen direction and kind need. Those appear right below the direction and kind.
      */
-    fun visible(listed: List<FormItem>): List<FormItem> {
+    fun visible(listed: List<FormItem>, book: Book): List<FormItem> {
         val needed = buildList {
             if (kind == Kind.CORRECTION) add(Field.DIRECTION)
             if (direction == Direction.TRANSFER) add(Field.DESTINATION)
@@ -89,7 +78,8 @@ data class TransactionDraft(
         val shown = listed.filter {
             when ((it as? FormItem.Input)?.field) {
                 in dependent -> (it as FormItem.Input).field in needed
-                Field.BUDGET -> direction == Direction.EXPENSE && kind != Kind.CORRECTION
+                // Most budgets count by category, and then there is nothing to choose.
+                Field.BUDGET -> direction == Direction.EXPENSE && kind != Kind.CORRECTION && book.chosenBudgets.isNotEmpty()
                 Field.CATEGORY -> kind != Kind.CORRECTION
                 else -> true
             }

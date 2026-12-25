@@ -28,7 +28,7 @@ fun TransactionDraft.Companion.of(spoken: SpokenTransaction, book: Book, money: 
         person = spoken.person.orEmpty(),
         notes = spoken.notes.trim(),
     ).withDirection(spoken.direction).withKind(spoken.kind, book)
-        .withCategoryAndUsualBudget(categoryFor(spoken, book), book, today)
+        .copy(categoryId = categoryFor(spoken, book))
 }
 
 /** Turns a payment from a notification into a form the user can check. [source] is the one used last for that app. */

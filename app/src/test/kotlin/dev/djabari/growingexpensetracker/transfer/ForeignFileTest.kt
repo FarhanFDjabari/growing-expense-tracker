@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.transfer
 
+import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import dev.djabari.growingexpensetracker.data.Settings
@@ -156,12 +157,25 @@ class ForeignFileTest {
         assertEquals(LocalDate.of(2026, 12, 3), spotify.dueDate)
         assertEquals("Nasi goreng · with Rani", result.book.details.getValue(food.id).notes)
         val budget = result.book.ledger.budgets.single()
-        assertEquals(budget.id, food.budgetPostId)
+        // All the food is in it, so it goes on counting food by itself.
+        assertEquals(CategoryRule.Only(setOf(food.categoryId!!)), budget.rule)
+        assertNull(food.budgetPostId)
+        assertEquals(4_500_000L, result.book.ledger.budgetSpent(budget.id, budget.periodOn(food.date)!!))
         assertEquals(LocalDate.of(2026, 12, 1), budget.start)
         assertEquals(200_000_000L, budget.limit)
-        // Without a limit there is no budget to assign it to.
-        assertNull(spotify.budgetPostId)
         assertEquals(Direction.EXPENSE, lent.direction)
+    }
+
+    @Test
+    fun `a budget with only some expenses of a category keeps to those`() {
+        val file = file("date,amount,category,budget\n2026-12-01,-10,Food,Party\n2026-12-02,-20,Food,\n2026-12-03,-5,Taxi,Party\n2026-10-03,-7,Taxi,")
+        val result = file.convert(file.guess().copy(budgetLimits = mapOf("Party" to 5_000L)), today)!!.book.ledger
+        val party = result.budgets.single()
+        assertEquals(CategoryRule.Chosen, party.rule)
+        assertEquals(1_500, result.budgetSpent(party.id, party.periodOn(LocalDate.of(2026, 12, 3))!!))
+        // Everything there is since it started.
+        val all = file("date,amount,category,budget\n2026-10-01,-1,Food,\n2026-12-01,-10,Food,Life\n2026-12-03,-5,,Life")
+        assertEquals(CategoryRule.Every, all.convert(all.guess().copy(budgetLimits = mapOf("Life" to 5_000L)), today)!!.book.ledger.budgets.single().rule)
     }
 
     @Test

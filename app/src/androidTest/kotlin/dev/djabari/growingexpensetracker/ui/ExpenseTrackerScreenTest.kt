@@ -37,7 +37,9 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import calculation.BudgetCycle
 import calculation.BudgetPost
+import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
@@ -240,7 +242,7 @@ class ExpenseTrackerScreenTest {
             store.addSource("Bank")
             val cash = store.addSource("Cash").id()
             val food = store.addCategory("Food").id()
-            val life = store.addBudgetPost("Life", BudgetPost(0, 10_000, today)).id()
+            val life = store.addBudgetPost("Life", BudgetPost(0, 10_000, today, rule = CategoryRule.Chosen)).id()
             store.addTransaction(Transaction(0, 100, Direction.EXPENSE, cash, today, categoryId = food, budgetPostId = life))
         }
         // Home has a button of its own in view, so the app's add button waits.
@@ -250,6 +252,7 @@ class ExpenseTrackerScreenTest {
         press("12.50+3×2")
         screen.onNodeWithText("= $18.50").assertIsDisplayed()
         screen.onNode(hasText("Food") and isSelectable()).performClick()
+        screen.onNode(hasText("Life") and isSelectable()).performScrollTo().performClick()
         save()
         waitFor("−$18.50")
         val added = book.ledger.transactions.last()
@@ -399,6 +402,36 @@ class ExpenseTrackerScreenTest {
     }
 
     @Test
+    fun aBudgetWithItsOwnDatesCountsWhatIsAlreadyThere() {
+        start(ReadyLayout.BUDGETS) {
+            val bank = store.addSource("Bank").id()
+            store.addTransaction(Transaction(0, 2_500, Direction.EXPENSE, bank, today))
+            store.addTransaction(Transaction(0, 900, Direction.EXPENSE, bank, today.minusDays(1)))
+        }
+        runBlocking { store.addBudgetPost("Trip", BudgetPost(0, 10_000, today, today.plusDays(4), BudgetCycle.ONCE)) }
+        waitFor("$75.00 left")
+        open("Trip")
+        waitFor("1 transaction")
+        screen.onNodeWithText("$25.00").assertIsDisplayed()
+        screen.onNodeWithContentDescription("Back").performClick()
+
+        // The form of this layout has no dates, but shows them for such a budget, which can't be saved without an end.
+        waitFor("$75.00 left")
+        open("Add budget")
+        type("Name", "Month")
+        type("Spending limit", "50")
+        screen.onNodeWithText("End date").assertDoesNotExist()
+        screen.onNodeWithText("Own dates").performScrollTo().performClick()
+        waitFor("End date")
+        save()
+        waitFor("Choose when the budget ends")
+        screen.onNodeWithText("Monthly").performScrollTo().performClick()
+        save()
+        // It starts with the month, so both expenses are in it.
+        waitFor("$16.00 left")
+    }
+
+    @Test
     fun aSettingsTabHasTheToolsForTheData() {
         start(ReadyLayout.BASIC)
         runBlocking {
@@ -457,7 +490,7 @@ class ExpenseTrackerScreenTest {
         val bank = store.addSource("Bank", 100_000).id()
         val cash = store.addSource("Cash").id()
         val food = store.addCategory("Food").id()
-        val post = store.addBudgetPost("Life", BudgetPost(0, 1_000, today.minusMonths(1))).id()
+        val post = store.addBudgetPost("Life", BudgetPost(0, 1_000, today.minusMonths(1), rule = CategoryRule.Chosen)).id()
         store.addTransaction(Transaction(0, 1_500, Direction.EXPENSE, bank, today, categoryId = food, budgetPostId = post))
         store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, today, toSourceId = cash))
         store.addTransaction(Transaction(0, 900, Direction.INCOME, bank, today))
@@ -743,7 +776,8 @@ class ExpenseTrackerScreenTest {
         assertEquals(listOf("2026-04-03", "2026-06-05", "2026-08-07"), book.ledger.transactions.map { it.date.toString() })
         assertEquals(listOf(true, true, false), book.ledger.transactions.map { it.paid })
         assertEquals(30_000L, book.ledger.budgets.single().limit)
-        assertEquals(listOf(1L, null, 1L), book.ledger.transactions.map { it.budgetPostId })
+        // All the food is in it, so it counts food by itself.
+        assertEquals(CategoryRule.Only(setOf(book.ledger.transactions.first().categoryId!!)), book.ledger.budgets.single().rule)
     }
 
     @Test

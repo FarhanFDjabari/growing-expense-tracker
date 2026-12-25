@@ -100,7 +100,7 @@ fun TransactionForm(
     }
     val built = draft.build(book, money)
     Form(modifier, built, save = { store.saveDraft(it, today) }, onSaved) { wrong ->
-        Items(draft.visible(items)) { field, label ->
+        Items(draft.visible(items, book)) { field, label ->
             TransactionField(field, label, money, draft, { draft = it }, book, store, wrong(field), direction)
         }
     }
@@ -149,9 +149,9 @@ private fun TransactionField(
             label,
             listOf(null to stringResource(R.string.uncategorized)) + book.categoryNames.toList(),
             draft.categoryId,
-            { onChange(draft.withCategory(it, book)) },
+            { onChange(draft.copy(categoryId = it)) },
             addNew = AddNew(stringResource(R.string.new_category)) { store.addCategory(it) },
-            onAdded = { onChange(draft.withCategory(it, book)) },
+            onAdded = { onChange(draft.copy(categoryId = it)) },
             icon = { id, name -> if (id != null) LetterTile(name, id, 32.dp) },
         )
         Field.SOURCE -> Choice(
@@ -166,8 +166,7 @@ private fun TransactionField(
         Field.BUDGET -> Choice<Long?>(
             label,
             listOf(null to stringResource(R.string.unassigned)) +
-                book.ledger.budgets.filter { it.rule.accepts(draft.categoryId) }
-                    .map { it.id to book.budgetPostNames.getValue(it.id) },
+                book.chosenBudgets.map { it.id to book.budgetPostNames.getValue(it.id) },
             draft.budgetPostId,
             { onChange(draft.copy(budgetPostId = it)) },
         )
@@ -262,11 +261,11 @@ fun BudgetForm(
     book: Book, money: Money, store: LedgerStore, today: LocalDate, onSaved: () -> Unit, modifier: Modifier = Modifier,
     id: Long? = null, items: List<FormItem> = BUDGET_ITEMS,
 ) {
-    var draft by rememberSaveable { mutableStateOf(if (id == null) BudgetDraft(today) else BudgetDraft.of(id, book, money)) }
+    var draft by rememberSaveable { mutableStateOf(if (id == null) BudgetDraft.startingWith(today) else BudgetDraft.of(id, book, money)) }
     Form(modifier, draft.build(money), { (name, post) ->
         if (id == null) store.addBudgetPost(name, post) else store.updateBudgetPost(name, post)
     }, onSaved) { wrong ->
-        Items(items) { field, label ->
+        Items(draft.visible(items)) { field, label ->
             when (field) {
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
                 Field.SPENDING_LIMIT -> AmountInput(
@@ -278,16 +277,17 @@ fun BudgetForm(
                     listOf(
                         BudgetCycle.MONTHLY to stringResource(R.string.monthly),
                         BudgetCycle.YEARLY to stringResource(R.string.yearly),
+                        BudgetCycle.ONCE to stringResource(R.string.once),
                     ),
-                    draft.cycle, { draft = draft.copy(cycle = it) },
+                    draft.cycle, { draft = draft.withCycle(it, today) },
                 )
                 Field.DATE_RANGE -> {
-                    DateInput(stringResource(R.string.start_date), draft.start, { draft = draft.copy(start = it) })
+                    DateInput(stringResource(R.string.start_date), draft.start, { draft = draft.copy(start = it, startChosen = true) })
                     DateInput(
                         stringResource(R.string.end_date), draft.end, { draft = draft.copy(end = it) },
-                        emptyText = stringResource(R.string.no_end),
-                        error = stringResource(R.string.end_date_error).takeIf { wrong(field) },
-                        onClear = { draft = draft.copy(end = null) },
+                        emptyText = stringResource(if (draft.cycle == BudgetCycle.ONCE) R.string.choose_end else R.string.no_end),
+                        error = stringResource(if (draft.end == null) R.string.end_date_missing else R.string.end_date_error).takeIf { wrong(field) },
+                        onClear = if (draft.cycle == BudgetCycle.ONCE) null else ({ draft = draft.copy(end = null) }),
                     )
                 }
                 Field.CATEGORY_RULES -> CategoryRules(label, draft, { draft = it }, book, wrong(field))
@@ -306,12 +306,17 @@ private fun CategoryRules(label: String, draft: BudgetDraft, onChange: (BudgetDr
             RuleType.EVERY to stringResource(R.string.rule_every),
             RuleType.ONLY to stringResource(R.string.rule_only),
             RuleType.EXCEPT to stringResource(R.string.rule_except),
+            RuleType.CHOSEN to stringResource(R.string.rule_chosen),
         ),
         draft.rule,
         { onChange(draft.copy(rule = it)) },
         stringResource(R.string.rule_error).takeIf { wrong },
     )
-    if (draft.rule != RuleType.EVERY) {
+    Text(
+        stringResource(if (draft.rule == RuleType.CHOSEN) R.string.rule_chosen_text else R.string.rule_text), Modifier.padding(horizontal = 4.dp),
+        palette.mutedInk, style = MaterialTheme.typography.bodySmall,
+    )
+    if (draft.rule.namesCategories) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             book.categoryNames.forEach { (id, name) ->
                 val chosen = id in draft.categoryIds

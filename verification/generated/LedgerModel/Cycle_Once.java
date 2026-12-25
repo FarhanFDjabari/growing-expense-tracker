@@ -1,10 +1,10 @@
-// Class Grouping_ByPost
-// Dafny class Grouping_ByPost compiled into Java
+// Class Cycle_Once
+// Dafny class Cycle_Once compiled into Java
 package LedgerModel;
 
 @SuppressWarnings({"unchecked", "deprecation"})
-public class Grouping_ByPost extends Grouping {
-  public Grouping_ByPost () {
+public class Cycle_Once extends Cycle {
+  public Cycle_Once () {
     super();
   }
 
@@ -13,20 +13,20 @@ public class Grouping_ByPost extends Grouping {
     if (this == other) return true;
     if (other == null) return false;
     if (getClass() != other.getClass()) return false;
-    Grouping_ByPost o = (Grouping_ByPost)other;
+    Cycle_Once o = (Cycle_Once)other;
     return true;
   }
   @Override
   public int hashCode() {
     long hash = 5381;
-    hash = ((hash << 5) + hash) + 1;
+    hash = ((hash << 5) + hash) + 2;
     return (int)hash;
   }
 
   @Override
   public String toString() {
     StringBuilder s = new StringBuilder();
-    s.append("LedgerModel.Grouping.ByPost");
+    s.append("LedgerModel.Cycle.Once");
     return s.toString();
   }
 }

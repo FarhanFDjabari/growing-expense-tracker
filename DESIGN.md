@@ -93,12 +93,12 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 
 - Any form for ordinary transactions gets this layout, whatever fields the AI chose. A form with a kind, a loan or headings keeps the long layout, because those need more explanation.
 - **More** continues in the complete form with what was entered.
-- The source used last is already chosen. Categories used most come first. If the form shows the budget post, the one last used with that category is chosen, and the user can change it.
+- The source used last is already chosen. Categories used most come first. There is no budget to choose, unless the user made one that only counts what they pick.
 - The add button floats on every screen that isn't a form. It hides while a button of the interface that does the same is in view, so there are never two.
 
 ## Budget pace
 
-The line on a budget bar is today. A bar that ends before it is within the limit so far. Below it is what can be spent per day until the period ends, rounded down to whole units.
+The line on a budget bar is today. A bar that ends before it is within the limit so far. Below it is what can be spent per day until the period ends, rounded down to whole units. A budget with dates of its own has no line before it starts and after it ends.
 
 ## Widget
 

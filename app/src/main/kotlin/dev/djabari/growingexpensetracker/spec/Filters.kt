@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.spec
 
+import calculation.BudgetPost
 import calculation.DateRange
 import calculation.Direction
 import calculation.Kind
@@ -57,19 +58,24 @@ data class TransactionFilter(
         }
     }
 
+    /** Everything the budget counts from its first to its last day, and bills it will count once they are paid. */
+    private fun BudgetPost.lists(it: Transaction): Boolean =
+        it.direction == Direction.EXPENSE && it.kind != Kind.CORRECTION && takes(it) && it.date >= start && end.let { last -> last == null || it.date <= last }
+
     /** Transfers never have one, so there is nothing missing. */
     private val Transaction.hasNoCategory get() = categoryId == null && direction != Direction.TRANSFER
 
     /** Newest first. */
     fun apply(ledger: Ledger, today: LocalDate): List<Transaction> {
         val range = if (from != null && until != null) DateRange(from, until.plusDays(1)) else period.range(today)
+        val budget = ledger.budgets.find { it.id == budgetPostId }
         return ledger.transactions
             .filter {
                 (range == null || it.date in range) &&
                     (direction == null || it.direction == direction) &&
                     (kind == null || it.kind == kind) &&
                     (sourceId == null || it.sourceId == sourceId || it.toSourceId == sourceId) &&
-                    (budgetPostId == null || it.budgetPostId == budgetPostId) &&
+                    (budgetPostId == null || budget?.lists(it) == true) &&
                     (categoryId == null || it.categoryId == categoryId || (categoryId == UNCATEGORIZED && it.hasNoCategory)) &&
                     (!onlyCounted || ledger.counts(it, countLoans))
             }

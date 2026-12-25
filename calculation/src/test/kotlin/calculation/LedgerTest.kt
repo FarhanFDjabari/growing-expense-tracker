@@ -35,7 +35,7 @@ class LedgerTest {
     }
 
     @Test fun `upcoming bill counts only once paid`() {
-        val bill = Transaction(1, 20_00, Direction.EXPENSE, bank, day, Kind.UPCOMING, groceries, dueDate = day.plusDays(3), budgetPostId = food, paid = false)
+        val bill = Transaction(1, 20_00, Direction.EXPENSE, bank, day, Kind.UPCOMING, groceries, dueDate = day.plusDays(3), paid = false)
         val period = start.budgets.single().periodOn(day)!!
         val unpaid = start.ok { add(bill) }
         assertEquals(listOf(100_00L, 0L, 0L), listOf(unpaid.balance(bank), unpaid.total(Direction.EXPENSE), unpaid.budgetSpent(food, period)))
@@ -84,15 +84,32 @@ class LedgerTest {
         assertEquals(listOf(null, null), listOf(post.periodOn(LocalDate.of(2027, 1, 30)), post.periodOn(LocalDate.of(2027, 5, 11))))
     }
 
-    @Test fun `budget post takes only the categories it accepts`() {
-        val expense = Transaction(1, 5_00, Direction.EXPENSE, bank, day, categoryId = games, budgetPostId = food)
-        assertRefused(Refusal.CATEGORY_NOT_ACCEPTED, start.add(expense))
-        val l = start.ok { add(expense.copy(categoryId = groceries)) }.ok { add(expense.copy(id = 2, budgetPostId = null)) }
-        assertEquals(mapOf<Long?, Long>(groceries to 5_00, games to 5_00), l.totalByCategory(Direction.EXPENSE))
-        assertEquals(mapOf<Long?, Long>(food to 5_00, null to 5_00), l.spendingByBudget())
-        assertRefused(Refusal.CATEGORY_NOT_ACCEPTED, l.updateBudget(l.budgets.single().copy(rule = CategoryRule.Only(setOf(games)))))
+    @Test fun `a budget counts what fits by itself, also what was recorded before it was made`() {
+        fun spend(id: Long, amount: Long, category: Long?, date: LocalDate = day) = Transaction(id, amount, Direction.EXPENSE, bank, date, categoryId = category)
+        val l = start.ok { add(spend(1, 5_00, groceries)) }.ok { add(spend(2, 3_00, games)) }.ok { add(spend(3, 1_00, null)) }
+            .ok { add(spend(4, 9_00, groceries, day.plusMonths(2))) }
+            .ok { addBudget(BudgetPost(8, 50_00, LocalDate.of(2026, 12, 1))) }
+        fun spent(post: Long) = l.budgetSpent(post, l.budgets.single { it.id == post }.periodOn(day)!!)
+        assertEquals(listOf(5_00L, 9_00L), listOf(spent(food), spent(8)))
         assertRefused(Refusal.CATEGORY_IN_USE, l.deleteCategory(games))
-        assertRefused(Refusal.BUDGET_IN_USE, l.deleteBudget(food))
+        assertEquals(1, l.ok { deleteBudget(food) }.budgets.size)
+    }
+
+    @Test fun `a budget for chosen expenses counts only those`() {
+        val gift = Transaction(1, 5_00, Direction.EXPENSE, bank, day, categoryId = games, budgetPostId = 9)
+        assertRefused(Refusal.BUDGET_NOT_CHOSEN, start.add(gift.copy(budgetPostId = food)))
+        val wedding = BudgetPost(9, 100_00, day, day.plusDays(5), BudgetCycle.ONCE, CategoryRule.Chosen)
+        val l = start.ok { addBudget(wedding) }.ok { add(gift) }.ok { add(gift.copy(id = 2, budgetPostId = null)) }
+        assertEquals(5_00, l.budgetSpent(9, wedding.periodOn(day)!!))
+        assertRefused(Refusal.BUDGET_NOT_CHOSEN, l.updateBudget(wedding.copy(rule = CategoryRule.Every)))
+        assertRefused(Refusal.BUDGET_IN_USE, l.deleteBudget(9))
+    }
+
+    @Test fun `a budget for its own dates has one period and needs an end`() {
+        val holiday = BudgetPost(9, 100_00, LocalDate.of(2026, 12, 20), LocalDate.of(2027, 1, 3), BudgetCycle.ONCE)
+        val period = DateRange(LocalDate.of(2026, 12, 20), LocalDate.of(2027, 1, 4))
+        assertEquals(listOf(null, period, period, null), listOf("2026-12-19", "2026-12-20", "2027-01-03", "2027-01-04").map { holiday.periodOn(LocalDate.parse(it)) })
+        assertRefused(Refusal.INVALID_FIELDS, start.addBudget(holiday.copy(end = null)))
     }
 
     @Test fun `percent used is rounded down`() {

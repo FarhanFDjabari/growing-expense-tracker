@@ -47,8 +47,8 @@ Four stored entities. Balances, bills, debts and net worth are calculated from t
 |---|---|
 | Source | Name, starting balance |
 | Category | Name, such as food, groceries, electronics, investment |
-| Budget post | Name, accepted or excluded categories, spending limit, period (monthly or yearly), start and end dates |
-| Transaction | Amount, date, direction, kind, category, source, budget post (optional), notes; plus the fields below |
+| Budget post | Name, which expenses it counts, spending limit, period (monthly, yearly, or once between two dates), start and end dates |
+| Transaction | Amount, date, direction, kind, category, source, budget post (only if the user picks one), notes; plus the fields below |
 
 The app also stores its settings: the currency, how many decimals it has (at least 2, whatever the phone says, because newer Android versions give currencies such as IDR none), and whether loans count in totals (rule 13).
 
@@ -72,15 +72,15 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 1. Amount and source are always required.
 2. A transaction affects only its own source. A transfer affects its source and its destination.
 3. A transfer never counts as income or spending.
-4. An expense counts toward at most one budget post, chosen by the user. Without one, it stays unassigned and can be assigned later. The quick entry chooses the post last used with the category in advance, but only if it shows the field, so the user sees it and can change it.
-5. A budget post only takes transactions whose category it accepts. The picker shows only the posts that match.
+4. A budget post counts every expense in its period that fits its categories, without the user assigning anything, and also what was recorded before the post was made. So one expense can count toward several posts: a yearly one for everything, and one for a holiday.
+5. A budget post can instead count only the expenses the user picks for it, such as for a wedding. Only these posts can be picked in a transaction form, and the form shows the field only if there is one.
 6. A bill is overdue when its due date has passed and it is unpaid.
 7. An unpaid bill changes neither the source balance nor the budget. Both change when it is marked paid.
 8. A repayment is its own transaction linked to a loan. Partial repayments are allowed. What is left = loan amount - its repayments.
 9. Net worth = source balances + unpaid part of money lent - unpaid part of money borrowed.
 10. Buying an investment is an expense, so it lowers net worth. The app does not track what investments are worth.
 11. Budget progress = spent in the current period / limit.
-12. A budget post restarts from zero each month or year until its end date. Leftover money is not carried over.
+12. A budget post restarts from zero each month or year until its end date. Leftover money is not carried over. A post with dates of its own runs once, and its result stays visible afterwards. A new monthly or yearly post starts on the first day of the month or year, unless the user chooses another date.
 13. The user chooses whether loans (lent, borrowed and repayments) count in the income, spending and budget totals. It is one app-wide setting, off by default, so every total follows the same rule. Source balances and net worth are the same either way.
 14. Amounts are above zero and stored as whole numbers of the currency's smallest unit.
 15. The two sources of a transfer are different.
@@ -99,7 +99,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 28. Notifications are only read from apps the user chose, on the phone and with fixed rules. A payment found there is a suggestion like in rule 27. Its text is deleted once it is saved or dismissed, or after 3 days, because the text of a bank is private.
 29. A balance correction makes the balance of a source right, up or down. It changes that balance and net worth, but it is neither income nor spending and has no category or budget post, because nobody knows what the money was.
 
-Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
+Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
 ## Component catalog
 

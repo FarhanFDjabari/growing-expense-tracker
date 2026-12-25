@@ -183,6 +183,7 @@ class BudgetWidget : AppWidgetProvider() {
                 val used = bitmap.width * (pace.percent.coerceIn(0, 100) / 100f)
                 paint.color = context.getColor(if (pace.isOver) R.color.widget_danger else R.color.widget_accent)
                 if (used > 0) drawRoundRect(0f, top, used.coerceAtLeast(2 * round), bottom, round, round, paint)
+                if (!pace.isRunning) return@apply
                 paint.color = context.getColor(R.color.widget_ink)
                 val x = bitmap.width * pace.elapsed
                 drawRect(x - density, density, x + density, 17 * density, paint)

@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import calculation.BudgetPost
+import calculation.CategoryRule
 import calculation.Change
 import calculation.Direction
 import calculation.Ledger
@@ -32,7 +33,9 @@ class BudgetWidgetTest {
         (
             Ledger.load(
                 listOf(Source(1, 0)), emptyList(),
-                listOf(BudgetPost(1, 50_000, june), BudgetPost(2, 1_000, june), BudgetPost(3, 1_000, june, end = june)),
+                listOf(
+                    BudgetPost(1, 50_000, june, rule = CategoryRule.Chosen), BudgetPost(2, 1_000, june, rule = CategoryRule.Chosen), BudgetPost(3, 1_000, june, end = june),
+                ),
                 listOf(
                     Transaction(1, 40_000, Direction.EXPENSE, 1, today, budgetPostId = 1),
                     Transaction(2, 1_200, Direction.EXPENSE, 1, today, budgetPostId = 2),

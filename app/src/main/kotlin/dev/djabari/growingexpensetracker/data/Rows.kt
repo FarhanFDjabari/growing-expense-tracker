@@ -73,6 +73,7 @@ internal fun BudgetPost.toRow(name: String) = BudgetPostRow(
         CategoryRule.Every -> RuleType.EVERY
         is CategoryRule.Only -> RuleType.ONLY
         is CategoryRule.Except -> RuleType.EXCEPT
+        CategoryRule.Chosen -> RuleType.CHOSEN
     },
 )
 
@@ -86,6 +87,7 @@ internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
         RuleType.EVERY -> CategoryRule.Every
         RuleType.ONLY -> CategoryRule.Only(categoryIds)
         RuleType.EXCEPT -> CategoryRule.Except(categoryIds)
+        RuleType.CHOSEN -> CategoryRule.Chosen
     },
 )
 

@@ -91,6 +91,7 @@ object Backup {
                     CategoryRule.Every -> "every"
                     is CategoryRule.Only -> "only"
                     is CategoryRule.Except -> "except"
+                    CategoryRule.Chosen -> "chosen"
                 },
                 "rule_category_ids" to it.rule.mentioned.sorted().joinToString(" "),
             )
@@ -198,6 +199,7 @@ object Backup {
                         "every" -> CategoryRule.Every
                         "only" -> CategoryRule.Only(ids)
                         "except" -> CategoryRule.Except(ids)
+                        "chosen" -> CategoryRule.Chosen
                         else -> null
                     }
                 }
@@ -206,12 +208,14 @@ object Backup {
                     row.need("cycle") { BudgetCycle.entries.byId(it) }, rule,
                 ) to row.name()
             }
+            // In files from before budgets counted by category, every expense names its budget.
+            val byCategory = budgets.map { it.first }.filter { it.rule != CategoryRule.Chosen }.map { it.id }.toSet()
             val transactions = each("transaction") { row ->
                 val transaction = Transaction(
                     row.id(), row.amount(settings.decimals), row.need("direction") { Direction.entries.byId(it) },
                     row.id("source_id"), row.date("date"), row.need("kind") { Kind.entries.byId(it) },
                     row.idOrNull("category_id"), row.idOrNull("to_source_id"), row.idOrNull("repays_id"),
-                    row.idOrNull("budget_id"), row.dateOrNull("due_date"), row.flag("paid"),
+                    row.idOrNull("budget_id")?.takeIf { it !in byCategory }, row.dateOrNull("due_date"), row.flag("paid"),
                 )
                 val repeat = row.optional("repeat_every") { RepeatEvery.entries.byId(it) }?.let { every ->
                     Repeat(every, row.date("repeat_start"), row.date("repeat_next")).also {
