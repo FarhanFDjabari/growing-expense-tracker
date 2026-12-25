@@ -57,7 +57,7 @@ enum class ComponentType(
         setOf(LABEL, PERIOD, DIRECTION, OPENS),
     ),
     BUDGET_CARD(
-        "One budget post or all of them: the limit, the amount spent this period and a progress bar. Use when " +
+        "One budget or all of them: the limit, the amount spent this period and a progress bar. Use when " +
             "the user wants to control spending or know what they can still spend. Without a budget: all.",
         setOf(LABEL, BUDGET, OPENS),
     ),
@@ -108,7 +108,7 @@ enum class ComponentType(
     ),
     KIND_FIELD("Normal, bill, subscription, repeating, a loan or a balance correction. Hidden: normal.", fieldOf = setOf(Entity.TRANSACTION)),
     BUDGET_FIELD(
-        "The budget post an expense counts toward. Needs category_field. Hidden: unassigned.",
+        "The budget an expense counts toward. Needs category_field. Hidden: unassigned.",
         fieldOf = setOf(Entity.TRANSACTION),
     ),
     DESTINATION_FIELD("The source a transfer goes to.", fieldOf = setOf(Entity.TRANSACTION)),

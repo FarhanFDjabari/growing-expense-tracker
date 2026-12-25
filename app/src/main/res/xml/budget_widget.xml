@@ -1,3 +1,4 @@
+<!-- Not configuration_optional: Android 12 would then place the widget without asking which budget it is for. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:configure="dev.djabari.growingexpensetracker.widget.WidgetSetupActivity"
@@ -14,5 +15,5 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="10800000"
     android:widgetCategory="home_screen"
-    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetFeatures="reconfigurable"
     tools:targetApi="s" />

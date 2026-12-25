@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -62,6 +63,8 @@ class ScreenActions(
     val setCountLoans: (Boolean) -> Unit,
     /** The answer to an `ask_user` parameter. */
     val pick: (ComponentSpec, Parameter, ItemRef) -> Unit,
+    /** The screen of this interface that adds an item like this. Then the built-in form isn't used for it. */
+    val formOf: (Entity) -> String?,
     /** Whether this screen adds an ordinary transaction, like the app's own add button. */
     val adds: (screenId: String) -> Boolean,
 )
@@ -81,6 +84,7 @@ fun ScreenContent(
     val hasFilterBar = screen.components.any { it.type == ComponentType.FILTER_BAR }
 
     val groups = screen.components.groupActions()
+    val offered = remember(screen) { screen.components.mapNotNull { it.opens }.toSet() }
     val list = rememberLazyListState()
     val density = LocalDensity.current
     val hidden by rememberUpdatedState(covered)
@@ -116,11 +120,11 @@ fun ScreenContent(
                     component.opens?.let(actions.link),
                 ) { actions.edit(Entity.TRANSACTION, it) }
                 component.type == ComponentType.BUDGET_CARD ->
-                    budgetCards(component, book, money, today, actions, ::part)
+                    budgetCards(component, book, money, today, actions, offered, ::part)
                 component.type == ComponentType.FILTER_BAR -> part(component.id) {
                     FilterBar(book, filter, { filter = it }, component.filters.orEmpty().distinct())
                 }
-                else -> part(component.id) { Component(component, book, money, today, actions) }
+                else -> part(component.id) { Component(component, book, money, today, actions, offered) }
             }
         }
     }
@@ -138,10 +142,14 @@ private fun List<ComponentSpec>.groupActions(): List<List<ComponentSpec>> {
 }
 
 @Composable
-private fun Component(component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions) {
+private fun Component(
+    component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions,
+    /** The screens that other components next to it open. */
+    offered: Set<String>,
+) {
     val link = component.opens?.let(actions.link) ?: when (component.type) {
-        ComponentType.SOURCE_LIST -> actions.addLink(Entity.SOURCE, null)
-        ComponentType.CATEGORY_LIST -> actions.addLink(Entity.CATEGORY, null)
+        ComponentType.SOURCE_LIST -> actions.addItem(Entity.SOURCE, offered)
+        ComponentType.CATEGORY_LIST -> actions.addItem(Entity.CATEGORY, offered)
         ComponentType.BILL_LIST -> actions.addLink(Entity.TRANSACTION, Kind.UPCOMING)
         ComponentType.LOAN_SUMMARY -> actions.addLink(Entity.TRANSACTION, Kind.LENT)
         else -> null
@@ -184,9 +192,15 @@ private fun Component(component: ComponentSpec, book: Book, money: Money, today:
     }
 }
 
+/** For a list without a link of its own. No link if a button on the same screen already adds the same. */
+private fun ScreenActions.addItem(entity: Entity, offered: Set<String>): Link? {
+    val form = formOf(entity) ?: return addLink(entity, null)
+    return if (form in offered) null else link(form)
+}
+
 /** One budget post, or a heading and a card for each. */
 private fun budgetCards(
-    component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions,
+    component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions, offered: Set<String>,
     part: (key: String, content: @Composable () -> Unit) -> Unit,
 ) {
     val link = component.opens?.let(actions.link)
@@ -199,7 +213,7 @@ private fun budgetCards(
         }
         return
     }
-    val linkOrAdd = link ?: actions.addLink(Entity.BUDGET, null)
+    val linkOrAdd = link ?: actions.addItem(Entity.BUDGET, offered)
     if (book.budgetPostNames.isEmpty()) {
         part(component.id) {
             Panel(component.label ?: stringResource(R.string.budget_posts), link = linkOrAdd) {

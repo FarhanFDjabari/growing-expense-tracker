@@ -410,6 +410,28 @@ class ExpenseTrackerScreenTest {
         )
     }
 
+    /** The interface has a form for budgets, so the built-in one with other fields must not show up as well. */
+    @Test
+    fun thereIsOneFormForANewBudget() {
+        start(ReadyLayout.BUDGETS)
+        val card = ComponentSpec("budgets", ComponentType.BUDGET_CARD)
+        fun show(vararg home: ComponentSpec) = runBlocking {
+            val layout = spec(ReadyLayout.BUDGETS)
+            show(layout.copy(screens = layout.screens.map { if (it.id == "home") it.copy(components = home.toList() + it.components.filter { old -> old.id != "budgets" }) else it }))
+        }
+        show(card)
+        waitFor("Budgets")
+        screen.onNodeWithText("Add budget").performClick()
+        waitFor("Spending limit")
+        screen.onNodeWithText("Start date").assertDoesNotExist()
+        screen.onNodeWithContentDescription("Back").performClick()
+
+        // A button next to it does the same, so the list needs none.
+        show(card, ComponentSpec("new", ComponentType.ACTION_BUTTON, label = "Plan a budget", opens = "add_budget"))
+        waitFor("Plan a budget")
+        screen.onNodeWithText("Add budget").assertDoesNotExist()
+    }
+
     @Test
     fun aListWithoutALinkCanStillAddItems() {
         start(ReadyLayout.BASIC)
@@ -418,9 +440,9 @@ class ExpenseTrackerScreenTest {
             val lists = listOf(ComponentSpec("bills", ComponentType.BILL_LIST), ComponentSpec("budgets", ComponentType.BUDGET_CARD))
             show(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = lists) else it.copy() }, tabs = basic.tabs + TabSpec("add_expense", TabIcon.WALLET)))
         }
-        waitFor("Budget posts")
+        waitFor("Budgets")
         screen.onAllNodesWithText("Add").onLast().performClick()
-        waitFor("New budget post")
+        waitFor("Add budget")
         type("Name", "Life")
         type("Spending limit", "10")
         save()
@@ -437,14 +459,14 @@ class ExpenseTrackerScreenTest {
             val basic = spec(ReadyLayout.BASIC)
             show(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = listOf(card) + it.components) else it }))
         }
-        waitFor("Choose a budget post")
-        screen.onNodeWithText("Choose a budget post").performClick()
+        waitFor("Choose a budget")
+        screen.onNodeWithText("Choose a budget").performClick()
         screen.onNodeWithText("Life").performClick()
         waitFor("$0.00 of $10.00")
         screen.onNodeWithText("Life").performClick()
         screen.onNodeWithContentDescription("Delete").performClick()
         screen.onNodeWithText("Delete").performClick()
-        waitFor("Choose a budget post")
+        waitFor("Choose a budget")
     }
 
     private fun answer(message: String, spec: InterfaceSpec? = null) {
@@ -468,8 +490,8 @@ class ExpenseTrackerScreenTest {
         answer("I added a budget card.", withCard)
         screen.onNodeWithContentDescription("Assistant").performClick()
         say("Add a card for my Life budget")
-        waitFor("Added: Budget post")
-        screen.onNodeWithText("Choose a budget post").performClick()
+        waitFor("Added: Budget")
+        screen.onNodeWithText("Choose a budget").performClick()
         screen.onNodeWithText("Life").performClick()
         screen.onNodeWithText("Show me").performClick()
         waitFor("$0.00 of $10.00")
@@ -480,7 +502,7 @@ class ExpenseTrackerScreenTest {
         waitFor("This would remove something")
         assertEquals(withCard.withItem("life", Parameter.BUDGET, ItemRef.Item(Entity.BUDGET, 1)), interfaces.saved.value!!.spec)
         screen.onNodeWithText("Apply").performClick()
-        waitFor("Removed: Budget post")
+        waitFor("Removed: Budget")
         assertEquals(basic, interfaces.saved.value!!.spec)
         screen.onNodeWithText("Undo").performClick()
         waitFor("Undone")

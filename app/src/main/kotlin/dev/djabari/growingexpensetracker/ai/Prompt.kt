@@ -71,7 +71,8 @@ spec is the complete interface for the result interface, and null otherwise. tra
 - Use only components and parameters from the catalog.
 - Include only what the user asked for or clearly needs. For a beginner, use one tab, at most four components and a form with only the essential fields.
 - When changing an interface, return all of it. Keep every ID, the order and the settings of everything the user didn't ask to change.
-- For one specific source, budget post or category that has no ID in the current interface, use ask_user. The app then asks the user to pick it, so this always works. Never invent an ID, and never refuse because you don't know an item.
+- opens on a list already adds a button to it. Don't add an action_button for the same screen next to it.
+- For one specific source, budget or category that has no ID in the current interface, use ask_user. The app then asks the user to pick it, so this always works. Never invent an ID, and never refuse because you don't know an item.
 - Keep tab titles to one or two short words.
 
 # Writing the message

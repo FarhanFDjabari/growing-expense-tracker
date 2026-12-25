@@ -100,6 +100,8 @@ The line on a budget bar is today. A bar that ends before it is within the limit
 
 ## Widget
 
+Placing it asks what it shows: one budget, or this month's spending. Android 12 can skip that question, but then nobody would know there is a choice. Holding the widget lets the user change it later.
+
 What is left of one budget, as large as it fits. It has three layouts, chosen by the size the user gives it:
 
 | Size | Shows |

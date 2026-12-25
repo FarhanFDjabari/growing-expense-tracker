@@ -367,7 +367,11 @@ private fun PersonalInterface(
             Link(target.title, icon, target.icon()) { open(Place.Screen(id)) }
         },
         addLink = { entity, startKind -> Link(add, R.drawable.ic_add, R.drawable.ic_add) { open(Place.Edit(entity, null, startKind)) } },
-        edit = { entity, id -> open(Place.Edit(entity, id)) },
+        edit = { entity, id ->
+            val form = if (id == null) spec.formOf(entity) else null
+            open(if (form == null) Place.Edit(entity, id) else Place.Screen(form))
+        },
+        formOf = spec::formOf,
         payBill = { scope.launch { store.payBill(it, today) } },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
@@ -515,6 +519,9 @@ private fun Notice(text: String, tint: Tint, onOpen: () -> Unit) {
         TextButton(onOpen) { Text(stringResource(R.string.check), color = tint.content) }
     }
 }
+
+/** Its own form for new items like this, if it has one. Forms for transactions differ too much to replace each other. */
+private fun InterfaceSpec.formOf(entity: Entity): String? = if (entity == Entity.TRANSACTION) null else screens.find { it.form?.entity == entity }?.id
 
 /** Whether this is a form for ordinary transactions that is simple enough for [QuickEntry]. */
 private fun ScreenSpec.addsQuickly(): Boolean =
