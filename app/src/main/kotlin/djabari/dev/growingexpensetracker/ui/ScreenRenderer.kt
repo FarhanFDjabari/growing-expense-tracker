@@ -1,15 +1,16 @@
 package djabari.dev.growingexpensetracker.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import calculation.Direction
+import calculation.Kind
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.spec.BillStatus
@@ -33,6 +35,11 @@ import djabari.dev.growingexpensetracker.spec.Period
 import djabari.dev.growingexpensetracker.spec.ScreenSpec
 import djabari.dev.growingexpensetracker.spec.TransactionFilter
 import djabari.dev.growingexpensetracker.spec.namesOf
+import djabari.dev.growingexpensetracker.ui.design.EmptyText
+import djabari.dev.growingexpensetracker.ui.design.Link
+import djabari.dev.growingexpensetracker.ui.design.Panel
+import djabari.dev.growingexpensetracker.ui.design.PanelHeader
+import djabari.dev.growingexpensetracker.ui.design.Space
 import djabari.dev.growingexpensetracker.ui.form.Field
 import djabari.dev.growingexpensetracker.ui.form.FormItem
 import java.time.LocalDate
@@ -59,28 +66,44 @@ fun ScreenContent(
     var filter by rememberSaveable(listFilter) { mutableStateOf(listFilter ?: TransactionFilter()) }
     val hasFilterBar = screen.components.any { it.type == ComponentType.FILTER_BAR }
 
-    LazyColumn(
-        modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        screen.components.forEach { component ->
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.edge, end = Space.edge, top = 4.dp, bottom = 24.dp)) {
+        // The rows of a list touch each other, so every other item brings its own gap.
+        fun part(key: String, content: @Composable () -> Unit) =
+            item(key) { Box(Modifier.padding(bottom = Space.gap)) { content() } }
+
+        screen.components.groupActions().forEach { group ->
+            val component = group.first()
             val asked = component.items().entries.find { it.value == ItemRef.AskUser }?.key
             when {
-                asked != null -> item(component.id) { AskUser(component, asked, book, actions) }
+                asked != null -> part(component.id) { AskUser(component, asked, book, actions) }
+                group.size > 1 -> part(component.id) {
+                    ActionTiles(group.map { action -> actions.link(action.opens!!).let { Action(action.label!!, it.actionIcon, it.open) } })
+                }
                 component.type == ComponentType.TRANSACTION_LIST -> transactionList(
                     component.id, book, money, component.label, today,
                     if (hasFilterBar) filter else component.filter(),
                     component.opens?.let(actions.link),
                 ) { actions.edit(Entity.TRANSACTION, it) }
-                component.type == ComponentType.BUDGET_CARD -> budgetCards(component, book, money, today, actions)
-                component.type == ComponentType.FILTER_BAR -> item(component.id) {
+                component.type == ComponentType.BUDGET_CARD ->
+                    budgetCards(component, book, money, today, actions, ::part)
+                component.type == ComponentType.FILTER_BAR -> part(component.id) {
                     FilterBar(book, filter, { filter = it }, component.filters.orEmpty().distinct())
                 }
-                else -> item(component.id) { Component(component, book, money, today, actions) }
+                else -> part(component.id) { Component(component, book, money, today, actions) }
             }
         }
     }
+}
+
+/** Action buttons directly below each other are shown together. Every other component is on its own. */
+private fun List<ComponentSpec>.groupActions(): List<List<ComponentSpec>> {
+    val groups = mutableListOf<MutableList<ComponentSpec>>()
+    forEach {
+        val action = it.type == ComponentType.ACTION_BUTTON
+        if (action && groups.lastOrNull()?.last()?.type == ComponentType.ACTION_BUTTON) groups.last() += it
+        else groups += mutableListOf(it)
+    }
+    return groups
 }
 
 @Composable
@@ -93,7 +116,7 @@ private fun Component(component: ComponentSpec, book: Book, money: Money, today:
     when (component.type) {
         ComponentType.SOURCE_LIST ->
             SourceList(book, money, label(R.string.sources), link, component.limit, edit(Entity.SOURCE))
-        ComponentType.NET_WORTH_CARD -> NetWorthCard(book, money, label(R.string.net_worth), link)
+        ComponentType.NET_WORTH_CARD -> NetWorthCard(book, money, label(R.string.net_worth), today, link)
         ComponentType.INCOME_EXPENSE_SUMMARY -> {
             val period = component.period ?: Period.THIS_MONTH
             IncomeExpenseSummary(book, money, component.label ?: period.text(), today, link, period, component.direction)
@@ -117,7 +140,7 @@ private fun Component(component: ComponentSpec, book: Book, money: Money, today:
             LoanSummary(book, money, label(R.string.loans), link, edit(Entity.TRANSACTION))
         ComponentType.CATEGORY_LIST -> CategoryList(book, label(R.string.categories), link, edit(Entity.CATEGORY))
         ComponentType.SECTION_HEADER -> SectionHeader(component.label!!)
-        ComponentType.ACTION_BUTTON -> ActionButton(component.label!!, link!!.open)
+        ComponentType.ACTION_BUTTON -> ActionButton(component.label!!, link!!.actionIcon, link.open)
         // The only setting there is.
         ComponentType.SETTING_SWITCH -> CountLoansSwitch(book, actions.setCountLoans)
         else -> error("${component.type} is shown elsewhere")
@@ -125,25 +148,33 @@ private fun Component(component: ComponentSpec, book: Book, money: Money, today:
 }
 
 /** One budget post, or a heading and a card for each. */
-private fun LazyListScope.budgetCards(
+private fun budgetCards(
     component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions,
+    part: (key: String, content: @Composable () -> Unit) -> Unit,
 ) {
     val link = component.opens?.let(actions.link)
     val open: (Long) -> Unit = { actions.edit(Entity.BUDGET, it) }
     val chosen = component.budget as? ItemRef.Item
     if (chosen != null) {
-        item(component.id) {
+        part(component.id) {
             val label = component.label ?: book.budgetPostNames[chosen.id].orEmpty()
             BudgetCard(book, money, label, today, chosen.id, link, open)
         }
         return
     }
-    item(component.id) {
-        SectionHeader(component.label ?: stringResource(R.string.budget_posts), link)
-        if (book.budgetPostNames.isEmpty()) EmptyText(stringResource(R.string.no_budget_posts))
+    if (book.budgetPostNames.isEmpty()) {
+        part(component.id) {
+            Panel(component.label ?: stringResource(R.string.budget_posts), link = link) {
+                EmptyText(stringResource(R.string.no_budget_posts))
+            }
+        }
+        return
+    }
+    part(component.id) {
+        PanelHeader(component.label ?: stringResource(R.string.budget_posts), link, Modifier.padding(horizontal = 4.dp))
     }
     book.budgetPostNames.forEach { (id, name) ->
-        item("${component.id}-$id") { BudgetCard(book, money, name, today, id, onOpen = open) }
+        part("${component.id}-$id") { BudgetCard(book, money, name, today, id, onOpen = open) }
     }
 }
 
@@ -159,8 +190,9 @@ private fun AskUser(component: ComponentSpec, parameter: Parameter, book: Book, 
             else -> R.string.choose_which_budget
         },
     )
-    Section(component.label ?: stringResource(if (component.type == ComponentType.BUDGET_CARD) R.string.budget_post else R.string.transactions)) {
-        TextButton({ picking = true }) { Text(question) }
+    val usual = stringResource(if (component.type == ComponentType.BUDGET_CARD) R.string.budget_post else R.string.transactions)
+    Panel(component.label ?: usual) {
+        FilledTonalButton({ picking = true }, Modifier.padding(horizontal = Space.edge)) { Text(question) }
     }
     if (picking) {
         AlertDialog(
@@ -208,3 +240,14 @@ internal fun ScreenSpec.formItems(): List<FormItem> = components.map {
 
 /** amount_field in the catalog is [Field.AMOUNT] in the form. */
 internal fun ComponentType.field(): Field = Field.valueOf(name.removeSuffix("_FIELD"))
+
+/** What a screen is for, as an icon for the button that opens it. */
+internal fun ScreenSpec.icon(): Int = when {
+    form == null -> R.drawable.ic_open
+    form.kind == Kind.REPAYMENT -> R.drawable.ic_repeat
+    form.kind == Kind.UPCOMING || form.kind == Kind.SUBSCRIPTION -> R.drawable.ic_calendar
+    form.kind == Kind.LENT || (form.kind == null && form.direction == Direction.EXPENSE) -> R.drawable.ic_money_out
+    form.kind == Kind.BORROWED || (form.kind == null && form.direction == Direction.INCOME) -> R.drawable.ic_money_in
+    form.direction == Direction.TRANSFER -> R.drawable.ic_loan
+    else -> R.drawable.ic_add
+}

@@ -168,7 +168,7 @@ The AI provider receives only the user's chat messages, the component catalog an
 
 ## Technical direction
 
-- Android, Jetpack Compose
+- Android, Jetpack Compose. Colors, type and building blocks: [DESIGN.md](DESIGN.md)
 - Room for expense data
 - One plain Kotlin module for all calculations, checked against a model proven in Dafny. See [VERIFICATION.md](VERIFICATION.md)
 - Room or DataStore for the saved spec

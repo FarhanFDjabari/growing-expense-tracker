@@ -1,13 +1,17 @@
 package djabari.dev.growingexpensetracker.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,9 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import djabari.dev.growingexpensetracker.R
+import djabari.dev.growingexpensetracker.ui.design.ItemRow
+import djabari.dev.growingexpensetracker.ui.design.Radius
+import djabari.dev.growingexpensetracker.ui.design.Space
+import djabari.dev.growingexpensetracker.ui.design.groupedShape
+import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.form.TextInput
 import java.util.Currency
 import java.util.Date
@@ -51,11 +61,15 @@ fun CurrencyScreen(onChoose: (code: String, decimals: Int) -> Unit) {
         it.displayName.contains(search.trim(), ignoreCase = true) || it.currencyCode.contains(search.trim(), ignoreCase = true)
     }
 
-    Scaffold(topBar = { TopAppBar({ Text(stringResource(R.string.choose_currency)) }) }) { insets ->
+    Scaffold(topBar = { TopAppBar({ Text(stringResource(R.string.choose_currency), style = MaterialTheme.typography.headlineMedium) }) }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = 16.dp)) {
             TextInput(stringResource(R.string.search), search, { search = it })
-            LazyColumn {
-                items(found, key = { it.currencyCode }) { ItemRow(it.displayName, it.currencyCode, onClick = { asking = it }) }
+            LazyColumn(Modifier.padding(top = Space.gap).clip(RoundedCornerShape(topStart = Radius.panel, topEnd = Radius.panel))) {
+                itemsIndexed(found, key = { _, it -> it.currencyCode }) { index, currency ->
+                    Box(Modifier.clip(groupedShape(first = false, last = index == found.lastIndex)).background(palette.panel)) {
+                        ItemRow(currency.displayName, value = currency.currencyCode, onClick = { asking = currency })
+                    }
+                }
             }
         }
     }

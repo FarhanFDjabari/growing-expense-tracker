@@ -10,6 +10,8 @@ import java.util.Locale
 class Money(private val settings: Settings, private val locale: Locale = Locale.getDefault()) {
     private val decimals = settings.decimals
 
+    val symbol: String get() = Currency.getInstance(settings.currency).getSymbol(locale)
+
     fun format(minor: Long): String = NumberFormat.getCurrencyInstance(locale)
         .also {
             it.currency = Currency.getInstance(settings.currency)

@@ -1,0 +1,5 @@
+<resources>
+    <color name="launcher_background">#0C3B40</color>
+    <!-- Shown before Compose draws. The same as the background in ui/design/Color.kt. -->
+    <color name="window_background">#EFF3F2</color>
+</resources>

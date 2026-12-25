@@ -1,8 +1,13 @@
 package djabari.dev.growingexpensetracker.ui.form
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -15,12 +20,20 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,11 +42,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.data.SaveResult
+import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.formatted
 import java.time.Instant
 import java.time.LocalDate
@@ -51,7 +70,7 @@ internal fun TextInput(
     keyboard: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
 ) {
-    OutlinedTextField(
+    TextField(
         value = text,
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth(),
@@ -60,7 +79,60 @@ internal fun TextInput(
         supportingText = error?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         singleLine = singleLine,
+        shape = MaterialTheme.shapes.medium,
+        colors = inputColors(),
     )
+}
+
+/** Inputs look like small panels. The line below appears only while one is used or wrong. */
+@Composable
+private fun inputColors() = TextFieldDefaults.colors(
+    focusedContainerColor = palette.panel,
+    unfocusedContainerColor = palette.panel,
+    errorContainerColor = palette.panel,
+    unfocusedIndicatorColor = Color.Transparent,
+)
+
+/** The amount of a transaction: the one thing every form is about, so it is the largest. */
+@Composable
+internal fun AmountInput(label: String, symbol: String, text: String, onChange: (String) -> Unit, error: String?) {
+    TextField(
+        value = text,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        textStyle = MaterialTheme.typography.displaySmall,
+        label = { Text(label) },
+        prefix = {
+            Text("$symbol ", color = palette.mutedInk, style = MaterialTheme.typography.headlineMedium)
+        },
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true,
+        shape = MaterialTheme.shapes.large,
+        colors = inputColors().copy(focusedIndicatorColor = Color.Transparent),
+    )
+}
+
+/** Two or three options that are all worth seeing at once. */
+@Composable
+internal fun <T> Segments(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().semantics { contentDescription = label }) {
+        options.forEachIndexed { index, (value, name) ->
+            SegmentedButton(
+                selected = value == selected,
+                onClick = { onSelect(value) },
+                shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = palette.selected.container,
+                    activeContentColor = palette.selected.content,
+                    inactiveContainerColor = palette.panel,
+                    activeBorderColor = palette.line,
+                    inactiveBorderColor = palette.line,
+                ),
+            ) { Text(name, maxLines = 1) }
+        }
+    }
 }
 
 /** Creates a new item from inside a [Choice]. */
@@ -77,13 +149,14 @@ internal fun <T> Choice(
     error: String? = null,
     addNew: AddNew? = null,
     onAdded: (Long) -> Unit = {},
+    icon: (@Composable (T, name: String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(open, { open = it }) {
-        OutlinedTextField(
+        TextField(
             value = options.find { it.first == selected }?.second.orEmpty(),
             onValueChange = {},
             readOnly = true,
@@ -93,20 +166,22 @@ internal fun <T> Choice(
             isError = error != null,
             supportingText = error?.let { { Text(it) } },
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            colors = inputColors(),
         )
         ExposedDropdownMenu(open, { open = false }) {
             options.forEach { (value, name) ->
                 DropdownMenuItem({ Text(name) }, {
                     onSelect(value)
                     open = false
-                })
+                }, leadingIcon = icon?.let { { it(value, name) } })
             }
             if (addNew != null) {
                 if (options.isNotEmpty()) HorizontalDivider()
                 DropdownMenuItem({ Text(addNew.label) }, {
                     open = false
                     adding = true
-                })
+                }, leadingIcon = { Icon(painterResource(R.drawable.ic_add), null) })
             }
         }
     }
@@ -152,16 +227,28 @@ internal fun DateInput(
     onClear: (() -> Unit)? = null,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    OutlinedTextField(
+    TextField(
         value = date?.formatted() ?: emptyText,
         onValueChange = {},
         readOnly = true,
         modifier = modifier.fillMaxWidth(),
         label = { Text(label) },
-        trailingIcon = { TextButton({ open = true }) { Text(stringResource(R.string.change)) } },
+        trailingIcon = {
+            IconButton({ open = true }) {
+                Icon(painterResource(R.drawable.ic_calendar), stringResource(R.string.change_of, label), Modifier.size(20.dp))
+            }
+        },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
+        colors = inputColors(),
+        // The field can't be typed in, so touching it anywhere opens the calendar.
+        interactionSource = remember { MutableInteractionSource() }.also { touches ->
+            LaunchedEffect(touches) {
+                touches.interactions.collect { if (it is PressInteraction.Release) open = true }
+            }
+        },
     )
     if (open) {
         // The calendar works in UTC, whatever the phone's time zone.
@@ -194,11 +281,11 @@ internal fun DateInput(
 @Composable
 internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f))
+        Text(label, Modifier.weight(1f).padding(end = 16.dp))
         Switch(checked, onCheckedChange = null)
     }
 }

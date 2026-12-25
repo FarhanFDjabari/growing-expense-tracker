@@ -4,7 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +40,10 @@ import djabari.dev.growingexpensetracker.data.SaveResult
 import djabari.dev.growingexpensetracker.spec.fits
 import djabari.dev.growingexpensetracker.ui.Money
 import djabari.dev.growingexpensetracker.ui.SectionHeader
+import djabari.dev.growingexpensetracker.ui.design.LetterTile
+import djabari.dev.growingexpensetracker.ui.design.Panel
+import djabari.dev.growingexpensetracker.ui.design.Space
+import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.refusalText
 import djabari.dev.growingexpensetracker.ui.text
 import java.time.LocalDate
@@ -84,7 +94,7 @@ fun TransactionForm(
         result
     }, onSaved) { wrong ->
         Items(draft.visible(items)) { field, label ->
-            TransactionField(field, label, draft, { draft = it }, book, store, wrong(field), direction)
+            TransactionField(field, label, money.symbol, draft, { draft = it }, book, store, wrong(field), direction)
         }
     }
 }
@@ -93,6 +103,7 @@ fun TransactionForm(
 private fun TransactionField(
     field: Field,
     label: String,
+    symbol: String,
     draft: TransactionDraft,
     onChange: (TransactionDraft) -> Unit,
     book: Book,
@@ -104,11 +115,11 @@ private fun TransactionField(
     val sources = book.sourceNames.toList()
     val newSource = AddNew(stringResource(R.string.new_source)) { store.addSource(it) }
     when (field) {
-        Field.AMOUNT -> TextInput(
-            label, draft.amount, { onChange(draft.copy(amount = it)) },
-            stringResource(R.string.amount_error).ifWrong(), KeyboardType.Decimal,
+        Field.AMOUNT -> AmountInput(
+            label, symbol, draft.amount, { onChange(draft.copy(amount = it)) },
+            stringResource(R.string.amount_error).ifWrong(),
         )
-        Field.DIRECTION -> Choice(
+        Field.DIRECTION -> Segments(
             label, Direction.entries.map { it to it.text() }, draft.direction, { onChange(draft.withDirection(it)) },
         )
         Field.KIND -> Choice(
@@ -124,16 +135,17 @@ private fun TransactionField(
             { onChange(draft.withCategory(it, book)) },
             addNew = AddNew(stringResource(R.string.new_category)) { store.addCategory(it) },
             onAdded = { onChange(draft.withCategory(it, book)) },
+            icon = { id, name -> if (id != null) LetterTile(name, id, 32.dp) },
         )
         Field.SOURCE -> Choice(
             label, sources, draft.sourceId, { onChange(draft.copy(sourceId = it)) },
             stringResource(R.string.source_error).ifWrong(), newSource, { onChange(draft.copy(sourceId = it)) },
-        )
+        ) { id, name -> LetterTile(name, id, 32.dp) }
         Field.DESTINATION -> Choice(
             label, sources.filter { it.first != draft.sourceId }, draft.toSourceId,
             { onChange(draft.copy(toSourceId = it)) },
             stringResource(R.string.destination_error).ifWrong(), newSource, { onChange(draft.copy(toSourceId = it)) },
-        )
+        ) { id, name -> LetterTile(name, id, 32.dp) }
         Field.BUDGET -> Choice<Long?>(
             label,
             listOf(null to stringResource(R.string.unassigned)) +
@@ -145,7 +157,12 @@ private fun TransactionField(
         Field.DATE -> DateInput(label, draft.date, { onChange(draft.copy(date = it)) })
         Field.DUE_DATE -> {
             DateInput(label, draft.dueDate, { onChange(draft.copy(dueDate = it)) })
-            SwitchRow(stringResource(R.string.paid), draft.paid, { onChange(draft.copy(paid = it)) })
+            Panel(label = null) {
+                SwitchRow(
+                    stringResource(R.string.paid), draft.paid, { onChange(draft.copy(paid = it)) },
+                    Modifier.padding(horizontal = Space.edge),
+                )
+            }
         }
         Field.REPEAT -> RepeatField(label, draft, onChange, book)
         Field.PERSON -> TextInput(
@@ -236,7 +253,7 @@ fun BudgetForm(
                     label, draft.limit, { draft = draft.copy(limit = it) },
                     stringResource(R.string.amount_error).takeIf { wrong(field) }, KeyboardType.Decimal,
                 )
-                Field.BUDGET_PERIOD -> Choice(
+                Field.BUDGET_PERIOD -> Segments(
                     label,
                     listOf(
                         BudgetCycle.MONTHLY to stringResource(R.string.monthly),
@@ -279,9 +296,10 @@ private fun CategoryRules(label: String, draft: BudgetDraft, onChange: (BudgetDr
             book.categoryNames.forEach { (id, name) ->
                 val chosen = id in draft.categoryIds
                 FilterChip(
-                    chosen,
-                    { onChange(draft.copy(categoryIds = if (chosen) draft.categoryIds - id else draft.categoryIds + id)) },
-                    { Text(name) },
+                    shape = CircleShape,
+                    selected = chosen,
+                    onClick = { onChange(draft.copy(categoryIds = if (chosen) draft.categoryIds - id else draft.categoryIds + id)) },
+                    label = { Text(name) },
                 )
             }
         }
@@ -345,9 +363,15 @@ private fun <T> Form(
     // Belongs to what was tried, so it disappears as soon as the user changes something.
     var refused by remember(built) { mutableStateOf<Refusal?>(null) }
 
-    Column(modifier, Arrangement.spacedBy(12.dp)) {
-        fields { tried && built is Built.Incomplete && it in built.fields }
-        refused?.let { Text(refusalText(it), color = MaterialTheme.colorScheme.error) }
+    Column(modifier.fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.edge, vertical = 8.dp),
+            Arrangement.spacedBy(Space.gap),
+        ) { fields { tried && built is Built.Incomplete && it in built.fields } }
+        // Always in reach, however long the form is.
+        refused?.let {
+            Text(refusalText(it), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), palette.danger.content)
+        }
         Button(
             onClick = {
                 tried = true
@@ -362,8 +386,9 @@ private fun <T> Form(
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = 12.dp).heightIn(min = 56.dp),
             enabled = !saving,
-        ) { Text(stringResource(R.string.save)) }
+            shape = MaterialTheme.shapes.medium,
+        ) { Text(stringResource(R.string.save), style = MaterialTheme.typography.titleMedium) }
     }
 }

@@ -83,6 +83,8 @@ Status: the app validates and renders it, 2026-12-24. Not tried with an AI yet. 
 
 Defaults for parameters left out: `income_expense_summary` and `category_chart` show this month, `net_worth_chart` the last 6 months, `category_chart` expenses, `budget_card` every budget post, `bill_list` every unpaid bill, and `transaction_list` everything. A missing `label` gets the usual name. `opens` adds a button to the component, named after the screen it opens.
 
+Several `action_button`s directly below each other are shown as tiles in a row, in the same order.
+
 ### Structure
 
 | Type | Parameters |

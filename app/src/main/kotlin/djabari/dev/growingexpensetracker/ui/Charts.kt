@@ -1,18 +1,14 @@
 package djabari.dev.growingexpensetracker.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,10 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -36,6 +36,16 @@ import calculation.Ledger
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.spec.Period
+import djabari.dev.growingexpensetracker.ui.design.Bar
+import djabari.dev.growingexpensetracker.ui.design.BigAmount
+import djabari.dev.growingexpensetracker.ui.design.EmptyText
+import djabari.dev.growingexpensetracker.ui.design.IconTile
+import djabari.dev.growingexpensetracker.ui.design.ItemRow
+import djabari.dev.growingexpensetracker.ui.design.LetterTile
+import djabari.dev.growingexpensetracker.ui.design.Link
+import djabari.dev.growingexpensetracker.ui.design.Panel
+import djabari.dev.growingexpensetracker.ui.design.Space
+import djabari.dev.growingexpensetracker.ui.design.palette
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
@@ -70,57 +80,84 @@ fun NetWorthChart(
         money.format(points.first().amount), points.first().date.formatted(),
         money.format(points.last().amount), points.last().date.formatted(),
     )
-    Section(label, link) {
-        Text(money.format(shown.amount), style = MaterialTheme.typography.titleLarge)
-        EmptyText(shown.date.formatted())
-        if (points.size > 1) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(140.dp), Arrangement.spacedBy(8.dp)) {
-                Line(points, chosen, { chosen = it }, Modifier.weight(1f).semantics { contentDescription = summary })
-                Column(Modifier.fillMaxHeight(), Arrangement.SpaceBetween) {
-                    AxisText(money.format(high))
-                    if (low != high) AxisText(money.format(low))
+    Panel(label, link = link) {
+        Column(Modifier.padding(horizontal = Space.edge)) {
+            BigAmount(money.format(shown.amount), MaterialTheme.typography.headlineMedium, Modifier.fillMaxWidth())
+            Text(shown.date.formatted(), color = palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+            if (points.size > 1) {
+                Line(
+                    points, chosen, { chosen = it },
+                    Modifier.fillMaxWidth().padding(top = 12.dp).height(150.dp).semantics { contentDescription = summary },
+                )
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween) {
+                    AxisText(points.first().date.formatted())
+                    AxisText(points.last().date.formatted())
                 }
-            }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                AxisText(points.first().date.formatted())
-                AxisText(points.last().date.formatted())
+                if (low != high) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(Space.edge)) {
+                        AxisText(stringResource(R.string.lowest, money.format(low)), Modifier.weight(1f))
+                        AxisText(stringResource(R.string.highest, money.format(high)))
+                    }
+                }
             }
         }
     }
 }
 
+/** Room for the marker at both ends of the line. */
+private val CHART_MARGIN = 8.dp
+
 @Composable
 private fun Line(points: List<NetWorthPoint>, chosen: Int?, onChoose: (Int) -> Unit, modifier: Modifier) {
-    val line = MaterialTheme.colorScheme.primary
-    val grid = MaterialTheme.colorScheme.outlineVariant
+    val line = palette.primary
+    val grid = palette.line
+    val panel = palette.panel
+    fun PointerInputScope.choose(at: Offset) =
+        CHART_MARGIN.toPx().let { margin ->
+            onChoose(((at.x - margin) / (size.width - 2 * margin) * points.lastIndex).roundToInt().coerceIn(points.indices))
+        }
+    val touch = Modifier
+        .pointerInput(points) { detectTapGestures(onTap = { choose(it) }) }
+        .pointerInput(points) { detectHorizontalDragGestures { change, _ -> choose(change.position) } }
+    Canvas(modifier.then(touch)) {
+        val margin = CHART_MARGIN.toPx()
+        val positions = positions(points, side = margin, top = margin)
+        listOf(margin, size.height / 2, size.height - margin).forEach { drawLine(grid, Offset(0f, it), Offset(size.width, it)) }
+        drawTrend(positions, line, 2.5.dp.toPx())
+        val marked = positions[chosen ?: positions.lastIndex]
+        if (chosen != null) drawLine(line, Offset(marked.x, 0f), Offset(marked.x, size.height), 1.dp.toPx())
+        drawCircle(panel, 7.dp.toPx(), marked)
+        drawCircle(line, 5.dp.toPx(), marked)
+    }
+}
+
+/** The shape of a development, without numbers. The amount next to it says the rest. */
+@Composable
+internal fun Sparkline(points: List<NetWorthPoint>, color: Color, modifier: Modifier) {
+    Canvas(modifier) { drawTrend(positions(points, side = 0f, top = 4.dp.toPx()), color, 2.5.dp.toPx()) }
+}
+
+/** Positions only. The amounts shown as text are always exact. */
+private fun DrawScope.positions(points: List<NetWorthPoint>, side: Float, top: Float): List<Offset> {
     val low = points.minOf { it.amount }
     val span = (points.maxOf { it.amount } - low).toFloat()
-    val touch = Modifier.pointerInput(points) {
-        fun choose(at: Offset) = onChoose((at.x / size.width * points.lastIndex).roundToInt().coerceIn(points.indices))
-        detectTapGestures(onTap = ::choose)
-    }.pointerInput(points) {
-        detectHorizontalDragGestures { change, _ ->
-            onChoose((change.position.x / size.width * points.lastIndex).roundToInt().coerceIn(points.indices))
-        }
+    return points.mapIndexed { index, point ->
+        val height = if (span == 0f) 0.5f else (point.amount - low) / span
+        Offset(side + (size.width - 2 * side) * index / points.lastIndex, size.height - top - (size.height - 2 * top) * height)
     }
-    Canvas(modifier.fillMaxHeight().then(touch)) {
-        val margin = 6.dp.toPx()
-        // Positions only. The amounts shown as text are always exact.
-        fun position(index: Int) = Offset(
-            size.width * index / points.lastIndex,
-            if (span == 0f) margin
-            else size.height - margin - (size.height - 2 * margin) * ((points[index].amount - low) / span),
-        )
-        listOf(margin, size.height - margin).forEach { drawLine(grid, Offset(0f, it), Offset(size.width, it)) }
-        val path = Path()
-        points.indices.forEach { i -> position(i).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
-        drawPath(path, line, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        if (chosen != null) {
-            val at = position(chosen)
-            drawLine(grid, Offset(at.x, 0f), Offset(at.x, size.height), 1.dp.toPx())
-            drawCircle(line, 5.dp.toPx(), at)
-        }
+}
+
+private fun DrawScope.drawTrend(positions: List<Offset>, color: Color, width: Float) {
+    val path = Path()
+    positions.forEachIndexed { i, it -> if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) }
+    val area = Path().apply {
+        addPath(path)
+        lineTo(positions.last().x, size.height)
+        lineTo(positions.first().x, size.height)
+        close()
     }
+    drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), color.copy(alpha = 0f))))
+    drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** Income or spending per category in [period], the largest first. */
@@ -137,20 +174,24 @@ fun CategoryChart(
     val totals = book.ledger
         .totalByCategory(direction, period.range(today), book.settings?.countLoansInTotals == true)
         .toList().sortedByDescending { it.second }
-    Section(label, link) {
+    Panel(label, link = link) {
         if (totals.isEmpty()) EmptyText(stringResource(R.string.no_transactions))
+        val sum = totals.sumOf { it.second.toDouble() }
         totals.forEach { (categoryId, amount) ->
             val name = categoryId?.let { book.categoryNames[it] } ?: stringResource(R.string.uncategorized)
-            ItemRow(name, money.format(amount))
-            Box(
-                Modifier.fillMaxWidth((amount.toFloat() / totals.first().second).coerceAtLeast(0.01f)).height(8.dp)
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)),
+            ItemRow(
+                name, value = money.format(amount),
+                details = stringResource(R.string.share, (amount / sum * 100).roundToInt()),
+            ) { if (categoryId != null) LetterTile(name, categoryId) else IconTile(R.drawable.ic_budget) }
+            Bar(
+                amount.toFloat() / totals.first().second, palette.primary,
+                Modifier.padding(start = 68.dp, end = Space.edge, bottom = 8.dp), height = 8.dp,
             )
         }
     }
 }
 
 @Composable
-private fun AxisText(text: String) {
-    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+private fun AxisText(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = palette.mutedInk, style = MaterialTheme.typography.labelMedium)
 }

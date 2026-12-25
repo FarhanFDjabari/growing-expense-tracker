@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -13,14 +14,17 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -44,6 +48,7 @@ import djabari.dev.growingexpensetracker.spec.ReadyLayout
 import djabari.dev.growingexpensetracker.spec.ScreenSpec
 import djabari.dev.growingexpensetracker.spec.TabIcon
 import djabari.dev.growingexpensetracker.spec.TabSpec
+import djabari.dev.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -88,7 +93,7 @@ class ExpenseTrackerScreenTest {
         screen.setContent {
             val book by store.book.collectAsState()
             val saved by interfaces.saved.collectAsState()
-            key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, today) }
+            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, today) } }
         }
     }
 
@@ -126,7 +131,7 @@ class ExpenseTrackerScreenTest {
         waitFor(name)
     }
 
-    private fun save() = screen.onNodeWithText("Save").performScrollTo().performClick()
+    private fun save() = screen.onNodeWithText("Save").performClick()
 
     @Test
     fun currencyThenLayoutThenTheInterface() {
@@ -139,7 +144,7 @@ class ExpenseTrackerScreenTest {
         waitFor("Choose a layout")
         screen.onNodeWithText("Basic").performClick()
         waitFor("Spent this month")
-        screen.onNode(hasText("Expenses") and hasText("¥0")).assertIsDisplayed()
+        screen.onNodeWithText("¥0").assertIsDisplayed()
         assertEquals(spec(ReadyLayout.BASIC), interfaces.saved.value!!.spec)
     }
 
@@ -157,8 +162,9 @@ class ExpenseTrackerScreenTest {
         save()
 
         waitFor("Spent this month")
-        screen.onNode(hasText("Expenses") and hasText("$12.50")).assertIsDisplayed()
-        screen.onNode(hasText("Bank") and hasText("-$12.50")).assertIsDisplayed()
+        screen.onNodeWithText("$12.50").assertIsDisplayed()
+        // The source with its balance, and the transaction.
+        screen.onAllNodes(hasText("Bank") and hasText("-$12.50")).assertCountEquals(2)
         assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
     }
 
@@ -192,9 +198,9 @@ class ExpenseTrackerScreenTest {
         }
         screen.onNode(hasText("Set up") and isSelectable()).performClick()
         open("Food")
-        screen.onNodeWithText("Delete").performClick()
+        screen.onNodeWithContentDescription("Delete").performClick()
         screen.onNodeWithText("2 transactions will become Uncategorized", substring = true).assertIsDisplayed()
-        screen.onAllNodesWithText("Delete").onLast().performClick()
+        screen.onNodeWithText("Delete").performClick()
         waitFor("Categories")
         assertEquals(listOf(null, null), book.ledger.transactions.map { it.categoryId })
     }
@@ -211,9 +217,9 @@ class ExpenseTrackerScreenTest {
             store.addDueRepeats(today)
         }
         screen.onNode(hasText("History") and isSelectable()).performClick()
-        screen.onNode(hasText("Jan 3, 2027 · Bank")).performClick()
+        screen.onAllNodesWithText("+$9.00").onFirst().performClick()
         waitFor("Edit transaction")
-        screen.onNodeWithText("Delete").performClick()
+        screen.onNodeWithContentDescription("Delete").performClick()
         screen.onNodeWithText("Delete, keep repeating").performClick()
         screen.waitUntil(30_000) {
             screen.onAllNodesWithText("Edit transaction").fetchSemanticsNodes().isEmpty()
@@ -235,7 +241,7 @@ class ExpenseTrackerScreenTest {
                 shown.value = layout.toJson() + target.id
                 waitFor(target.title)
                 if (target.form == null) {
-                    screen.onNode(hasScrollToNodeAction()).performScrollToIndex(target.components.lastIndex)
+                    screen.onNode(hasScrollToNodeAction()).performTouchInput { repeat(3) { swipeUp() } }
                 }
             }
         }
@@ -282,8 +288,8 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Life").performClick()
         waitFor("$0.00 of $10.00")
         screen.onNodeWithText("Life").performClick()
+        screen.onNodeWithContentDescription("Delete").performClick()
         screen.onNodeWithText("Delete").performClick()
-        screen.onAllNodesWithText("Delete").onLast().performClick()
         waitFor("Choose a budget post")
     }
 }

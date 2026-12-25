@@ -1,18 +1,20 @@
 package djabari.dev.growingexpensetracker.ui
 
+import android.content.res.AssetManager
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,7 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.LedgerStore
@@ -40,6 +41,8 @@ import djabari.dev.growingexpensetracker.spec.SavedInterface
 import djabari.dev.growingexpensetracker.spec.ScreenSpec
 import djabari.dev.growingexpensetracker.spec.TabIcon
 import djabari.dev.growingexpensetracker.spec.validate
+import djabari.dev.growingexpensetracker.ui.design.Link
+import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.form.BudgetForm
 import djabari.dev.growingexpensetracker.ui.form.CategoryForm
 import djabari.dev.growingexpensetracker.ui.form.SourceForm
@@ -63,7 +66,7 @@ fun ExpenseTracker(book: Book, store: LedgerStore, saved: SavedInterface, interf
 
     fun choose(layout: ReadyLayout) {
         scope.launch {
-            val chosen = InterfaceSpec.parse(assets.open(layout.file).bufferedReader().use { it.readText() })
+            val chosen = layout.read(assets)
             val errors = interfaces.save(chosen, book)
             check(errors.isEmpty()) { "${layout.file} is invalid: $errors" }
             changingLayout = false
@@ -72,10 +75,10 @@ fun ExpenseTracker(book: Book, store: LedgerStore, saved: SavedInterface, interf
 
     when {
         book.settings == null -> CurrencyScreen { code, decimals -> scope.launch { store.chooseCurrency(code, decimals) } }
-        spec == null -> LayoutPicker(::choose, onCancel = null)
+        spec == null -> LayoutPicker(assets, ::choose, onCancel = null)
         changingLayout -> {
             BackHandler { changingLayout = false }
-            LayoutPicker(::choose, onCancel = { changingLayout = false })
+            LayoutPicker(assets, ::choose, onCancel = { changingLayout = false })
         }
         else -> PersonalInterface(
             spec, book, remember(book.settings) { Money(book.settings) }, store, today,
@@ -128,7 +131,11 @@ private fun PersonalInterface(
     BackHandler(places.size > 1) { back() }
 
     val actions = ScreenActions(
-        link = { id -> Link(spec.screen(id)!!.title) { open(Place.Screen(id)) } },
+        link = { id ->
+            val target = spec.screen(id)!!
+            val icon = if (target.form == null) R.drawable.ic_open else R.drawable.ic_add
+            Link(target.title, icon, target.icon()) { open(Place.Screen(id)) }
+        },
         edit = { entity, id -> open(Place.Edit(entity, id)) },
         payBill = { scope.launch { store.payBill(it, today) } },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
@@ -138,20 +145,25 @@ private fun PersonalInterface(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(screen?.title ?: title(place as Place.Edit), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { if (places.size > 1) TextButton(::back) { Text(stringResource(R.string.back)) } },
+                title = {
+                    Text(
+                        screen?.title ?: title(place as Place.Edit), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = if (places.size == 1) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                    )
+                },
+                navigationIcon = { if (places.size > 1) IconAction(R.drawable.ic_back, R.string.back, ::back) },
                 actions = {
                     if (place is Place.Edit && place.id != null) {
-                        TextButton({ deleting = true }) { Text(stringResource(R.string.delete)) }
+                        IconAction(R.drawable.ic_delete, R.string.delete) { deleting = true }
                     }
                     // The chat will take this place.
-                    if (places.size == 1) TextButton(onChangeLayout) { Text(stringResource(R.string.layout_button)) }
+                    if (places.size == 1) IconAction(R.drawable.ic_layout, R.string.layout_button, onChangeLayout)
                 },
             )
         },
         bottomBar = {
             if (spec.tabs.size > 1) {
-                NavigationBar {
+                NavigationBar(containerColor = palette.panel) {
                     spec.tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = places.first() == Place.Screen(tab.screen),
@@ -171,7 +183,6 @@ private fun PersonalInterface(
         },
     ) { insets ->
         val form = Modifier.padding(insets).consumeWindowInsets(insets).imePadding()
-            .verticalScroll(rememberScrollState()).padding(16.dp)
         state.SaveableStateProvider(key(places.lastIndex)) {
             when {
                 place is Place.Edit -> BuiltInForm(place, book, money, store, today, ::formDone, form)
@@ -236,4 +247,13 @@ private fun TabIcon.drawable(): Int = when (this) {
     TabIcon.BILL -> R.drawable.ic_bill
     TabIcon.LOAN -> R.drawable.ic_loan
     TabIcon.SETTINGS -> R.drawable.ic_settings
+}
+
+/** The layouts are part of the app, so they can always be read. */
+internal fun ReadyLayout.read(assets: AssetManager): InterfaceSpec =
+    InterfaceSpec.parse(assets.open(file).bufferedReader().use { it.readText() })
+
+@Composable
+internal fun IconAction(@DrawableRes icon: Int, @StringRes text: Int, onClick: () -> Unit) {
+    IconButton(onClick) { Icon(painterResource(icon), stringResource(text)) }
 }

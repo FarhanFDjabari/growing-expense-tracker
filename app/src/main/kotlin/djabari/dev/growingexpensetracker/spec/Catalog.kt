@@ -47,7 +47,8 @@ enum class ComponentType(
         setOf(LABEL, LIMIT, OPENS),
     ),
     NET_WORTH_CARD(
-        "One number: the money in all sources, plus what others owe the user, minus what the user owes.",
+        "One large number: the money in all sources, plus what others owe the user, minus what the user owes. A " +
+            "small line shows the last 6 months. It stands out, so use it once, at the top of a screen.",
         setOf(LABEL, OPENS),
     ),
     INCOME_EXPENSE_SUMMARY(
@@ -88,7 +89,8 @@ enum class ComponentType(
         "Lets the user narrow the one transaction list on the same screen.", setOf(FILTERS), setOf(FILTERS),
     ),
     ACTION_BUTTON(
-        "A button that opens another screen, such as a form to add an expense.", setOf(LABEL, OPENS), setOf(LABEL, OPENS),
+        "A button that opens another screen, such as a form to add an expense. Several directly below each other " +
+            "are shown as tiles in a row.", setOf(LABEL, OPENS), setOf(LABEL, OPENS),
     ),
     SETTING_SWITCH(
         "A switch for an app setting. count_loans_in_totals decides whether lent, borrowed and repaid money " +

@@ -1,14 +1,29 @@
 package djabari.dev.growingexpensetracker.ui
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,7 +31,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
@@ -25,15 +45,26 @@ import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.spec.FilterType
 import djabari.dev.growingexpensetracker.spec.Period
 import djabari.dev.growingexpensetracker.spec.TransactionFilter
+import djabari.dev.growingexpensetracker.ui.design.Panel
+import djabari.dev.growingexpensetracker.ui.design.Space
+import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.form.SwitchRow
 
-// The structure components of the catalog in SPEC_FORMAT.md. SectionHeader is in Components.kt.
+// The structure components of the catalog in SPEC_FORMAT.md.
+
+/** A heading between components. */
+@Composable
+fun SectionHeader(label: String) {
+    Text(
+        label, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleLarge,
+    )
+}
 
 /** Controls the transaction list on the same screen. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FilterBar(book: Book, filter: TransactionFilter, onChange: (TransactionFilter) -> Unit, types: List<FilterType> = FilterType.entries) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         types.forEach { type ->
             when (type) {
                 FilterType.DATE -> FilterMenu(
@@ -66,7 +97,13 @@ private fun <T : Any> FilterMenu(label: String, options: List<Pair<T, String>>, 
     var open by remember { mutableStateOf(false) }
     val selectedText = options.find { it.first == selected }?.second
     Box {
-        FilterChip(selected != null, { open = true }, { Text(selectedText ?: label) })
+        FilterChip(
+            selected != null, { open = true }, { Text(selectedText ?: label) },
+            shape = CircleShape,
+            trailingIcon = { Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp)) },
+            colors = FilterChipDefaults.filterChipColors(containerColor = palette.panel, labelColor = palette.ink),
+            border = null,
+        )
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.all)) }, {
                 onSelect(null)
@@ -82,13 +119,50 @@ private fun <T : Any> FilterMenu(label: String, options: List<Pair<T, String>>, 
     }
 }
 
+/** One action: a full-width button. */
 @Composable
-fun ActionButton(label: String, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth()) { Text(label) }
+fun ActionButton(label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
+    Button(
+        onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium,
+    ) {
+        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(label, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+class Action(val label: String, @param:DrawableRes val icon: Int, val onClick: () -> Unit)
+
+/** Several actions below each other in the spec: tiles next to each other, so none shouts over the others. */
+@Composable
+fun ActionTiles(actions: List<Action>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Rows of 3, but never a single one alone in the last row.
+        val perRow = if (actions.size == 2 || actions.size == 4) 2 else 3
+        actions.chunked(perRow).forEach { row ->
+            Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                row.forEach { action ->
+                    val tint = palette.tints[0]
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.medium).background(tint.container)
+                            .clickable(role = Role.Button, onClick = action.onClick).padding(12.dp),
+                        Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(painterResource(action.icon), null, Modifier.size(22.dp), tint.content)
+                        Text(action.label, color = tint.content, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** The app-wide setting that counts loans in income, spending and budgets. */
 @Composable
 fun CountLoansSwitch(book: Book, onChange: (Boolean) -> Unit) {
-    SwitchRow(stringResource(R.string.count_loans), book.settings?.countLoansInTotals == true, onChange)
+    Panel(label = null) {
+        SwitchRow(
+            stringResource(R.string.count_loans), book.settings?.countLoansInTotals == true, onChange,
+            Modifier.padding(horizontal = Space.edge),
+        )
+    }
 }
