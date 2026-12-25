@@ -16,9 +16,14 @@ data class Book(
     /** Null until the user has chosen a currency. */
     val settings: Settings? = null,
 ) {
+    /** Whether [id] can be deleted while its series goes on. For a subscription that means skipping one bill. */
+    fun canKeepRepeating(id: Long): Boolean =
+        successorOf(id) != null || (details[id]?.repeat != null && ledger.transactions.any { it.id == id && it.kind == Kind.SUBSCRIPTION })
+
     /** The transaction that would carry on the series if [id] were deleted. Null if [id] has no schedule or is alone. */
     fun successorOf(id: Long): Long? {
         val deleted = details[id]?.takeIf { it.repeat != null } ?: return null
+        if (ledger.transactions.none { it.id == id && it.kind == Kind.REPEATING }) return null
         val series = deleted.series ?: id
         return ledger.transactions
             .filter { it.id != id && it.kind == Kind.REPEATING && (details[it.id]?.series ?: it.id) == series }
@@ -40,7 +45,7 @@ data class Details(
     val notes: String = "",
     /** The other person of a loan. */
     val person: String? = null,
-    /** Only the newest transaction of a repeating series has it. */
+    /** Only the newest transaction of a series has it. For a subscription that is the unpaid bill. */
     val repeat: Repeat? = null,
     /** The first transaction of the series, for copies. Null for the first one itself. */
     val series: Long? = null,
@@ -54,7 +59,7 @@ enum class RepeatEvery(internal val unit: ChronoUnit) {
 }
 
 /**
- * When a transaction repeats. Dates are counted from [start], so a series that starts on the 31st
+ * When a transaction repeats, by its date, or for a subscription by its due date. Dates are counted from [start], so a series that starts on the 31st
  * uses the last day of a shorter month and then returns to the 31st.
  */
 data class Repeat(val every: RepeatEvery, val start: LocalDate, val next: LocalDate) {

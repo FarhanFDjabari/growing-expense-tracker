@@ -3,6 +3,7 @@ package djabari.dev.growingexpensetracker.data
 import androidx.room3.withWriteTransaction
 import calculation.BudgetPost
 import calculation.Change
+import calculation.Kind
 import calculation.Ledger
 import calculation.Refusal
 import calculation.Source
@@ -156,25 +157,33 @@ class LedgerStore(private val database: AppDatabase) {
     // ---------- Transactions ----------
 
     suspend fun addTransaction(transaction: Transaction, details: Details = Details()): SaveResult =
-        change { add(transaction, details) }
+        change { add(transaction, details).also { renewIfPaid(it) } }
 
     suspend fun updateTransaction(transaction: Transaction, details: Details): SaveResult = change {
         save(transaction, details)
+        renewIfPaid(transaction.id)
         transaction.id
     }
 
-    /** Marks a bill as paid. Its date becomes [today], so it counts in the month and budget period it was paid in. */
+    /**
+     * Marks a bill as paid. Its date becomes [today], so it counts in the month and budget period it was paid in.
+     * Paying a subscription also adds its next bill.
+     */
     suspend fun payBill(id: Long, today: LocalDate): SaveResult = change {
         val bill = ledger.transactions.find { it.id == id } ?: throw RefusedException(Refusal.NOT_FOUND)
         save(bill.copy(paid = true, date = today))
+        renewIfPaid(id)
         id
     }
 
     /**
      * The newest transaction of a repeating series holds its schedule. Deleting it ends the series, unless
-     * [keepRepeating] passes the schedule on to [Book.successorOf]. The deleted one isn't added again.
+     * [keepRepeating] passes the schedule on to [Book.successorOf]. The deleted one isn't added again. For a
+     * subscription, [keepRepeating] skips this bill and adds the next one.
      */
     suspend fun deleteTransaction(id: Long, keepRepeating: Boolean = false): SaveResult = change {
+        val subscription = ledger.transactions.any { it.id == id && it.kind == Kind.SUBSCRIPTION }
+        if (keepRepeating && subscription && book.details[id]?.repeat != null) addNextOf(id)
         val successor = if (keepRepeating) book.successorOf(id) else null
         if (successor != null) {
             save(
@@ -194,11 +203,11 @@ class LedgerStore(private val database: AppDatabase) {
      * forward. The schedule then moves to the new copy, so calling this again adds nothing twice.
      */
     suspend fun addDueRepeats(today: LocalDate) {
-        if (loadedDetails().none { it.isDue(today) }) return
+        if (oneAtATime.withLock { loaded() }.dueRepeats(today).isEmpty()) return
         val result = change {
-            book.details.filterValues { it.isDue(today) }.keys.forEach { firstId ->
+            book.dueRepeats(today).forEach { firstId ->
                 var newest = firstId
-                while (book.details.getValue(newest).isDue(today)) newest = addNextOf(newest)
+                while (book.details.getValue(newest).repeat!!.next <= today) newest = addNextOf(newest)
             }
             0
         }
@@ -206,16 +215,25 @@ class LedgerStore(private val database: AppDatabase) {
         check(result is SaveResult.Saved) { "Repeating transactions could not be added: $result" }
     }
 
-    private fun Details.isDue(today: LocalDate) = repeat != null && repeat.next <= today
+    /** Not subscriptions: those wait until the user has paid. */
+    private fun Book.dueRepeats(today: LocalDate): List<Long> = ledger.transactions
+        .filter { it.kind == Kind.REPEATING && details[it.id]?.repeat?.let { repeat -> repeat.next <= today } == true }
+        .map { it.id }
 
-    private suspend fun loadedDetails() = oneAtATime.withLock { loaded().details.values }
+    /** Only an unpaid subscription keeps its schedule, so paying it twice can't add two bills. */
+    private suspend fun Edit.renewIfPaid(id: Long) {
+        val paid = ledger.transactions.any { it.id == id && it.kind == Kind.SUBSCRIPTION && it.paid }
+        if (paid && book.details[id]?.repeat != null) addNextOf(id)
+    }
 
     private suspend fun Edit.addNextOf(id: Long): Long {
         val previous = ledger.transactions.first { it.id == id }
         val details = book.details.getValue(id)
         val repeat = details.repeat!!
         save(previous, details.copy(repeat = null))
-        return add(previous.copy(date = repeat.next), details.copy(repeat = repeat.afterNext(), series = details.series ?: id))
+        val next = if (previous.kind == Kind.SUBSCRIPTION) previous.copy(dueDate = repeat.next, paid = false)
+        else previous.copy(date = repeat.next)
+        return add(next, details.copy(repeat = repeat.afterNext(), series = details.series ?: id))
     }
 
     // ---------- Saving ----------

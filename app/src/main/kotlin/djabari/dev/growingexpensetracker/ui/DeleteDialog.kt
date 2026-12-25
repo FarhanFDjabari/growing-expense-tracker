@@ -39,7 +39,7 @@ fun DeleteDialog(entity: Entity, id: Long, book: Book, store: LedgerStore, onDel
 
     val transactions = book.ledger.transactions
     val repeats = entity == Entity.TRANSACTION && book.details[id]?.repeat != null
-    val canKeepRepeating = entity == Entity.TRANSACTION && book.successorOf(id) != null
+    val canKeepRepeating = entity == Entity.TRANSACTION && book.canKeepRepeating(id)
     val effect = when (entity) {
         Entity.TRANSACTION -> if (repeats && !canKeepRepeating) stringResource(R.string.delete_ends_series) else null
         Entity.SOURCE -> null

@@ -232,7 +232,10 @@ fun BillList(
             val overdue = bill.isOverdue(today)
             ItemRow(
                 title(bill, book), value = money.format(bill.amount),
-                details = stringResource(if (overdue) R.string.overdue_since else R.string.due_on, due.formatted()),
+                details = listOfNotNull(
+                    stringResource(if (overdue) R.string.overdue_since else R.string.due_on, due.formatted()),
+                    book.details[bill.id]?.repeat?.every?.text(),
+                ).joinToString(" · "),
                 detailsColor = if (overdue) palette.danger.content else palette.mutedInk,
                 onClick = { onOpen(bill.id) },
             ) { DateTile(due, if (overdue) palette.danger else palette.tints[0]) }

@@ -113,7 +113,7 @@ enum class ComponentType(
     ),
     DESTINATION_FIELD("The source a transfer goes to.", fieldOf = setOf(Entity.TRANSACTION)),
     DUE_DATE_FIELD("When a bill or subscription must be paid.", fieldOf = setOf(Entity.TRANSACTION)),
-    REPEAT_FIELD("How often a repeating transaction is added.", fieldOf = setOf(Entity.TRANSACTION)),
+    REPEAT_FIELD("How often a repeating transaction or a subscription comes back.", fieldOf = setOf(Entity.TRANSACTION)),
     PERSON_FIELD("Who the user lent to or borrowed from.", fieldOf = setOf(Entity.TRANSACTION)),
     LOAN_FIELD("The loan a repayment pays back.", fieldOf = setOf(Entity.TRANSACTION)),
     NOTES_FIELD("A free text. Hidden: empty.", fieldOf = setOf(Entity.TRANSACTION)),
