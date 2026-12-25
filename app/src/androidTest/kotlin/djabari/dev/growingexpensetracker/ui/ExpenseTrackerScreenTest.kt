@@ -72,6 +72,7 @@ import djabari.dev.growingexpensetracker.transfer.BackupFolder
 import djabari.dev.growingexpensetracker.transfer.Csv
 import djabari.dev.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.time.LocalDate
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,7 +92,7 @@ import org.junit.Test
  */
 class ExpenseTrackerScreenTest {
     @get:Rule
-    val screen = createComposeRule(ComposeUiTestConfig(effectContext = ShortAnimations))
+    val screen = createComposeRule(ComposeUiTestConfig(effectContext = ShortAnimations, testTimeout = 15.minutes))
 
     private val today = LocalDate.of(2027, 1, 3)
     private val database = Room

@@ -171,6 +171,7 @@ One key gives access to the models of many companies, often much cheaper. `Gatew
 - **The key and the address belong together.** They are entered and saved in one step, and only `https` is accepted. Redirects are not followed. So a key can't reach another server.
 - **Models accept different things.** The first request asks for the strictest form: a strict schema and no thinking. If the service refuses it, the app asks for less, down to a schema that is only part of the instructions. It remembers what worked until the app restarts. The app checks every answer either way.
 - **Messages must not be stored.** Every request to OpenRouter has `data_collection: deny`, so it only goes to companies that don't. If nobody offers the model that way, the chat says so. For another gateway, the app can't know, and the key screen says that.
+- **Free models:** any model whose ID ends in `:free` works like the others, and costs nothing. OpenRouter allows 20 requests a minute, and 50 a day until 10 dollars of credit were bought in total. None is suggested, because none was tested here. Reaching the limit is shown as too many requests, because the documentation gives no reliable way to tell the daily limit apart.
 - **A limit for the answer** (5,000 tokens, or 10,000 for a model that must think) keeps the credit that has to be available small. OpenRouter refuses a request if the balance can't cover the longest answer allowed.
 
 ## Adding other providers
