@@ -29,6 +29,7 @@ import calculation.Direction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.Entity
+import dev.djabari.growingexpensetracker.spec.FilterType
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.sumOrNull
@@ -77,6 +78,12 @@ internal fun HistoryContent(
     var filter by rememberSaveable { mutableStateOf(start) }
     val found = remember(book.ledger, filter, today) { filter.apply(book.ledger, today) }
     val balance = about?.takeIf { it.entity == Entity.SOURCE }?.let { source -> remember(book.ledger, source) { book.balanceOrNull(source.id) } }
+    // A screen about one source would make no sense with another one chosen, and budgets have a screen of their own.
+    val filters = FilterType.entries - FilterType.BUDGET - when (about?.entity) {
+        Entity.SOURCE -> setOf(FilterType.SOURCE)
+        Entity.CATEGORY -> setOf(FilterType.CATEGORY)
+        else -> emptySet()
+    }
     val sum = remember(found) { found.sumOrNull() ?: 0 }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = LIST_END + covered)) {
         fun part(key: String, content: @Composable () -> Unit) = item(key) {
@@ -109,7 +116,7 @@ internal fun HistoryContent(
         } else if (start.direction != null || about != null) {
             part("chart") { MonthsPanel(filter, start, book, money, today) { filter = it } }
         }
-        item("filters") { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap)) }
+        item("filters") { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap), filters) }
         transactionList("list", book, money, NO_LABEL, today, filter, isLast = true, onOpen = onOpen)
     }
 }
@@ -119,11 +126,14 @@ internal fun HistoryContent(
 private fun BalancePanel(source: Long, book: Book, money: Money, today: LocalDate) {
     val points = remember(book.ledger, source, today) { book.balancePoints(source, today) }
     var chosen by remember(points) { mutableStateOf<Int?>(null) }
-    val shown = points[chosen ?: points.lastIndex]
     Panel(stringResource(R.string.balance_chart)) {
         Column(Modifier.padding(horizontal = Space.edge)) {
-            BigAmount(money.format(shown.amount), MaterialTheme.typography.headlineSmall, Modifier.fillMaxWidth())
-            Text(shown.date.formatted(), color = palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+            // Today's balance is already at the top.
+            val shown = chosen?.let { points[it] }
+            Text(
+                if (shown == null) stringResource(R.string.chart_hint) else "${shown.date.formatted()}: ${money.format(shown.amount)}",
+                color = if (shown == null) palette.mutedInk else palette.ink, style = MaterialTheme.typography.bodyMedium,
+            )
             val summary = stringResource(
                 R.string.balance_chart_summary, money.format(points.first().amount), points.first().date.formatted(),
                 money.format(points.last().amount), points.last().date.formatted(),

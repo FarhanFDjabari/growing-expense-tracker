@@ -24,7 +24,7 @@
       "title": "History",
       "form": null,
       "components": [
-        {"id": "history_filters", "type": "filter_bar", "filters": ["date", "direction", "category", "source", "budget"]},
+        {"id": "history_filters", "type": "filter_bar", "filters": ["date", "direction", "category", "source"]},
         {"id": "history_list", "type": "transaction_list", "period": "all_time"}
       ]
     },
@@ -33,9 +33,8 @@
       "title": "Set up",
       "form": null,
       "components": [
-        {"id": "all_sources", "type": "source_list", "label": "Sources", "opens": "add_source"},
-        {"id": "transfer_button", "type": "action_button", "label": "Move money between sources", "opens": "add_transfer"},
-        {"id": "all_categories", "type": "category_list", "label": "Categories", "opens": "add_category"}
+        {"id": "all_categories", "type": "category_list", "label": "Categories", "opens": "add_category"},
+        {"id": "data", "type": "data_tools"}
       ]
     },
     {
@@ -61,17 +60,6 @@
         {"id": "income_source", "type": "source_field", "label": "Received in"},
         {"id": "income_date", "type": "date_field"},
         {"id": "income_notes", "type": "notes_field"}
-      ]
-    },
-    {
-      "id": "add_transfer",
-      "title": "Move money",
-      "form": {"entity": "transaction", "direction": "transfer"},
-      "components": [
-        {"id": "transfer_amount", "type": "amount_field"},
-        {"id": "transfer_source", "type": "source_field", "label": "From"},
-        {"id": "transfer_destination", "type": "destination_field"},
-        {"id": "transfer_date", "type": "date_field"}
       ]
     },
     {

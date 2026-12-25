@@ -42,11 +42,41 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
         }
     }
 
+    /** What was saved by an earlier version, without parts that make no sense anymore. */
+    fun tidied(): InterfaceSpec = withoutBudgetLists().withoutEmptyHeadings()
+
+    /**
+     * Without lists of the transactions of a budget, because tapping the budget shows them. On a screen without budgets
+     * the budget itself takes the place of its list.
+     */
+    private fun withoutBudgetLists(): InterfaceSpec {
+        fun isBudgetList(component: ComponentSpec) = component.type == ComponentType.TRANSACTION_LIST && component.budget != null
+        fun opened(id: String) = tabs.any { it.screen == id } || screens.any { screen -> screen.components.any { it.opens == id && !isBudgetList(it) } }
+        return copy(
+            screens = screens.map { screen ->
+                fun has(type: ComponentType) = screen.components.any { it.type == type }
+                screen.copy(
+                    components = screen.components.mapNotNull { component ->
+                        val plain = component.copy(budget = null)
+                        when {
+                            !isBudgetList(component) -> component
+                            // The filter bar needs its list, and without the list its link would be the only way to a screen.
+                            has(ComponentType.FILTER_BAR) || component.opens?.let(::opened) == false -> plain
+                            has(ComponentType.BUDGET_CARD) -> null
+                            component.budget == ItemRef.All -> plain
+                            else -> ComponentSpec(component.id, ComponentType.BUDGET_CARD, component.label, budget = component.budget, opens = component.opens)
+                        }
+                    },
+                )
+            },
+        )
+    }
+
     /**
      * Without headings that have nothing below them. Earlier versions accepted those, even as the only thing on a screen.
      * On a settings screen the tools for the user's data take their place. Any other screen that is empty then goes away.
      */
-    fun withoutEmptyHeadings(): InterfaceSpec {
+    private fun withoutEmptyHeadings(): InterfaceSpec {
         val settings = tabs.filter { it.icon == TabIcon.SETTINGS }.map { it.screen }
         val tidy = screens.map { screen ->
             val kept = screen.components.dropLastWhile { it.type == ComponentType.SECTION_HEADER }

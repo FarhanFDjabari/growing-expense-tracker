@@ -399,6 +399,7 @@ private fun PersonalInterface(
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
         adds = { spec.screen(it)?.addsQuickly() == true },
+        lends = { spec.screen(it)?.form?.kind in listOf(Kind.LENT, Kind.BORROWED) },
         data = data,
     )
     val shown = Shown(key(stops.lastIndex), stops.last(), stops.size)
@@ -597,7 +598,10 @@ private fun BuiltInForm(
     }
 }
 
-/** A form screen of the interface spec. It only adds; editing uses the built-in forms. */
+/**
+ * A form screen of the interface spec. It only adds. A transaction is added often, so its form can be as short as the
+ * interface wants. Everything else has the same complete form for adding and editing.
+ */
 @Composable
 private fun PersonalForm(
     screen: ScreenSpec, book: Book, money: Money, store: LedgerStore, today: LocalDate, onDone: () -> Unit,
@@ -609,9 +613,9 @@ private fun PersonalForm(
         Entity.TRANSACTION ->
             if (screen.addsQuickly()) QuickEntry(book, money, store, today, onDone, onMore, modifier, items, form.direction)
             else TransactionForm(book, money, store, today, onDone, modifier, items = items, direction = form.direction, kind = form.kind)
-        Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier, items = items)
-        Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier, items = items)
-        Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier, items = items)
+        Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier)
+        Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier)
+        Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier)
     }
 }
 

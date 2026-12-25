@@ -53,14 +53,6 @@ data class BudgetDraft(
         },
     )
 
-    /** The lines to show, given the ones a form lists. Dates of its own can't be left out if they are what the budget is about. */
-    fun visible(listed: List<FormItem>): List<FormItem> {
-        val fields = listed.filterIsInstance<FormItem.Input>().map { it.field }
-        if (cycle != BudgetCycle.ONCE || Field.DATE_RANGE in fields) return listed
-        val position = listed.indexOfFirst { it is FormItem.Input && it.field == Field.BUDGET_PERIOD } + 1
-        return listed.take(position) + FormItem.Input(Field.DATE_RANGE) + listed.drop(position)
-    }
-
     /** The name and the post. */
     fun build(money: Money): Built<Pair<String, BudgetPost>> {
         val minor = money.parse(limit)?.takeIf { it > 0 }

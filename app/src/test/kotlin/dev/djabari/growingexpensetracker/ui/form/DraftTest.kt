@@ -112,10 +112,6 @@ class DraftTest {
         assertEquals(setOf(Field.DATE_RANGE), assertIs<Built.Incomplete>(once.build(money)).fields)
         val post = assertIs<Built.Ready<Pair<String, BudgetPost>>>(once.copy(end = march.plusDays(9)).build(money)).item.second
         assertEquals(DateRange(march, march.plusDays(10)), post.periodOn(march))
-        // A form without dates still shows them for this budget.
-        val short = listOf(Field.NAME, Field.BUDGET_PERIOD, Field.CATEGORY_RULES).map { FormItem.Input(it) }
-        assertEquals(short, new.visible(short))
-        assertEquals(listOf(Field.NAME, Field.BUDGET_PERIOD, Field.DATE_RANGE, Field.CATEGORY_RULES), once.visible(short).map { (it as FormItem.Input).field })
     }
 
     @Test

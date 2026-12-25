@@ -48,7 +48,7 @@ class InterfaceStore(database: AppDatabase) {
      * to the wrong items afterwards, so without a usable layout from the file it asks for them again.
      */
     suspend fun replaceWith(new: Import, store: LedgerStore) {
-        val fromFile = new.spec?.withoutEmptyHeadings()?.takeIf { it.validate(new.book).isEmpty() }
+        val fromFile = new.spec?.tidied()?.takeIf { it.validate(new.book).isEmpty() }
         val spec = fromFile ?: current.value?.spec?.withoutItems()
         store.replaceEverything(new.book) {
             if (spec != null) dao.save(InterfaceRow(json = spec.toJson(), previousJson = null))
@@ -82,7 +82,7 @@ class InterfaceStore(database: AppDatabase) {
     }
 
     private fun parse(json: String): InterfaceSpec? = try {
-        InterfaceSpec.parse(json).withoutEmptyHeadings()
+        InterfaceSpec.parse(json).tidied()
     } catch (_: SerializationException) {
         null
     }

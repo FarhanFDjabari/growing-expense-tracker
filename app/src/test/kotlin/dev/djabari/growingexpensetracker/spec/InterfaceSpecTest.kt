@@ -181,20 +181,37 @@ class InterfaceSpecTest {
         val tools = """{"id":"a","type":"data_tools","label":"Data Management"}"""
         val card = """{"id":"n","type":"net_worth_card"}"""
         fun settings(home: String) = spec(home).let { it.copy(tabs = listOf(it.tabs[0].copy(icon = TabIcon.SETTINGS), it.tabs[1])) }
-        assertEquals(settings(tools), settings(heading).withoutEmptyHeadings())
-        assertEquals(settings("$card,$tools"), settings("$card,$heading").withoutEmptyHeadings())
-        assertEquals(spec(card), spec("$card,$heading").withoutEmptyHeadings())
+        assertEquals(settings(tools), settings(heading).tidied())
+        assertEquals(settings("$card,$tools"), settings("$card,$heading").tidied())
+        assertEquals(spec(card), spec("$card,$heading").tidied())
 
         // Not a settings screen, so the tab and whatever opens it go, too.
         val both = spec(heading).let { it.copy(tabs = it.tabs.reversed()) }
-        assertEquals(listOf("record"), both.withoutEmptyHeadings().screens.map { it.id })
+        assertEquals(listOf("record"), both.tidied().screens.map { it.id })
         val button = """{"id":"b","type":"action_button","label":"Open","opens":"empty"}"""
         val linked = """{"id":"n","type":"net_worth_card","opens":"empty"}"""
         val empty = spec(heading).screens[0].copy(id = "empty")
         fun opening(home: String) = spec(home).let { it.copy(screens = it.screens + empty) }
-        assertEquals(spec(card), opening("$linked,$button").withoutEmptyHeadings())
-        assertEquals(emptyList(), opening("$linked,$button").withoutEmptyHeadings().validate(book))
-        ReadyLayout.entries.map(::layout).forEach { assertEquals(it, it.withoutEmptyHeadings()) }
+        assertEquals(spec(card), opening("$linked,$button").tidied())
+        assertEquals(emptyList(), opening("$linked,$button").tidied().validate(book))
+        ReadyLayout.entries.map(::layout).forEach { assertEquals(it, it.tidied()) }
+    }
+
+    @Test
+    fun `a list for one budget makes way for the budget itself`() {
+        val card = """{"id":"b","type":"budget_card"}"""
+        fun list(more: String) = """{"id":"l","type":"transaction_list","label":"Life",$more}"""
+        assertEquals(spec(card), spec("$card,${list("\"budget\":\"budget_7\"")}").tidied())
+        assertEquals(spec(card), spec("$card,${list("\"budget\":\"ask_user\"")}").tidied())
+        // Nothing else on the screen is about budgets.
+        assertEquals(spec("""{"id":"l","type":"budget_card","label":"Life","budget":"budget_7"}"""), spec(list("\"budget\":\"budget_7\"")).tidied())
+        assertEquals(spec(list("\"limit\":5")), spec(list("\"limit\":5,\"budget\":\"all\"")).tidied())
+        // The filter bar needs it, and here it is the only way to a screen.
+        val bar = """{"id":"f","type":"filter_bar","filters":["date"]}"""
+        assertEquals(spec("$card,$bar,${list("\"limit\":5")}"), spec("$card,$bar,${list("\"limit\":5,\"budget\":\"budget_7\"")}").tidied())
+        val only = spec("$card,${list("\"budget\":\"budget_7\",\"opens\":\"record\"")}").let { it.copy(tabs = it.tabs.take(1)) }
+        assertEquals(emptyList(), only.tidied().validate(book))
+        assertTrue(spec(list("\"budget\":\"budget_7\"")).validate(book).single().contains("doesn't have the parameter budget"))
     }
 
     private fun spec(home: String) = InterfaceSpec.parse(

@@ -418,14 +418,12 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("−$9.00").assertDoesNotExist()
         screen.onNodeWithContentDescription("Back").performClick()
 
-        // The form of this layout has no dates, but shows them for such a budget, which can't be saved without an end.
+        // Such a budget can't be saved without an end.
         waitFor("$75.00 left")
         open("Add budget")
         type("Name", "Month")
         type("Spending limit", "50")
-        screen.onNodeWithText("End date").assertDoesNotExist()
         screen.onNodeWithText("Own dates").performScrollTo().performClick()
-        waitFor("End date")
         save()
         waitFor("Choose when the budget ends")
         screen.onNodeWithText("Monthly").performScrollTo().performClick()
@@ -477,7 +475,8 @@ class ExpenseTrackerScreenTest {
 
         screen.onNodeWithText("Transfer").performClick()
         press("30")
-        screen.onNode(hasText("Cash") and isSelectable()).performScrollTo().performClick()
+        // The first one is where the money comes from.
+        screen.onAllNodes(hasText("Cash") and isSelectable()).onLast().performScrollTo().performClick()
         save()
         waitFor("Balance · 2 transactions")
         assertEquals(3_000, book.ledger.balance(2))
@@ -499,7 +498,7 @@ class ExpenseTrackerScreenTest {
         runBlocking {
             val basic = spec(ReadyLayout.BASIC)
             val old = ScreenSpec("set_up", "Settings", null, listOf(ComponentSpec("data", ComponentType.SECTION_HEADER, label = "Data Management")))
-            show(basic.copy(tabs = basic.tabs + TabSpec("set_up", TabIcon.SETTINGS), screens = basic.screens + old).withoutEmptyHeadings())
+            show(basic.copy(tabs = basic.tabs + TabSpec("set_up", TabIcon.SETTINGS), screens = basic.screens + old).tidied())
         }
         waitFor("Spent this month")
         screen.onNode(hasContentDescription("Settings") and isSelectable()).performClick()
@@ -562,7 +561,7 @@ class ExpenseTrackerScreenTest {
         )
     }
 
-    /** The interface has a form for budgets, so the built-in one with other fields must not show up as well. */
+    /** However a budget is added, it is the same form. */
     @Test
     fun thereIsOneFormForANewBudget() {
         start(ReadyLayout.BUDGETS)
@@ -575,7 +574,8 @@ class ExpenseTrackerScreenTest {
         waitFor("Budgets")
         screen.onNodeWithText("Add budget").performClick()
         waitFor("Spending limit")
-        screen.onNodeWithText("Start date").assertDoesNotExist()
+        // The form of this layout has no dates, but adding has to look like editing.
+        screen.onNodeWithText("Start date").assertExists()
         screen.onNodeWithContentDescription("Back").performClick()
 
         // A button next to it does the same, so the list needs none.

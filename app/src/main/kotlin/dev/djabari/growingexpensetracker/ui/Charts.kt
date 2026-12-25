@@ -250,7 +250,7 @@ internal fun CategoryBars(
             Column(touch) {
                 ItemRow(
                     name, value = money.format(amount),
-                    details = stringResource(R.string.share, (amount / sum * 100).roundToInt()),
+                    details = stringResource(R.string.share, (amount / sum * 100).roundToInt()), isPart = true,
                 ) { if (categoryId != null) LetterTile(name, categoryId) else IconTile(R.drawable.ic_budget) }
                 Bar(
                     amount.toFloat() / totals.first().second, if (selected.isNullOrEmpty() || chosen) palette.primary else palette.primary.copy(alpha = 0.35f),

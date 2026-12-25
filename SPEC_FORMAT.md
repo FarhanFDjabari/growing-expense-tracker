@@ -82,7 +82,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `budget_card` | `label`, `budget`, `opens` |
 | `net_worth_chart` | `label`, `period`, `opens` |
 | `category_chart` | `label`, `period`, `direction` (`income` or `expense`), `opens` |
-| `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `budget`, `category`, `limit`, `opens` |
+| `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `category`, `limit`, `opens` |
 | `bill_list` | `label`, `status`, `limit`, `opens` |
 | `loan_summary` | `label`, `opens` |
 | `category_list` | `label`, `opens` |
@@ -122,9 +122,8 @@ Defaults for hidden fields:
 | Category | Uncategorized |
 | Budget post | None picked. Most budgets count by category on their own |
 | Notes | Empty |
-| Starting balance | 0 |
-| Budget dates | From the first day of this month or year, no end date |
-| Budget category rules | Accepts every category |
+
+Only a transaction form can hide fields, because transactions are added often. A form for a source, category or budget always shows all of its fields, so adding one looks the same as editing it.
 
 ## What the app does by itself
 
@@ -138,10 +137,10 @@ These don't appear in the spec, so the AI can't get them wrong:
   - A source shows its balance over the last 6 months, and buttons to transfer from it and to correct its balance.
   - A category or total shows each of the last 6 months, and filters that start with what was tapped.
 - Tapping a transaction, bill or loan opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
+- Tidies up an interface saved by an earlier version. A `transaction_list` for one budget goes away, because tapping the budget shows the same. If the screen has no `budget_card`, one takes its place.
 - `source_list`, `category_list`, `budget_card` for all posts, `bill_list` and `loan_summary` have a button that opens the built-in form to add an item, unless `opens` says otherwise.
 - Pickers can create a new item. A beginner can add their first source from the expense form.
 - Shows `budget_field` only if there is a budget that counts expenses the user picks. Every other budget counts by category on its own.
-- Shows the dates of a budget if it has dates of its own instead of a month or year, even if the form leaves out `date_range_field`.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
 - Bills can be marked as paid from `bill_list`.
 - If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app treats that parameter as `ask_user` again.

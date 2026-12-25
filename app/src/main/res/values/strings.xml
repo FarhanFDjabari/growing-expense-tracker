@@ -120,6 +120,7 @@
     <string name="before_by_then">%1$s by then in the period before</string>
     <string name="spending_summary">%1$s spent, with a limit of %2$s</string>
     <string name="average">%1$s on average</string>
+    <string name="chart_hint">Tap or drag to see an earlier day</string>
     <string name="balance_chart">Balance over time</string>
     <string name="balance_chart_summary">From %1$s on %2$s to %3$s on %4$s</string>
     <string name="correct_balance">Correct balance</string>

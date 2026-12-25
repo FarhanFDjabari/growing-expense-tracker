@@ -229,7 +229,7 @@ private fun RepeatField(label: String, draft: TransactionDraft, onChange: (Trans
 @Composable
 fun SourceForm(
     book: Book, money: Money, store: LedgerStore, onSaved: () -> Unit, modifier: Modifier = Modifier,
-    id: Long? = null, items: List<FormItem> = SOURCE_ITEMS,
+    id: Long? = null,
     /** Moves everything into another source. Null where that isn't offered. */
     onMerge: ((into: Long) -> Unit)? = null,
 ) {
@@ -237,7 +237,7 @@ fun SourceForm(
     Form(modifier, draft.build(money), { (name, balance) ->
         if (id == null) store.addSource(name, balance) else store.updateSource(id, name, balance)
     }, onSaved) { wrong ->
-        Items(items) { field, label ->
+        Items(SOURCE_ITEMS) { field, label ->
             when (field) {
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
                 Field.STARTING_BALANCE -> AmountInput(
@@ -307,25 +307,25 @@ internal fun CorrectBalanceDialog(source: Long, book: Book, money: Money, onDism
 @Composable
 fun CategoryForm(
     book: Book, store: LedgerStore, onSaved: () -> Unit, modifier: Modifier = Modifier,
-    id: Long? = null, items: List<FormItem> = CATEGORY_ITEMS,
+    id: Long? = null,
 ) {
     var name by rememberSaveable { mutableStateOf(id?.let { book.categoryNames[it] }.orEmpty()) }
     val built = if (name.isBlank()) Built.Incomplete(setOf(Field.NAME)) else Built.Ready(name.trim())
     Form(modifier, built, { if (id == null) store.addCategory(it) else store.renameCategory(id, it) }, onSaved) { wrong ->
-        Items(items) { field, label -> NameField(label, name, { name = it }, wrong(field)) }
+        Items(CATEGORY_ITEMS) { field, label -> NameField(label, name, { name = it }, wrong(field)) }
     }
 }
 
 @Composable
 fun BudgetForm(
     book: Book, money: Money, store: LedgerStore, today: LocalDate, onSaved: () -> Unit, modifier: Modifier = Modifier,
-    id: Long? = null, items: List<FormItem> = BUDGET_ITEMS,
+    id: Long? = null,
 ) {
     var draft by rememberSaveable { mutableStateOf(if (id == null) BudgetDraft.startingWith(today) else BudgetDraft.of(id, book, money)) }
     Form(modifier, draft.build(money), { (name, post) ->
         if (id == null) store.addBudgetPost(name, post) else store.updateBudgetPost(name, post)
     }, onSaved) { wrong ->
-        Items(draft.visible(items)) { field, label ->
+        Items(BUDGET_ITEMS) { field, label ->
             when (field) {
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
                 Field.SPENDING_LIMIT -> AmountInput(

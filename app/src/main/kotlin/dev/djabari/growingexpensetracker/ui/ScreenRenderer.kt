@@ -69,6 +69,8 @@ class ScreenActions(
     val formOf: (Entity) -> String?,
     /** Whether this screen adds an ordinary transaction, like the app's own add button. */
     val adds: (screenId: String) -> Boolean,
+    /** Whether this screen records money that was lent or borrowed. */
+    val lends: (screenId: String) -> Boolean,
     val data: DataActions,
 )
 
@@ -159,7 +161,7 @@ private fun Component(
         ComponentType.SOURCE_LIST -> actions.addItem(Entity.SOURCE, offered)
         ComponentType.CATEGORY_LIST -> actions.addItem(Entity.CATEGORY, offered)
         ComponentType.BILL_LIST -> actions.addLink(Entity.TRANSACTION, Kind.UPCOMING)
-        ComponentType.LOAN_SUMMARY -> actions.addLink(Entity.TRANSACTION, Kind.LENT)
+        ComponentType.LOAN_SUMMARY -> actions.addLink(Entity.TRANSACTION, Kind.LENT).takeIf { offered.none(actions.lends) }
         else -> null
     }
     @Composable
@@ -325,7 +327,6 @@ private fun ComponentSpec.filter() = TransactionFilter(
     direction = direction,
     kind = kind,
     sourceId = (source as? ItemRef.Item)?.id,
-    budgetPostId = (budget as? ItemRef.Item)?.id,
     categoryId = (category as? ItemRef.Item)?.id,
     limit = limit,
 )

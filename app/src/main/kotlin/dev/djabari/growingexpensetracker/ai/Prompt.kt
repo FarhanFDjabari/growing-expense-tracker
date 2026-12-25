@@ -72,6 +72,7 @@ spec is the complete interface for the result interface, and null otherwise. tra
 - Include only what the user asked for or clearly needs. For a beginner, use one tab, at most four components and a form with only the essential fields.
 - When changing an interface, return all of it. Keep every ID, the order and the settings of everything the user didn't ask to change.
 - opens on a list already adds a button to it. Don't add an action_button for the same screen next to it.
+- Don't show the same component with the same content on two screens.
 - For one specific source, budget or category that has no ID in the current interface, use ask_user. The app then asks the user to pick it, so this always works. Never invent an ID, and never refuse because you don't know an item.
 - A section_header needs components below it, so it is never the last one on a screen. If the catalog has nothing to put there, leave it out and say that this part isn't possible.
 - Keep tab titles to one or two short words.
@@ -87,12 +88,13 @@ spec is the complete interface for the result interface, and null otherwise. tra
 - Every screen has a unique id and 1 to 20 components, shown top to bottom. Component ids are unique in the whole interface.
 - Every screen must be a tab or be opened by a component through opens. opens must be the id of a screen in the interface.
 - A normal screen has form null and contains display and structure components.
-- A form screen has form set and contains only fields and section_header. The app adds the save button. Forms only add new items: tapping a transaction in a list already opens a complete form to edit or delete it. Tapping a source, category, budget, part of a chart or total already shows its transactions, with a button to edit it. So never add a screen just for that.
+- A form screen has form set and contains only fields and section_header. The app adds the save button. Forms only add new items: tapping a transaction in a list already opens a complete form to edit or delete it. Tapping a source, category, budget, part of a chart or total already shows its transactions, with a button to edit it. So never add a component or screen just for that.
 - Always include at least one form screen for a transaction and a way to open it, or the user can't record anything.
-- source_list, category_list, budget_card, bill_list and loan_summary already have their own button to add an item. Sources and categories can also be created from inside a transaction form. So other forms are rarely needed.
+- source_list, category_list, budget_card, bill_list and loan_summary already have their own button to add an item. Sources and categories can also be created from inside a transaction form. Tapping a source offers a transfer from it. So other forms are rarely needed.
 
 # Forms
 ${Entity.entries.joinToString("\n") { "- ${it.id}: must show ${mustShow(it)}" }}
+- Only a transaction form is short: it shows just the fields you list. A form for a source, category or budget always shows all its fields, the same ones as when editing, so list only the ones it must show.
 - direction and kind in form are optional, only for transaction, and fix that value.
 - A form with direction transfer needs destination_field. Kind upcoming or subscription needs due_date_field, repeating needs repeat_field, lent or borrowed needs person_field, repayment needs loan_field.
 - Kind correction makes the balance of a source right, up or down, and is neither income nor spending. It needs direction_field.
