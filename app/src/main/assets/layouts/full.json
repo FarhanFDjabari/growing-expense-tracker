@@ -70,7 +70,6 @@
       "components": [
         {"id": "transaction_amount", "type": "amount_field"},
         {"id": "transaction_direction", "type": "direction_field"},
-        {"id": "transaction_kind", "type": "kind_field"},
         {"id": "transaction_category", "type": "category_field"},
         {"id": "transaction_source", "type": "source_field"},
         {"id": "transaction_budget", "type": "budget_field"},

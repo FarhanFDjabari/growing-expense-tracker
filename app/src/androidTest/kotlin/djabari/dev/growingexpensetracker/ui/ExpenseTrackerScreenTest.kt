@@ -155,8 +155,16 @@ class ExpenseTrackerScreenTest {
         screen.onAllNodesWithText(option).onLast().performScrollTo().performClick()
     }
 
-    private fun addNew(field: String, option: String, name: String) {
-        choose(field, option)
+    /** Presses keys of the app's own keypad. */
+    private fun press(keys: String) = keys.forEach { key ->
+        val name = mapOf('.' to "Decimal point", '+' to "Plus", '×' to "Times")[key]
+        if (name != null) screen.onNodeWithContentDescription(name).performClick()
+        else screen.onNode(hasText("$key") and hasClickAction()).performClick()
+    }
+
+    /** Creates an item in the quick entry, which is then chosen. */
+    private fun addNewChip(chip: String, name: String) {
+        screen.onNodeWithText(chip).performScrollTo().performClick()
         screen.onNode(hasSetTextAction() and hasText("Name")).performTextInput(name)
         screen.onNodeWithText("Add").performClick()
         waitFor(name)
@@ -190,9 +198,9 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Enter an amount above zero", substring = true).assertIsDisplayed()
         screen.onNodeWithText("Choose a source").assertIsDisplayed()
 
-        type("Amount", "12.50")
-        addNew("Category", "New category", "Food")
-        addNew("Paid from", "New source", "Bank")
+        press("12.50")
+        addNewChip("New category", "Food")
+        addNewChip("New source", "Bank")
         save()
 
         waitFor("Spent this month")
@@ -203,13 +211,39 @@ class ExpenseTrackerScreenTest {
     }
 
     @Test
+    fun theAddButtonCalculatesAndRemembers() {
+        start {
+            store.addSource("Bank")
+            val cash = store.addSource("Cash").id()
+            val food = store.addCategory("Food").id()
+            val life = store.addBudgetPost("Life", BudgetPost(0, 10_000, today)).id()
+            store.addTransaction(Transaction(0, 100, Direction.EXPENSE, cash, today, categoryId = food, budgetPostId = life))
+        }
+        // Home has a button of its own in view, so the app's add button waits.
+        screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
+        screen.onNode(hasText("History") and isSelectable()).performClick()
+        screen.onNodeWithContentDescription("Add transaction").performClick()
+        press("12.50+3×2")
+        screen.onNodeWithText("= $18.50").assertIsDisplayed()
+        screen.onNode(hasText("Food") and isSelectable()).performClick()
+        save()
+        waitFor("-$18.50")
+        val added = book.ledger.transactions.last()
+        assertEquals("Cash", book.sourceNames[added.sourceId])
+        assertEquals("Life", book.budgetPostNames[added.budgetPostId])
+        assertEquals(1850, added.amount)
+    }
+
+    @Test
     fun loanIsRepaidButNotBeyondItsAmount() {
         start {
             val bank = store.addSource("Bank").id()
             store.addTransaction(Transaction(0, 5_000, Direction.EXPENSE, bank, today, Kind.LENT), Details(person = "Sam"))
         }
         open("Add transaction")
-        type("Amount", "60")
+        press("60")
+        // The quick entry only knows ordinary transactions. The complete form keeps the amount.
+        screen.onNodeWithText("More").performClick()
         choose("Kind", "Repayment")
         choose("Loan being repaid", "Lent: Sam")
         save()
@@ -227,7 +261,8 @@ class ExpenseTrackerScreenTest {
     fun payingASubscriptionShowsTheNextBill() {
         start { store.addSource("Bank") }
         open("Add transaction")
-        type("Amount", "12.99")
+        press("12.99")
+        screen.onNodeWithText("More").performClick()
         choose("Kind", "Subscription")
         screen.onNodeWithText("Every month").performScrollTo().assertIsDisplayed()
         save()

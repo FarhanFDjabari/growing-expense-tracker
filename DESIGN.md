@@ -1,6 +1,6 @@
 # Design system
 
-Status: used by every component, 2026-12-25. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
+Status: used by every component, 2026-12-25. Motion, the quick entry and budget pace were inspired by Cashew, an open source app. Only ideas were taken, because its license (GPL-3.0) covers its code. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
 
 The AI arranges components but never styles them. So every component has to look right next to any other, in any order, in light and dark.
 
@@ -58,6 +58,35 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 - No shadows. Panels stand out through color alone, and the only outlines are between the segments of a switch.
 - Everything that can be tapped is at least 44 high.
 
+## Motion
+
+Movement says where something came from. It is never decoration, and it never makes the user wait: a screen can be used while it is still arriving.
+
+| What | How |
+|---|---|
+| Opening an item, or pressing an add button | The item grows into the screen, and the screen shrinks back into it |
+| Following a link | The next screen slides in from the right, and back out the same way |
+| Changing tabs | A fade, because tabs are next to each other |
+| An amount that changed | It counts to the new value. After adding an expense, Home shows the totals move |
+| Bars and lines | They fill once when first seen, then move from where they were |
+| Rows that come, go or move | They slide to their place |
+| Saving, paying a bill, the keypad | A short vibration |
+
+Durations and curves are in `Motion.kt`. Screens take 350 ms, amounts 700 ms. All of it stops when the user turns on "Remove animations" in Android. A screen reader always gets the final amount.
+
+## Adding a transaction
+
+The most frequent task, so it has its own layout: the amount on a keypad that also calculates, and everything else as chips that are visible at once. The usual expense is amount, category, save.
+
+- Any form for ordinary transactions gets this layout, whatever fields the AI chose. A form with a kind, a loan or headings keeps the long layout, because those need more explanation.
+- **More** continues in the complete form with what was entered.
+- The source used last is already chosen. Categories used most come first. If the form shows the budget post, the one last used with that category is chosen, and the user can change it.
+- The add button floats on every screen that isn't a form. It hides while a button of the interface that does the same is in view, so there are never two.
+
+## Budget pace
+
+The line on a budget bar is today. A bar that ends before it is within the limit so far. Below it is what can be spent per day until the period ends, rounded down to whole units.
+
 ## Building blocks
 
 | Block | Use it for |
@@ -65,8 +94,9 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 | `Panel` | The container of a component, with its label and link |
 | `ItemRow` | One item: tile, name, details, amount |
 | `LetterTile`, `IconTile`, `DateTile` | The start of a row: something the user named, a kind of movement, a due date |
-| `BigAmount` | Any amount larger than a row |
-| `Bar` | How much of something is used. One color, on a quiet track |
+| `BigAmount`, `RollingAmount` | Any amount larger than a row. `RollingAmount` counts when it changes |
+| `Bar` | How much of something is used. One color, on a quiet track, with an optional line to compare with |
+| `Modifier.opens` | Instead of `clickable`, for anything that opens a screen |
 | `StatusChip` | A short state in words |
 | `EmptyText` | What a component says before there is data |
 

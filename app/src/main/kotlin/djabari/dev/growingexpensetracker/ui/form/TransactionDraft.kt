@@ -62,6 +62,12 @@ data class TransactionDraft(
         return copy(categoryId = new, budgetPostId = post?.takeIf { it.rule.accepts(new) }?.id)
     }
 
+    /** Also chooses the budget post last used with this category, unless one that fits is chosen already. */
+    fun withCategoryAndUsualBudget(new: Long?, book: Book, today: LocalDate): TransactionDraft {
+        val changed = withCategory(new, book)
+        return if (changed.budgetPostId != null) changed else changed.copy(budgetPostId = new?.let { book.usualBudget(it, today) })
+    }
+
     /**
      * The lines to show, given the ones a form lists: without fields that don't apply now, and with the ones
      * the chosen direction and kind need. Those appear right below the direction and kind.
@@ -134,6 +140,9 @@ data class TransactionDraft(
     }
 
     companion object {
+        /** A new transaction, from the source the user used last. */
+        fun startingWith(book: Book, today: LocalDate) = TransactionDraft(today, sourceId = book.usualSource())
+
         fun of(id: Long, book: Book, money: Money): TransactionDraft {
             val transaction = book.ledger.transactions.first { it.id == id }
             val details = book.details[id] ?: Details()

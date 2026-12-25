@@ -34,6 +34,23 @@ class MoneyTest {
     }
 
     @Test
+    fun `leaves out decimals nobody uses, but never real ones`() {
+        val rupiah = Money(Settings("IDR", 2), Locale.US, hidesEmptyDecimals = true)
+        assertEquals("IDR45,000", rupiah.format(4_500_000).replace("\u00a0", ""))
+        assertEquals("IDR45,000.50", rupiah.format(4_500_050).replace("\u00a0", ""))
+        assertEquals("$45.00", dollars.format(4500))
+    }
+
+    @Test
+    fun `typed text is shown and calculated`() {
+        assertEquals("1,234.5 × 3 +", dollars.display("1234.5×3+"))
+        assertEquals("1.234,5", Money(Settings("EUR", 2), Locale.GERMANY).display("1234.5"))
+        assertEquals("0.", dollars.display("0."))
+        assertEquals("3703.50", dollars.calculated("1234.5×3+"))
+        assertEquals("", dollars.calculated(""))
+    }
+
+    @Test
     fun `editing text reads back as the same amount`() {
         listOf(0L, 5, 100, 1250, 100_000, -5, -1250, 9_007_199_254_740_993).forEach {
             assertEquals(it, dollars.parse(dollars.toInput(it), allowNegative = true))

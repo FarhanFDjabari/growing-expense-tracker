@@ -68,7 +68,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 1. Amount and source are always required.
 2. A transaction affects only its own source. A transfer affects its source and its destination.
 3. A transfer never counts as income or spending.
-4. An expense counts toward at most one budget post, chosen by the user. Without one, it stays unassigned and can be assigned later.
+4. An expense counts toward at most one budget post, chosen by the user. Without one, it stays unassigned and can be assigned later. The quick entry chooses the post last used with the category in advance, but only if it shows the field, so the user sees it and can change it.
 5. A budget post only takes transactions whose category it accepts. The picker shows only the posts that match.
 6. A bill is overdue when its due date has passed and it is unpaid.
 7. An unpaid bill changes neither the source balance nor the budget. Both change when it is marked paid.

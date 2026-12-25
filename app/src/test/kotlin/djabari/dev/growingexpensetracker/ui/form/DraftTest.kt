@@ -56,6 +56,55 @@ class DraftTest {
     private fun TransactionDraft.ready() =
         assertIs<Built.Ready<Pair<Transaction, Details>>>(build(book, money)).item
 
+    @Test
+    fun `a new transaction starts from the source used last, but not by a repeat`() {
+        val before = book.ledger.transactions
+        assertEquals(1, TransactionDraft.startingWith(book, day).sourceId)
+        fun adding(details: Map<Long, Details>) = book.copy(
+            ledger = (Ledger.load(book.ledger.sources, book.ledger.categories, book.ledger.budgets, before + Transaction(9, 5, Direction.EXPENSE, 2, day)) as Change.Accepted).ledger,
+            details = book.details + details,
+        )
+        assertEquals(2, TransactionDraft.startingWith(adding(emptyMap()), day).sourceId)
+        assertEquals(1, TransactionDraft.startingWith(adding(mapOf(9L to Details(series = 3))), day).sourceId)
+        // Several sources and nothing entered yet: the app can't know.
+        val empty = Book(ledger = (Ledger.load(book.ledger.sources, emptyList(), emptyList(), emptyList()) as Change.Accepted).ledger)
+        assertNull(TransactionDraft.startingWith(empty, day).sourceId)
+    }
+
+    @Test
+    fun `a category brings the budget post last used with it`() {
+        val used = book.copy(
+            ledger = (
+                Ledger.load(
+                    book.ledger.sources, book.ledger.categories,
+                    listOf(BudgetPost(1, 100, day, rule = CategoryRule.Only(setOf(1))), BudgetPost(2, 100, day, end = day)),
+                    listOf(
+                        Transaction(1, 5, Direction.EXPENSE, 1, day, categoryId = 1, budgetPostId = 1),
+                        Transaction(2, 5, Direction.EXPENSE, 1, day, categoryId = 2, budgetPostId = 2),
+                    ),
+                ) as Change.Accepted
+                ).ledger,
+            details = emptyMap(),
+        )
+        val draft = TransactionDraft.startingWith(used, day)
+        assertEquals(1, draft.withCategoryAndUsualBudget(1, used, day).budgetPostId)
+        assertEquals(2, draft.withCategoryAndUsualBudget(2, used, day).budgetPostId)
+        // Post 2 has ended by then.
+        assertNull(draft.withCategoryAndUsualBudget(2, used, day.plusDays(1)).budgetPostId)
+        // The user's own choice stays, as long as it fits.
+        assertEquals(2, draft.copy(budgetPostId = 2).withCategoryAndUsualBudget(1, used, day).budgetPostId)
+        assertNull(draft.withCategoryAndUsualBudget(null, used, day).budgetPostId)
+        assertEquals(listOf(1L, 2L), used.categoriesByUse(Direction.EXPENSE).sorted())
+    }
+
+    @Test
+    fun `only simple forms get the quick entry`() {
+        assertTrue(fitsQuickEntry(QUICK_ITEMS, null))
+        assertTrue(!fitsQuickEntry(QUICK_ITEMS + FormItem.Input(Field.KIND), null))
+        assertTrue(!fitsQuickEntry(QUICK_ITEMS + FormItem.Header("When"), null))
+        assertTrue(!fitsQuickEntry(QUICK_ITEMS, Kind.LENT))
+    }
+
     /** Fills a form in with random choices: whatever it calls ready, the Ledger must accept. */
     @Test
     fun `a finished form is always accepted`() {

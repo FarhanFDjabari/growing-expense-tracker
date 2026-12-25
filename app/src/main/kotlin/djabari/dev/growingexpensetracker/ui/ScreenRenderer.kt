@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -14,10 +15,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -56,24 +59,40 @@ class ScreenActions(
     val setCountLoans: (Boolean) -> Unit,
     /** The answer to an `ask_user` parameter. */
     val pick: (ComponentSpec, Parameter, ItemRef) -> Unit,
+    /** Whether this screen adds an ordinary transaction, like the app's own add button. */
+    val adds: (screenId: String) -> Boolean,
 )
 
 /** Shows a normal screen of the interface spec. The spec is valid, so nothing it needs is missing. */
 @Composable
 fun ScreenContent(
     screen: ScreenSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions, modifier: Modifier = Modifier,
+    /** Whether a button of this interface that adds a transaction is in view. */
+    onOwnAddButton: (inView: Boolean) -> Unit = {},
 ) {
     val listFilter = screen.components.find { it.type == ComponentType.TRANSACTION_LIST }?.filter()
     // Starts as what the list on this screen shows, and is changed by a filter bar.
     var filter by rememberSaveable(listFilter) { mutableStateOf(listFilter ?: TransactionFilter()) }
     val hasFilterBar = screen.components.any { it.type == ComponentType.FILTER_BAR }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.edge, end = Space.edge, top = 4.dp, bottom = 24.dp)) {
+    val groups = screen.components.groupActions()
+    val list = rememberLazyListState()
+    LaunchedEffect(screen) {
+        val adding = groups.filter { group -> group.any { it.type == ComponentType.ACTION_BUTTON && actions.adds(it.opens!!) } }
+            .map { it.first().id }
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.any { it.key in adding } }.collect { onOwnAddButton(it) }
+    }
+
+    LazyColumn(
+        modifier.fillMaxSize(), list,
+        // The last row can be scrolled above the add button.
+        contentPadding = PaddingValues(start = Space.edge, end = Space.edge, top = 4.dp, bottom = 88.dp),
+    ) {
         // The rows of a list touch each other, so every other item brings its own gap.
         fun part(key: String, content: @Composable () -> Unit) =
-            item(key) { Box(Modifier.padding(bottom = Space.gap)) { content() } }
+            item(key) { Box(Modifier.animateItem().padding(bottom = Space.gap)) { content() } }
 
-        screen.components.groupActions().forEach { group ->
+        groups.forEach { group ->
             val component = group.first()
             val asked = component.items().entries.find { it.value == ItemRef.AskUser }?.key
             when {

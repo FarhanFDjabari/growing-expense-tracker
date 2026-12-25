@@ -1,5 +1,9 @@
 package djabari.dev.growingexpensetracker.ui.form
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,6 +20,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +29,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -31,8 +38,10 @@ import calculation.BudgetCycle
 import calculation.Direction
 import calculation.Kind
 import calculation.Refusal
+import calculation.Transaction
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.data.Details
 import djabari.dev.growingexpensetracker.data.LedgerStore
 import djabari.dev.growingexpensetracker.data.RepeatEvery
 import djabari.dev.growingexpensetracker.data.RuleType
@@ -41,6 +50,7 @@ import djabari.dev.growingexpensetracker.spec.fits
 import djabari.dev.growingexpensetracker.ui.Money
 import djabari.dev.growingexpensetracker.ui.SectionHeader
 import djabari.dev.growingexpensetracker.ui.design.LetterTile
+import djabari.dev.growingexpensetracker.ui.design.Motion
 import djabari.dev.growingexpensetracker.ui.design.Panel
 import djabari.dev.growingexpensetracker.ui.design.Space
 import djabari.dev.growingexpensetracker.ui.design.palette
@@ -79,26 +89,31 @@ fun TransactionForm(
     kind: Kind? = null,
     /** Chosen at first, but not fixed. */
     startKind: Kind? = null,
+    /** What was already entered somewhere else. */
+    start: TransactionDraft? = null,
 ) {
     var draft by rememberSaveable {
         mutableStateOf(
             if (id != null) TransactionDraft.of(id, book, money)
-            // With a single source there is nothing to choose.
-            else TransactionDraft(today, sourceId = book.ledger.sources.singleOrNull()?.id)
+            else start ?: TransactionDraft.startingWith(book, today)
                 .withDirection(direction ?: Direction.EXPENSE).withKind(kind ?: startKind ?: Kind.DEFAULT, book),
         )
     }
     val built = draft.build(book, money)
-    Form(modifier, built, save = { (transaction, details) ->
-        val result = if (id == null) store.addTransaction(transaction, details) else store.updateTransaction(transaction, details)
-        // A series that starts in the past is due already.
-        if (result is SaveResult.Saved) store.addDueRepeats(today)
-        result
-    }, onSaved) { wrong ->
+    Form(modifier, built, save = { store.saveDraft(it, today) }, onSaved) { wrong ->
         Items(draft.visible(items)) { field, label ->
             TransactionField(field, label, money.symbol, draft, { draft = it }, book, store, wrong(field), direction)
         }
     }
+}
+
+/** Adds a transaction without an ID, and updates one with an ID. */
+internal suspend fun LedgerStore.saveDraft(built: Pair<Transaction, Details>, today: LocalDate): SaveResult {
+    val (transaction, details) = built
+    val result = if (transaction.id == 0L) addTransaction(transaction, details) else updateTransaction(transaction, details)
+    // A series that starts in the past is due already.
+    if (result is SaveResult.Saved) addDueRepeats(today)
+    return result
 }
 
 @Composable
@@ -316,14 +331,22 @@ private fun NameField(label: String, name: String, onChange: (String) -> Unit, w
     TextInput(label, name, onChange, stringResource(R.string.name_error).takeIf { wrong })
 }
 
-/** Shows each heading, and each field with its own label or the usual one. */
+/** Shows each heading, and each field with its own label or the usual one. A field that appears later slides open. */
 @Composable
 private fun Items(items: List<FormItem>, field: @Composable (Field, label: String) -> Unit) {
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { opened = true }
     items.forEach {
         when (it) {
             is FormItem.Header -> SectionHeader(it.label)
             // Fields come and go, and each has to keep its own open menu or dialog.
-            is FormItem.Input -> key(it.field) { field(it.field, it.label ?: it.field.usualLabel()) }
+            is FormItem.Input -> key(it.field) {
+                val appearing = remember { MutableTransitionState(!opened).apply { targetState = true } }
+                AnimatedVisibility(appearing, enter = expandVertically(Motion.screen()) + fadeIn(Motion.screen())) {
+                    // AnimatedVisibility stacks its content, and some fields are more than one input.
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) { field(it.field, it.label ?: it.field.usualLabel()) }
+                }
+            }
         }
     }
 }
@@ -353,6 +376,31 @@ internal fun Field.usualLabel(): String = stringResource(
     },
 )
 
+/** Saving, as every form does it. Errors appear only after the first try. */
+internal class Saver(val saving: Boolean, val refused: Refusal?, val wrong: (Field) -> Boolean, val submit: () -> Unit)
+
+@Composable
+internal fun <T> rememberSaver(built: Built<T>, save: suspend (T) -> SaveResult, onSaved: () -> Unit): Saver {
+    val scope = rememberCoroutineScope()
+    var tried by rememberSaveable { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    // Belongs to what was tried, so it disappears as soon as the user changes something.
+    var refused by remember(built) { mutableStateOf<Refusal?>(null) }
+    return Saver(saving, refused, { tried && built is Built.Incomplete && it in built.fields }) {
+        tried = true
+        if (built is Built.Ready && !saving) {
+            saving = true
+            scope.launch {
+                when (val result = save(built.item)) {
+                    is SaveResult.Saved -> onSaved()
+                    is SaveResult.Refused -> refused = result.reason
+                }
+                saving = false
+            }
+        }
+    }
+}
+
 /** The save button and errors that every form shares. Errors appear only after the first try. */
 @Composable
 private fun <T> Form(
@@ -362,37 +410,24 @@ private fun <T> Form(
     onSaved: () -> Unit,
     fields: @Composable (wrong: (Field) -> Boolean) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var tried by rememberSaveable { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    // Belongs to what was tried, so it disappears as soon as the user changes something.
-    var refused by remember(built) { mutableStateOf<Refusal?>(null) }
-
+    val saver = rememberSaver(built, save, onSaved)
+    val haptics = LocalHapticFeedback.current
     Column(modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.edge, vertical = 8.dp),
             Arrangement.spacedBy(Space.gap),
-        ) { fields { tried && built is Built.Incomplete && it in built.fields } }
+        ) { fields(saver.wrong) }
         // Always in reach, however long the form is.
-        refused?.let {
+        saver.refused?.let {
             Text(refusalText(it), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), palette.danger.content)
         }
         Button(
             onClick = {
-                tried = true
-                if (built is Built.Ready && !saving) {
-                    saving = true
-                    scope.launch {
-                        when (val result = save(built.item)) {
-                            is SaveResult.Saved -> onSaved()
-                            is SaveResult.Refused -> refused = result.reason
-                        }
-                        saving = false
-                    }
-                }
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                saver.submit()
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = 12.dp).heightIn(min = 56.dp),
-            enabled = !saving,
+            enabled = !saver.saving,
             shape = MaterialTheme.shapes.medium,
         ) { Text(stringResource(R.string.save), style = MaterialTheme.typography.titleMedium) }
     }

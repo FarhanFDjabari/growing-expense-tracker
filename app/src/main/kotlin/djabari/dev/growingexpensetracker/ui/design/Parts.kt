@@ -1,6 +1,8 @@
 package djabari.dev.growingexpensetracker.ui.design
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,13 +26,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,9 +75,9 @@ fun Panel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.panel)).background(palette.panel)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(top = if (label == null) 12.dp else 6.dp, bottom = 12.dp),
+        modifier.fillMaxWidth().then(if (onClick != null) Modifier.opens(onClick = onClick) else Modifier)
+            .clip(RoundedCornerShape(Radius.panel)).background(palette.panel)
+            .padding(top = if (label == null) 12.dp else 6.dp, bottom = 12.dp).animateContentSize(Motion.screen()),
     ) {
         if (label != null) PanelHeader(label, link, Modifier.padding(horizontal = Space.edge))
         content()
@@ -107,7 +119,7 @@ fun ItemRow(
     Row(
         modifier.fillMaxWidth()
             // Merged, so a screen reader reads the item and its amount together.
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier.semantics(true) {})
+            .then(if (onClick != null) Modifier.opens(RectangleShape, onClick = onClick) else Modifier.semantics(true) {})
             .heightIn(min = 56.dp).padding(horizontal = Space.edge, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -173,12 +185,34 @@ fun BigAmount(text: String, style: TextStyle, modifier: Modifier = Modifier, col
     )
 }
 
-/** How much of something is used. [fraction] may be above 1 or below 0. */
+/** An amount that counts to its new value when it changes. A screen reader only gets the real one. */
 @Composable
-fun Bar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 10.dp) {
-    Box(modifier.fillMaxWidth().height(height).clip(CircleShape).background(palette.quiet)) {
-        val shown = fraction.coerceIn(0f, 1f)
-        if (shown > 0f) Box(Modifier.fillMaxWidth(shown).fillMaxHeight().background(color, CircleShape))
+fun RollingAmount(
+    amount: Long, format: (Long) -> String, style: TextStyle, modifier: Modifier = Modifier, color: Color = palette.ink,
+) {
+    BigAmount(format(rolling(amount)), style, modifier.clearAndSetSemantics { text = AnnotatedString(format(amount)) }, color)
+}
+
+/**
+ * How much of something is used. [fraction] may be above 1 or below 0. [marker] is a point on the same scale to
+ * compare it with, and is drawn across the bar.
+ */
+@Composable
+fun Bar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 10.dp, marker: Float? = null) {
+    val shown = filling(fraction.coerceIn(0f, 1f))
+    val track = palette.quiet
+    val ink = palette.ink
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val round = CornerRadius(size.height / 2)
+        drawRoundRect(track, cornerRadius = round)
+        val width = size.width * shown()
+        clipPath(Path().apply { addRoundRect(RoundRect(size.toRect(), round)) }) {
+            if (width > 0f) drawRoundRect(color, size = Size(width.coerceAtLeast(size.height), size.height), cornerRadius = round)
+        }
+        if (marker != null) {
+            val x = size.width * marker.coerceIn(0f, 1f)
+            drawLine(ink, Offset(x, -3.dp.toPx()), Offset(x, size.height + 3.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+        }
     }
 }
 

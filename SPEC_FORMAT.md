@@ -128,6 +128,8 @@ Defaults for hidden fields:
 These don't appear in the spec, so the AI can't get them wrong:
 
 - Shows the chat and the save button on forms.
+- Shows a floating button that adds a transaction, on every screen that isn't a form. It hides while an `action_button` that opens a simple transaction form is in view.
+- Shows a simple transaction form as a quick entry with its own keypad. Simple means: no `kind` other than `default`, and only the fields amount, direction, category, source, destination, budget, date and notes. The fields and labels are the ones the form lists.
 - Tapping an item in a list opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
 - `source_list`, `category_list`, `budget_card` for all posts, `bill_list` and `loan_summary` have a button that opens the built-in form to add an item, unless `opens` says otherwise.
 - Pickers can create a new item. A beginner can add their first source from the expense form.

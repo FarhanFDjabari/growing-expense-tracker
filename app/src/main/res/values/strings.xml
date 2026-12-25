@@ -255,6 +255,20 @@
     <string name="left_zero">the amount is 0</string>
     <string name="left_skipped">left out by its type</string>
     <string name="left_no_destination">a transfer without a second account</string>
+    <string name="more">More</string>
+    <string name="other_date">Other date</string>
+    <string name="quick_amount_error">Enter an amount above zero</string>
+    <string name="delete_digit">Delete the last digit</string>
+    <string name="key_divide">Divided by</string>
+    <string name="key_multiply">Times</string>
+    <string name="key_subtract">Minus</string>
+    <string name="key_add">Plus</string>
+    <string name="key_point">Decimal point</string>
+    <string name="subscriptions_cost">Subscriptions: %1$s a month, %2$s a year</string>
+    <plurals name="spend_per_day">
+        <item quantity="one">You can spend %1$s today, the last day</item>
+        <item quantity="other">You can spend %1$s a day for %2$d days</item>
+    </plurals>
     <plurals name="and_more">
         <item quantity="one">and %1$d more line</item>
         <item quantity="other">and %1$d more lines</item>

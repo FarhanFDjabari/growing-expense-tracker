@@ -215,7 +215,7 @@ internal fun <T> Choice(
 }
 
 @Composable
-private fun NameDialog(title: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+internal fun NameDialog(title: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -266,32 +266,36 @@ internal fun DateInput(
             }
         },
     )
-    if (open) {
-        // The calendar works in UTC, whatever the phone's time zone.
-        val state = rememberDatePickerState(
-            (date ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-        )
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton({
-                    state.selectedDateMillis?.let {
-                        onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
-                    }
-                    open = false
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = {
-                if (onClear != null) {
-                    TextButton({
-                        onClear()
-                        open = false
-                    }) { Text(stringResource(R.string.clear)) }
+    if (open) CalendarDialog(date, onChange, { open = false }, onClear)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CalendarDialog(date: LocalDate?, onChange: (LocalDate) -> Unit, onDismiss: () -> Unit, onClear: (() -> Unit)? = null) {
+    // The calendar works in UTC, whatever the phone's time zone.
+    val state = rememberDatePickerState(
+        (date ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton({
+                state.selectedDateMillis?.let {
+                    onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
                 }
-                TextButton({ open = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        ) { DatePicker(state) }
-    }
+                onDismiss()
+            }) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = {
+            if (onClear != null) {
+                TextButton({
+                    onClear()
+                    onDismiss()
+                }) { Text(stringResource(R.string.clear)) }
+            }
+            TextButton(onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    ) { DatePicker(state) }
 }
 
 @Composable

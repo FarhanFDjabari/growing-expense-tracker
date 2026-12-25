@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,6 +46,7 @@ import djabari.dev.growingexpensetracker.ui.design.LetterTile
 import djabari.dev.growingexpensetracker.ui.design.Link
 import djabari.dev.growingexpensetracker.ui.design.Panel
 import djabari.dev.growingexpensetracker.ui.design.Space
+import djabari.dev.growingexpensetracker.ui.design.filling
 import djabari.dev.growingexpensetracker.ui.design.palette
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -112,6 +114,7 @@ private fun Line(points: List<NetWorthPoint>, chosen: Int?, onChoose: (Int) -> U
     val line = palette.primary
     val grid = palette.line
     val panel = palette.panel
+    val drawn = filling(1f)
     fun PointerInputScope.choose(at: Offset) =
         CHART_MARGIN.toPx().let { margin ->
             onChoose(((at.x - margin) / (size.width - 2 * margin) * points.lastIndex).roundToInt().coerceIn(points.indices))
@@ -123,7 +126,8 @@ private fun Line(points: List<NetWorthPoint>, chosen: Int?, onChoose: (Int) -> U
         val margin = CHART_MARGIN.toPx()
         val positions = positions(points, side = margin, top = margin)
         listOf(margin, size.height / 2, size.height - margin).forEach { drawLine(grid, Offset(0f, it), Offset(size.width, it)) }
-        drawTrend(positions, line, 2.5.dp.toPx())
+        clipRect(right = size.width * drawn()) { drawTrend(positions, line, 2.5.dp.toPx()) }
+        if (drawn() < 1f) return@Canvas
         val marked = positions[chosen ?: positions.lastIndex]
         if (chosen != null) drawLine(line, Offset(marked.x, 0f), Offset(marked.x, size.height), 1.dp.toPx())
         drawCircle(panel, 7.dp.toPx(), marked)
@@ -134,7 +138,10 @@ private fun Line(points: List<NetWorthPoint>, chosen: Int?, onChoose: (Int) -> U
 /** The shape of a development, without numbers. The amount next to it says the rest. */
 @Composable
 internal fun Sparkline(points: List<NetWorthPoint>, color: Color, modifier: Modifier) {
-    Canvas(modifier) { drawTrend(positions(points, side = 0f, top = 4.dp.toPx()), color, 2.5.dp.toPx()) }
+    val drawn = filling(1f)
+    Canvas(modifier) {
+        clipRect(right = size.width * drawn()) { drawTrend(positions(points, side = 0f, top = 4.dp.toPx()), color, 2.5.dp.toPx()) }
+    }
 }
 
 /** Positions only. The amounts shown as text are always exact. */

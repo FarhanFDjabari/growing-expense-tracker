@@ -2,7 +2,6 @@ package djabari.dev.growingexpensetracker.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -30,8 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +45,7 @@ import djabari.dev.growingexpensetracker.spec.Period
 import djabari.dev.growingexpensetracker.spec.TransactionFilter
 import djabari.dev.growingexpensetracker.ui.design.Panel
 import djabari.dev.growingexpensetracker.ui.design.Space
+import djabari.dev.growingexpensetracker.ui.design.opens
 import djabari.dev.growingexpensetracker.ui.design.palette
 import djabari.dev.growingexpensetracker.ui.form.SwitchRow
 
@@ -122,11 +121,13 @@ private fun <T : Any> FilterMenu(label: String, options: List<Pair<T, String>>, 
 /** One action: a full-width button. */
 @Composable
 fun ActionButton(label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
-    Button(
-        onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium,
+    Row(
+        Modifier.fillMaxWidth().opens(MaterialTheme.shapes.medium, Role.Button, onClick).background(palette.primary)
+            .heightIn(min = 56.dp).padding(horizontal = Space.edge),
+        Arrangement.Center, Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium)
+        Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(20.dp), palette.onPrimary)
+        Text(label, color = palette.onPrimary, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -143,8 +144,8 @@ fun ActionTiles(actions: List<Action>) {
                 row.forEach { action ->
                     val tint = palette.tints[0]
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.medium).background(tint.container)
-                            .clickable(role = Role.Button, onClick = action.onClick).padding(12.dp),
+                        Modifier.weight(1f).fillMaxHeight().opens(MaterialTheme.shapes.medium, Role.Button, action.onClick)
+                            .background(tint.container).padding(12.dp),
                         Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(painterResource(action.icon), null, Modifier.size(22.dp), tint.content)
