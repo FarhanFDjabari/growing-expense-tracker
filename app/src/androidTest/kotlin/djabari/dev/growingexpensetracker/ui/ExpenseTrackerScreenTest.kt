@@ -1,0 +1,422 @@
+package djabari.dev.growingexpensetracker.ui
+
+import android.content.Context
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import calculation.BudgetPost
+import calculation.Direction
+import calculation.Kind
+import calculation.Transaction
+import djabari.dev.growingexpensetracker.ai.AiChat
+import djabari.dev.growingexpensetracker.ai.AiFailure
+import djabari.dev.growingexpensetracker.ai.AiProvider
+import djabari.dev.growingexpensetracker.ai.AiRequest
+import djabari.dev.growingexpensetracker.ai.AiResult
+import djabari.dev.growingexpensetracker.ai.InterfaceDesigner
+import djabari.dev.growingexpensetracker.ai.KeyVault
+import djabari.dev.growingexpensetracker.data.AppDatabase
+import djabari.dev.growingexpensetracker.data.Details
+import djabari.dev.growingexpensetracker.data.LedgerStore
+import djabari.dev.growingexpensetracker.data.Repeat
+import djabari.dev.growingexpensetracker.data.RepeatEvery
+import djabari.dev.growingexpensetracker.data.SaveResult
+import djabari.dev.growingexpensetracker.spec.ComponentSpec
+import djabari.dev.growingexpensetracker.spec.ComponentType
+import djabari.dev.growingexpensetracker.spec.Entity
+import djabari.dev.growingexpensetracker.spec.InterfaceSpec
+import djabari.dev.growingexpensetracker.spec.InterfaceStore
+import djabari.dev.growingexpensetracker.spec.ItemRef
+import djabari.dev.growingexpensetracker.spec.Parameter
+import djabari.dev.growingexpensetracker.spec.ReadyLayout
+import djabari.dev.growingexpensetracker.spec.ScreenSpec
+import djabari.dev.growingexpensetracker.spec.TabIcon
+import djabari.dev.growingexpensetracker.spec.TabSpec
+import djabari.dev.growingexpensetracker.ui.design.ExpenseTrackerTheme
+import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Uses the app the way a person would. Runs on an emulator set to English, because Robolectric never
+ * becomes idle while a dialog with a text field is open.
+ */
+class ExpenseTrackerScreenTest {
+    @get:Rule
+    val screen = createComposeRule()
+
+    private val today = LocalDate.of(2027, 1, 3)
+    private val database = Room
+        .inMemoryDatabaseBuilder<AppDatabase>(ApplicationProvider.getApplicationContext<Context>())
+        .setDriver(AndroidSQLiteDriver())
+        .build()
+    private val store = LedgerStore(database)
+    private val interfaces = InterfaceStore(database)
+    /** Changing it starts the app again. */
+    private val shown = mutableStateOf<String?>(null)
+    private val book get() = store.book.value!!
+    private val vault = FakeVault()
+    private val answers = ArrayDeque<AiResult>()
+    private val provider = object : AiProvider {
+        override suspend fun generate(request: AiRequest) = answers.removeFirst()
+    }
+    private val chatScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val chat by lazy {
+        AiChat(database, interfaces, InterfaceDesigner(provider, spec(ReadyLayout.BASIC)), { book }, chatScope)
+    }
+
+    @After
+    fun close() {
+        chatScope.cancel()
+        database.close()
+    }
+
+    /** Opens the app with [layout], after [prepare] has added data. */
+    private fun start(layout: ReadyLayout? = ReadyLayout.FULL, prepare: suspend () -> Unit = {}) {
+        runBlocking {
+            store.load()
+            interfaces.load()
+            if (layout != null) {
+                store.chooseCurrency("USD", 2)
+                prepare()
+                show(spec(layout))
+            }
+        }
+        screen.setContent {
+            val book by store.book.collectAsState()
+            val saved by interfaces.saved.collectAsState()
+            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, today) } }
+        }
+    }
+
+    private fun spec(layout: ReadyLayout): InterfaceSpec {
+        val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+        return InterfaceSpec.parse(assets.open(layout.file).bufferedReader().readText())
+    }
+
+    private suspend fun show(spec: InterfaceSpec) = assertEquals(emptyList<String>(), interfaces.save(spec, book))
+
+    private fun SaveResult.id() = (this as SaveResult.Saved).id
+
+    private fun waitFor(text: String) = screen.waitUntil(30_000) {
+        screen.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** Taps something on a screen made of components, scrolling to it first. */
+    private fun open(text: String) {
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text) and hasClickAction())
+        screen.onNode(hasText(text) and hasClickAction()).performClick()
+    }
+
+    private fun type(field: String, text: String) =
+        screen.onNode(hasSetTextAction() and hasText(field)).performScrollTo().performTextInput(text)
+
+    private fun choose(field: String, option: String) {
+        screen.onNodeWithText(field).performScrollTo().performClick()
+        screen.onAllNodesWithText(option).onLast().performScrollTo().performClick()
+    }
+
+    private fun addNew(field: String, option: String, name: String) {
+        choose(field, option)
+        screen.onNode(hasSetTextAction() and hasText("Name")).performTextInput(name)
+        screen.onNodeWithText("Add").performClick()
+        waitFor(name)
+    }
+
+    private fun save() = screen.onNodeWithText("Save").performClick()
+
+    @Test
+    fun currencyThenLayoutThenTheInterface() {
+        start(layout = null)
+        screen.onNodeWithText("Get started").performClick()
+        screen.onNode(hasSetTextAction()).performTextInput("yen")
+        screen.onNodeWithText("Japanese Yen").performClick()
+        screen.onNodeWithText("You can't change it later", substring = true).assertIsDisplayed()
+        assertNull(book.settings)
+        screen.onNodeWithText("Use").performClick()
+        waitFor("Connect the AI")
+        screen.onNodeWithText("Continue without AI").performScrollTo().performClick()
+        waitFor("Choose a layout")
+        screen.onNodeWithText("Basic").performClick()
+        waitFor("Spent this month")
+        screen.onNodeWithText("¥0").assertIsDisplayed()
+        assertEquals(spec(ReadyLayout.BASIC), interfaces.saved.value!!.spec)
+    }
+
+    @Test
+    fun firstExpenseWithNewSourceAndCategory() {
+        start(ReadyLayout.BASIC)
+        open("Add expense")
+        save()
+        screen.onNodeWithText("Enter an amount above zero", substring = true).assertIsDisplayed()
+        screen.onNodeWithText("Choose a source").assertIsDisplayed()
+
+        type("Amount", "12.50")
+        addNew("Category", "New category", "Food")
+        addNew("Paid from", "New source", "Bank")
+        save()
+
+        waitFor("Spent this month")
+        screen.onNodeWithText("$12.50").assertIsDisplayed()
+        // The source with its balance, and the transaction.
+        screen.onAllNodes(hasText("Bank") and hasText("-$12.50")).assertCountEquals(2)
+        assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
+    }
+
+    @Test
+    fun loanIsRepaidButNotBeyondItsAmount() {
+        start {
+            val bank = store.addSource("Bank").id()
+            store.addTransaction(Transaction(0, 5_000, Direction.EXPENSE, bank, today, Kind.LENT), Details(person = "Sam"))
+        }
+        open("Add transaction")
+        type("Amount", "60")
+        choose("Kind", "Repayment")
+        choose("Loan being repaid", "Lent: Sam")
+        save()
+        waitFor("Repayments can't add up to more than the loan")
+        assertEquals(1, book.ledger.transactions.size)
+
+        screen.onNode(hasSetTextAction() and hasText("Amount")).performScrollTo().performTextReplacement("50")
+        save()
+        waitFor("Net worth")
+        assertEquals(Direction.INCOME, book.ledger.transactions.last().direction)
+        assertEquals(0, book.ledger.outstanding(book.ledger.transactions.first().id))
+    }
+
+    @Test
+    fun deletingACategoryMovesItsTransactions() {
+        start {
+            val bank = store.addSource("Bank").id()
+            val food = store.addCategory("Food").id()
+            repeat(2) { store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, today, categoryId = food)) }
+        }
+        screen.onNode(hasText("Set up") and isSelectable()).performClick()
+        open("Food")
+        screen.onNodeWithContentDescription("Delete").performClick()
+        screen.onNodeWithText("2 transactions will become Uncategorized", substring = true).assertIsDisplayed()
+        screen.onNodeWithText("Delete").performClick()
+        waitFor("Categories")
+        assertEquals(listOf(null, null), book.ledger.transactions.map { it.categoryId })
+    }
+
+    @Test
+    fun deletingTheNewestRepeatCanKeepTheSeries() {
+        start {
+            val bank = store.addSource("Bank").id()
+            val start = today.minusDays(7)
+            store.addTransaction(
+                Transaction(0, 900, Direction.INCOME, bank, start, Kind.REPEATING),
+                Details(repeat = Repeat.startingOn(start, RepeatEvery.WEEK)),
+            )
+            store.addDueRepeats(today)
+        }
+        screen.onNode(hasText("History") and isSelectable()).performClick()
+        screen.onAllNodesWithText("+$9.00").onFirst().performClick()
+        waitFor("Edit transaction")
+        screen.onNodeWithContentDescription("Delete").performClick()
+        screen.onNodeWithText("Delete, keep repeating").performClick()
+        screen.waitUntil(30_000) {
+            screen.onAllNodesWithText("Edit transaction").fetchSemanticsNodes().isEmpty()
+        }
+        val left = book.ledger.transactions.single()
+        assertEquals(today.plusDays(7), book.details.getValue(left.id).repeat!!.next)
+    }
+
+    /** Every screen of every layout, with and without data, opens and draws all of its components. */
+    @Test
+    fun everyScreenOfEveryLayoutCanBeShown() {
+        start()
+        fun openAll() = ReadyLayout.entries.map(::spec).forEach { layout ->
+            layout.screens.forEach { target ->
+                shown.value = null
+                screen.waitForIdle()
+                runBlocking { show(layout.startingAt(target)) }
+                // A new start, because the app stays on the tab it is on.
+                shown.value = layout.toJson() + target.id
+                waitFor(target.title)
+                if (target.form == null) {
+                    screen.onNode(hasScrollToNodeAction()).performTouchInput { repeat(3) { swipeUp() } }
+                }
+            }
+        }
+        openAll()
+        runBlocking { addSomeOfEverything() }
+        openAll()
+    }
+
+    /** Only [first] and the screens that can be opened from it. */
+    private fun InterfaceSpec.startingAt(first: ScreenSpec): InterfaceSpec {
+        val reached = linkedSetOf(first)
+        var size = 0
+        while (reached.size > size) {
+            size = reached.size
+            reached += reached.flatMap { it.components }.mapNotNull { it.opens }.map { screen(it)!! }
+        }
+        // Every interface needs a form for transactions.
+        val form = screens.first { it.form?.entity == Entity.TRANSACTION }.takeIf { reached.none { it.form?.entity == Entity.TRANSACTION } }
+        return copy(
+            tabs = listOfNotNull(TabSpec(first.id, TabIcon.HOME), form?.let { TabSpec(it.id, TabIcon.WALLET) }),
+            screens = reached.toList() + listOfNotNull(form),
+        )
+    }
+
+    private suspend fun addSomeOfEverything() {
+        val bank = store.addSource("Bank", 100_000).id()
+        val cash = store.addSource("Cash").id()
+        val food = store.addCategory("Food").id()
+        val post = store.addBudgetPost("Life", BudgetPost(0, 1_000, today.minusMonths(1))).id()
+        store.addTransaction(Transaction(0, 1_500, Direction.EXPENSE, bank, today, categoryId = food, budgetPostId = post))
+        store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, today, toSourceId = cash))
+        store.addTransaction(Transaction(0, 900, Direction.INCOME, bank, today))
+        store.addTransaction(Transaction(0, 300, Direction.EXPENSE, bank, today, Kind.LENT), Details(person = "Sam"))
+        store.addTransaction(
+            Transaction(0, 70, Direction.EXPENSE, bank, today, Kind.UPCOMING, dueDate = today.minusDays(1), paid = false),
+        )
+    }
+
+    @Test
+    fun aListWithoutALinkCanStillAddItems() {
+        start(ReadyLayout.BASIC)
+        runBlocking {
+            val basic = spec(ReadyLayout.BASIC)
+            val lists = listOf(ComponentSpec("bills", ComponentType.BILL_LIST), ComponentSpec("budgets", ComponentType.BUDGET_CARD))
+            show(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = lists) else it.copy() }, tabs = basic.tabs + TabSpec("add_expense", TabIcon.WALLET)))
+        }
+        waitFor("Budget posts")
+        screen.onAllNodesWithText("Add").onLast().performClick()
+        waitFor("New budget post")
+        type("Name", "Life")
+        type("Spending limit", "10")
+        save()
+        waitFor("$0.00 of $10.00")
+        screen.onAllNodesWithText("Add").onFirst().performClick()
+        waitFor("Due date")
+    }
+
+    @Test
+    fun askedItemIsPickedAndAskedAgainAfterDeleting() {
+        start(layout = ReadyLayout.BASIC) { store.addBudgetPost("Life", BudgetPost(0, 1_000, today)) }
+        val card = ComponentSpec("life", ComponentType.BUDGET_CARD, budget = ItemRef.AskUser)
+        runBlocking {
+            val basic = spec(ReadyLayout.BASIC)
+            show(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = listOf(card) + it.components) else it }))
+        }
+        waitFor("Choose a budget post")
+        screen.onNodeWithText("Choose a budget post").performClick()
+        screen.onNodeWithText("Life").performClick()
+        waitFor("$0.00 of $10.00")
+        screen.onNodeWithText("Life").performClick()
+        screen.onNodeWithContentDescription("Delete").performClick()
+        screen.onNodeWithText("Delete").performClick()
+        waitFor("Choose a budget post")
+    }
+
+    private fun answer(message: String, spec: InterfaceSpec? = null) {
+        val result = if (spec == null) "answer" else "interface"
+        answers += AiResult.Success("""{"language":"English","plan":"","result":"$result","message":"$message","spec":${spec?.toJson()}}""")
+    }
+
+    private fun say(text: String) {
+        screen.onNode(hasSetTextAction()).performTextInput(text)
+        screen.onNodeWithContentDescription("Send").performClick()
+    }
+
+    @Test
+    fun chatAddsPicksRemovesAndUndoes() {
+        val card = ComponentSpec("life", ComponentType.BUDGET_CARD, budget = ItemRef.AskUser)
+        val basic = spec(ReadyLayout.BASIC)
+        val withCard = basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = listOf(card) + it.components) else it })
+        vault.hasKey.value = true
+        start(ReadyLayout.BASIC) { store.addBudgetPost("Life", BudgetPost(0, 1_000, today)) }
+
+        answer("I added a budget card.", withCard)
+        screen.onNodeWithContentDescription("Change this app").performClick()
+        say("Add a card for my Life budget")
+        waitFor("Added: Budget post")
+        screen.onNodeWithText("Choose a budget post").performClick()
+        screen.onNodeWithText("Life").performClick()
+        screen.onNodeWithText("Show me").performClick()
+        waitFor("$0.00 of $10.00")
+
+        answer("I removed it.", basic)
+        screen.onNodeWithContentDescription("Change this app").performClick()
+        say("Remove it")
+        waitFor("This would remove something")
+        assertEquals(withCard.withItem("life", Parameter.BUDGET, ItemRef.Item(Entity.BUDGET, 1)), interfaces.saved.value!!.spec)
+        screen.onNodeWithText("Apply").performClick()
+        waitFor("Removed: Budget post")
+        assertEquals(basic, interfaces.saved.value!!.spec)
+        screen.onNodeWithText("Undo").performClick()
+        waitFor("Undone")
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("$0.00 of $10.00")
+    }
+
+    @Test
+    fun chatWithoutAKeyThenWithAWrongOne() {
+        start(ReadyLayout.BASIC)
+        screen.onNodeWithContentDescription("Change this app").performClick()
+        waitFor("Connect the AI")
+        screen.onNodeWithText("Connect").performScrollTo().performClick()
+        screen.onNodeWithText("This doesn't look like an API key", substring = true).assertExists()
+        screen.onNode(hasSetTextAction()).performScrollTo().performTextInput("example-key-0123456789")
+        screen.onNodeWithText("Connect").performScrollTo().performClick()
+        waitFor("What would you like to change?")
+
+        answers += AiResult.Failure(AiFailure.INVALID_KEY)
+        answer("Hello")
+        say("Hi")
+        waitFor("AI settings")
+        screen.onNodeWithText("Try again").performClick()
+        waitFor("Hello")
+    }
+}
+
+private class FakeVault : KeyVault {
+    private var key: String? = null
+    override val hasKey = MutableStateFlow(false)
+    override suspend fun read() = key
+    override suspend fun save(key: String) {
+        this.key = key
+        hasKey.value = true
+    }
+    override suspend fun remove() {
+        key = null
+        hasKey.value = false
+    }
+}

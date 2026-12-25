@@ -1,10 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    kotlin("jvm") version "2.5.0"
+    kotlin("jvm")
 }
-
-repositories { mavenCentral() }
 
 // Plain JVM 17 bytecode, no Android dependency, so the Android app can use it as is.
 kotlin {

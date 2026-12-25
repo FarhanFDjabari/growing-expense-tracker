@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "tabs": [
+    {"screen": "home", "icon": "home"}
+  ],
+  "screens": [
+    {
+      "id": "home",
+      "title": "Home",
+      "form": null,
+      "components": [
+        {"id": "month_total", "type": "income_expense_summary", "label": "Spent this month", "period": "this_month", "direction": "expense"},
+        {"id": "add_button", "type": "action_button", "label": "Add expense", "opens": "add_expense"},
+        {"id": "sources", "type": "source_list", "label": "Sources"},
+        {"id": "recent", "type": "transaction_list", "label": "Recent", "limit": 10}
+      ]
+    },
+    {
+      "id": "add_expense",
+      "title": "Add expense",
+      "form": {"entity": "transaction", "direction": "expense"},
+      "components": [
+        {"id": "expense_amount", "type": "amount_field"},
+        {"id": "expense_category", "type": "category_field"},
+        {"id": "expense_source", "type": "source_field", "label": "Paid from"}
+      ]
+    }
+  ]
+}

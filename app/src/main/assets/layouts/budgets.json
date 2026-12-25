@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "tabs": [
+    {"screen": "home", "icon": "home"},
+    {"screen": "history", "icon": "history"},
+    {"screen": "set_up", "icon": "settings"}
+  ],
+  "screens": [
+    {
+      "id": "home",
+      "title": "Home",
+      "form": null,
+      "components": [
+        {"id": "month_total", "type": "income_expense_summary", "label": "This month", "period": "this_month"},
+        {"id": "add_expense_button", "type": "action_button", "label": "Add expense", "opens": "add_expense"},
+        {"id": "add_income_button", "type": "action_button", "label": "Add income", "opens": "add_income"},
+        {"id": "budgets", "type": "budget_card", "label": "Budgets", "budget": "all", "opens": "add_budget"},
+        {"id": "sources", "type": "source_list", "label": "Sources", "opens": "add_source"},
+        {"id": "recent", "type": "transaction_list", "label": "Recent", "limit": 5, "opens": "history"}
+      ]
+    },
+    {
+      "id": "history",
+      "title": "History",
+      "form": null,
+      "components": [
+        {"id": "history_filters", "type": "filter_bar", "filters": ["date", "direction", "category", "source", "budget"]},
+        {"id": "history_list", "type": "transaction_list", "period": "all_time"}
+      ]
+    },
+    {
+      "id": "set_up",
+      "title": "Set up",
+      "form": null,
+      "components": [
+        {"id": "all_sources", "type": "source_list", "label": "Sources", "opens": "add_source"},
+        {"id": "transfer_button", "type": "action_button", "label": "Move money between sources", "opens": "add_transfer"},
+        {"id": "all_categories", "type": "category_list", "label": "Categories", "opens": "add_category"}
+      ]
+    },
+    {
+      "id": "add_expense",
+      "title": "Add expense",
+      "form": {"entity": "transaction", "direction": "expense"},
+      "components": [
+        {"id": "expense_amount", "type": "amount_field"},
+        {"id": "expense_category", "type": "category_field"},
+        {"id": "expense_budget", "type": "budget_field"},
+        {"id": "expense_source", "type": "source_field", "label": "Paid from"},
+        {"id": "expense_date", "type": "date_field"},
+        {"id": "expense_notes", "type": "notes_field"}
+      ]
+    },
+    {
+      "id": "add_income",
+      "title": "Add income",
+      "form": {"entity": "transaction", "direction": "income"},
+      "components": [
+        {"id": "income_amount", "type": "amount_field"},
+        {"id": "income_category", "type": "category_field"},
+        {"id": "income_source", "type": "source_field", "label": "Received in"},
+        {"id": "income_date", "type": "date_field"},
+        {"id": "income_notes", "type": "notes_field"}
+      ]
+    },
+    {
+      "id": "add_transfer",
+      "title": "Move money",
+      "form": {"entity": "transaction", "direction": "transfer"},
+      "components": [
+        {"id": "transfer_amount", "type": "amount_field"},
+        {"id": "transfer_source", "type": "source_field", "label": "From"},
+        {"id": "transfer_destination", "type": "destination_field"},
+        {"id": "transfer_date", "type": "date_field"}
+      ]
+    },
+    {
+      "id": "add_budget",
+      "title": "Add budget",
+      "form": {"entity": "budget"},
+      "components": [
+        {"id": "new_budget_name", "type": "name_field"},
+        {"id": "new_budget_spending_limit", "type": "spending_limit_field"},
+        {"id": "new_budget_budget_period", "type": "budget_period_field"},
+        {"id": "new_budget_category_rules", "type": "category_rules_field"}
+      ]
+    },
+    {
+      "id": "add_source",
+      "title": "Add source",
+      "form": {"entity": "source"},
+      "components": [
+        {"id": "new_source_name", "type": "name_field"},
+        {"id": "new_source_starting_balance", "type": "starting_balance_field"}
+      ]
+    },
+    {
+      "id": "add_category",
+      "title": "Add category",
+      "form": {"entity": "category"},
+      "components": [
+        {"id": "new_category_name", "type": "name_field"}
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: the calculation core is built and proven, 2026-12-24. The app is not started. The name is a placeholder.
+Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, three ready-made layouts and the AI chat (all build order steps), 2026-12-25. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
 
 ## Idea
 
@@ -46,6 +46,8 @@ Four stored entities. Balances, bills, debts and net worth are calculated from t
 | Budget post | Name, accepted or excluded categories, spending limit, period (monthly or yearly), start and end dates |
 | Transaction | Amount, date, direction, kind, category, source, budget post (optional), notes; plus the fields below |
 
+The app also stores its settings: the currency, how many decimals it has, and whether loans count in totals (rule 13).
+
 Every transaction has two separate fields:
 
 - **Direction:** income, expense or transfer
@@ -55,7 +57,7 @@ Extra fields:
 
 - Transfer: destination source
 - Upcoming or subscription: due date, paid or unpaid
-- Repeating: repeat schedule
+- Repeating: repeat schedule (daily, weekly, monthly or yearly)
 - Lent or borrowed: the other person
 - Repayment: the loan it pays back
 
@@ -82,6 +84,10 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 17. The app sets a repayment's direction from its loan: income for money lent, expense for money borrowed.
 18. A loan with repayments, or a source with transactions, can't be deleted until those are removed.
 19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
+20. When the app opens, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19. Subscriptions are not added by themselves.
+21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
+22. The currency is chosen once, before anything else, and can't be changed, because every stored amount depends on it.
+23. Marking a bill as paid from the bills list sets its date to that day, so it counts in the month and budget period it was paid in.
 
 Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
 
@@ -162,7 +168,7 @@ The AI provider receives only the user's chat messages, the component catalog an
 
 ## Technical direction
 
-- Android, Jetpack Compose
+- Android, Jetpack Compose. Colors, type and building blocks: [DESIGN.md](DESIGN.md)
 - Room for expense data
 - One plain Kotlin module for all calculations, checked against a model proven in Dafny. See [VERIFICATION.md](VERIFICATION.md)
 - Room or DataStore for the saved spec

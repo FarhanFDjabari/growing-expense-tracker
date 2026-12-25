@@ -1,0 +1,75 @@
+package djabari.dev.growingexpensetracker.spec
+
+import djabari.dev.growingexpensetracker.data.AppDatabase
+import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.data.InterfaceRow
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+
+/** [spec] is null if no layout was chosen yet, or if an app update can no longer read the saved one. */
+data class SavedInterface(
+    val spec: InterfaceSpec?,
+    /** What [InterfaceStore.undo] goes back to. */
+    val previous: InterfaceSpec? = null,
+)
+
+/** The only way to read or change the saved interface. */
+class InterfaceStore(database: AppDatabase) {
+    private val dao = database.interfaceDao()
+    private val current = MutableStateFlow<SavedInterface?>(null)
+
+    /** Null until [load] has finished. */
+    val saved: StateFlow<SavedInterface?> = current.asStateFlow()
+
+    suspend fun load() {
+        if (current.value != null) return
+        val row = dao.get()
+        current.value = SavedInterface(row?.json?.let(::parse), row?.previousJson?.let(::parse))
+    }
+
+    /**
+     * Saves [spec] only if it is valid. Returns what is wrong with it, or nothing. With [undoable], the current
+     * interface is kept for [undo]. Otherwise there is nothing to undo afterwards.
+     */
+    suspend fun save(spec: InterfaceSpec, book: Book, undoable: Boolean = false): List<String> {
+        val errors = spec.validate(book)
+        if (errors.isEmpty()) write(SavedInterface(spec, current.value?.spec.takeIf { undoable }))
+        return errors
+    }
+
+    /** Fills in an item the user picked. It belongs to the last change, so undo still goes back before that. */
+    suspend fun pick(componentId: String, parameter: Parameter, item: ItemRef, book: Book) {
+        val now = current.value ?: return
+        val picked = now.spec?.withItem(componentId, parameter, item) ?: return
+        if (picked.validate(book).isEmpty()) write(now.copy(spec = picked))
+    }
+
+    /** Goes back one step. Returns false if there is nothing to go back to. */
+    suspend fun undo(): Boolean {
+        val previous = current.value?.previous ?: return false
+        write(SavedInterface(previous))
+        return true
+    }
+
+    private suspend fun write(new: SavedInterface) = withContext(NonCancellable) {
+        dao.save(InterfaceRow(json = new.spec!!.toJson(), previousJson = new.previous?.toJson()))
+        current.value = new
+    }
+
+    private fun parse(json: String): InterfaceSpec? = try {
+        InterfaceSpec.parse(json)
+    } catch (_: SerializationException) {
+        null
+    }
+}
+
+/** The handwritten layouts for using the app without AI. */
+enum class ReadyLayout(val file: String) {
+    BASIC("layouts/basic.json"),
+    BUDGETS("layouts/budgets.json"),
+    FULL("layouts/full.json"),
+}

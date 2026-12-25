@@ -88,16 +88,19 @@ Also proven: every accepted change leaves the data valid under the rules in PLAN
 ## Commands
 
     ./gradlew :calculation:test     # Kotlin tests, including the comparison
+    ./gradlew :app:testDebugUnitTest # data layer tests, no emulator needed
+    ./gradlew :app:connectedDebugAndroidTest # screen tests, on a running emulator
     verification/check.sh           # checks the proofs, updates verification/generated/ (needs Dafny 4.11.0)
 
 To change a rule: edit `Ledger.dfy`, run `check.sh`, change the Kotlin code, run the tests. Don't edit `verification/generated/` by hand.
 
-## Choices to confirm
+## Confirmed choices
 
-PLAN.md doesn't cover these, so the strictest option was used. Each can be relaxed later.
+Confirmed on 2026-12-24. The core uses the strictest option for each.
 
 - A category can't be deleted while a transaction or a budget rule uses it.
 - A budget post can't be deleted while expenses are assigned to it.
+- For both, the app can move the transactions to Uncategorized or unassigned and then delete, as ordinary changes saved together. The core and its proofs stay as they are.
 - A budget post's category rule can't be changed so that it excludes an expense already assigned to it.
 - A loan with repayments can be edited, but not to another kind or to less than what was repaid.
 - Source balances may go below zero.

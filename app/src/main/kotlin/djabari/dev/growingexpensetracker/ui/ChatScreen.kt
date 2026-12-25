@@ -1,0 +1,361 @@
+package djabari.dev.growingexpensetracker.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import djabari.dev.growingexpensetracker.R
+import djabari.dev.growingexpensetracker.ai.AiChat
+import djabari.dev.growingexpensetracker.ai.AiFailure
+import djabari.dev.growingexpensetracker.ai.ChatMessage
+import djabari.dev.growingexpensetracker.ai.Proposal
+import djabari.dev.growingexpensetracker.data.Book
+import djabari.dev.growingexpensetracker.data.ChangeOutcome
+import djabari.dev.growingexpensetracker.spec.ComponentSpec
+import djabari.dev.growingexpensetracker.spec.InterfaceSpec
+import djabari.dev.growingexpensetracker.spec.ItemRef
+import djabari.dev.growingexpensetracker.spec.Parameter
+import djabari.dev.growingexpensetracker.spec.ReadyLayout
+import djabari.dev.growingexpensetracker.spec.SavedInterface
+import djabari.dev.growingexpensetracker.spec.SpecChange
+import djabari.dev.growingexpensetracker.ui.design.Panel
+import djabari.dev.growingexpensetracker.ui.design.Radius
+import djabari.dev.growingexpensetracker.ui.design.Space
+import djabari.dev.growingexpensetracker.ui.design.StatusChip
+import djabari.dev.growingexpensetracker.ui.design.Tint
+import djabari.dev.growingexpensetracker.ui.design.palette
+
+/** The conversation that shapes the app. [spec] is null before there is a first interface. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    chat: AiChat, spec: InterfaceSpec?, saved: SavedInterface, book: Book,
+    onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onLayout: (ReadyLayout) -> Unit,
+    onLayouts: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?,
+) {
+    val state by chat.state.collectAsState()
+    var text by rememberSaveable { mutableStateOf("") }
+    val list = rememberLazyListState()
+    val lastChange = state.messages.lastOrNull { it.outcome == ChangeOutcome.APPLIED }
+
+    // What just happened is at the end.
+    LaunchedEffect(state.messages.size, state.working, state.proposal, state.failure) {
+        val count = list.layoutInfo.totalItemsCount
+        if (count > 0) list.animateScrollToItem(count - 1)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.chat), style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = { if (onBack != null) IconAction(R.drawable.ic_back, R.string.back, onBack) },
+                actions = {
+                    IconAction(R.drawable.ic_layout, R.string.layout_button, onLayouts)
+                    IconAction(R.drawable.ic_settings, R.string.ai_settings, onSettings)
+                },
+            )
+        },
+    ) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = Space.edge), list,
+                verticalArrangement = Arrangement.spacedBy(Space.gap, Alignment.Bottom),
+            ) {
+                if (state.messages.isEmpty() && !state.working) {
+                    item("start") { Start(first = spec == null, chat, onLayout) { text = it } }
+                }
+                items(state.messages, key = { it.id }) { message ->
+                    if (message.fromUser) {
+                        UserMessage(message.text)
+                    } else {
+                        AppMessage(
+                            message,
+                            onUndo = if (message.id == lastChange?.id && saved.previous != null && !state.working) chat::undo else null,
+                            onShow = if (message.id == state.messages.last().id) onBack else null,
+                        )
+                    }
+                }
+                if (spec != null && lastChange != null && lastChange.id == state.messages.last().id) {
+                    items(spec.openQuestions(), key = { (component, _) -> "pick-${component.id}" }) { (component, parameter) ->
+                        Question(component, parameter, book, onPick)
+                    }
+                }
+                state.proposal?.let { item("proposal") { Removal(it, chat) } }
+                state.failure?.let { item("failure") { Failure(it, chat::retry, onSettings) } }
+                if (state.working) item("working") { Working() }
+                item("end") { Box(Modifier.height(4.dp)) }
+            }
+            if (state.proposal == null) {
+                MessageInput(text, { text = it }, state.working, chat::cancel) {
+                    chat.send(text)
+                    text = ""
+                }
+            }
+        }
+    }
+}
+
+/** Before the first message. */
+@Composable
+private fun Start(first: Boolean, chat: AiChat, onLayout: (ReadyLayout) -> Unit, onFillIn: (String) -> Unit) {
+    val what = stringResource(R.string.example_what)
+    val whatAnswer = stringResource(R.string.example_what_answer)
+    val record = stringResource(R.string.example_record)
+    val budgets = stringResource(R.string.example_budgets)
+    val chart = stringResource(R.string.example_chart)
+    val bills = stringResource(R.string.example_bills)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(if (first) R.string.chat_first_title else R.string.chat_change_title),
+            Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.headlineMedium,
+        )
+        // These need no AI, so they cost nothing.
+        if (first) {
+            Example(record) { onLayout(ReadyLayout.BASIC) }
+            Example(budgets) { onLayout(ReadyLayout.BUDGETS) }
+        } else {
+            Example(chart) { onFillIn(chart) }
+            Example(bills) { onFillIn(bills) }
+        }
+        Example(what) { chat.answerLocally(what, whatAnswer) }
+    }
+}
+
+@Composable
+private fun Example(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(palette.panel).clickable(onClick = onClick)
+            .heightIn(min = 48.dp).padding(horizontal = Space.edge, vertical = 14.dp),
+        style = MaterialTheme.typography.bodyLarge,
+    )
+}
+
+@Composable
+private fun UserMessage(text: String) {
+    Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) {
+        Bubble(text, Tint(palette.primary, palette.onPrimary), fromUser = true)
+    }
+}
+
+@Composable
+private fun AppMessage(message: ChatMessage, onUndo: (() -> Unit)?, onShow: (() -> Unit)?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Bubble(message.text, Tint(palette.panel, palette.ink), fromUser = false)
+        if (message.outcome != null) {
+            Changes(message.changes)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when (message.outcome) {
+                    ChangeOutcome.UNDONE -> StatusChip(stringResource(R.string.undone), palette.warning)
+                    ChangeOutcome.DECLINED -> StatusChip(stringResource(R.string.declined), palette.warning)
+                    ChangeOutcome.APPLIED -> {
+                        if (onShow != null) FilledTonalButton(onShow) { Text(stringResource(R.string.show_it)) }
+                        if (onUndo != null) TextButton(onUndo) { Text(stringResource(R.string.undo)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(text: String, tint: Tint, fromUser: Boolean) {
+    // The corner next to who said it is smaller.
+    val shape = RoundedCornerShape(
+        Radius.panel, Radius.panel, if (fromUser) 6.dp else Radius.panel, if (fromUser) Radius.panel else 6.dp,
+    )
+    Text(
+        text, Modifier.widthIn(max = 320.dp).clip(shape).background(tint.container).padding(horizontal = 16.dp, vertical = 12.dp),
+        color = tint.content, style = MaterialTheme.typography.bodyLarge,
+    )
+}
+
+/** What the app found to be different, not what the AI says it did. */
+@Composable
+private fun Changes(changes: List<SpecChange>, color: Color = palette.mutedInk) {
+    Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp)) {
+        changes.forEach { change ->
+            val (icon, text) = when (change.action) {
+                SpecChange.Action.ADDED -> R.drawable.ic_add to R.string.change_added
+                SpecChange.Action.CHANGED -> R.drawable.ic_edit to R.string.change_changed
+                SpecChange.Action.MOVED -> R.drawable.ic_loan to R.string.change_moved
+                SpecChange.Action.REMOVED -> R.drawable.ic_delete to R.string.change_removed
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(icon), null, Modifier.padding(end = 8.dp).size(18.dp), color)
+                Text(stringResource(text, change.name()), color = color, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecChange.name(): String = when {
+    type == null -> label.orEmpty()
+    label == null -> type.text()
+    else -> stringResource(R.string.labelled, label, type.text())
+}
+
+/** Something the AI left for the user to pick, because it doesn't know their items. */
+@Composable
+private fun Question(component: ComponentSpec, parameter: Parameter, book: Book, onPick: (ComponentSpec, Parameter, ItemRef) -> Unit) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val entity = parameter.entity!!
+    Panel(component.label ?: component.type.text()) {
+        Button({ picking = true }, Modifier.padding(horizontal = Space.edge)) { Text(entity.question()) }
+    }
+    if (picking) ItemPicker(entity, book, { onPick(component, parameter, it) }, { picking = false })
+}
+
+private fun InterfaceSpec.openQuestions(): List<Pair<ComponentSpec, Parameter>> = screens.flatMap { it.components }
+    .mapNotNull { component -> component.items().entries.find { it.value == ItemRef.AskUser }?.let { component to it.key } }
+
+@Composable
+private fun Removal(proposal: Proposal, chat: AiChat) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
+        Bubble(proposal.message, Tint(palette.panel, palette.ink), fromUser = false)
+        Panel(stringResource(R.string.removal_title)) {
+            Column(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(12.dp)) {
+                Changes(proposal.changes, palette.ink)
+                Text(stringResource(R.string.removal_text), color = palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(chat::acceptProposal) { Text(stringResource(R.string.apply)) }
+                    TextButton(chat::declineProposal) { Text(stringResource(R.string.keep_as_is)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Failure(reason: AiFailure, onRetry: () -> Unit, onSettings: () -> Unit) {
+    val text = when (reason) {
+        AiFailure.NO_KEY -> R.string.fail_no_key
+        AiFailure.OFFLINE -> R.string.fail_offline
+        AiFailure.INVALID_KEY -> R.string.fail_invalid_key
+        AiFailure.NO_ACCESS -> R.string.fail_no_access
+        AiFailure.NO_CREDIT -> R.string.fail_no_credit
+        AiFailure.RATE_LIMITED -> R.string.fail_rate_limited
+        AiFailure.QUOTA_REACHED -> R.string.fail_quota
+        AiFailure.UNAVAILABLE -> R.string.fail_unavailable
+        AiFailure.BLOCKED -> R.string.fail_blocked
+        AiFailure.REJECTED -> R.string.fail_rejected
+        AiFailure.INVALID_ANSWER -> R.string.fail_invalid_answer
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(palette.danger.container)
+            .semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+    ) {
+        Text(stringResource(text), color = palette.danger.content)
+        Row {
+            if (reason != AiFailure.NO_KEY) {
+                TextButton(onRetry) { Text(stringResource(R.string.retry), color = palette.danger.content) }
+            }
+            if (reason in listOf(AiFailure.NO_KEY, AiFailure.INVALID_KEY, AiFailure.NO_ACCESS, AiFailure.NO_CREDIT)) {
+                TextButton(onSettings) { Text(stringResource(R.string.open_ai_settings), color = palette.danger.content) }
+            }
+        }
+    }
+}
+
+/** The three bars of the icon, growing. */
+@Composable
+private fun Working() {
+    val text = stringResource(R.string.working)
+    val growing = rememberInfiniteTransition()
+    Row(
+        Modifier.height(36.dp).padding(start = 4.dp).semantics {
+            contentDescription = text
+            liveRegion = LiveRegionMode.Polite
+        },
+        Arrangement.spacedBy(5.dp), Alignment.Bottom,
+    ) {
+        repeat(3) { index ->
+            val size by growing.animateFloat(
+                8f, 28f, infiniteRepeatable(tween(600), RepeatMode.Reverse, StartOffset(index * 180)),
+            )
+            Box(Modifier.width(9.dp).height(size.dp).background(palette.accent, RoundedCornerShape(3.dp)))
+        }
+    }
+}
+
+@Composable
+private fun MessageInput(text: String, onChange: (String) -> Unit, working: Boolean, onStop: () -> Unit, onSend: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = 8.dp),
+        Arrangement.spacedBy(8.dp), Alignment.Bottom,
+    ) {
+        TextField(
+            text, onChange, Modifier.weight(1f),
+            placeholder = { Text(stringResource(R.string.chat_hint)) },
+            maxLines = 5,
+            shape = RoundedCornerShape(28.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = palette.panel,
+                unfocusedContainerColor = palette.panel,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+        )
+        FilledIconButton(
+            if (working) onStop else onSend, Modifier.size(56.dp), enabled = working || text.isNotBlank(),
+        ) {
+            Icon(
+                painterResource(if (working) R.drawable.ic_stop else R.drawable.ic_send),
+                stringResource(if (working) R.string.stop else R.string.send),
+            )
+        }
+    }
+}
