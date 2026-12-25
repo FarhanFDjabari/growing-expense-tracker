@@ -1,6 +1,6 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    android:configure="djabari.dev.growingexpensetracker.widget.WidgetSetupActivity"
+    android:configure="dev.djabari.growingexpensetracker.widget.WidgetSetupActivity"
     android:description="@string/widget_description"
     android:initialLayout="@layout/budget_widget_loading"
     android:minWidth="250dp"

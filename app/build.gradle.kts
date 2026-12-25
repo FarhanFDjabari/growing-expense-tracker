@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-    namespace = "djabari.dev.growingexpensetracker"
+    namespace = "dev.djabari.growingexpensetracker"
     compileSdk { version = release(37) { minorApiLevel = 2 } } // Compose 1.13 needs at least 37.1.
 
     defaultConfig {
-        applicationId = "djabari.dev.growingexpensetracker"
+        applicationId = "dev.djabari.growingexpensetracker"
         minSdk = 26 // The calculation core uses java.time, which Android has from API 26.
         targetSdk = 37
         versionCode = 1

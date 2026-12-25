@@ -4,8 +4,8 @@
         android:shortcutId="add"
         android:shortcutShortLabel="@string/add_transaction">
         <intent
-            android:action="djabari.dev.growingexpensetracker.ADD"
-            android:targetClass="djabari.dev.growingexpensetracker.MainActivity"
-            android:targetPackage="djabari.dev.growingexpensetracker" />
+            android:action="dev.djabari.growingexpensetracker.ADD"
+            android:targetClass="dev.djabari.growingexpensetracker.MainActivity"
+            android:targetPackage="dev.djabari.growingexpensetracker" />
     </shortcut>
 </shortcuts>
