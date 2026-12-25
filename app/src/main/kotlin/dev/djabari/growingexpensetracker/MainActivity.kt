@@ -1,8 +1,11 @@
 package dev.djabari.growingexpensetracker
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
@@ -24,7 +27,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app's own background goes on behind the phone's buttons, so Android must not paint a strip there.
+        // It does with the automatic style.
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val clear = Color.TRANSPARENT
+        enableEdgeToEdge(
+            navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
+        )
         // Not after turning the phone: that request was already followed.
         if (savedInstanceState == null) adding = intent.action == ADD
         val app = application as ExpenseTrackerApp

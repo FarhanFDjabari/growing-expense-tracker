@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.ui.design.Motion
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.softEdge
 
 class Tab(val title: String, val icon: Int)
 
@@ -58,10 +60,12 @@ class Tab(val title: String, val icon: Int)
  * The tabs, as part of the screen instead of a bar of their own: solid icons, and one quiet pill that moves to the
  * chosen one. A finger can also slide along them. The title is at the top of every screen, so the icons need no names.
  * Holding one shows its name. If two tabs have the same icon, all names are shown.
+ *
+ * With a [softEdge], from 0 to 1, a screen that goes on under the tabs fades out instead of ending at a line.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
+fun TabBar(tabs: List<Tab>, selected: Int, softEdge: () -> Float, onSelect: (Int) -> Unit) {
     val named = tabs.distinctBy { it.icon }.size < tabs.size
     val haptics = LocalHapticFeedback.current
     val now by rememberUpdatedState(selected)
@@ -69,7 +73,10 @@ fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     BoxWithConstraints(
-        Modifier.fillMaxWidth().background(palette.background).navigationBarsPadding().padding(horizontal = Space.edge)
+        Modifier.fillMaxWidth().softEdge(palette.background, softEdge)
+            // A touch between the tabs must not reach what is under them.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .navigationBarsPadding().padding(horizontal = Space.edge)
             .height(if (named) 68.dp else 60.dp).selectableGroup()
             .pointerInput(tabs.size, mirrored) {
                 detectHorizontalDragGestures { change, _ ->

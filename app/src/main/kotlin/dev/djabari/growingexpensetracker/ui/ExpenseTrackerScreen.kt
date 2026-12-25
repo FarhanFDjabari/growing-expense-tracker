@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,7 +18,10 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -48,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -84,6 +89,7 @@ import dev.djabari.growingexpensetracker.ui.design.Motion
 import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.Tint
+import dev.djabari.growingexpensetracker.ui.design.blurredUnder
 import dev.djabari.growingexpensetracker.ui.design.grownFrom
 import dev.djabari.growingexpensetracker.ui.design.ignoreTouches
 import dev.djabari.growingexpensetracker.ui.design.palette
@@ -370,6 +376,10 @@ private fun PersonalInterface(
     val shown = Shown(key(stops.lastIndex), stops.last(), stops.size)
     val isForm = screen == null || screen.form != null
 
+    val hasTabs = spec.tabs.size > 1
+    // A list scrolls under the tabs. A form ends above them, because its buttons are at the bottom.
+    val softEdge by animateFloatAsState(if (hasTabs && !isForm) 1f else 0f, Motion.screen(), label = "edge")
+
     SharedTransitionLayout {
         val transitions = this
         Scaffold(
@@ -406,13 +416,15 @@ private fun PersonalInterface(
             bottomBar = {
                 // A form that was opened gets the whole height. One that is a tab keeps the way out.
                 AnimatedVisibility(
-                    spec.tabs.size > 1 && !(isForm && stops.size > 1),
-                    enter = expandVertically(Motion.screen()) + fadeIn(Motion.screen()),
-                    exit = shrinkVertically(Motion.screen()) + fadeOut(Motion.screen()),
+                    hasTabs && !(isForm && stops.size > 1),
+                    // Not clipped, because the soft edge is drawn above the tabs.
+                    enter = expandVertically(Motion.screen(), clip = false) + fadeIn(Motion.screen()),
+                    exit = shrinkVertically(Motion.screen(), clip = false) + fadeOut(Motion.screen()),
                 ) {
                     TabBar(
                         spec.tabs.map { Tab(spec.screen(it.screen)!!.title, it.icon.drawable()) },
                         selected = spec.tabs.indexOfFirst { Place.Screen(it.screen) == stops.first().place }.coerceAtLeast(0),
+                        softEdge = { softEdge },
                     ) { index ->
                         deleting = false
                         (1..stops.lastIndex).forEach { state.removeState(key(it)) }
@@ -438,9 +450,13 @@ private fun PersonalInterface(
                 }
             },
         ) { insets ->
+            val bottom = PaddingValues(bottom = insets.calculateBottomPadding())
+            val direction = LocalLayoutDirection.current
+            val others = PaddingValues(insets.calculateStartPadding(direction), insets.calculateTopPadding(), insets.calculateEndPadding(direction))
             AnimatedContent(
                 // What grows stays below the title, which changes by itself.
-                shown, Modifier.padding(insets).consumeWindowInsets(insets), contentKey = { it.key }, label = "place",
+                shown, Modifier.blurredUnder(bottom.calculateBottomPadding()) { softEdge }.padding(others).consumeWindowInsets(others),
+                contentKey = { it.key }, label = "place",
                 transitionSpec = {
                     val forward = targetState.depth > initialState.depth
                     val grows = (if (forward) targetState else initialState).stop.origin != null
@@ -454,7 +470,8 @@ private fun PersonalInterface(
                             .ignoreTouches(visible.key != shown.key),
                     ) {
                         state.SaveableStateProvider(visible.key) {
-                            val form = Modifier.imePadding()
+                            val aboveTabs = Modifier.padding(bottom).consumeWindowInsets(bottom)
+                            val form = aboveTabs.imePadding()
                             when (val there = visible.stop.place) {
                                 is Place.Edit -> BuiltInForm(there, book, money, store, today, ::formDone, form)
                                 Place.Quick -> QuickEntry(book, money, store, today, ::formDone, ::more, form)
@@ -463,7 +480,10 @@ private fun PersonalInterface(
                                     val content = spec.screen(there.id)
                                     when {
                                         content == null -> Unit
-                                        content.form == null -> ScreenContent(content, book, money, today, actions) {
+                                        content.form == null -> ScreenContent(
+                                            content, book, money, today, actions, if (hasTabs) Modifier else aboveTabs,
+                                            covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
+                                        ) {
                                             if (visible.key == shown.key) ownAddButton = it
                                         }
                                         else -> PersonalForm(content, book, money, store, today, ::formDone, ::more, form)

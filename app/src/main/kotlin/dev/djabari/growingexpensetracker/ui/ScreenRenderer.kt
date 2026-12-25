@@ -18,11 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
@@ -67,6 +70,8 @@ class ScreenActions(
 @Composable
 fun ScreenContent(
     screen: ScreenSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions, modifier: Modifier = Modifier,
+    /** How much of the bottom is under the tabs. */
+    covered: Dp = 0.dp,
     /** Whether a button of this interface that adds a transaction is in view. */
     onOwnAddButton: (inView: Boolean) -> Unit = {},
 ) {
@@ -77,16 +82,21 @@ fun ScreenContent(
 
     val groups = screen.components.groupActions()
     val list = rememberLazyListState()
+    val density = LocalDensity.current
+    val hidden by rememberUpdatedState(covered)
     LaunchedEffect(screen) {
         val adding = groups.filter { group -> group.any { it.type == ComponentType.ACTION_BUTTON && actions.adds(it.opens!!) } }
             .map { it.first().id }
-        snapshotFlow { list.layoutInfo.visibleItemsInfo.any { it.key in adding } }.collect { onOwnAddButton(it) }
+        snapshotFlow {
+            val end = list.layoutInfo.viewportEndOffset - with(density) { hidden.roundToPx() }
+            list.layoutInfo.visibleItemsInfo.any { it.key in adding && it.offset < end }
+        }.collect { onOwnAddButton(it) }
     }
 
     LazyColumn(
         modifier.fillMaxSize(), list,
         // The last row can be scrolled above the add button.
-        contentPadding = PaddingValues(start = Space.edge, end = Space.edge, top = 4.dp, bottom = 88.dp),
+        contentPadding = PaddingValues(start = Space.edge, end = Space.edge, top = 4.dp, bottom = 88.dp + covered),
     ) {
         // The rows of a list touch each other, so every other item brings its own gap.
         fun part(key: String, content: @Composable () -> Unit) =

@@ -114,6 +114,12 @@ The bar is drawn as a picture, because no widget view can show today on it. Andr
 
 Inspired by the Claude app. The tabs are part of the screen, not a bar with its own color: solid icons without names, and one quiet pill that slides to the chosen tab. The finger can also slide along them. The name is the title at the top of the screen, and appears when a tab is held. A screen reader always gets it. If the AI gives two tabs the same icon, the names are shown, because the icons alone would say nothing.
 
+A list goes on under the tabs, and there is no line between them. Towards the bottom it gets more blurred and paler. A form ends above the tabs instead, because its buttons are at the bottom.
+
+- The blur needs Android 13. Android 12 can blur too, but there a blurred screen isn't drawn again when its content moves. Older versions only get the fade.
+- The list itself is blurred. A blurred copy inside the bar keeps showing old content, because Android doesn't draw it again when the list scrolls.
+- Android paints no strip of its own behind the phone's three buttons, because that would be a line again.
+
 ## Building blocks
 
 | Block | Use it for |
