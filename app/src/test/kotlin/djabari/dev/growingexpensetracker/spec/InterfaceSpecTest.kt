@@ -46,7 +46,8 @@ class InterfaceSpecTest {
 
     @Test
     fun `the schema in the format document names the same values as the catalog`() {
-        val schema = jsonBlocks.single { it["type"] != null }
+        // Only the interface. A transaction told in the chat has fewer kinds.
+        val schema = (jsonBlocks.single { it["type"] != null }["properties"] as JsonObject).getValue("spec")
         fun find(element: JsonElement, name: String): List<Set<String>> = when (element) {
             is JsonObject -> element.flatMap { (key, value) ->
                 val enum = ((value as? JsonObject)?.get("enum") ?: ((value as? JsonObject)?.get("items") as? JsonObject)?.get("enum"))
