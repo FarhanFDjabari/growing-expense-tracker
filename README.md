@@ -1,1 +1,185 @@
-# growing-expense-tracker
+# Growing Expense Tracker
+
+An Android expense tracker whose interface starts small and grows with its user. After choosing a currency, the user gets one question: what do you want to use this app for? An AI answers with an interface, put together from components the app already has. When the user needs more, they ask, and the interface grows.
+
+It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works without AI too, with three ready-made layouts.
+
+## The growing concept
+
+Most apps show every feature to everyone, or hide them behind settings. Here every feature is always in the app, and a small JSON document decides which of them are visible, where, and how they are connected. That document is the **interface spec**. Growing means replacing it with a larger one.
+
+| Grows | Stays the same |
+|---|---|
+| The tabs and screens | The user's data |
+| Which components are on them, and their settings | What the components do and how they look |
+| Which fields a form asks for | How money is calculated |
+
+Three consequences:
+
+- **The AI writes data, not code.** It can only name components from a fixed catalog, so nothing it answers can run.
+- **Nothing is lost by shrinking.** Removing a budget card hides it. The budget stays, and comes back with the card.
+- **It never grows by itself.** The interface changes only when the user asks, and every change can be undone.
+
+### What a spec looks like
+
+The Basic layout has one tab, one screen and one form ([basic.json](app/src/main/assets/layouts/basic.json)). Shortened:
+
+```json
+{
+  "version": 1,
+  "tabs": [{"screen": "home", "icon": "home"}],
+  "screens": [
+    {"id": "home", "title": "Home", "form": null, "components": [
+      {"id": "month_total", "type": "income_expense_summary", "period": "this_month", "direction": "expense"},
+      {"id": "add_button", "type": "action_button", "label": "Add expense", "opens": "add_expense"}
+    ]},
+    {"id": "add_expense", "title": "Add expense", "form": {"entity": "transaction", "direction": "expense"}, "components": [
+      {"id": "expense_amount", "type": "amount_field"},
+      {"id": "expense_category", "type": "category_field"},
+      {"id": "expense_source", "type": "source_field", "label": "Paid from"}
+    ]}
+  ]
+}
+```
+
+A screen is a flat list of components, shown from top to bottom. A form is a screen too, so the AI also decides how much a form asks for. This one has three fields. The others get a default: the date is today, and the kind is an ordinary expense.
+
+### One step of growth
+
+The user types "I don't want to spend more than 2 million on food each month". The AI could return the whole spec again, with one more component on the home screen:
+
+```json
+{"id": "food_budget", "type": "budget_card", "budget": "ask_user"}
+```
+
+It doesn't know the user's budgets, and it isn't told. `ask_user` makes the app show a button to pick one, or to create it. After that the spec holds an ID, such as `budget_7`, and never a name.
+
+```mermaid
+flowchart TD
+    U["The user asks for something"] --> P["Prompt: catalog, current spec,<br/>last 6 messages, new message"]
+    P --> AI["AI provider"]
+    AI --> V{"Valid?"}
+    V -- "no, first time: send the errors back" --> AI
+    V -- "no, again" --> F["Nothing changes, the user can retry"]
+    V -- yes --> D["Compare with the current spec, by component ID"]
+    D --> R{"Is anything removed?"}
+    R -- no --> S["Save, and keep the previous spec for undo"]
+    R -- yes --> Q["Ask the user first"]
+    Q -- yes --> S
+    Q -- no --> K["Nothing changes, and the AI is told next time"]
+    S --> C["Compose draws the new spec"]
+```
+
+| Step | Code |
+|---|---|
+| Build the request and its JSON Schema | [`Prompt`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/Prompt.kt) |
+| Send it, check the answer, correct it once | [`InterfaceDesigner`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/InterfaceDesigner.kt) |
+| Check the rules | [`Validator`](app/src/main/kotlin/dev/djabari/growingexpensetracker/spec/Validator.kt) |
+| Find what was added, changed, moved or removed | [`SpecChanges`](app/src/main/kotlin/dev/djabari/growingexpensetracker/spec/SpecChanges.kt) |
+| Ask before removing, apply, undo | [`AiChat`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/AiChat.kt) |
+| Save the spec and the one before it | [`InterfaceStore`](app/src/main/kotlin/dev/djabari/growingexpensetracker/spec/InterfaceStore.kt) |
+| Draw it | [`ScreenRenderer`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ui/ScreenRenderer.kt), [`ExpenseTrackerScreen`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ui/ExpenseTrackerScreen.kt) |
+
+### Why it holds together
+
+**One catalog.** [`ComponentType`](app/src/main/kotlin/dev/djabari/growingexpensetracker/spec/Catalog.kt) lists every component with its description, its parameters and which of them are required. The prompt, the JSON Schema, the validator and the renderer all use this list, so the AI is never offered something the app can't draw.
+
+**The full spec, not a patch.** The AI returns the complete interface every time. A first interface and the tenth change then take the same path, and there is no patch that could fail halfway.
+
+**The schema checks the shape, the app checks the meaning.** A JSON Schema can't express that every screen must be reachable, or that a form for bills needs a due date. The validator checks 14 such rules, and its messages are written so the AI can act on them. One of the rules: there must be a way to record a transaction. Neither the AI nor a request can build an app that locks the user out.
+
+**The app works out what changed.** It compares component IDs itself instead of trusting the AI's summary. That is why it can reliably ask before something disappears.
+
+**The chat isn't part of the spec.** The app always shows it, so no spec can remove the way to ask for changes.
+
+**Any combination has to look right.** The AI arranges components but never styles them. All of them are built from one design system ([DESIGN.md](DESIGN.md)).
+
+### Where growing stops
+
+- Only what is in the catalog can appear. If a request needs something else, the AI says so and names the closest thing.
+- At most 5 tabs, and 20 components on a screen.
+- Undo goes back one step.
+- A deleted item turns its place in the interface back into `ask_user`, and the app asks again.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph app [":app, Android"]
+        ui["ui: Compose screens, forms, design system"]
+        ai["ai: chat, prompt, providers"]
+        spec["spec: catalog, validator, saved interface"]
+        data["data: Room, LedgerStore"]
+        other["transfer: CSV, backup<br/>payments: notifications<br/>widget: budget widget"]
+    end
+    calc[":calculation, plain Kotlin"]
+    dafny["verification: Dafny proofs"]
+    ui --> ai
+    ui --> spec
+    ui --> data
+    ai --> spec
+    spec --> data
+    other --> data
+    data --> calc
+    dafny -. "compared by tests" .- calc
+```
+
+**The interface and the money are separate.** Components only display what [`Ledger`](calculation/src/main/kotlin/calculation/Ledger.kt) calculates. The interface can grow in any direction without touching a calculation.
+
+- **`:calculation`** holds every balance, total, budget and loan calculation, without Android. The same rules are written in Dafny and proven there. Tests compare both with thousands of random ledgers. This is strong evidence, not a proof of the Kotlin code ([VERIFICATION.md](VERIFICATION.md)).
+- **`LedgerStore`** is the only way to change data. Every change goes through `Ledger` first and is saved only if it accepts it. The result is one immutable `Book` in a `StateFlow`, which the whole interface reads.
+- **`InterfaceStore`** does the same for the spec, with the validator.
+- **Amounts** are whole numbers of the smallest unit, never floating point.
+- There is no dependency injection framework and no navigation library. [`ExpenseTrackerApp`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ExpenseTrackerApp.kt) creates one of each class, and the spec itself describes the navigation.
+
+### What the AI can see and do
+
+A request contains the chat messages, the catalog, the current spec, the date and the currency. Balances, transactions and the names of sources, categories and budgets are never added to it. What the user types themselves is sent, including names and amounts.
+
+The AI can also fill in a transaction from a sentence such as "lunch 45k from cash". It returns guesses for the names, and the phone matches them to the real ones. The user checks the result and saves it. The AI can't save, change or read any transaction.
+
+The user brings their own API key, for Gemini, OpenRouter or another gateway that is compatible with OpenAI's API. It is encrypted with a key from the Android Keystore. Each service is one [`AiProvider`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/AiProvider.kt), which knows nothing about interfaces. See [AI_FLOW.md](AI_FLOW.md).
+
+## Adding a component
+
+1. Add it to `ComponentType` in `Catalog.kt`. The description is what the AI reads, so say what it shows and when to use it. The prompt, schema and parameter checks follow from the entry.
+2. Draw it in `Component()` in `ScreenRenderer.kt`, with parts from `ui/design/`. For a form field, add it to `Field` and the forms in `ui/form/`.
+3. If it depends on other components, add a rule to `Validator.kt`.
+4. Describe it in [SPEC_FORMAT.md](SPEC_FORMAT.md). A test compares the schema there with the real one.
+5. Try it with the test requests in [AI_FLOW.md](AI_FLOW.md). A description that is clear to people can still mislead a model.
+
+Saved specs stay valid, because nothing in them changes. An app update that removes or renames a component is different: a spec that can't be read anymore is ignored, and the user chooses an interface again.
+
+## Building
+
+You need JDK 21 and the Android SDK. Android Studio brings both.
+
+```bash
+./gradlew :app:installDebug
+```
+
+Unit tests, including the database on the JVM and the comparison with the proven model:
+
+```bash
+./gradlew :calculation:test :app:testDebugUnitTest
+```
+
+Screen tests, on a connected device or emulator:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest
+```
+
+`verification/check.sh` checks the proofs again after a change in the `.dfy` files. It needs Dafny.
+
+## More detail
+
+| Document | About |
+|---|---|
+| [PLAN.md](PLAN.md) | The idea, the scope, the data model and its rules |
+| [SPEC_FORMAT.md](SPEC_FORMAT.md) | The interface spec: every component, parameter and rule |
+| [AI_FLOW.md](AI_FLOW.md) | The chat, the instructions, models, privacy and test results |
+| [DESIGN.md](DESIGN.md) | How it looks and moves, and why |
+| [VERIFICATION.md](VERIFICATION.md) | How the calculations are proven |
+| [CSV_FORMAT.md](CSV_FORMAT.md) | Export, import and backup |
+| [NOTIFICATIONS.md](NOTIFICATIONS.md) | Payments found in notifications |
