@@ -8,7 +8,9 @@ package dev.djabari.growingexpensetracker.spec
  *   a complete screen of its own, made of [components].
  * - A component that shows only some of it leads to the home.
  *
- * What is about one item, such as a budget, needs no home: its detail screen is the same everywhere.
+ * What is about one item, such as one budget, needs no home: its detail screen is the same everywhere.
+ *
+ * Together they are everything the app shows, so the overview in the chat and the choice at the first start use them, too.
  */
 enum class Feature(
     val components: List<ComponentSpec>,
@@ -16,10 +18,13 @@ enum class Feature(
     val part: Part? = null,
 ) {
     HISTORY(listOf(ComponentSpec("history", ComponentType.TRANSACTION_LIST))),
-    NET_WORTH(listOf(ComponentSpec("net_worth", ComponentType.NET_WORTH_CHART), ComponentSpec("net_worth_sources", ComponentType.SOURCE_LIST))),
+    NET_WORTH(listOf(ComponentSpec("net_worth", ComponentType.NET_WORTH_CHART), ComponentSpec("spending", ComponentType.CATEGORY_CHART))),
     /** A bill is a transaction that isn't paid yet, so the history has them all. */
     BILLS(emptyList(), Part(HISTORY, TransactionFilter(unpaid = true))),
-    SOURCES(listOf(ComponentSpec("sources", ComponentType.SOURCE_LIST))),
+    SOURCES(listOf(ComponentSpec("sources", ComponentType.SOURCE_LIST, label = "Accounts"))),
+    BUDGETS(listOf(ComponentSpec("budgets", ComponentType.BUDGET_CARD, budget = ItemRef.All))),
+    LOANS(listOf(ComponentSpec("loans", ComponentType.LOAN_SUMMARY))),
+    CATEGORIES(listOf(ComponentSpec("categories", ComponentType.CATEGORY_LIST))),
     ;
 
     /** The component of [screen] that shows all of this, if there is one. */
@@ -30,6 +35,9 @@ enum class Feature(
             NET_WORTH -> it.type == ComponentType.NET_WORTH_CHART
             BILLS -> it.type == ComponentType.BILL_LIST && it.limit == null && (it.status == null || it.status == BillStatus.ALL)
             SOURCES -> it.type == ComponentType.SOURCE_LIST && it.limit == null
+            BUDGETS -> it.type == ComponentType.BUDGET_CARD && (it.budget == null || it.budget == ItemRef.All)
+            LOANS -> it.type == ComponentType.LOAN_SUMMARY
+            CATEGORIES -> it.type == ComponentType.CATEGORY_LIST
         }
     }
 

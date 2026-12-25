@@ -75,12 +75,14 @@ import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ItemRef
+import dev.djabari.growingexpensetracker.spec.PICKS
 import dev.djabari.growingexpensetracker.spec.Parameter
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.spec.SavedInterface
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.layoutFor
 import dev.djabari.growingexpensetracker.spec.validate
 import dev.djabari.growingexpensetracker.spec.whereIs
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
@@ -109,16 +111,16 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What covers the personal interface. */
-private enum class Cover { CHAT, SETTINGS, LAYOUTS, PAYMENT_SETTINGS, PAYMENTS }
+private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PAYMENT_SETTINGS, PAYMENTS }
 
 /** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
 private data class Stage(val name: Name, val depth: Int) {
-    enum class Name { WELCOME, CURRENCY, IMPORT, LAYOUTS, SETTINGS, CHAT, CONNECT, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
+    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, CHAT, CONNECT, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
 }
 
 /**
- * The whole app. First the currency, because no amount means anything without it, then the first interface, from
- * the AI or a ready-made layout. After that the personal interface, with the chat always one tap away.
+ * The whole app. First the currency, because no amount means anything without it, then what the user needs, which decides
+ * the first interface. After that the personal interface, with the chat always one tap away.
  */
 @Composable
 fun ExpenseTracker(
@@ -145,12 +147,19 @@ fun ExpenseTracker(
     fun back() {
         covers = ArrayList(covers.dropLast(1))
     }
-    fun choose(layout: ReadyLayout) {
+    fun use(layout: InterfaceSpec) {
         scope.launch {
-            val errors = interfaces.save(layout.read(assets), book)
-            check(errors.isEmpty()) { "${layout.file} is invalid: $errors" }
+            val errors = interfaces.save(layout, book)
+            check(errors.isEmpty()) { "The layout is invalid: $errors" }
             covers = arrayListOf()
         }
+    }
+    fun choose(layout: ReadyLayout) = use(layout.read(assets))
+    // The first interface opens by itself, wherever it comes from.
+    var isFirst by rememberSaveable { mutableStateOf(spec == null) }
+    LaunchedEffect(spec != null) {
+        if (spec != null && isFirst) covers = arrayListOf()
+        isFirst = spec == null
     }
 
     // The file being imported. Not kept when Android closes the app: the user then simply opens it again.
@@ -182,21 +191,34 @@ fun ExpenseTracker(
     }
     val found by payments.found.collectAsState()
 
-    // Without an interface there is nothing to cover, so the chat is the start.
-    val cover = covers.lastOrNull() ?: if (spec == null) Cover.CHAT else null
+    /** To the chat, or first to the key it needs. */
+    fun describe() {
+        covers = if (hasKey) arrayListOf(Cover.CHAT) else arrayListOf(Cover.CHAT, Cover.CONNECT)
+    }
+    /** Without an interface and a key, the chat has nothing to offer. */
+    fun leaveConnecting() {
+        if (spec == null) covers = arrayListOf() else back()
+    }
+    val whatQuestion = stringResource(R.string.example_what)
+    val whatAnswer = stringResource(R.string.example_what_answer)
+    val useFor = stringResource(R.string.use_for)
+    val pickNames = PICKS.associateWith { it.pickTitle() }
+
+    val cover = covers.lastOrNull()
     val stage = when {
-        importing != null -> Stage(Stage.Name.IMPORT, covers.size + 2)
+        importing != null -> Stage(Stage.Name.IMPORT, covers.size + 3)
         book.settings == null -> if (welcomed) Stage(Stage.Name.CURRENCY, 1) else Stage(Stage.Name.WELCOME, 0)
-        cover == null -> Stage(Stage.Name.INTERFACE, 1)
+        cover == null -> if (spec == null) Stage(Stage.Name.PICK, 2) else Stage(Stage.Name.INTERFACE, 1)
         else -> Stage(
             when (cover) {
                 Cover.LAYOUTS -> Stage.Name.LAYOUTS
                 Cover.SETTINGS -> Stage.Name.SETTINGS
                 Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
                 Cover.PAYMENTS -> Stage.Name.PAYMENTS
-                Cover.CHAT -> if (hasKey) Stage.Name.CHAT else Stage.Name.CONNECT
+                Cover.CHAT -> Stage.Name.CHAT
+                Cover.CONNECT -> Stage.Name.CONNECT
             },
-            covers.size + 1,
+            covers.size + 2,
         )
     }
     val onBack = if (covers.isEmpty()) null else ::back
@@ -229,19 +251,38 @@ fun ExpenseTracker(
                         )
                     }
                 }
+                Stage.Name.PICK -> PickScreen(
+                    onDone = { picks ->
+                        if (hasKey) {
+                            chat.send(useFor.format(picks.joinToString { pickNames.getValue(it) }))
+                            open(Cover.CHAT)
+                        } else use(layoutFor(picks) { it.read(assets) })
+                    },
+                    onDescribe = ::describe,
+                )
                 Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
-                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store, ::back,
+                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
+                    onOverview = {
+                        chat.showOverview(whatQuestion, whatAnswer)
+                        covers = arrayListOf(Cover.CHAT)
+                    },
+                    ::back,
                 )
                 Stage.Name.CHAT -> ChatScreen(
-                    chat, spec, saved, book, store, today,
+                    chat, spec, saved, book, store, today, hasKey,
+                    onOpen = {
+                        covers = arrayListOf()
+                        asked = Place.Whole(it)
+                    },
+                    onPayments = { open(Cover.PAYMENT_SETTINGS) }, onConnect = { open(Cover.CONNECT) },
                     onEdit = editEntry,
                     onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                     onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
                     onBack = onBack,
                 )
                 Stage.Name.CONNECT ->
-                    ConnectAi(vault, onSkip = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) }, onBack = onBack)
+                    ConnectAi(vault, onSaved = ::back, onSkip = ::leaveConnecting, onSettings = { open(Cover.SETTINGS) }, onBack = ::leaveConnecting)
                 Stage.Name.PAYMENT_SETTINGS -> PaymentSettingsScreen(payments, access, ::back)
                 Stage.Name.PAYMENTS -> FoundPaymentsScreen(payments, book, store, today, editEntry, ::back)
                 Stage.Name.INTERFACE -> state.SaveableStateProvider("interface") {
@@ -270,7 +311,7 @@ fun ExpenseTracker(
             }
         }
     }
-    BackHandler(covers.isNotEmpty()) { back() }
+    BackHandler(covers.isNotEmpty()) { if (cover == Cover.CONNECT) leaveConnecting() else back() }
     BackHandler(importing != null) { importing = null }
 }
 
@@ -402,7 +443,9 @@ private fun PersonalInterface(
     BackHandler(current && (stops.size > 1 || stops.first().place != start.place)) { if (stops.size > 1) back() else showTab(0) }
     LaunchedEffect(asked, current) {
         if (asked != null && current) {
-            if (place != asked) open(asked)
+            // A feature is wherever the layout has it.
+            if (asked is Place.Whole) go(Arrival(asked.feature, TransactionFilter()))
+            else if (place != asked) open(asked)
             onAskedShown()
         }
     }
@@ -619,16 +662,6 @@ private fun Notice(text: String, tint: Tint, onOpen: () -> Unit) {
 /** Whether this is a form for ordinary transactions, like the one the app's own add button opens. */
 private fun ScreenSpec.addsAnything(): Boolean =
     form?.entity == Entity.TRANSACTION && (form.kind == null || form.kind == Kind.DEFAULT)
-
-@Composable
-private fun Feature.title(): String = stringResource(
-    when (this) {
-        Feature.HISTORY -> R.string.history
-        Feature.NET_WORTH -> R.string.net_worth
-        Feature.BILLS -> R.string.bills
-        Feature.SOURCES -> R.string.sources
-    },
-)
 
 @Composable
 private fun title(place: Place) = stringResource(

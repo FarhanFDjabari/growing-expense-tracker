@@ -75,7 +75,7 @@ class FeatureTest {
     @Test
     fun `the ready-made layouts have a home for what they show in part`() {
         val full = InterfaceSpec.parse(File("src/main/assets/${ReadyLayout.FULL.file}").readText())
-        assertEquals(listOf("history", "charts", null, "accounts"), Feature.entries.map { full.home(it) })
+        assertEquals(listOf("history", "charts", null, "accounts", "budgets", "accounts", "charts"), Feature.entries.map { full.home(it) })
         // Bills have no tab there, because a bill is a transaction.
         val bills = full.whereIs(Feature.BILLS)
         assertEquals(listOf(Feature.HISTORY, "history", TransactionFilter(unpaid = true)), listOf(bills.feature, bills.screen?.id, bills.filter))
@@ -85,6 +85,27 @@ class FeatureTest {
         // This one is about them.
         val only = InterfaceSpec.parse(File("src/main/assets/${ReadyLayout.BILLS.file}").readText()).whereIs(Feature.BILLS)
         assertEquals(listOf(Feature.BILLS, "home", null), listOf(only.feature, only.screen?.id, only.filter))
+    }
+
+    /** Nothing that was picked may be missing, and nothing else may be in the way. */
+    @Test
+    fun `the layout for every choice has exactly what was picked`() {
+        val read = { layout: ReadyLayout -> InterfaceSpec.parse(File("src/main/assets/${layout.file}").readText()) }
+        val choices = (1 until (1 shl PICKS.size)).map { bits -> PICKS.filterIndexed { i, _ -> bits shr i and 1 == 1 }.toSet() }
+        choices.forEach { picks ->
+            val spec = layoutFor(picks, read)
+            assertEquals(emptyList(), spec.validate(Book()), "$picks")
+            assertEquals(spec, spec.tidied(), "$picks")
+            val types = spec.screens.filter { it.form == null }.flatMap { it.components }.map { it.type }
+            assertEquals(Feature.BILLS in picks, ComponentType.BILL_LIST in types, "$picks")
+            listOf(Feature.BUDGETS, Feature.LOANS, Feature.NET_WORTH).forEach { assertEquals(it in picks, spec.home(it) != null, "$picks $it") }
+            // The smallest layout has its accounts on the only screen.
+            if (picks != setOf(Feature.HISTORY)) assertEquals(Feature.SOURCES in picks, spec.home(Feature.SOURCES) != null, "$picks")
+            assertEquals(spec.tabs.size, spec.tabs.map { it.icon }.toSet().size, "$picks")
+        }
+        assertEquals(read(ReadyLayout.FULL), layoutFor(PICKS.toSet(), read))
+        val loans = layoutFor(setOf(Feature.HISTORY, Feature.LOANS), read)
+        assertEquals(listOf("Home", "History", "Lent and borrowed"), loans.tabs.map { loans.screen(it.screen)!!.title })
     }
 
     /** Two tabs with the same purpose would leave the user wondering which one to use. */

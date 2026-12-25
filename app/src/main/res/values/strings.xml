@@ -237,7 +237,31 @@
     <string name="example_spent">Lunch 12 from cash</string>
     <string name="example_chart">Show where my money goes</string>
     <string name="example_bills">Remind me which bills are due</string>
-    <string name="example_what_answer">You can record income, expenses and transfers between accounts, set budgets, keep track of bills and subscriptions, repeat transactions automatically, and note what you lent or borrowed. You see it as lists, balances, charts and your net worth. I can arrange all of that into the screens and forms you want. You can also tell me what you paid, such as “lunch 12 from cash”, and I fill it in for you to check. I can\'t see or change what you recorded, read receipts or connect to your bank. Under Settings, you can export everything or import a CSV file or a Cashew backup.</string>
+    <string name="example_what_answer">This is everything. Tap one to open it, even if your layout doesn\'t show it. I can arrange all of it into the screens you want, and fill in what you tell me, such as “lunch 12 from cash”. I can\'t see or change what you recorded, read receipts or connect to your bank.</string>
+    <string name="about_overview">Everything in the app, and where to find it</string>
+    <string name="on_your_screen">On your %1$s screen</string>
+    <string name="not_in_layout">Not in your layout</string>
+    <string name="add_to_layout">Show</string>
+    <string name="add_to_layout_message">Add this to my layout: %1$s</string>
+    <string name="charts">Charts</string>
+    <string name="accounts">Accounts</string>
+    <string name="bills_and_subscriptions">Bills and subscriptions</string>
+    <string name="income_and_expenses">Income and expenses</string>
+    <string name="about_everyday">Record what comes in and what goes out</string>
+    <string name="about_history">Everything you recorded, with search and filters</string>
+    <string name="about_charts">Your net worth over time, and where your money goes</string>
+    <string name="about_bills">What is due, and what repeats</string>
+    <string name="about_accounts">Your bank, cash and e-wallets, with transfers between them</string>
+    <string name="about_budgets">A limit for a month, a year or a trip, and what is left of it</string>
+    <string name="about_loans">Who owes whom, and what was paid back</string>
+    <string name="about_categories">What your money is for</string>
+    <string name="about_payments">Suggested from the apps you choose</string>
+    <string name="about_data">Import, export and automatic backup</string>
+    <string name="pick_text">Pick what you need now. The rest stays in the app, and the assistant lists it whenever you need more.</string>
+    <string name="show_my_app">Show my app</string>
+    <string name="describe_instead">Describe it to the AI instead</string>
+    <string name="use_for">I want to use this app for: %1$s</string>
+    <string name="connect_why">With an AI, you can change the layout and record transactions by writing what you want.</string>
     <string name="working">Working on it</string>
     <string name="change_added">Added: %1$s</string>
     <string name="change_changed">Changed: %1$s</string>
@@ -416,6 +440,18 @@
     <plurals name="spend_per_day">
         <item quantity="one">You can spend %1$s today, the last day</item>
         <item quantity="other">You can spend %1$s a day for %2$d days</item>
+    </plurals>
+    <plurals name="count_unpaid">
+        <item quantity="one">%1$d unpaid</item>
+        <item quantity="other">%1$d unpaid</item>
+    </plurals>
+    <plurals name="count_open">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
+    <plurals name="count_budgets">
+        <item quantity="one">%1$d budget</item>
+        <item quantity="other">%1$d budgets</item>
     </plurals>
     <plurals name="and_more">
         <item quantity="one">and %1$d more line</item>

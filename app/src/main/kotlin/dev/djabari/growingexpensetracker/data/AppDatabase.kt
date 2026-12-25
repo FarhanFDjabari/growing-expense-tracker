@@ -1,6 +1,7 @@
 package dev.djabari.growingexpensetracker.data
 
 import androidx.room3.AutoMigration
+import androidx.room3.ColumnInfo
 import androidx.room3.ColumnTypeConverter
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Dao
@@ -108,6 +109,8 @@ data class ChatMessageRow(
     val changes: String?,
     /** Transactions the user described and what became of them, as JSON. Added in version 5. */
     val entries: String?,
+    /** Whether everything the app can do is shown with it. What that is gets worked out when it is seen. Added in version 8. */
+    @ColumnInfo(defaultValue = "0") val overview: Boolean,
 )
 
 /** A payment found in a notification, until the user saves or dismisses it, or for 3 days. Only on this device. Added in version 6. */
@@ -268,7 +271,7 @@ class ToVersion7 : AutoMigrationSpec {
 }
 
 @Database(
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -276,6 +279,7 @@ class ToVersion7 : AutoMigrationSpec {
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = ToVersion7::class),
+        AutoMigration(from = 7, to = 8),
     ],
     entities = [
         SourceRow::class,

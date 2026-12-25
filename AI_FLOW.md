@@ -22,19 +22,32 @@ The rest of the app works without the AI and without a connection.
 
 1. **Welcome.** One screen that says the app builds itself around what the user needs.
 2. **Currency.** The one of the phone's region is first in the list. The user picks one and confirms it, because it can't be changed.
-3. **Connect the AI.** The user pastes their API key, or skips.
+3. **What the user needs.** One screen with the question "What do you want to use this app for?" and six things to pick, such as budgets or bills. Income and expenses is picked already.
+   - "Show my app" builds a layout with exactly that, without the AI. The Full layout has every part once, so the app takes out what wasn't picked (`spec/Picks.kt`). Only income and expenses gives the Basic layout, only bills the Bills layout.
+   - If there is a key already, the choice becomes the first request to the AI instead.
+   - "Describe it to the AI instead" leads to the next two steps.
+4. **Connect the AI.** The user pastes their API key, or goes back to the choice.
    - The screen links to the provider's page for creating a key.
    - It says what is sent to the provider (see Privacy).
    - The first real request shows whether the key works. There is no separate test call.
-4. **Chat.** Full screen, with one question: "What do you want to use this app for?" Three examples can be tapped:
+5. **Chat.** Full screen, with the same question. Three examples can be tapped:
    - "I just want to record what I spend"
    - "I want to manage budgets and several accounts"
    - "What can this app do?"
 
-   Tapping an example doesn't call the AI. The first two open the Basic and Budgets layouts, and the third shows built-in text.
-5. **First interface.** The chosen layout, or the AI's first valid interface, opens as the home screen.
+   Tapping an example doesn't call the AI. The first two open the Basic and Budgets layouts, and the third shows the overview (below).
+6. **First interface.** The layout for the choice, or the AI's first valid interface, opens as the home screen.
 
-**Without a key**, the user picks a ready-made layout: Basic, Bills, Budgets or Full. These are handwritten specs, the same ones used to test the renderer. They can connect the AI later and continue from that layout.
+**Without a key**, the chat shows the overview and a button to connect the AI. The user can also change to a ready-made layout: Basic, Bills, Budgets or Full. These are handwritten specs, the same ones used to test the renderer. They can connect the AI later and continue from the layout they have.
+
+## What can this app do?
+
+A layout hides most of the app, so there has to be one place that lists all of it. It is in the chat, because the chat is one tap away on every screen, whatever the layout is.
+
+- **It is a card with every feature**, where the layout has it or that it doesn't, and what is waiting there, such as "2 unpaid". A tap opens it, hidden or not (see "One app, many layouts" in [DESIGN.md](DESIGN.md)).
+- **It is worked out when it is seen.** The message only stores that the card belongs to it, so an old one is still right after the layout changed. What it shows isn't sent to the AI, only its text.
+- **Hidden features have a button "Show"** if there is a key. It sends a normal request, so the change can be undone.
+- It opens from an example, from the question mark at the top of the chat and from the settings. The AI isn't needed for it. The AI can't show it by itself yet.
 
 **Clarifying questions.** If the request is too vague to act on, the AI may ask one question, returned as an `answer`. After that it builds something simple instead of asking again.
 

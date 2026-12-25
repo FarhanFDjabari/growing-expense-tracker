@@ -66,6 +66,8 @@ import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
+import dev.djabari.growingexpensetracker.ui.design.IconTile
+import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
@@ -117,11 +119,11 @@ fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
 
 /** Asks for an API key. The app works without one, so it can always be skipped. */
 @Composable
-fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?) {
+fun ConnectAi(vault: KeyVault, onSaved: () -> Unit, onSkip: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?) {
     BuiltInScreen(stringResource(R.string.connect_title), onBack, onSettings) {
         Text(stringResource(R.string.connect_intro), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
         var service by rememberSaveable { mutableStateOf(AiService.GEMINI) }
-        KeyForm(vault, service, { service = it }, onSaved = {})
+        KeyForm(vault, service, { service = it }, onSaved)
         WhatIsSent(service)
         TextButton(onSkip, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.use_without_ai)) }
     }
@@ -132,6 +134,7 @@ fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBac
 fun SettingsScreen(
     vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, data: DataActions,
     store: LedgerStore,
+    onOverview: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -143,6 +146,9 @@ fun SettingsScreen(
     var deleting by rememberSaveable { mutableStateOf(false) }
 
     BuiltInScreen(stringResource(R.string.settings), onBack) {
+        Panel(null) {
+            ItemRow(stringResource(R.string.example_what), details = stringResource(R.string.about_overview), onClick = onOverview) { IconTile(R.drawable.ic_help) }
+        }
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
         DecimalsPanel(store)

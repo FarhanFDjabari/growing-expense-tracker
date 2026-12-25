@@ -26,6 +26,8 @@ data class ChatMessage(
     val changes: List<SpecChange> = emptyList(),
     /** Transactions the user described, to check and save. */
     val entries: List<ChatEntry> = emptyList(),
+    /** Whether everything the app can do is listed below it. Only on the device: the AI gets the text. */
+    val overview: Boolean = false,
 )
 
 /** A change that removes something, waiting for the user's yes. */
@@ -78,12 +80,14 @@ class AiChat(
         request?.cancel()
     }
 
-    /** Answers a question about the app without the AI. */
-    fun answerLocally(question: String, answer: String) {
-        if (busy()) return
+    /** Shows everything the app can do, without the AI. Not again while it is the last thing in the chat. */
+    fun showOverview(question: String, answer: String) {
+        if (busy() || current.value.messages.lastOrNull()?.overview == true) return
+        // Trying again would send this question instead of the one that failed.
+        current.update { it.copy(failure = null) }
         scope.launch {
             add(ChatMessage(0, fromUser = true, question))
-            add(ChatMessage(0, fromUser = false, answer))
+            add(ChatMessage(0, fromUser = false, answer, overview = true))
         }
     }
 
@@ -198,10 +202,12 @@ private fun ChatMessage.toRow() = ChatMessageRow(
     id, fromUser, text, outcome,
     if (changes.isEmpty()) null else Json.encodeToString(changesSerializer, changes),
     if (entries.isEmpty()) null else Json.encodeToString(entriesSerializer, entries),
+    overview,
 )
 
 private fun ChatMessageRow.toMessage() = ChatMessage(
     id, fromUser, text, outcome,
     changes?.let { Json.decodeFromString(changesSerializer, it) }.orEmpty(),
     entries?.let { Json.decodeFromString(entriesSerializer, it) }.orEmpty(),
+    overview,
 )

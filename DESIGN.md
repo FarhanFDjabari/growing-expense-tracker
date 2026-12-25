@@ -103,17 +103,17 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 
 Every user has a different layout, so it can't be what the app's behavior depends on. The layout decides **what is visible and where**. The app decides **what everything does**.
 
-1. **Every feature has one home.** For the history, net worth, bills and sources, that is the tab that shows all of it. If the layout has none, it is a complete screen of the app. `Feature` and `homeOf` find it, and `go` is the only way there.
+1. **Every feature has one home.** For the history, charts, budgets, bills, loans, sources and categories, that is the tab that shows all of it. If the layout has none, it is a complete screen of the app. `Feature` and `homeOf` find it, and `go` is the only way there.
 2. **A part leads to its home.** The net worth card, the last transactions or the next bills name the home in their corner and open it, with the same thing in view. Nothing leads to a second version of what a tab already shows.
 3. **One item always opens the same detail screen:** a source, a category, a budget or a total. It opens on top of the current tab.
 4. **The frame never changes.** Search and the assistant are at the top of every screen that isn't a form. Back closes what was opened, then goes to the first tab, then leaves the app.
 5. **An action is where it makes sense.** The add button is on the first tab and wherever transactions are listed, and fills in what the screen is about. A complete list has a link to add to it. Two things that do the same are never in view together.
-6. **Hiding removes a shortcut, not a feature.** What is recorded can still be found through search and the detail screens.
+6. **Hiding removes a shortcut, not a feature.** What is recorded can still be found through search and the detail screens, and the chat lists every feature, hidden or not. See "What can this app do?" in [AI_FLOW.md](AI_FLOW.md).
 7. **What is a kind of something else isn't a second place.** A bill is a transaction that isn't paid yet, so it is in the history with the others, with a filter for unpaid ones and a button to pay it. A tab with only bills makes sense for someone who only wants bills, not next to a history.
 
 | Tapped | Leads to | If no tab shows it |
 |---|---|---|
-| Net worth card | The tab with the net worth chart | The app's net worth screen |
+| Net worth card | The tab with the net worth chart | The app's charts screen |
 | Some transactions, search | The tab with the full history | The app's history |
 | Some bills | The tab with all bills, or else the history with only the unpaid ones | The app's history, the same way |
 | Some sources | The tab with all of them | The app's screen with all of them |

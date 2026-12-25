@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -69,6 +71,7 @@ import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Entity
+import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FormSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
@@ -78,6 +81,7 @@ import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TabSpec
+import dev.djabari.growingexpensetracker.spec.layoutFor
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.BackupFolder
 import dev.djabari.growingexpensetracker.transfer.Csv
@@ -243,13 +247,79 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("You can't change it later", substring = true).assertIsDisplayed()
         assertNull(book.settings)
         screen.onNodeWithText("Use").performClick()
+        waitFor("What do you want to use this app for?")
+        // Describing it needs an AI, and without one there is a way back.
+        screen.onNodeWithText("Describe it to the AI instead").performClick()
         waitFor("Connect the AI")
         screen.onNodeWithText("Continue without AI").performScrollTo().performClick()
-        waitFor("Choose a layout")
-        screen.onNodeWithText("Basic").performClick()
+        waitFor("Show my app")
+        screen.onNode(isToggleable() and hasText("Income and expenses")).assertIsOn().performClick()
+        screen.onNodeWithText("Show my app").assertIsNotEnabled()
+        screen.onNode(isToggleable() and hasText("Income and expenses")).performClick()
+        screen.onNode(isToggleable() and hasText("Budgets")).performScrollTo().performClick()
+        screen.onNode(isToggleable() and hasText("Lent and borrowed")).performScrollTo().performClick()
+        screen.onNodeWithText("Show my app").performClick()
+        waitFor("This month")
+        // Exactly what was picked.
+        listOf("Home", "History", "Budgets", "Lent and borrowed").forEach { tab(it).assertExists() }
+        tab("Charts").assertDoesNotExist()
+        assertEquals(layoutFor(setOf(Feature.HISTORY, Feature.BUDGETS, Feature.LOANS), ::spec), interfaces.saved.value!!.spec)
+    }
+
+    @Test
+    fun withAKeyTheChoiceIsTheFirstRequest() {
+        vault.hasKey.value = true
+        start(layout = null)
+        runBlocking { store.chooseCurrency("USD", 2) }
+        waitFor("Show my app")
+        screen.onNode(isToggleable() and hasText("Budgets")).performScrollTo().performClick()
+        answer("Here is your app.", spec(ReadyLayout.BUDGETS))
+        screen.onNodeWithText("Show my app").performClick()
+        // It opens by itself.
+        waitFor("This month")
+        assertEquals(spec(ReadyLayout.BUDGETS), interfaces.saved.value!!.spec)
+        assertEquals("I want to use this app for: Income and expenses, Budgets", chat.state.value.messages.first().text)
+    }
+
+    /** What the layout hides is found from the chat, with a key and without. */
+    @Test
+    fun theChatListsEverythingAndOpensIt() {
+        start(ReadyLayout.BASIC) {
+            val bank = store.addSource("Bank", 100_000).id()
+            store.addTransaction(Transaction(0, 900, Direction.EXPENSE, bank, today, Kind.UPCOMING, dueDate = today, paid = false))
+            store.addTransaction(Transaction(0, 5_000, Direction.EXPENSE, bank, today, Kind.LENT), Details(person = "Sam"))
+        }
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        waitFor("1 open · Not in your layout")
+        screen.onNodeWithText("On your Home screen").assertExists()
+        // Nobody could answer that.
+        screen.onNodeWithText("Show").assertDoesNotExist()
+        screen.onNodeWithText("Lent and borrowed").performScrollTo().performClick()
+        waitFor("Record a repayment")
+        screen.onNodeWithContentDescription("Back").performClick()
         waitFor("Spent this month")
-        screen.onNodeWithText("¥0").assertIsDisplayed()
-        assertEquals(spec(ReadyLayout.BASIC), interfaces.saved.value!!.spec)
+
+        // Bills are in the history, wherever that is.
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        waitFor("1 unpaid · Not in your layout")
+        screen.onNodeWithText("Bills and subscriptions").performScrollTo().performClick()
+        waitFor("Search notes, names and amounts")
+        screen.onNode(hasText("Unpaid") and isSelectable()).assertIsSelected()
+
+        // With a key, the AI can put it in the layout.
+        vault.hasKey.value = true
+        openSettings()
+        waitFor("Everything in the app, and where to find it")
+        screen.onNodeWithText("What can this app do?").performClick()
+        waitFor("This is everything.", substring = true)
+        answer("Here it is.", spec(ReadyLayout.FULL).let { full -> spec(ReadyLayout.BASIC).let { basic ->
+            basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = it.components + full.screen("accounts")!!.components.last()) else it })
+        } })
+        screen.onAllNodesWithText("Show")[3].performScrollTo().performClick()
+        waitFor("Add this to my layout: Lent and borrowed")
+        waitFor("Here it is.")
+        // The same list, one message up, knows it by now.
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("1 open · On your Home screen"))
     }
 
     @Test
@@ -354,7 +424,7 @@ class ExpenseTrackerScreenTest {
             show(basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = listOf(ComponentSpec("worth", ComponentType.NET_WORTH_CARD)) + it.components) else it }))
         }
         waitFor("Net worth")
-        open("See all")
+        open("Charts")
         waitFor("Net worth over time")
         screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
         pressBack()
@@ -881,7 +951,9 @@ class ExpenseTrackerScreenTest {
     fun chatWithoutAKeyThenWithAWrongOne() {
         start(ReadyLayout.BASIC)
         screen.onNodeWithContentDescription("Assistant").performClick()
-        waitFor("Connect the AI")
+        waitFor("With an AI, you can change the layout", substring = true)
+        screen.onNodeWithText("Connect the AI").performClick()
+        waitFor("Continue without AI")
         screen.onNodeWithText("Connect").performScrollTo().performClick()
         screen.onNodeWithText("This doesn't look like an API key", substring = true).assertExists()
         screen.onNode(hasSetTextAction()).performScrollTo().performTextInput("example-key-0123456789")
@@ -900,6 +972,8 @@ class ExpenseTrackerScreenTest {
     fun anotherServiceIsConnectedWithItsModel() {
         start(ReadyLayout.BASIC)
         screen.onNodeWithContentDescription("Assistant").performClick()
+        waitFor("Connect the AI")
+        screen.onNodeWithText("Connect the AI").performClick()
         waitFor("What is sent to Google Gemini")
         choose("AI service", "OpenRouter")
         waitFor("What is sent to OpenRouter")
