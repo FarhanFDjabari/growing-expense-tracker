@@ -24,7 +24,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as ExpenseTrackerApp
         val store = app.store
-        lifecycleScope.launch { app.interfaces.load() }
+        lifecycleScope.launch {
+            app.interfaces.load()
+            app.chat.load()
+        }
         lifecycleScope.launch {
             // Every time the app is opened, not only when it starts, because the day may have changed.
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -39,7 +42,7 @@ class MainActivity : ComponentActivity() {
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    ExpenseTracker(currentBook, store, currentInterface, app.interfaces, today)
+                    ExpenseTracker(currentBook, store, currentInterface, app.interfaces, app.chat, app.vault, today)
                 }
             }
         }

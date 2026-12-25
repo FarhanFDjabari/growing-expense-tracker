@@ -17,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,11 +32,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import djabari.dev.growingexpensetracker.R
+import djabari.dev.growingexpensetracker.ai.AiChat
+import djabari.dev.growingexpensetracker.ai.KeyVault
 import djabari.dev.growingexpensetracker.data.Book
 import djabari.dev.growingexpensetracker.data.LedgerStore
+import djabari.dev.growingexpensetracker.spec.ComponentSpec
 import djabari.dev.growingexpensetracker.spec.Entity
 import djabari.dev.growingexpensetracker.spec.InterfaceSpec
 import djabari.dev.growingexpensetracker.spec.InterfaceStore
+import djabari.dev.growingexpensetracker.spec.ItemRef
+import djabari.dev.growingexpensetracker.spec.Parameter
 import djabari.dev.growingexpensetracker.spec.ReadyLayout
 import djabari.dev.growingexpensetracker.spec.SavedInterface
 import djabari.dev.growingexpensetracker.spec.ScreenSpec
@@ -51,40 +57,73 @@ import java.io.Serializable
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
+/** What covers the personal interface. */
+private enum class Cover { CHAT, AI_SETTINGS, LAYOUTS }
+
 /**
- * The whole app. First the currency, because no amount means anything without it, then a layout, then the
- * interface that layout describes.
+ * The whole app. First the currency, because no amount means anything without it, then the first interface, from
+ * the AI or a ready-made layout. After that the personal interface, with the chat always one tap away.
  */
 @Composable
-fun ExpenseTracker(book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, today: LocalDate) {
+fun ExpenseTracker(
+    book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, vault: KeyVault,
+    today: LocalDate,
+) {
     val scope = rememberCoroutineScope()
     val assets = LocalContext.current.assets
-    var changingLayout by rememberSaveable { mutableStateOf(false) }
+    var welcomed by rememberSaveable { mutableStateOf(false) }
+    var covers by rememberSaveable { mutableStateOf<List<Cover>>(arrayListOf()) }
+    val hasKey by vault.hasKey.collectAsState()
+    // Keeps where the user was while the chat covers it.
+    val state = rememberSaveableStateHolder()
     val spec = remember(saved, book.sourceNames, book.budgetPostNames, book.categoryNames) {
         saved.spec?.withoutDeletedItems(book)?.takeIf { it.validate(book).isEmpty() }
     }
 
+    fun open(cover: Cover) {
+        covers = ArrayList(covers + cover)
+    }
+    fun back() {
+        covers = ArrayList(covers.dropLast(1))
+    }
     fun choose(layout: ReadyLayout) {
         scope.launch {
-            val chosen = layout.read(assets)
-            val errors = interfaces.save(chosen, book)
+            val errors = interfaces.save(layout.read(assets), book)
             check(errors.isEmpty()) { "${layout.file} is invalid: $errors" }
-            changingLayout = false
+            covers = arrayListOf()
         }
     }
 
-    when {
-        book.settings == null -> CurrencyScreen { code, decimals -> scope.launch { store.chooseCurrency(code, decimals) } }
-        spec == null -> LayoutPicker(assets, ::choose, onCancel = null)
-        changingLayout -> {
-            BackHandler { changingLayout = false }
-            LayoutPicker(assets, ::choose, onCancel = { changingLayout = false })
+    if (book.settings == null) {
+        if (welcomed) CurrencyScreen { code, decimals -> scope.launch { store.chooseCurrency(code, decimals) } }
+        else WelcomeScreen { welcomed = true }
+        return
+    }
+    BackHandler(covers.isNotEmpty()) { back() }
+    // Without an interface there is nothing to cover, so the chat is the start.
+    val cover = covers.lastOrNull() ?: if (spec == null) Cover.CHAT else null
+    val onBack = if (covers.isEmpty()) null else ::back
+    when (cover) {
+        Cover.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
+        Cover.AI_SETTINGS -> AiSettings(vault, chat, onBack = ::back)
+        Cover.CHAT ->
+            if (hasKey) {
+                ChatScreen(
+                    chat, spec, saved, book,
+                    onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
+                    onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.AI_SETTINGS) },
+                    onBack = onBack,
+                )
+            } else {
+                ConnectAi(vault, onSkip = { open(Cover.LAYOUTS) }, onBack = onBack)
+            }
+        null -> state.SaveableStateProvider("interface") {
+            PersonalInterface(
+                spec!!, book, remember(book.settings) { Money(book.settings) }, store, today,
+                onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
+                onChat = { open(Cover.CHAT) },
+            )
         }
-        else -> PersonalInterface(
-            spec, book, remember(book.settings) { Money(book.settings) }, store, today,
-            onChange = { scope.launch { interfaces.save(it, book) } },
-            onChangeLayout = { changingLayout = true },
-        )
     }
 }
 
@@ -101,7 +140,7 @@ private sealed interface Place : Serializable {
 @Composable
 private fun PersonalInterface(
     spec: InterfaceSpec, book: Book, money: Money, store: LedgerStore, today: LocalDate,
-    onChange: (InterfaceSpec) -> Unit, onChangeLayout: () -> Unit,
+    onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onChat: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val start = Place.Screen(spec.tabs.first().screen)
@@ -139,7 +178,7 @@ private fun PersonalInterface(
         edit = { entity, id -> open(Place.Edit(entity, id)) },
         payBill = { scope.launch { store.payBill(it, today) } },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
-        pick = { component, parameter, item -> onChange(spec.withItem(component.id, parameter, item)) },
+        pick = onPick,
     )
 
     Scaffold(
@@ -156,8 +195,7 @@ private fun PersonalInterface(
                     if (place is Place.Edit && place.id != null) {
                         IconAction(R.drawable.ic_delete, R.string.delete) { deleting = true }
                     }
-                    // The chat will take this place.
-                    if (places.size == 1) IconAction(R.drawable.ic_layout, R.string.layout_button, onChangeLayout)
+                    IconAction(R.drawable.ic_chat, R.string.chat, onChat)
                 },
             )
         },

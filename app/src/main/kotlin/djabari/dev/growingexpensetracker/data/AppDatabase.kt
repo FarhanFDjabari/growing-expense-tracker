@@ -86,7 +86,38 @@ data class SettingsRow(
 
 /** The user's interface as JSON. One row, or none before a layout is chosen. Added in version 3. */
 @Entity(tableName = "interface")
-data class InterfaceRow(@PrimaryKey val id: Int = 1, val json: String)
+data class InterfaceRow(
+    @PrimaryKey val id: Int = 1,
+    val json: String,
+    /** The interface before the last change made in the chat, for undo. Added in version 4. */
+    val previousJson: String?,
+)
+
+/** The conversation with the AI. Only on this device. Added in version 4. */
+@Entity(tableName = "chat_messages")
+data class ChatMessageRow(
+    @PrimaryKey(autoGenerate = true) val id: Long,
+    val fromUser: Boolean,
+    val text: String,
+    val outcome: ChangeOutcome?,
+    /** What the change added, moved and so on, as JSON. */
+    val changes: String?,
+)
+
+/** What became of a change the AI made. */
+enum class ChangeOutcome { APPLIED, UNDONE, DECLINED }
+
+@Dao
+interface ChatDao {
+    @Query("SELECT * FROM chat_messages ORDER BY id")
+    suspend fun messages(): List<ChatMessageRow>
+
+    @Insert suspend fun insert(row: ChatMessageRow): Long
+    @Update suspend fun update(row: ChatMessageRow)
+
+    @Query("DELETE FROM chat_messages")
+    suspend fun deleteAll()
+}
 
 @Dao
 interface InterfaceDao {
@@ -157,8 +188,12 @@ interface LedgerDao {
 }
 
 @Database(
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 4,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+    ],
     entities = [
         SourceRow::class,
         CategoryRow::class,
@@ -167,10 +202,12 @@ interface LedgerDao {
         TransactionRow::class,
         SettingsRow::class,
         InterfaceRow::class,
+        ChatMessageRow::class,
     ],
 )
 @ColumnTypeConverters(DateConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun ledgerDao(): LedgerDao
     abstract fun interfaceDao(): InterfaceDao
+    abstract fun chatDao(): ChatDao
 }

@@ -261,7 +261,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
 
 ## JSON Schema
 
-Sent to the provider with each request. It uses only keywords Gemini's documentation covers.
+Sent to the provider with each request. It is generated from the catalog in `ai/Prompt.kt`, and a test keeps this copy the same. It uses only keywords Gemini's documentation covers. Limits on numbers and list sizes are left out, because they make the schema much more complex for Gemini. The app checks them.
 
 ```json
 {
@@ -269,87 +269,89 @@ Sent to the provider with each request. It uses only keywords Gemini's documenta
   "additionalProperties": false,
   "required": ["result", "message", "spec"],
   "properties": {
-    "result": { "type": "string", "enum": ["interface", "not_possible", "answer"] },
-    "message": { "type": "string", "description": "Shown to the user in the chat" },
+    "result": {"type": "string", "enum": ["interface", "not_possible", "answer"]},
+    "message": {"type": "string", "description": "What the chat shows the user"},
     "spec": {
       "type": ["object", "null"],
       "description": "The full interface when result is interface, otherwise null",
       "additionalProperties": false,
       "required": ["version", "tabs", "screens"],
       "properties": {
-        "version": { "type": "integer", "enum": [1] },
+        "version": {"type": "integer"},
         "tabs": {
           "type": "array",
-          "minItems": 1,
-          "maxItems": 5,
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["screen", "icon"],
             "properties": {
-              "screen": { "type": "string", "description": "A screen ID" },
-              "icon": { "type": "string", "enum": ["home", "history", "budget", "chart", "wallet", "bill", "loan", "settings"] }
+              "screen": {"type": "string", "description": "A screen ID"},
+              "icon": {"type": "string", "enum": ["home", "history", "budget", "chart", "wallet", "bill", "loan", "settings"]}
             }
           }
         },
         "screens": {
           "type": "array",
-          "minItems": 1,
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["id", "title", "form", "components"],
             "properties": {
-              "id": { "type": "string" },
-              "title": { "type": "string" },
+              "id": {"type": "string"},
+              "title": {"type": "string"},
               "form": {
                 "type": ["object", "null"],
                 "additionalProperties": false,
                 "required": ["entity"],
                 "properties": {
-                  "entity": { "type": "string", "enum": ["transaction", "source", "category", "budget"] },
-                  "direction": { "type": "string", "enum": ["income", "expense", "transfer"] },
-                  "kind": { "type": "string", "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"] }
+                  "entity": {"type": "string", "enum": ["transaction", "source", "category", "budget"]},
+                  "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
+                  "kind": {
+                    "type": "string",
+                    "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"]
+                  }
                 }
               },
               "components": {
                 "type": "array",
-                "minItems": 1,
-                "maxItems": 20,
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
                   "required": ["id", "type"],
                   "properties": {
-                    "id": { "type": "string" },
+                    "id": {"type": "string"},
                     "type": {
                       "type": "string",
                       "enum": [
                         "source_list", "net_worth_card", "income_expense_summary", "budget_card", "net_worth_chart",
-                        "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list",
-                        "section_header", "filter_bar", "action_button", "setting_switch",
-                        "amount_field", "source_field", "category_field", "date_field", "direction_field", "kind_field",
-                        "budget_field", "destination_field", "due_date_field", "repeat_field", "person_field",
-                        "loan_field", "notes_field", "name_field", "starting_balance_field", "spending_limit_field",
-                        "budget_period_field", "date_range_field", "category_rules_field"
+                        "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list", "section_header",
+                        "filter_bar", "action_button", "setting_switch", "amount_field", "source_field", "category_field",
+                        "date_field", "direction_field", "kind_field", "budget_field", "destination_field", "due_date_field",
+                        "repeat_field", "person_field", "loan_field", "notes_field", "name_field", "starting_balance_field",
+                        "spending_limit_field", "budget_period_field", "date_range_field", "category_rules_field"
                       ]
                     },
-                    "label": { "type": "string" },
-                    "period": { "type": "string", "enum": ["last_7_days", "this_month", "last_month", "last_6_months", "this_year", "all_time"] },
-                    "direction": { "type": "string", "enum": ["income", "expense", "transfer"] },
-                    "kind": { "type": "string", "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"] },
-                    "source": { "type": "string", "description": "all, ask_user, or an ID already in the current spec" },
-                    "budget": { "type": "string", "description": "all, ask_user, or an ID already in the current spec" },
-                    "category": { "type": "string", "description": "all, ask_user, or an ID already in the current spec" },
-                    "status": { "type": "string", "enum": ["upcoming", "overdue", "all"] },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
+                    "label": {"type": "string"},
+                    "period": {
+                      "type": "string",
+                      "enum": ["last_7_days", "this_month", "last_month", "last_6_months", "this_year", "all_time"]
+                    },
+                    "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
+                    "kind": {
+                      "type": "string",
+                      "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"]
+                    },
+                    "source": {"type": "string", "description": "all, ask_user, or an ID already in the current interface"},
+                    "budget": {"type": "string", "description": "all, ask_user, or an ID already in the current interface"},
+                    "category": {"type": "string", "description": "all, ask_user, or an ID already in the current interface"},
+                    "status": {"type": "string", "enum": ["upcoming", "overdue", "all"]},
+                    "limit": {"type": "integer"},
                     "filters": {
                       "type": "array",
-                      "minItems": 1,
-                      "items": { "type": "string", "enum": ["direction", "kind", "date", "category", "source", "budget"] }
+                      "items": {"type": "string", "enum": ["direction", "kind", "date", "category", "source", "budget"]}
                     },
-                    "setting": { "type": "string", "enum": ["count_loans_in_totals"] },
-                    "opens": { "type": "string", "description": "A screen ID" }
+                    "setting": {"type": "string", "enum": ["count_loans_in_totals"]},
+                    "opens": {"type": "string", "description": "A screen ID"}
                   }
                 }
               }

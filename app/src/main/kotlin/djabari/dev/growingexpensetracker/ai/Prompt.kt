@@ -1,0 +1,220 @@
+package djabari.dev.growingexpensetracker.ai
+
+import calculation.Direction
+import calculation.Kind
+import djabari.dev.growingexpensetracker.spec.BillStatus
+import djabari.dev.growingexpensetracker.spec.ComponentType
+import djabari.dev.growingexpensetracker.spec.Entity
+import djabari.dev.growingexpensetracker.spec.FilterType
+import djabari.dev.growingexpensetracker.spec.InterfaceSpec
+import djabari.dev.growingexpensetracker.spec.Parameter
+import djabari.dev.growingexpensetracker.spec.Period
+import djabari.dev.growingexpensetracker.spec.Setting
+import djabari.dev.growingexpensetracker.spec.TabIcon
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+/** One line of the conversation, as the AI sees it. */
+data class Turn(val fromUser: Boolean, val text: String, /** What happened to this change afterwards. */ val note: String? = null)
+
+/**
+ * What the AI is told. The parts about components come from [ComponentType], which the validator uses too.
+ *
+ * Nothing here may contain the user's data. The only things that come from the user are the chat messages and the
+ * interface, which refers to their items by ID.
+ */
+object Prompt {
+    /** How much of the conversation is sent. The interface already holds what was decided. */
+    const val TURNS = 6
+
+    fun instructions(example: InterfaceSpec): String = """
+You design the interface of a personal expense tracker by choosing and arranging components from the catalog. You never write code and you cannot see the user's financial data.
+
+# Choosing a result
+- interface: the request can be met, fully or partly, with the catalog.
+- not_possible: nothing in the catalog helps. Explain why in plain words and name the closest thing the app can do, if there is one. Recording, changing or deleting money data through the chat is not possible: point to the form or button that does it.
+- answer: the user asked a question, or the request is too vague to act on. Ask at most one clarifying question in a conversation, then build something simple.
+spec is the complete interface for the result interface, and null otherwise.
+
+# Building an interface
+- Use only components and parameters from the catalog.
+- Include only what the user asked for or clearly needs. For a beginner, use one tab, at most four components and a form with only the essential fields.
+- When changing an interface, return all of it. Keep every ID, the order and the settings of everything the user didn't ask to change.
+- For one specific source, budget post or category that has no ID in the current interface, use ask_user. Never invent an ID.
+- Write titles and labels in the user's language. Keep tab titles to one or two short words.
+
+# Writing the message
+- Reply in the user's language, in one to three short sentences.
+- Say what changed. If part of the request wasn't possible, say which part and why.
+- Never state amounts or claim to know the user's finances.
+
+# Structure
+- version is 1. tabs has 1 to 5 entries, each for a different screen. The first is the start screen.
+- Every screen has a unique id and 1 to 20 components, shown top to bottom. Component ids are unique in the whole interface.
+- Every screen must be a tab or be opened by a component through opens. opens must be the id of a screen in the interface.
+- A normal screen has form null and contains display and structure components.
+- A form screen has form set and contains only fields and section_header. The app adds the save button. Forms only add new items: tapping an item in a list already opens a complete form to edit or delete it.
+- The user can create sources and categories from inside a transaction form, so a beginner needs no other forms.
+
+# Forms
+${Entity.entries.joinToString("\n") { "- ${it.id}: must show ${mustShow(it)}" }}
+- direction and kind in form are optional, only for transaction, and fix that value.
+- budget_field needs category_field.
+- A form with direction transfer needs destination_field. Kind upcoming or subscription needs due_date_field, repeating needs repeat_field, lent or borrowed needs person_field, repayment needs loan_field.
+- lent goes with direction expense, borrowed with income. With lent, borrowed or repayment, leave out direction_field.
+
+# Parameters
+- label: a short text of your own
+- period: ${Period.entries.ids()}
+- direction: ${Direction.entries.ids()}
+- kind: ${Kind.entries.ids()}
+- source, budget, category: all, ask_user, or an ID from the current interface such as budget_7
+- status: ${BillStatus.entries.ids()}
+- limit: 1 to 50
+- filters: any of ${FilterType.entries.ids()}
+- setting: ${Setting.entries.ids()}
+- opens: the id of a screen
+Leave out parameters you don't need.
+
+# Catalog
+${ComponentType.entries.filter { !it.isField }.joinToString("\n") { it.entry() }}
+filter_bar needs exactly one transaction_list on the same screen, and there is at most one per screen. category_chart and income_expense_summary can't use direction transfer.
+
+# Form fields
+Their only parameter is label.
+${ComponentType.entries.filter { it.isField }.joinToString("\n") { it.entry() }}
+
+# Example of a small interface
+${example.toJson()}
+""".trim()
+
+    /** The part that changes with every request. */
+    fun message(text: String, current: InterfaceSpec?, conversation: List<Turn>): String = buildString {
+        append("# Current interface\n").append(current?.toJson() ?: "None yet. This is the first one.").append("\n\n")
+        val turns = conversation.takeLast(TURNS)
+        if (turns.isNotEmpty()) {
+            append("# Conversation so far\n")
+            turns.forEach {
+                append(if (it.fromUser) "User: " else "You: ").append(it.text).append('\n')
+                if (it.note != null) append("(").append(it.note).append(")\n")
+            }
+            append('\n')
+        }
+        append("# New message from the user\n").append(text)
+    }
+
+    /** Asks again after an answer that can't be used. */
+    fun correction(message: String, answer: String, errors: List<String>): String =
+        "$message\n\n# Your previous answer\n$answer\n\n" +
+            "# Problems with it\nThe app can't use that answer. Fix these problems and answer again:\n" +
+            errors.joinToString("\n") { "- $it" }
+
+    /**
+     * The shape of an answer. Limits on numbers and list sizes are left out on purpose: Gemini turns them into many
+     * more states and refuses schemas that get too large. The validator checks them.
+     */
+    val responseSchema: JsonObject by lazy {
+        objectOf(
+            "result" to enumOf(ResultType.entries),
+            "message" to text("What the chat shows the user"),
+            "spec" to interfaceSchema,
+        )
+    }
+
+    private val interfaceSchema = objectOf(
+        "version" to buildJsonObject { put("type", "integer") },
+        "tabs" to listOf(objectOf("screen" to text("A screen ID"), "icon" to enumOf(TabIcon.entries))),
+        "screens" to listOf(
+            objectOf(
+                "id" to text(),
+                "title" to text(),
+                "form" to objectOf(
+                    "entity" to enumOf(Entity.entries),
+                    "direction" to enumOf(Direction.entries),
+                    "kind" to enumOf(Kind.entries),
+                    required = listOf("entity"),
+                    nullable = true,
+                ),
+                "components" to listOf(
+                    objectOf(
+                        "id" to text(),
+                        "type" to enumOf(ComponentType.entries),
+                        *Parameter.entries.map { it.id to it.schema() }.toTypedArray(),
+                        required = listOf("id", "type"),
+                    ),
+                ),
+            ),
+        ),
+        nullable = true,
+        description = "The full interface when result is interface, otherwise null",
+    )
+
+    private fun Parameter.schema(): JsonObject = when (this) {
+        Parameter.LABEL -> text()
+        Parameter.PERIOD -> enumOf(Period.entries)
+        Parameter.DIRECTION -> enumOf(Direction.entries)
+        Parameter.KIND -> enumOf(Kind.entries)
+        Parameter.SOURCE, Parameter.BUDGET, Parameter.CATEGORY ->
+            text("all, ask_user, or an ID already in the current interface")
+        Parameter.STATUS -> enumOf(BillStatus.entries)
+        Parameter.LIMIT -> buildJsonObject { put("type", "integer") }
+        Parameter.FILTERS -> listOf(enumOf(FilterType.entries))
+        Parameter.SETTING -> enumOf(Setting.entries)
+        Parameter.OPENS -> text("A screen ID")
+    }
+
+    private fun mustShow(entity: Entity) =
+        ComponentType.entries.filter { it.mustBeShown && entity in it.fieldOf }.ids()
+
+    private fun ComponentType.entry() = buildString {
+        append(id).append(": ").append(description)
+        if (isField) {
+            append(" For ").append(fieldOf.ids()).append('.')
+        } else {
+            append(" Parameters: ")
+            append(parameters.joinToString { if (it in required) "${it.id} (required)" else it.id })
+        }
+    }
+
+    private val Enum<*>.id get() = name.lowercase()
+    private fun Iterable<Enum<*>>.ids() = joinToString { it.id }
+
+    // ---------- JSON Schema ----------
+
+    private fun text(description: String? = null) = buildJsonObject {
+        put("type", "string")
+        describe(description)
+    }
+
+    private fun enumOf(values: List<Enum<*>>) = buildJsonObject {
+        put("type", "string")
+        put("enum", buildJsonArray { values.forEach { add(it.id) } })
+    }
+
+    private fun listOf(items: JsonObject) = buildJsonObject {
+        put("type", "array")
+        put("items", items)
+    }
+
+    private fun objectOf(
+        vararg properties: Pair<String, JsonObject>,
+        required: List<String> = properties.map { it.first },
+        nullable: Boolean = false,
+        description: String? = null,
+    ) = buildJsonObject {
+        if (nullable) put("type", buildJsonArray { add("object"); add("null") }) else put("type", "object")
+        describe(description)
+        put("additionalProperties", false)
+        put("required", buildJsonArray { required.forEach { add(it) } })
+        putJsonObject("properties") { properties.forEach { (name, schema) -> put(name, schema) } }
+    }
+
+    private fun JsonObjectBuilder.describe(description: String?) {
+        if (description != null) put("description", description)
+    }
+}

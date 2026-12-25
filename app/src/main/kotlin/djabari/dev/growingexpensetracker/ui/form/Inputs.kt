@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -23,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SecureTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -79,6 +81,20 @@ internal fun TextInput(
         supportingText = error?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         singleLine = singleLine,
+        shape = MaterialTheme.shapes.medium,
+        colors = inputColors(),
+    )
+}
+
+/** For an API key: hidden while typing, and left out of keyboards' suggestions. */
+@Composable
+internal fun SecretInput(label: String, state: TextFieldState, error: String?) {
+    SecureTextField(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
         shape = MaterialTheme.shapes.medium,
         colors = inputColors(),
     )

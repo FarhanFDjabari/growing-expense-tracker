@@ -324,7 +324,7 @@ private fun Items(items: List<FormItem>, field: @Composable (Field, label: Strin
 }
 
 @Composable
-private fun Field.usualLabel(): String = stringResource(
+internal fun Field.usualLabel(): String = stringResource(
     when (this) {
         Field.AMOUNT -> R.string.amount
         Field.DIRECTION -> R.string.direction

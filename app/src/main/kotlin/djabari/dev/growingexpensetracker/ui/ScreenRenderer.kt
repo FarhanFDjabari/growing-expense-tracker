@@ -183,38 +183,58 @@ private fun budgetCards(
 private fun AskUser(component: ComponentSpec, parameter: Parameter, book: Book, actions: ScreenActions) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val entity = parameter.entity!!
-    val question = stringResource(
-        when (entity) {
-            Entity.SOURCE -> R.string.choose_which_source
-            Entity.CATEGORY -> R.string.choose_which_category
-            else -> R.string.choose_which_budget
-        },
-    )
-    val usual = stringResource(if (component.type == ComponentType.BUDGET_CARD) R.string.budget_post else R.string.transactions)
-    Panel(component.label ?: usual) {
-        FilledTonalButton({ picking = true }, Modifier.padding(horizontal = Space.edge)) { Text(question) }
+    Panel(component.label ?: component.type.text()) {
+        FilledTonalButton({ picking = true }, Modifier.padding(horizontal = Space.edge)) { Text(entity.question()) }
     }
     if (picking) {
-        AlertDialog(
-            onDismissRequest = { picking = false },
-            title = { Text(question) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    book.namesOf(entity).forEach { (id, name) ->
-                        DropdownMenuItem({ Text(name) }, { actions.pick(component, parameter, ItemRef.Item(entity, id)) })
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    picking = false
-                    actions.edit(entity, null)
-                }) { Text(stringResource(newItemTitle(entity))) }
-            },
-            dismissButton = { TextButton({ picking = false }) { Text(stringResource(R.string.cancel)) } },
+        ItemPicker(
+            entity, book,
+            onPick = { actions.pick(component, parameter, it) },
+            onDismiss = { picking = false },
+            onNew = { actions.edit(entity, null) },
         )
     }
 }
+
+/** Picks one of the user's items, so an interface can point to it without the AI ever knowing its name. */
+@Composable
+internal fun ItemPicker(
+    entity: Entity, book: Book, onPick: (ItemRef) -> Unit, onDismiss: () -> Unit, onNew: (() -> Unit)? = null,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(entity.question()) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (book.namesOf(entity).isEmpty()) EmptyText(stringResource(R.string.nothing_to_pick))
+                book.namesOf(entity).forEach { (id, name) ->
+                    DropdownMenuItem({ Text(name) }, {
+                        onDismiss()
+                        onPick(ItemRef.Item(entity, id))
+                    })
+                }
+            }
+        },
+        confirmButton = {
+            if (onNew != null) {
+                TextButton({
+                    onDismiss()
+                    onNew()
+                }) { Text(stringResource(newItemTitle(entity))) }
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+internal fun Entity.question(): String = stringResource(
+    when (this) {
+        Entity.SOURCE -> R.string.choose_which_source
+        Entity.CATEGORY -> R.string.choose_which_category
+        else -> R.string.choose_which_budget
+    },
+)
 
 internal fun newItemTitle(entity: Entity): Int = when (entity) {
     Entity.TRANSACTION -> R.string.add_transaction

@@ -7,7 +7,9 @@ import calculation.Kind
 import calculation.Refusal
 import djabari.dev.growingexpensetracker.R
 import djabari.dev.growingexpensetracker.data.RepeatEvery
+import djabari.dev.growingexpensetracker.spec.ComponentType
 import djabari.dev.growingexpensetracker.spec.Period
+import djabari.dev.growingexpensetracker.ui.form.usualLabel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -68,4 +70,24 @@ fun refusalText(reason: Refusal): String = when (reason) {
     Refusal.SOURCE_IN_USE -> stringResource(R.string.refused_source_in_use)
     Refusal.CATEGORY_IN_USE -> stringResource(R.string.refused_category_in_use)
     else -> stringResource(R.string.not_saved, reason.name)
+}
+
+/** What a component is called when it has no label of its own. */
+@Composable
+fun ComponentType.text(): String = when (this) {
+    ComponentType.SOURCE_LIST -> stringResource(R.string.sources)
+    ComponentType.NET_WORTH_CARD -> stringResource(R.string.net_worth)
+    ComponentType.INCOME_EXPENSE_SUMMARY -> "${stringResource(R.string.income)} · ${stringResource(R.string.expenses)}"
+    ComponentType.BUDGET_CARD -> stringResource(R.string.budget_post)
+    ComponentType.NET_WORTH_CHART -> stringResource(R.string.net_worth_chart)
+    ComponentType.CATEGORY_CHART -> stringResource(R.string.category_comparison)
+    ComponentType.TRANSACTION_LIST -> stringResource(R.string.transactions)
+    ComponentType.BILL_LIST -> stringResource(R.string.bills)
+    ComponentType.LOAN_SUMMARY -> stringResource(R.string.loans)
+    ComponentType.CATEGORY_LIST -> stringResource(R.string.categories)
+    ComponentType.SECTION_HEADER -> stringResource(R.string.structure_header)
+    ComponentType.FILTER_BAR -> stringResource(R.string.structure_filter)
+    ComponentType.ACTION_BUTTON -> stringResource(R.string.structure_button)
+    ComponentType.SETTING_SWITCH -> stringResource(R.string.structure_setting)
+    else -> field().usualLabel()
 }
