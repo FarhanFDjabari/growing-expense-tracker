@@ -387,7 +387,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
           "amount", "direction", "kind", "category_guesses", "source_guesses", "to_source_guesses", "person", "notes", "date"
         ],
         "properties": {
-          "amount": {"type": "string", "description": "A plain number, such as 45000 or 12.50"},
+          "amount": {"type": "number", "description": "Such as 45000 or 12.50"},
           "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
           "kind": {"type": "string", "enum": ["default", "upcoming", "subscription", "lent", "borrowed"]},
           "category_guesses": {"type": "array", "items": {"type": "string"}},

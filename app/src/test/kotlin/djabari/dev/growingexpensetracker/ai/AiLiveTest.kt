@@ -96,7 +96,7 @@ class AiLiveTest {
     private fun inLanguageOf(request: Request, message: String): Boolean {
         val words = message.lowercase().split(Regex("[^\\p{L}]+")).toSet()
         val german = words.intersect(setOf("ich", "und", "der", "die", "das", "deine", "ihre", "habe", "eine", "einen")).size
-        val english = words.intersect(setOf("i", "the", "and", "your", "you", "a", "to", "can", "is", "this", "what")).size
+        val english = words.intersect(setOf("i", "the", "and", "your", "you", "a", "to", "can", "is", "this", "what", "how", "much")).size
         return when {
             request.text.startsWith("Ich") -> german > english
             request.text.startsWith("Tadi") -> english == 0 && german == 0

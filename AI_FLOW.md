@@ -1,6 +1,6 @@
 # AI flow
 
-Status: built, 2026-12-25. Shaping the interface was tested with the real Gemini. Filling in transactions was not yet (see Results). What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
+Status: built, 2026-12-25. Tested with real models through OpenRouter. With Gemini directly, only shaping the interface was tested, not filling in transactions (see Results). What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
 
 ## What the AI does and doesn't do
 
@@ -112,7 +112,7 @@ For Gemini the model is fixed. A gateway offers hundreds, so there the user choo
 | OpenRouter | The user's choice. Suggested first: `deepseek/deepseek-v4.1-flash-1214` | Off, if the model allows it | From $0.02 / $0.10 | Choose another model in Settings |
 | Another gateway | The user's choice | The model's default | Its own | Choose another model in Settings |
 
-**The models suggested for OpenRouter were chosen by price and by support for JSON schemas only.** None of them has run the test requests yet (see Results). Prices were read on 2026-12-25.
+The models suggested for OpenRouter all ran the test requests (see Results). Prices were read on 2026-12-25.
 
 ## Token use
 
@@ -171,7 +171,7 @@ One key gives access to the models of many companies, often much cheaper. `Gatew
 - **The key and the address belong together.** They are entered and saved in one step, and only `https` is accepted. Redirects are not followed. So a key can't reach another server.
 - **Models accept different things.** The first request asks for the strictest form: a strict schema and no thinking. If the service refuses it, the app asks for less, down to a schema that is only part of the instructions. It remembers what worked until the app restarts. The app checks every answer either way.
 - **Messages must not be stored.** Every request to OpenRouter has `data_collection: deny`, so it only goes to companies that don't. If nobody offers the model that way, the chat says so. For another gateway, the app can't know, and the key screen says that.
-- **A limit for the answer** (12,000 tokens) keeps the credit that has to be available small.
+- **A limit for the answer** (5,000 tokens, or 10,000 for a model that must think) keeps the credit that has to be available small. OpenRouter refuses a request if the balance can't cover the longest answer allowed.
 
 ## Adding other providers
 
@@ -217,7 +217,7 @@ Run these against the real provider whenever the instructions, catalog or model 
     GEMINI_API_KEY=... ./gradlew :app:testDebugUnitTest --tests '*AiLiveTest*'
     OPENROUTER_API_KEY=... AI_MODEL=some/model ./gradlew :app:testDebugUnitTest --tests '*AiLiveTest*'
 
-Without the variable the test is skipped. The validator checks every response, and a person checks whether the choice makes sense.
+Without a variable the test is skipped. The validator checks every response, and a person checks whether the choice makes sense.
 
 | # | Request | Expected |
 |---|---|---|
@@ -257,7 +257,19 @@ Run on 2026-12-25 with `gemini-3.5-flash-lite` at `minimal` thinking and a free 
 - One request takes about 3,000 tokens in total.
 - Gemini accepts the response schema.
 
-**Not run since then:** filling in transactions was added afterwards, with new instructions and a larger schema. Requests 10 and 14 to 19 have never been sent to the real Gemini, and 1 to 13 not again with the new instructions.
+**Gemini not run since then:** filling in transactions was added afterwards, with new instructions and a larger schema. Requests 10 and 14 to 19 have never been sent to the real Gemini, and 1 to 13 not again with the new instructions.
+
+**Through OpenRouter**, all 19 requests, three times each, with the current instructions (2026-12-25):
+
+| Model | As expected | Needed a correction | Price per 1M tokens (input / output) |
+|---|---|---|---|
+| `deepseek/deepseek-v4.1-flash-1214` | 57 of 57 | 2 | $0.02 / $0.10 |
+| `openai/gpt-6-luna` | 57 of 57 | 1 | $0.10 / $0.50 |
+| `qwen/qwen4-35b-a3b` | 55 of 57 | 8 | $0.02 / $0.15 |
+
+One request takes about 4,000 tokens. Everything together, including tuning, cost about $0.05.
+
+The first run with DeepSeek got 53 of 57. It sometimes wrote stray characters into the amount, which was a text in the schema. Since the amount is a number, that can't happen.
 
 What the first runs got wrong, and what fixed it:
 
@@ -272,7 +284,9 @@ What the first runs got wrong, and what fixed it:
 ## Not tested yet
 
 - Longer conversations, and whether 6 messages is enough context for them.
-- Languages other than English and German.
+- Languages other than English, German and Indonesian.
+- `gemini-3.5-flash-lite` through OpenRouter, because the test account had too little credit.
+- A gateway other than OpenRouter.
 - A full first launch with a real key inside the app. The same code was tested from the unit tests.
 
 Sources for OpenRouter, read 2026-12-25: [API](https://openrouter.ai/docs/api_reference/overview), [structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs), [errors](https://openrouter.ai/docs/api_reference/errors-and-debugging), [limits](https://openrouter.ai/docs/api_reference/limits), [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection), [data collection](https://openrouter.ai/docs/guides/privacy/data-collection).

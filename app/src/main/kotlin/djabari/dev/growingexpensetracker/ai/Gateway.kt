@@ -81,8 +81,8 @@ class Gateway(private val setup: AiSetup, private val onTokenUse: (TokenUse) -> 
                 if (form.schema) put("require_parameters", true)
             }
             if (form.withoutThinking) putJsonObject("reasoning") { put("effort", "none") }
-            // Without a limit, the price of the longest possible answer has to be covered by the credit.
-            put("max_tokens", MAX_TOKENS)
+            // The credit has to cover the longest answer allowed, so the limit keeps small balances usable.
+            put("max_tokens", if (form.withoutThinking) MAX_TOKENS else 2 * MAX_TOKENS)
         }
     }
 
@@ -140,11 +140,11 @@ class Gateway(private val setup: AiSetup, private val onTokenUse: (TokenUse) -> 
         const val KEY_PAGE = "https://openrouter.ai/settings/keys"
         const val MODELS_PAGE = "https://openrouter.ai/models?order=pricing-low-to-high&supported_parameters=structured_outputs"
 
-        /** Cheap models that support the schema. See AI_FLOW.md for how they did. */
-        val SUGGESTED = listOf("deepseek/deepseek-v4.1-flash-1214", "qwen/qwen4-35b-a3b", "openai/gpt-6-luna", "google/gemini-3.5-flash-lite")
+        /** Cheap models that did well in the test requests of AI_FLOW.md, the best first. */
+        val SUGGESTED = listOf("deepseek/deepseek-v4.1-flash-1214", "openai/gpt-6-luna", "qwen/qwen4-35b-a3b")
 
-        /** Several times the largest interface. */
-        private const val MAX_TOKENS = 12_000
+        /** More than twice the largest ready-made layout. Thinking counts too, so models that must think get double. */
+        private const val MAX_TOKENS = 5_000
 
         /** 400: a parameter isn't accepted. 404: no provider supports all of them. 422: used by some other gateways. */
         private val REFUSED = setOf(400, 404, 422)

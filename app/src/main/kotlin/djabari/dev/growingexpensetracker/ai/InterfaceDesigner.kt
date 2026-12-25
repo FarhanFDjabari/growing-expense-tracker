@@ -93,7 +93,10 @@ class InterfaceDesigner(
             }
             answer.result == ResultType.INTERFACE -> answer.spec?.validate(book) ?: listOf("spec is null, but result is interface")
             answer.result == ResultType.NOT_POSSIBLE && answer.plan.isNotBlank() ->
-                listOf("plan says that something can be built, so build it and use the result interface")
+                listOf(
+                    "plan isn't empty, but result is not_possible. If something in plan can be built, build it and use the result " +
+                        "interface. If nothing can, plan must be an empty text",
+                )
             answer.spec != null -> listOf("spec must be null unless result is interface")
             else -> emptyList()
         }

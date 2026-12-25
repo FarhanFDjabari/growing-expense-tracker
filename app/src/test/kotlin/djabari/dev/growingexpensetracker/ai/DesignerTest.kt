@@ -61,6 +61,8 @@ class DesignerTest {
     @Test
     fun `transactions are passed on, but nothing impossible`() = runTest {
         val lunch = spoken("45000", categories = "Food,Makan", sources = "cash", notes = "lunch")
+        val exact = lunch.replace("\"45000\"", "45000.10")
+        assertEquals("45000.10", (design(FakeProvider(transactions(exact))) as Design.Done).transactions.single().amount)
         val good = design(FakeProvider(transactions(lunch, spoken("20000.5", kind = "lent", person = "Ana"))))
         assertEquals(listOf("45000", "20000.5"), (good as Design.Done).transactions.map { it.amount })
         assertEquals(null, good.spec)

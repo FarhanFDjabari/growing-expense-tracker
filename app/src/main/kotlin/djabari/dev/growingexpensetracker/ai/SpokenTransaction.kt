@@ -7,8 +7,16 @@ import djabari.dev.growingexpensetracker.spec.KindSerializer
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * A transaction the user described in the chat, as the AI understood it. It is only a suggestion: nothing is
@@ -19,8 +27,8 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class SpokenTransaction(
-    /** With a point as the decimal separator and without thousands separators. */
-    val amount: String,
+    /** Exactly the digits the AI wrote. A number in the answer, because some models write stray characters into a text. */
+    @Serializable(ExactNumber::class) val amount: String,
     @Serializable(DirectionSerializer::class) val direction: Direction,
     @Serializable(KindSerializer::class) val kind: Kind = Kind.DEFAULT,
     @SerialName("category_guesses") val categoryGuesses: List<String> = emptyList(),
@@ -63,6 +71,15 @@ data class SpokenTransaction(
 
         /** More than that in one message is a list to import, not something to check one by one. */
         const val MOST = 10
+    }
+}
+
+/** Reads a JSON number, or a text with one, without passing through Double. */
+internal object ExactNumber : KSerializer<String> {
+    override val descriptor = PrimitiveSerialDescriptor("ExactNumber", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
+    override fun deserialize(decoder: Decoder): String = (decoder as JsonDecoder).decodeJsonElement().let { json ->
+        (json as? JsonPrimitive)?.content ?: throw SerializationException("amount must be a number")
     }
 }
 

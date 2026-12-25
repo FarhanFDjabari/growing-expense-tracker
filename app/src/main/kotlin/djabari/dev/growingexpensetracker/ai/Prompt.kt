@@ -56,7 +56,7 @@ spec is the complete interface for the result interface, and null otherwise. tra
 
 # Filling in transactions
 - One entry for each payment. "Coffee 3 and bus 2.50" is two entries.
-- amount: a plain number with a point for decimals, such as 45000 or 12.50. Write out short forms of the user's language: "45k" and "45rb" are 45000, "1.5jt" is 1500000. Use the currency to read separators: "45.000" is forty-five thousand in IDR. Work out simple sums, such as "3 coffees at 4 each". Never guess an amount.
+- amount: a number, such as 45000 or 12.50. Write out short forms of the user's language: "45k" and "45rb" are 45000, "1.5jt" is 1500000. Use the currency to read separators: "45.000" is forty-five thousand in IDR. Work out simple sums, such as "3 coffees at 4 each". Never guess an amount.
 - direction: expense for money going out, income for money coming in, transfer between the user's own sources.
 - kind: default, unless it is a bill to pay later (upcoming), a bill that repeats (subscription), or money lent or borrowed (lent goes with expense, borrowed with income). A repayment of a loan can't be filled in: use not_possible and say that the form has the kind repayment.
 - category_guesses: you don't know the names of the user's categories, so give up to 6 names a person could have used, the most likely first, in the user's language and in English. For lunch: "Food", "Makan", "Eating out", "Restaurant". For a transfer: empty.
@@ -198,7 +198,10 @@ ${example.toJson()}
         put(
             "items",
             objectOf(
-                "amount" to text("A plain number, such as 45000 or 12.50"),
+                "amount" to buildJsonObject {
+                    put("type", "number")
+                    describe("Such as 45000 or 12.50")
+                },
                 "direction" to enumOf(Direction.entries),
                 "kind" to enumOf(SpokenTransaction.KINDS),
                 "category_guesses" to listOf(text()),
