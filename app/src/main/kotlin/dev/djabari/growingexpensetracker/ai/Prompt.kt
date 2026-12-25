@@ -94,7 +94,7 @@ spec is the complete interface for the result interface, and null otherwise. tra
 
 # Forms
 ${Entity.entries.joinToString("\n") { "- ${it.id}: must show ${mustShow(it)}" }}
-- Only a transaction form is short: it shows just the fields you list. A form for a source, category or budget always shows all its fields, the same ones as when editing, so list only the ones it must show.
+- Only a transaction form is short: it shows just the fields you list, and a button for the rest. A form for a source, category or budget always shows all its fields, the same ones as when editing, so list only the ones it must show.
 - direction and kind in form are optional, only for transaction, and fix that value.
 - A form with direction transfer needs destination_field. Kind upcoming or subscription needs due_date_field, repeating needs repeat_field, lent or borrowed needs person_field, repayment needs loan_field.
 - Kind correction makes the balance of a source right, up or down, and is neither income nor spending. It needs direction_field.

@@ -17,10 +17,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,24 +40,17 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import calculation.BudgetCycle
-import calculation.Direction
-import calculation.Kind
 import calculation.Ledger
 import calculation.Refusal
-import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
-import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
-import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.RuleType
 import dev.djabari.growingexpensetracker.data.SaveResult
-import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.SectionHeader
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Motion
-import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.refusalText
@@ -64,167 +61,10 @@ import kotlinx.coroutines.launch
 
 private fun inputs(vararg fields: Field) = fields.map { FormItem.Input(it) }
 
-// The complete built-in forms, used for editing. A form in the user's interface may show less.
-private val TRANSACTION_ITEMS = inputs(
-    Field.AMOUNT, Field.DIRECTION, Field.KIND, Field.CATEGORY, Field.SOURCE, Field.BUDGET, Field.DATE, Field.NOTES,
-)
 private val SOURCE_ITEMS = inputs(Field.NAME, Field.STARTING_BALANCE)
 private val CATEGORY_ITEMS = inputs(Field.NAME)
 private val BUDGET_ITEMS =
     inputs(Field.NAME, Field.SPENDING_LIMIT, Field.BUDGET_PERIOD, Field.DATE_RANGE, Field.CATEGORY_RULES)
-
-/**
- * Adds a transaction, or edits the one with [id]. [items] may leave fields out: they get the defaults from
- * SPEC_FORMAT.md. A field that a choice needs, such as the person for a loan, appears by itself. With a fixed
- * [direction] or [kind], the user can only choose what goes with it.
- */
-@Composable
-fun TransactionForm(
-    book: Book,
-    money: Money,
-    store: LedgerStore,
-    today: LocalDate,
-    onSaved: () -> Unit,
-    modifier: Modifier = Modifier,
-    id: Long? = null,
-    items: List<FormItem> = TRANSACTION_ITEMS,
-    direction: Direction? = null,
-    kind: Kind? = null,
-    /** Chosen at first, but not fixed. */
-    startKind: Kind? = null,
-    /** What was already entered somewhere else. */
-    start: TransactionDraft? = null,
-) {
-    var draft by rememberSaveable {
-        mutableStateOf(
-            if (id != null) TransactionDraft.of(id, book, money)
-            else start ?: TransactionDraft.startingWith(book, today)
-                .withDirection(direction ?: Direction.EXPENSE).withKind(kind ?: startKind ?: Kind.DEFAULT, book),
-        )
-    }
-    val built = draft.build(book, money)
-    Form(modifier, built, save = { store.saveDraft(it, today) }, onSaved) { wrong ->
-        Items(draft.visible(items, book)) { field, label ->
-            TransactionField(field, label, money, draft, { draft = it }, book, store, wrong(field), direction)
-        }
-    }
-}
-
-/** Adds a transaction without an ID, and updates one with an ID. */
-internal suspend fun LedgerStore.saveDraft(built: Pair<Transaction, Details>, today: LocalDate): SaveResult {
-    val (transaction, details) = built
-    val result = if (transaction.id == 0L) addTransaction(transaction, details) else updateTransaction(transaction, details)
-    // A series that starts in the past is due already.
-    if (result is SaveResult.Saved) addDueRepeats(today)
-    return result
-}
-
-@Composable
-private fun TransactionField(
-    field: Field,
-    label: String,
-    money: Money,
-    draft: TransactionDraft,
-    onChange: (TransactionDraft) -> Unit,
-    book: Book,
-    store: LedgerStore,
-    wrong: Boolean,
-    fixedDirection: Direction?,
-) {
-    fun <T> T.ifWrong(): T? = takeIf { wrong }
-    val sources = book.sourceNames.toList()
-    val newSource = AddNew(stringResource(R.string.new_source)) { store.addSource(it) }
-    when (field) {
-        Field.AMOUNT -> AmountInput(
-            label, money, draft.amount, { onChange(draft.copy(amount = it)) },
-            stringResource(R.string.amount_error).ifWrong(), large = true,
-        )
-        Field.DIRECTION -> Segments(
-            label, Direction.entries.map { it to it.text() }, draft.direction, { onChange(draft.withDirection(it)) },
-        )
-        Field.KIND -> Choice(
-            label,
-            // A correction goes both ways, so it doesn't belong in a form for one direction.
-            Kind.entries.filter { fixedDirection == null || (it.fits(fixedDirection) && it != Kind.CORRECTION) }.map { it to it.text() },
-            draft.kind,
-            { onChange(draft.withKind(it, book).copy(direction = fixedDirection ?: draft.withKind(it, book).direction)) },
-        )
-        Field.CATEGORY -> Choice<Long?>(
-            label,
-            listOf(null to stringResource(R.string.uncategorized)) + book.categoryNames.toList(),
-            draft.categoryId,
-            { onChange(draft.copy(categoryId = it)) },
-            addNew = AddNew(stringResource(R.string.new_category)) { store.addCategory(it) },
-            onAdded = { onChange(draft.copy(categoryId = it)) },
-            icon = { id, name -> if (id != null) LetterTile(name, id, 32.dp) },
-        )
-        Field.SOURCE -> Choice(
-            label, sources, draft.sourceId, { onChange(draft.copy(sourceId = it)) },
-            stringResource(R.string.source_error).ifWrong(), newSource, { onChange(draft.copy(sourceId = it)) },
-        ) { id, name -> LetterTile(name, id, 32.dp) }
-        Field.DESTINATION -> Choice(
-            label, sources.filter { it.first != draft.sourceId }, draft.toSourceId,
-            { onChange(draft.copy(toSourceId = it)) },
-            stringResource(R.string.destination_error).ifWrong(), newSource, { onChange(draft.copy(toSourceId = it)) },
-        ) { id, name -> LetterTile(name, id, 32.dp) }
-        Field.BUDGET -> Choice<Long?>(
-            label,
-            listOf(null to stringResource(R.string.unassigned)) +
-                book.chosenBudgets.map { it.id to book.budgetPostNames.getValue(it.id) },
-            draft.budgetPostId,
-            { onChange(draft.copy(budgetPostId = it)) },
-        )
-        Field.DATE -> DateInput(label, draft.date, { onChange(draft.copy(date = it)) })
-        Field.DUE_DATE -> {
-            DateInput(label, draft.dueDate, { onChange(draft.copy(dueDate = it)) })
-            Panel(label = null) {
-                SwitchRow(
-                    stringResource(R.string.paid), draft.paid, { onChange(draft.copy(paid = it)) },
-                    Modifier.padding(horizontal = Space.edge),
-                )
-            }
-        }
-        Field.REPEAT -> RepeatField(label, draft, onChange, book)
-        Field.PERSON -> TextInput(
-            label, draft.person, { onChange(draft.copy(person = it)) }, stringResource(R.string.person_error).ifWrong(),
-        )
-        Field.LOAN -> {
-            // Loans still open, and the one already chosen even if it is paid back.
-            val loans = book.ledger.transactions.filter {
-                (it.kind == Kind.LENT || it.kind == Kind.BORROWED) &&
-                    (fixedDirection == null || book.ledger.repaymentDirection(it.id) == fixedDirection) &&
-                    (it.id == draft.loanId || book.ledger.outstanding(it.id) > 0)
-            }
-            Choice(
-                label,
-                loans.map { it.id to "${it.kind.text()}: ${book.details[it.id]?.person.orEmpty()}" },
-                draft.loanId, { onChange(draft.withLoan(it, book)) },
-                stringResource(R.string.loan_error).ifWrong(),
-            )
-        }
-        Field.NOTES -> TextInput(label, draft.notes, { onChange(draft.copy(notes = it)) }, singleLine = false)
-        else -> error("$field is not a transaction field")
-    }
-}
-
-@Composable
-private fun RepeatField(label: String, draft: TransactionDraft, onChange: (TransactionDraft) -> Unit, book: Book) {
-    val saved = book.ledger.transactions.find { it.id == draft.id && it.kind == draft.kind }
-    val hasSchedule = book.details[draft.id]?.repeat != null
-    // The schedule is with a newer one. An unpaid subscription without a schedule can still get one.
-    if (saved != null && !hasSchedule && saved.paid) {
-        Text(stringResource(R.string.not_newest), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    val options = RepeatEvery.entries.map { it to it.text() }
-    val none = stringResource(if (hasSchedule) R.string.stop_repeating else R.string.does_not_repeat)
-    Choice<RepeatEvery?>(
-        label,
-        if (saved != null) options + (null to none) else options,
-        draft.repeatEvery,
-        { onChange(draft.copy(repeatEvery = it)) },
-    )
-}
 
 @Composable
 fun SourceForm(
@@ -242,7 +82,7 @@ fun SourceForm(
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
                 Field.STARTING_BALANCE -> AmountInput(
                     label, money, draft.startingBalance, { draft = draft.copy(startingBalance = it) },
-                    stringResource(R.string.balance_error).takeIf { wrong(field) },
+                    stringResource(R.string.balance_error).takeIf { wrong(field) }, signed = true,
                 )
                 else -> error("$field is not a source field")
             }
@@ -285,23 +125,21 @@ private fun MergeSource(id: Long, book: Book, onMerge: (into: Long) -> Unit) {
 }
 
 /** Asks what is really in a source. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CorrectBalanceDialog(source: Long, book: Book, money: Money, onDismiss: () -> Unit, onSave: (actual: Long) -> Unit) {
+internal fun CorrectBalanceSheet(source: Long, book: Book, money: Money, onDismiss: () -> Unit, onSave: (actual: Long) -> Unit) {
     val now = book.ledger.balance(source)
-    var typed by rememberSaveable { mutableStateOf(money.toInput(now)) }
-    val actual = money.parse(typed, allowNegative = true)?.takeIf { abs(it) <= Ledger.MAX_AMOUNT }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.correct_balance)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                Text(stringResource(R.string.correct_balance_text))
-                AmountInput(stringResource(R.string.balance_now), money, typed, { typed = it }, stringResource(R.string.balance_error).takeIf { actual == null })
-            }
-        },
-        confirmButton = { TextButton({ actual?.let(onSave) }, enabled = actual != null && actual != now) { Text(stringResource(R.string.save)) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+    var typed by rememberSaveable { mutableStateOf("") }
+    var negative by rememberSaveable { mutableStateOf(now < 0) }
+    val actual = money.typedAmount(typed, negative)?.takeIf { abs(it) <= Ledger.MAX_AMOUNT }
+    ModalBottomSheet(onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = palette.background) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.correct_balance), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.correct_balance_text), color = palette.mutedInk)
+        }
+        AmountKeys(typed, negative, money, { typed = it }, onNegative = { negative = it }, placeholder = abs(now))
+        SheetButton(stringResource(R.string.save), enabled = actual != null && actual != now) { actual?.let(onSave) }
+    }
 }
 
 @Composable

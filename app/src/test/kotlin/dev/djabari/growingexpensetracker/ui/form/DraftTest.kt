@@ -115,11 +115,27 @@ class DraftTest {
     }
 
     @Test
-    fun `only simple forms get the quick entry`() {
-        assertTrue(fitsQuickEntry(QUICK_ITEMS, null))
-        assertTrue(!fitsQuickEntry(QUICK_ITEMS + FormItem.Input(Field.KIND), null))
-        assertTrue(!fitsQuickEntry(QUICK_ITEMS + FormItem.Header("When"), null))
-        assertTrue(!fitsQuickEntry(QUICK_ITEMS, Kind.LENT))
+    fun `a short form can show the rest, and keeps its own labels`() {
+        val short = listOf(FormItem.Header("Spent"), FormItem.Input(Field.AMOUNT), FormItem.Input(Field.SOURCE, "Paid from"))
+        assertTrue(short.hidesSomething())
+        val all = short.withEverything()
+        assertEquals(TRANSACTION_ITEMS.map { (it as FormItem.Input).field }, all.map { (it as FormItem.Input).field })
+        assertTrue(FormItem.Input(Field.SOURCE, "Paid from") in all)
+        assertTrue(!all.hidesSomething())
+        // A form for expenses stays one.
+        val expense = short.withEverything(Direction.EXPENSE)
+        assertTrue(FormItem.Input(Field.DIRECTION) !in expense)
+        assertTrue(!expense.hidesSomething(Direction.EXPENSE))
+        // A budget isn't asked for anyway, unless there is one to pick.
+        assertTrue(!(TRANSACTION_ITEMS - FormItem.Input(Field.BUDGET)).hidesSomething())
+    }
+
+    @Test
+    fun `where a transfer goes to is right below where it comes from`() {
+        fun fields(draft: TransactionDraft) = draft.visible(TRANSACTION_ITEMS, book).map { (it as FormItem.Input).field }
+        val transfer = fields(TransactionDraft(day).withDirection(Direction.TRANSFER).withKind(Kind.UPCOMING, book))
+        assertEquals(Field.DESTINATION, transfer[transfer.indexOf(Field.SOURCE) + 1])
+        assertEquals(Field.DUE_DATE, transfer[transfer.indexOf(Field.KIND) + 1])
     }
 
     /** Fills a form in with random choices: whatever it calls ready, the Ledger must accept. */

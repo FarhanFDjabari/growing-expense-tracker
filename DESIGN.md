@@ -91,8 +91,10 @@ Durations and curves are in `Motion.kt`. Screens take 350 ms, amounts 700 ms. Al
 
 The most frequent task, so it has its own layout: the amount on a keypad that also calculates, and everything else as chips that are visible at once. The usual expense is amount, category, save.
 
-- Any form for ordinary transactions gets this layout, whatever fields the AI chose. A form with a kind, a loan or headings keeps the long layout, because those need more explanation.
-- **More** continues in the complete form with what was entered.
+- There is one form for a transaction, for adding, editing, bills and loans alike. What only some transactions have, such as a person or a due date, appears below the kind.
+- If a form of the interface leaves fields out, **Show all fields** adds the rest in the same place. Nothing that was entered is lost, and nothing moves to another screen.
+- The keypad makes room as soon as someone scrolls, and comes back with a tap on the amount. When editing, it starts hidden.
+- Every amount in the app is typed on this keypad, never on the phone's keyboard, so calculating and the decimal mark work the same everywhere. The phone's keyboard is only for words.
 - The source used last is already chosen. Categories used most come first. There is no budget to choose, unless the user made one that only counts what they pick.
 - The add button floats on every screen that isn't a form. It hides while a button of the interface that does the same is in view, so there are never two.
 

@@ -58,6 +58,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import calculation.Direction
 import calculation.Kind
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiChat
@@ -97,12 +98,10 @@ import dev.djabari.growingexpensetracker.ui.design.ignoreTouches
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.form.BudgetForm
 import dev.djabari.growingexpensetracker.ui.form.CategoryForm
-import dev.djabari.growingexpensetracker.ui.form.CorrectBalanceDialog
-import dev.djabari.growingexpensetracker.ui.form.QuickEntry
+import dev.djabari.growingexpensetracker.ui.form.CorrectBalanceSheet
 import dev.djabari.growingexpensetracker.ui.form.SourceForm
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.TransactionForm
-import dev.djabari.growingexpensetracker.ui.form.fitsQuickEntry
 import java.io.Serializable
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -167,7 +166,7 @@ fun ExpenseTracker(
     LaunchedEffect(adding) {
         if (adding) {
             covers = arrayListOf()
-            asked = Place.Quick()
+            asked = Place.Edit(Entity.TRANSACTION, null)
             onAddingShown()
         }
     }
@@ -284,13 +283,13 @@ private sealed interface Place : Serializable {
     data class Edit(
         val entity: Entity, val id: Long?, val startKind: Kind? = null, val draft: TransactionDraft? = null,
         val origin: EntryOrigin? = null,
+        /** Set if the transaction can only be this, because that is what was tapped. */
+        val direction: Direction? = null,
     ) : Place
 
     /** The transactions behind something that was tapped. [about] is the item, if it is one that can be edited. */
     data class History(val filter: TransactionFilter, val about: Subject?) : Place
 
-    /** What the app's own add button opens. */
-    data class Quick(/** Starts as a transfer out of this source. */ val transferFrom: Long? = null) : Place
 }
 
 /** A [place] the user went to, and the item it grew out of, if any. */
@@ -370,10 +369,6 @@ private fun PersonalInterface(
         // A form that is a tab has nowhere to go back to, so it starts empty again.
         if (stops.size > 1) back() else formsSaved++
     }
-    /** From the quick form to the complete one. Going back then leaves both. */
-    fun more(draft: TransactionDraft) {
-        remembered = ArrayList(stops.dropLast(1) + Stop(Place.Edit(Entity.TRANSACTION, null, draft = draft), stops.last().origin))
-    }
     BackHandler(current && stops.size > 1) { back() }
     LaunchedEffect(asked, current) {
         if (asked != null && current) {
@@ -398,7 +393,7 @@ private fun PersonalInterface(
         payBill = { scope.launch { store.payBill(it, today) } },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
-        adds = { spec.screen(it)?.addsQuickly() == true },
+        adds = { spec.screen(it)?.addsAnything() == true },
         lends = { spec.screen(it)?.form?.kind in listOf(Kind.LENT, Kind.BORROWED) },
         data = data,
     )
@@ -475,7 +470,7 @@ private fun PersonalInterface(
                         FloatingActionButton(
                             onClick = {
                                 tapped[0] = ADD_BUTTON
-                                open(Place.Quick())
+                                open(Place.Edit(Entity.TRANSACTION, null))
                             },
                             Modifier.grownFrom(ADD_BUTTON), shape = MaterialTheme.shapes.medium,
                             containerColor = palette.primary, contentColor = palette.onPrimary,
@@ -511,9 +506,8 @@ private fun PersonalInterface(
                                 is Place.History -> HistoryContent(
                                     there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
                                     covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
-                                    onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onTransfer = { open(Place.Quick(it)) }, onCorrect = { correcting = it },
+                                    onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onTransfer = { open(Place.Edit(Entity.TRANSACTION, null, draft = TransactionDraft(today, direction = Direction.TRANSFER, sourceId = it), direction = Direction.TRANSFER)) }, onCorrect = { correcting = it },
                                 )
-                                is Place.Quick -> QuickEntry(book, money, store, today, ::formDone, ::more, form, transferFrom = there.transferFrom)
                                 is Place.Screen -> {
                                     // On its way out it may already be gone from the interface.
                                     val content = spec.screen(there.id)
@@ -525,7 +519,7 @@ private fun PersonalInterface(
                                         ) {
                                             if (visible.key == shown.key) ownAddButton = it
                                         }
-                                        else -> PersonalForm(content, book, money, store, today, ::formDone, ::more, form)
+                                        else -> PersonalForm(content, book, money, store, today, ::formDone, form)
                                     }
                                 }
                             }
@@ -536,7 +530,7 @@ private fun PersonalInterface(
         }
     }
     correcting?.takeIf { it in book.sourceNames }?.let { source ->
-        CorrectBalanceDialog(source, book, money, { correcting = null }) { actual ->
+        CorrectBalanceSheet(source, book, money, { correcting = null }) { actual ->
             correcting = null
             scope.launch { store.correctBalance(source, actual, today) }
         }
@@ -564,14 +558,14 @@ private fun Notice(text: String, tint: Tint, onOpen: () -> Unit) {
 /** Its own form for new items like this, if it has one. Forms for transactions differ too much to replace each other. */
 private fun InterfaceSpec.formOf(entity: Entity): String? = if (entity == Entity.TRANSACTION) null else screens.find { it.form?.entity == entity }?.id
 
-/** Whether this is a form for ordinary transactions that is simple enough for [QuickEntry]. */
-private fun ScreenSpec.addsQuickly(): Boolean =
-    form?.entity == Entity.TRANSACTION && fitsQuickEntry(formItems(), form.kind)
+/** Whether this is a form for ordinary transactions, like the one the app's own add button opens. */
+private fun ScreenSpec.addsAnything(): Boolean =
+    form?.entity == Entity.TRANSACTION && (form.kind == null || form.kind == Kind.DEFAULT)
 
 @Composable
 private fun title(place: Place) = stringResource(
     when {
-        place is Place.Quick && place.transferFrom != null -> R.string.transfer
+        place is Place.Edit && place.direction == Direction.TRANSFER -> R.string.transfer
         place !is Place.Edit -> R.string.add_transaction
         place.id == null -> newItemTitle(place.entity)
         else -> place.entity.editText()
@@ -591,7 +585,7 @@ private fun BuiltInForm(
     onMerge: (from: Long, into: Long) -> Unit,
 ) {
     when (place.entity) {
-        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, startKind = place.startKind, start = place.draft)
+        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, direction = place.direction, startKind = place.startKind, start = place.draft)
         Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier, place.id, onMerge = place.id?.let { id -> { into -> onMerge(id, into) } })
         Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier, place.id)
         Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier, place.id)
@@ -605,14 +599,13 @@ private fun BuiltInForm(
 @Composable
 private fun PersonalForm(
     screen: ScreenSpec, book: Book, money: Money, store: LedgerStore, today: LocalDate, onDone: () -> Unit,
-    onMore: (TransactionDraft) -> Unit, modifier: Modifier,
+    modifier: Modifier,
 ) {
     val form = screen.form!!
     val items = screen.formItems()
     when (form.entity) {
         Entity.TRANSACTION ->
-            if (screen.addsQuickly()) QuickEntry(book, money, store, today, onDone, onMore, modifier, items, form.direction)
-            else TransactionForm(book, money, store, today, onDone, modifier, items = items, direction = form.direction, kind = form.kind)
+            TransactionForm(book, money, store, today, onDone, modifier, items = items, direction = form.direction, kind = form.kind)
         Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier)
         Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier)
         Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier)

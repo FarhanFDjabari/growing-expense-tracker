@@ -164,8 +164,8 @@ class ExpenseTrackerScreenTest {
 
     private fun SaveResult.id() = (this as SaveResult.Saved).id
 
-    private fun waitFor(text: String) = screen.waitUntil(30_000) {
-        screen.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun waitFor(text: String, substring: Boolean = false) = screen.waitUntil(30_000) {
+        screen.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty()
     }
 
     /** Taps something on a screen made of components, scrolling to it first. */
@@ -189,7 +189,18 @@ class ExpenseTrackerScreenTest {
         else screen.onNode(hasText("$key") and hasClickAction()).performClick()
     }
 
-    /** Creates an item in the quick entry, which is then chosen. */
+    /** Types an amount in a form, on the keypad that opens for it. */
+    private fun amount(field: String, keys: String) {
+        screen.onNode(hasText(field) and hasClickAction()).performScrollTo().performClick()
+        waitFor("Done")
+        press(keys)
+        screen.onNodeWithText("Done").performClick()
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty() }
+    }
+
+    private fun chip(name: String) = screen.onNode(hasText(name) and isSelectable()).performScrollTo().performClick()
+
+    /** Creates an item in a transaction form, which is then chosen. */
     private fun addNewChip(chip: String, name: String) {
         screen.onNodeWithText(chip).performScrollTo().performClick()
         screen.onNode(hasSetTextAction() and hasText("Name")).performTextInput(name)
@@ -235,6 +246,31 @@ class ExpenseTrackerScreenTest {
         // The source with its balance, and the transaction.
         screen.onAllNodes(hasText("Bank") and hasText("−$12.50")).assertCountEquals(2)
         assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
+    }
+
+    @Test
+    fun aShortFormCanShowTheRest() {
+        start(ReadyLayout.BASIC) { store.addSource("Bank") }
+        open("Add expense")
+        press("20")
+        screen.onNodeWithText("Yesterday").assertDoesNotExist()
+        screen.onNodeWithText("Show all fields").performScrollTo().performClick()
+        chip("Yesterday")
+        // It says that it adds an expense, so it can't add anything else.
+        screen.onNodeWithText("Income").assertDoesNotExist()
+        save()
+        waitFor("Spent this month")
+        assertEquals(today.minusDays(1), book.ledger.transactions.single().date)
+        // The complete form edits it, with nothing left to show.
+        open("Uncategorized")
+        waitFor("Edit transaction")
+        screen.onNodeWithText("Show all fields").assertDoesNotExist()
+        screen.onNodeWithText("Income").assertExists()
+        chip("Today")
+        save()
+        waitFor("Spent this month")
+        assertEquals(today, book.ledger.transactions.single().date)
+        assertEquals(2_000, book.ledger.transactions.single().amount)
     }
 
     @Test
@@ -292,15 +328,16 @@ class ExpenseTrackerScreenTest {
         }
         open("Add transaction")
         press("60")
-        // The quick entry only knows ordinary transactions. The complete form keeps the amount.
-        screen.onNodeWithText("More").performClick()
-        choose("Kind", "Repayment")
-        choose("Loan being repaid", "Lent: Sam")
+        chip("Repayment")
+        chip("Lent: Sam")
         save()
         waitFor("Repayments can't add up to more than the loan")
         assertEquals(1, book.ledger.transactions.size)
 
-        screen.onNode(hasSetTextAction() and hasText("Amount")).performScrollTo().performTextReplacement("50")
+        // The keypad made room for the rest of the form.
+        screen.onNode(hasText("$60")).performClick()
+        repeat(2) { screen.onNodeWithContentDescription("Delete the last digit").performClick() }
+        press("50")
         save()
         waitFor("Net worth")
         assertEquals(Direction.INCOME, book.ledger.transactions.last().direction)
@@ -312,8 +349,7 @@ class ExpenseTrackerScreenTest {
         start { store.addSource("Bank") }
         open("Add transaction")
         press("12.99")
-        screen.onNodeWithText("More").performClick()
-        choose("Kind", "Subscription")
+        chip("Subscription")
         screen.onNodeWithText("Every month").performScrollTo().assertIsDisplayed()
         save()
         waitFor("Net worth")
@@ -422,7 +458,7 @@ class ExpenseTrackerScreenTest {
         waitFor("$75.00 left")
         open("Add budget")
         type("Name", "Month")
-        type("Spending limit", "50")
+        amount("Spending limit", "50")
         screen.onNodeWithText("Own dates").performScrollTo().performClick()
         save()
         waitFor("Choose when the budget ends")
@@ -446,12 +482,13 @@ class ExpenseTrackerScreenTest {
         open("Life")
         waitFor("Spending")
         fun find(what: SemanticsMatcher) = screen.onNode(hasScrollToNodeAction()).performScrollToNode(what)
-        find(hasText("Taxi") and isSelectable())
+        // Further than needed, so the row isn't under the tabs.
+        find(hasText("Compare periods"))
         screen.onNode(hasText("Taxi") and isSelectable()).performClick()
         find(hasText("Spending · Taxi"))
         find(hasText("Today") and hasText("−$9.00"))
         // Another period, chosen in the chart that compares them.
-        find(hasContentDescription("Dec 1 – 31, 2026: $42.00"))
+        find(hasText("Transactions"))
         screen.onNodeWithContentDescription("Dec 1 – 31, 2026: $42.00").performClick()
         find(hasText("$58.00 left"))
         screen.onNodeWithText("Ended Dec 31, 2026").assertExists()
@@ -468,13 +505,16 @@ class ExpenseTrackerScreenTest {
         open("Bank")
         waitFor("Balance · 0 transactions")
         screen.onNodeWithText("Correct balance").performClick()
-        screen.onNode(hasSetTextAction()).performTextReplacement("80.50")
+        waitFor("What is in it right now?", substring = true)
+        press("80.50")
         save()
         waitFor("Balance · 1 transaction")
         assertEquals(8_050, book.ledger.balance(1))
 
         screen.onNodeWithText("Transfer").performClick()
         press("30")
+        screen.onNodeWithText("Expense").assertDoesNotExist()
+        screen.onNodeWithText("Add transaction").assertDoesNotExist()
         // The first one is where the money comes from.
         screen.onAllNodes(hasText("Cash") and isSelectable()).onLast().performScrollTo().performClick()
         save()
@@ -596,7 +636,7 @@ class ExpenseTrackerScreenTest {
         screen.onAllNodesWithText("Add").onLast().performClick()
         waitFor("Add budget")
         type("Name", "Life")
-        type("Spending limit", "10")
+        amount("Spending limit", "10")
         save()
         waitFor("$0.00 of $10.00")
         screen.onAllNodesWithText("Add").onFirst().performClick()
@@ -689,7 +729,7 @@ class ExpenseTrackerScreenTest {
 
         screen.onNodeWithText("Edit").performScrollTo().performClick()
         waitFor("Add transaction")
-        choose("Source", "Cash")
+        chip("Cash")
         save()
         waitFor("$15.50")
         screen.onNodeWithContentDescription("Assistant").performClick()
@@ -819,7 +859,7 @@ class ExpenseTrackerScreenTest {
         waitFor("Which date is right?")
         screen.onNodeWithText("Next").performScrollTo().assertIsNotEnabled()
         choose("Which date is right?", "03/04/2026 → Apr 3, 2026")
-        type("Life, limit each month", "300")
+        amount("Life, limit each month", "300")
         screen.onNodeWithText("Next").performScrollTo().performClick()
         waitFor("1 line is left out")
         // Going back keeps the answers.

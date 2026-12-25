@@ -1,8 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
-import androidx.compose.foundation.text.input.TextFieldState
 import dev.djabari.growingexpensetracker.data.Settings
-import dev.djabari.growingexpensetracker.ui.form.AmountGrouping
 import java.time.LocalDate
 import java.util.Currency
 import java.util.Locale
@@ -83,21 +81,13 @@ class CurrencyFormatTest {
         }
     }
 
-    private fun Money.whileTyping(typed: String): String {
-        val field = TextFieldState(typed)
-        field.edit { with(AmountGrouping(this@whileTyping)) { transformOutput() } }
-        return field.text.toString().plain()
-    }
-
     @Test
-    fun `separators appear while typing`() {
-        val dollars = Money.of(Settings("USD", 2), english)
-        assertEquals("4,000,000", dollars.whileTyping("4000000"))
-        assertEquals("-1,000.5", dollars.whileTyping("-1000,5"))
-        assertEquals("1,000.", dollars.whileTyping("1000."))
-        assertEquals("007", dollars.whileTyping("007"))
-        assertEquals("1.000,25", Money.of(Settings("IDR", 2), indonesian).whileTyping("1000.25"))
-        // Not an amount the app would accept, so nothing pretends it is one.
-        listOf("", "-", "1,000,00", "1.000", "abc").forEach { assertEquals(it, dollars.whileTyping(it)) }
+    fun `an amount from the keypad can be below zero`() {
+        val rupiah = Money.of(Settings("IDR", 2), indonesian)
+        assertEquals(-150_050L, rupiah.typedAmount("1500.5", negative = true))
+        assertEquals(300L, rupiah.typedAmount("5−8", negative = true))
+        assertEquals(null, rupiah.typedAmount("", negative = true))
+        // What a form keeps is read back as the same amount.
+        listOf(-150_050L, 300L, 0L).forEach { assertEquals(it, rupiah.parse(rupiah.toInput(it), allowNegative = true)) }
     }
 }

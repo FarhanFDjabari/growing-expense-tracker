@@ -37,10 +37,12 @@ data class TransactionDraft(
     val person: String = "",
     val notes: String = "",
 ) : Serializable {
-    private val isBill get() = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
+    val isBill get() = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
 
     fun withDirection(new: Direction) = copy(
         direction = new,
+        // Moving money between sources is about none.
+        categoryId = categoryId.takeIf { new != Direction.TRANSFER },
         // These kinds only exist in one direction.
         kind = if (new != direction && kind in listOf(Kind.LENT, Kind.BORROWED, Kind.REPAYMENT) || !kind.fits(new)) Kind.DEFAULT else kind,
     )
@@ -62,7 +64,8 @@ data class TransactionDraft(
 
     /**
      * The lines to show, given the ones a form lists: without fields that don't apply now, and with the ones
-     * the chosen direction and kind need. Those appear right below the direction and kind.
+     * the chosen direction and kind need. Those appear where they belong: where a transfer goes to below where it comes
+     * from, and the rest below the kind.
      */
     fun visible(listed: List<FormItem>, book: Book): List<FormItem> {
         val needed = buildList {
@@ -80,13 +83,16 @@ data class TransactionDraft(
                 in dependent -> (it as FormItem.Input).field in needed
                 // Most budgets count by category, and then there is nothing to choose.
                 Field.BUDGET -> direction == Direction.EXPENSE && kind != Kind.CORRECTION && book.chosenBudgets.isNotEmpty()
-                Field.CATEGORY -> kind != Kind.CORRECTION
+                Field.CATEGORY -> kind != Kind.CORRECTION && (direction != Direction.TRANSFER || categoryId != null)
                 else -> true
             }
         }
-        val choice = shown.indexOfLast { it is FormItem.Input && (it.field == Field.DIRECTION || it.field == Field.KIND) }
-        val position = if (choice >= 0) choice + 1 else shown.size
-        return shown.take(position) + (needed - fields.toSet()).map { FormItem.Input(it) } + shown.drop(position)
+        fun List<FormItem>.with(added: List<Field>, vararg below: Field): List<FormItem> {
+            val at = below.firstNotNullOfOrNull { field -> indexOfFirst { (it as? FormItem.Input)?.field == field }.takeIf { it >= 0 } }?.plus(1) ?: size
+            return take(at) + added.map { FormItem.Input(it) } + drop(at)
+        }
+        val (destination, others) = (needed - fields.toSet()).partition { it == Field.DESTINATION }
+        return shown.with(others, Field.KIND, Field.DIRECTION).with(destination, Field.SOURCE)
     }
 
     fun build(book: Book, money: Money): Built<Pair<Transaction, Details>> {

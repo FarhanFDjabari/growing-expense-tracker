@@ -131,7 +131,7 @@ These don't appear in the spec, so the AI can't get them wrong:
 
 - Shows the chat and the save button on forms.
 - Shows a floating button that adds a transaction, on every screen that isn't a form. It hides while an `action_button` that opens a simple transaction form is in view.
-- Shows a simple transaction form as a quick entry with its own keypad. Simple means: no `kind` other than `default`, and only the fields amount, direction, category, source, destination, budget, date and notes. The fields and labels are the ones the form lists.
+- Shows every transaction form with the app's own keypad, and the fields and labels the form lists. If it leaves some out, and its `kind` isn't fixed, a button shows the rest. A fixed `direction` stays fixed: a form titled Add expense can't save an income.
 - Tapping something that is made of transactions shows them: a source, a category, a budget, a category in a chart, or a total of income or spending. That screen has the same amount at the top and a button to edit the source, category or budget. These screens are the same in every interface:
   - A budget shows how it is doing, its spending day by day against the limit and the period before, its categories, and its other periods. Choosing a category narrows the chart and the list to it.
   - A source shows its balance over the last 6 months, and buttons to transfer from it and to correct its balance.

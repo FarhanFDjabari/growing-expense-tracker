@@ -80,6 +80,9 @@ class Money(
         return zeros + NumberFormat.getIntegerInstance(locale).format(BigDecimal(digits.drop(zeros.length)))
     }
 
+    /** The amount typed on the app's keypad, or null if there is none yet. */
+    fun typedAmount(typed: String, negative: Boolean = false): Long? = Calculator.result(typed, decimals)?.let { if (negative) -it else it }
+
     /** The amount typed on the app's keypad as the text [parse] reads, or empty if there is none yet. */
     fun calculated(typed: String): String = Calculator.result(typed, decimals)?.let(::toInput).orEmpty()
 

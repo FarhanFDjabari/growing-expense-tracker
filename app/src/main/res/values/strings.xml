@@ -65,7 +65,6 @@
     <string name="stop_repeating">Stop repeating</string>
     <string name="not_newest">To change or stop the repeats, open the newest transaction of this series.</string>
     <string name="uncategorized">Uncategorized</string>
-    <string name="unassigned">Unassigned</string>
     <string name="add_transaction">Add transaction</string>
     <string name="edit_transaction">Edit transaction</string>
     <string name="amount">Amount</string>
@@ -125,7 +124,6 @@
     <string name="balance_chart_summary">From %1$s on %2$s to %3$s on %4$s</string>
     <string name="correct_balance">Correct balance</string>
     <string name="correct_balance_text">What is in it right now? The difference is recorded as a balance correction, which is neither income nor spending.</string>
-    <string name="balance_now">Balance now</string>
     <string name="merge_source">Merge into another source</string>
     <string name="merge_text">Everything recorded for %1$s moves to %2$s, together with its starting balance. %1$s is then deleted. This can\'t be undone.</string>
     <string name="merge_transfers">Transfers between the two disappear, because no money moves anymore.</string>
@@ -325,7 +323,12 @@
     <string name="left_no_due_date">no readable due date</string>
     <string name="left_wrong_direction">its kind can\'t go in this direction, such as lent money as income</string>
     <string name="left_no_destination">a transfer without a second account</string>
-    <string name="more">More</string>
+    <string name="from">From</string>
+    <string name="show_all_fields">Show all fields</string>
+    <string name="change_amount">Change the amount</string>
+    <string name="done">Done</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="key_sign">Above or below zero</string>
     <string name="payments_title">Payments from notifications</string>
     <string name="payments_row">Reads the notifications of the apps you choose, and fills in their payments for you to check.</string>
     <string name="payments_allow">Android has to allow it first</string>

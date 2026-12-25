@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -25,7 +23,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecureTextField
 import androidx.compose.material3.SegmentedButton
@@ -43,10 +40,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,7 +54,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.SaveResult
-import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.formatted
 import java.time.Instant
@@ -114,36 +108,6 @@ private fun inputColors() = TextFieldDefaults.colors(
     errorContainerColor = palette.panel,
     unfocusedIndicatorColor = Color.Transparent,
 )
-
-/**
- * An amount, with its symbol and separators. [large] for the one thing a form is about. [text] is only read once,
- * because afterwards the field holds what is typed.
- */
-@Composable
-internal fun AmountInput(label: String, money: Money, text: String, onChange: (String) -> Unit, error: String?, large: Boolean = false) {
-    val state = rememberTextFieldState(text)
-    val changed by rememberUpdatedState(onChange)
-    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { changed(it) } }
-    TextField(
-        state = state,
-        modifier = Modifier.fillMaxWidth(),
-        textStyle = if (large) MaterialTheme.typography.displaySmall else LocalTextStyle.current,
-        label = { Text(label) },
-        prefix = {
-            Text(
-                "${money.symbol} ", color = palette.mutedInk,
-                style = if (large) MaterialTheme.typography.headlineMedium else LocalTextStyle.current,
-            )
-        },
-        isError = error != null,
-        supportingText = error?.let { { Text(it) } },
-        outputTransformation = remember(money) { AmountGrouping(money) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        lineLimits = TextFieldLineLimits.SingleLine,
-        shape = if (large) MaterialTheme.shapes.large else MaterialTheme.shapes.medium,
-        colors = if (large) inputColors().copy(focusedIndicatorColor = Color.Transparent) else inputColors(),
-    )
-}
 
 /** Two or three options that are all worth seeing at once. */
 @Composable
