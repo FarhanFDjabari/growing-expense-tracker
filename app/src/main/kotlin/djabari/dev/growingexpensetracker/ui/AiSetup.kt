@@ -249,7 +249,7 @@ private fun KeyForm(vault: KeyVault, service: AiService, onService: (AiService) 
     var address by rememberSaveable(service) { mutableStateOf("") }
     val key = input.text.trim().toString()
     val setup = AiSetup(
-        service, if (service == AiService.GEMINI) "" else model.trim(), if (service == AiService.OTHER) address.trim() else "",
+        service, if (service == AiService.GEMINI) "" else model.trim(), if (service == AiService.OTHER) AiSetup.chatAddress(address) else "",
     )
     val goodKey = AiSetup.looksLikeKey(key)
     val goodModel = service == AiService.GEMINI || AiSetup.looksLikeModel(setup.model)

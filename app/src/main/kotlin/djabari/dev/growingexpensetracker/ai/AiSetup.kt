@@ -14,6 +14,14 @@ data class AiSetup(
     val address: String = "",
 ) {
     companion object {
+        private const val CHAT = "/chat/completions"
+
+        /** Most gateways give a base URL such as https://api.example.com/v1. The chat is always below it. */
+        fun chatAddress(typed: String): String {
+            val address = typed.trim().trimEnd('/')
+            return if (address.isEmpty() || address.endsWith(CHAT)) address else address + CHAT
+        }
+
         /** A key is sent in a header, which can't hold spaces or special characters. */
         fun looksLikeKey(text: String): Boolean = text.length >= 20 && text.all { it in '!'..'~' }
 

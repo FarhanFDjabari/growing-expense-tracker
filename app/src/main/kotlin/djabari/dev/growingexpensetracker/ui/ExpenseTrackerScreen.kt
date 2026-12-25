@@ -28,8 +28,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,7 +73,6 @@ import djabari.dev.growingexpensetracker.spec.ReadyLayout
 import djabari.dev.growingexpensetracker.spec.SavedInterface
 import djabari.dev.growingexpensetracker.spec.ScreenSpec
 import djabari.dev.growingexpensetracker.spec.TabIcon
-import djabari.dev.growingexpensetracker.spec.TabSpec
 import djabari.dev.growingexpensetracker.spec.validate
 import djabari.dev.growingexpensetracker.transfer.AutoBackup
 import djabari.dev.growingexpensetracker.transfer.Backup
@@ -413,10 +410,13 @@ private fun PersonalInterface(
                     enter = expandVertically(Motion.screen()) + fadeIn(Motion.screen()),
                     exit = shrinkVertically(Motion.screen()) + fadeOut(Motion.screen()),
                 ) {
-                    Tabs(spec, stops.first().place) { tab ->
+                    TabBar(
+                        spec.tabs.map { Tab(spec.screen(it.screen)!!.title, it.icon.drawable()) },
+                        selected = spec.tabs.indexOfFirst { Place.Screen(it.screen) == stops.first().place }.coerceAtLeast(0),
+                    ) { index ->
                         deleting = false
                         (1..stops.lastIndex).forEach { state.removeState(key(it)) }
-                        remembered = arrayListOf(Stop(Place.Screen(tab.screen)))
+                        remembered = arrayListOf(Stop(Place.Screen(spec.tabs[index].screen)))
                     }
                 }
             },
@@ -493,20 +493,6 @@ private fun Notice(text: String, tint: Tint, onOpen: () -> Unit) {
             text, Modifier.weight(1f), color = tint.content, style = MaterialTheme.typography.bodyMedium,
         )
         TextButton(onOpen) { Text(stringResource(R.string.check), color = tint.content) }
-    }
-}
-
-@Composable
-private fun Tabs(spec: InterfaceSpec, selected: Place, onSelect: (TabSpec) -> Unit) {
-    NavigationBar(containerColor = palette.panel) {
-        spec.tabs.forEach { tab ->
-            NavigationBarItem(
-                selected = selected == Place.Screen(tab.screen),
-                onClick = { onSelect(tab) },
-                icon = { Icon(painterResource(tab.icon.drawable()), contentDescription = null) },
-                label = { Text(spec.screen(tab.screen)!!.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            )
-        }
     }
 }
 

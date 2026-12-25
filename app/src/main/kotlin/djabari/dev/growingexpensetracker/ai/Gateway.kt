@@ -57,7 +57,7 @@ class Gateway(private val setup: AiSetup, private val onTokenUse: (TokenUse) -> 
         putJsonArray("messages") {
             addJsonObject {
                 put("role", "system")
-                put("content", if (form.schema) request.instructions else request.instructions + "\n\n" + schemaAsText(request))
+                put("content", if (form.schema && setup.service == AiService.OPENROUTER) request.instructions else request.instructions + "\n\n" + schemaAsText(request))
             }
             addJsonObject {
                 put("role", "user")
@@ -86,6 +86,10 @@ class Gateway(private val setup: AiSetup, private val onTokenUse: (TokenUse) -> 
         }
     }
 
+    /**
+     * Only OpenRouter promises to refuse a schema it can't use. Another gateway may ignore it silently, so there the
+     * instructions always hold it too.
+     */
     private fun schemaAsText(request: AiRequest) =
         "# Format of the answer\nAnswer with one JSON object and nothing else. It must fit this JSON Schema:\n${request.responseSchema}"
 
@@ -96,7 +100,7 @@ class Gateway(private val setup: AiSetup, private val onTokenUse: (TokenUse) -> 
         val error = json?.get("error") as? JsonObject ?: choice?.get("error") as? JsonObject
         if (error != null || !answer.isSuccess) {
             val code = (error?.get("code") as? JsonPrimitive)?.intOrNull ?: answer.status
-            return AiResult.Failure(failure(code, error?.get("metadata") as? JsonObject))
+            return AiResult.Failure(failure(code, error?.get("metadata") as? JsonObject, error?.text("message").orEmpty()))
         }
         if (json == null) return AiResult.Failure(AiFailure.UNAVAILABLE)
         (json["usage"] as? JsonObject)?.let { usage ->
@@ -114,7 +118,7 @@ class Gateway(private val setup: AiSetup, private val onTokenUse: (TokenUse) -> 
         return AiResult.Success((choice?.get("message") as? JsonObject)?.text("content").orEmpty().withoutFence())
     }
 
-    private fun failure(code: Int, details: JsonObject?): AiFailure = when (code) {
+    private fun failure(code: Int, details: JsonObject?, message: String): AiFailure = when (code) {
         401 -> AiFailure.INVALID_KEY
         // Not the balance, but too many requests at the same time.
         402 -> if (details?.text("limit_source") == "openrouter_in_flight_budget") AiFailure.RATE_LIMITED else AiFailure.NO_CREDIT
@@ -125,7 +129,8 @@ class Gateway(private val setup: AiSetup, private val onTokenUse: (TokenUse) -> 
             else -> AiFailure.NO_ACCESS
         }
         408, 503 -> AiFailure.UNAVAILABLE
-        429 -> AiFailure.RATE_LIMITED
+        // Orvix has a monthly limit per key. Waiting a moment doesn't help there.
+        429 -> if ("spend limit" in message) AiFailure.NO_CREDIT else AiFailure.RATE_LIMITED
         in 300..499 -> AiFailure.REJECTED
         else -> AiFailure.UNAVAILABLE
     }

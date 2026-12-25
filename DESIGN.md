@@ -13,7 +13,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 1. **Amounts come first.** The amount is the largest or strongest text in every component. It gets smaller when it doesn't fit, and is never cut off.
 2. **Red means a problem.** Overdue, over the limit, below zero, or an error. Ordinary spending is ink-colored, because spending money isn't a mistake.
 3. **Green means income.** Nothing else.
-4. **Marigold is rare.** The line on the net worth panel, the selected tab, filter or choice. If everything is marigold, nothing is.
+4. **Marigold is rare.** The line on the net worth panel, the selected filter or choice. If everything is marigold, nothing is.
 5. **One dark panel.** Only net worth uses it, so a screen has one clear starting point. The widget has the same look, because on a home screen it is the app's only panel.
 6. **Color never speaks alone.** A state also has words ("Overdue since", "over", "Unpaid"), and an item's color comes with its first letter.
 7. **An item keeps its color.** A category, source or person gets a tint from its ID, so Food looks the same in every list and chart.
@@ -31,7 +31,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 | `primary` | `#0E5257` | `#8CD3D0` | Main button, links, bars |
 | `hero` | `#0C3B40` | `#12464B` | The net worth panel |
 | `accent` | `#FFB938` | `#FFB938` | Net worth line and its link |
-| `selected` | `#FFE2A6` | `#5A4000` | Selected tab, filter, choice |
+| `selected` | `#FFE2A6` | `#5A4000` | Selected filter, choice |
 | `income`, `warning`, `danger` | green, amber, red | same, adjusted | States |
 | `tints` | 6 soft pairs | 6 deep pairs | Items the user named |
 
@@ -109,6 +109,10 @@ What is left of one budget, as large as it fits. It has three layouts, chosen by
 | 200 dp high and more | All of it, with the percentage and a wide add button |
 
 The bar is drawn as a picture, because no widget view can show today on it. Android 12 and newer show the real layout in the widget list, with example texts. Older versions show a picture of it, which `WidgetPreviewTest` draws from the same layout. Draw it again after changing the layout.
+
+## Tabs
+
+Inspired by the Claude app. The tabs are part of the screen, not a bar with its own color: solid icons without names, and one quiet pill that slides to the chosen tab. The finger can also slide along them. The name is the title at the top of the screen, and appears when a tab is held. A screen reader always gets it. If the AI gives two tabs the same icon, the names are shown, because the icons alone would say nothing.
 
 ## Building blocks
 

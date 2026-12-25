@@ -32,7 +32,7 @@ data class Palette(
     val mutedOnHero: Color,
     /** Marigold. Only small, for what should catch the eye. */
     val accent: Color,
-    /** The selected tab, filter or choice. */
+    /** The selected filter or choice. */
     val selected: Tint,
     val income: Tint,
     /** Close to a limit. */

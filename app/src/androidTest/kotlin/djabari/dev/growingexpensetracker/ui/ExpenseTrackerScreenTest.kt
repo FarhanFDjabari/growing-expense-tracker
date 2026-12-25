@@ -7,15 +7,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -241,7 +245,7 @@ class ExpenseTrackerScreenTest {
         }
         // Home has a button of its own in view, so the app's add button waits.
         screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
-        screen.onNode(hasText("History") and isSelectable()).performClick()
+        screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
         screen.onNodeWithContentDescription("Add transaction").performClick()
         press("12.50+3×2")
         screen.onNodeWithText("= $18.50").assertIsDisplayed()
@@ -252,6 +256,28 @@ class ExpenseTrackerScreenTest {
         assertEquals("Cash", book.sourceNames[added.sourceId])
         assertEquals("Life", book.budgetPostNames[added.budgetPostId])
         assertEquals(1850, added.amount)
+    }
+
+    @Test
+    fun tabsCanBeTappedHeldAndSlidAlong() {
+        start()
+        fun tab(name: String) = screen.onNode(hasContentDescription(name) and isSelectable())
+        tab("Home").assertIsSelected()
+        // From the first to the last one, without lifting the finger.
+        tab("Home").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(width / 4f, 0f)) }
+            up()
+        }
+        tab("Set up").assertIsSelected()
+        screen.onNodeWithText("Categories").assertExists()
+        // The name only shows while a tab is held.
+        screen.onNodeWithText("Charts").assertDoesNotExist()
+        tab("Charts").performTouchInput { longClick() }
+        screen.onNodeWithText("Charts").assertExists()
+        tab("Charts").performClick()
+        waitFor("Net worth over time")
+        tab("Charts").assertIsSelected()
     }
 
     @Test
@@ -287,7 +313,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Every month").performScrollTo().assertIsDisplayed()
         save()
         waitFor("Net worth")
-        screen.onNode(hasText("Bills") and isSelectable()).performClick()
+        screen.onNode(hasContentDescription("Bills") and isSelectable()).performClick()
         waitFor("Due Jan 3, 2027 · Every month")
         screen.onNodeWithText("Mark paid").performClick()
         waitFor("Due Feb 3, 2027 · Every month")
@@ -300,7 +326,7 @@ class ExpenseTrackerScreenTest {
             val food = store.addCategory("Food").id()
             repeat(2) { store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, today, categoryId = food)) }
         }
-        screen.onNode(hasText("Set up") and isSelectable()).performClick()
+        screen.onNode(hasContentDescription("Set up") and isSelectable()).performClick()
         open("Food")
         screen.onNodeWithContentDescription("Delete").performClick()
         screen.onNodeWithText("2 transactions will become Uncategorized", substring = true).assertIsDisplayed()
@@ -320,7 +346,7 @@ class ExpenseTrackerScreenTest {
             )
             store.addDueRepeats(today)
         }
-        screen.onNode(hasText("History") and isSelectable()).performClick()
+        screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
         screen.onAllNodesWithText("+$9.00").onFirst().performClick()
         waitFor("Edit transaction")
         screen.onNodeWithContentDescription("Delete").performClick()
@@ -537,13 +563,13 @@ class ExpenseTrackerScreenTest {
         // Another gateway needs its own address, and never gets the old key.
         screen.onNodeWithText("Replace key").performScrollTo().performClick()
         choose("AI service", "Another gateway")
-        type("Address", "http://example.com/v1/chat/completions")
+        type("Base URL", "http://example.com/v1")
         type("Model", "small")
         type("API key", "example-key-0123456789")
         screen.onNodeWithText("Connect").performScrollTo().performClick()
-        screen.onNodeWithText("Enter the full address", substring = true).assertExists()
+        screen.onNodeWithText("Enter the base URL", substring = true).assertExists()
         assertEquals(AiService.OPENROUTER, vault.setup.value.service)
-        screen.onNode(hasSetTextAction() and hasText("Address")).performScrollTo().performTextReplacement("https://example.com/v1/chat/completions")
+        screen.onNode(hasSetTextAction() and hasText("Base URL")).performScrollTo().performTextReplacement("https://example.com/v1")
         screen.onNodeWithText("Connect").performScrollTo().performClick()
         waitFor("Connected to Another gateway")
         assertEquals(AiSetup(AiService.OTHER, "small", "https://example.com/v1/chat/completions"), vault.setup.value)
@@ -648,7 +674,7 @@ class ExpenseTrackerScreenTest {
         screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
         waitFor("$12.50")
         assertEquals(setOf(4L), book.sourceNames.keys)
-        screen.onNode(hasText("Mine") and isSelectable()).assertIsDisplayed()
+        screen.onNode(hasContentDescription("Mine") and isSelectable()).assertIsDisplayed()
     }
 }
 

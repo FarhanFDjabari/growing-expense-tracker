@@ -113,6 +113,8 @@ class GatewayTest {
         val setup = AiSetup(AiService.OTHER, "small", address)
         assertEquals(AiResult.Success("{}"), ask(answer("{}"), setup = setup))
         assertEquals(setOf("model", "messages", "response_format"), bodies.single().keys)
+        // It may ignore response_format without saying so.
+        assertContains(bodies.single().getValue("messages").toString(), "It must fit this JSON Schema")
     }
 
     @Test
@@ -127,6 +129,9 @@ class GatewayTest {
             error(403, """{"limit_source":"openrouter_key_limit"}""") to AiFailure.NO_CREDIT,
             error(408) to AiFailure.UNAVAILABLE,
             error(429) to AiFailure.RATE_LIMITED,
+            (429 to """{"error":{"message":"monthly spend limit of $50.00 reached ($50.12 used this month)","type":"rate_limit_error"}}""") to
+                AiFailure.NO_CREDIT,
+            (429 to """{"error":{"message":"rate limit of 60 requests per minute exceeded","type":"rate_limit_error"}}""") to AiFailure.RATE_LIMITED,
             error(502) to AiFailure.UNAVAILABLE,
             error(503) to AiFailure.UNAVAILABLE,
             (500 to "<html>") to AiFailure.UNAVAILABLE,
@@ -138,6 +143,13 @@ class GatewayTest {
             (200 to """{"choices":[{"finish_reason":"error","error":{"code":502,"message":"Gone"},"message":{"content":"{"}}]}""") to AiFailure.UNAVAILABLE,
             answer("", finish = "content_filter") to AiFailure.BLOCKED,
         ).forEach { (response, reason) -> assertEquals(AiResult.Failure(reason), ask(response), "$response") }
+    }
+
+    @Test
+    fun `a base URL is enough`() {
+        val full = "https://api.example.com/v1/chat/completions"
+        listOf("https://api.example.com/v1", " https://api.example.com/v1/ ", full, "$full/").forEach { assertEquals(full, AiSetup.chatAddress(it), it) }
+        assertEquals("", AiSetup.chatAddress(" "))
     }
 
     @Test

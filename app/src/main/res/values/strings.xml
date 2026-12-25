@@ -158,9 +158,9 @@
     <string name="service_openrouter_text">One key for hundreds of models, many of them much cheaper. Paid with credit.</string>
     <string name="service_other">Another gateway</string>
     <string name="service_other_text">Any service that offers the “chat completions” format of OpenAI.</string>
-    <string name="address">Address</string>
-    <string name="address_hint">https://example.com/v1/chat/completions</string>
-    <string name="address_error">Enter the full address. It has to start with https://</string>
+    <string name="address">Base URL</string>
+    <string name="address_hint">For example https://api.example.com/v1</string>
+    <string name="address_error">Enter the base URL of the service. It has to start with https://</string>
     <string name="model">Model</string>
     <string name="model_error">Enter the ID of a model, without spaces</string>
     <string name="model_now">Model: %1$s</string>

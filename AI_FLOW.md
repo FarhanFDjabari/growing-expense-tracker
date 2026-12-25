@@ -168,6 +168,8 @@ The user's message is kept, so they never have to type it again. The current int
 
 One key gives access to the models of many companies, often much cheaper. `Gateway` speaks the "chat completions" format, which OpenRouter and most other gateways share. The user chooses the service, the model and, for another gateway, its address.
 
+- **Another gateway** only needs its base URL, such as `https://api.example.com/v1`. The app adds `/chat/completions`.
+- **Orvix** works as another gateway: base URL `https://api.orvix.id/v1`, a key with the scope `ai:invoke`, and a model such as `orvix/gpt-4.1` or `orvix/deepseek-v4.1-flash`. Checked against its [documentation](https://docs.orvix.id/chat-completions) on 2026-12-25, not with a real request. It doesn't mention `response_format`, so the instructions sent to any other gateway hold the schema too.
 - **The key and the address belong together.** They are entered and saved in one step, and only `https` is accepted. Redirects are not followed. So a key can't reach another server.
 - **Models accept different things.** The first request asks for the strictest form: a strict schema and no thinking. If the service refuses it, the app asks for less, down to a schema that is only part of the instructions. It remembers what worked until the app restarts. The app checks every answer either way.
 - **Messages must not be stored.** Every request to OpenRouter has `data_collection: deny`, so it only goes to companies that don't. If nobody offers the model that way, the chat says so. For another gateway, the app can't know, and the key screen says that.
