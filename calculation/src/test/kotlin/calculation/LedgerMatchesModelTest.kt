@@ -49,6 +49,14 @@ class LedgerMatchesModelTest {
             val valid = Model.Valid(MLedger(sources.toModelSources(), categories.toModelIds(), budgets.toModelBudgets(), txs.toModelTxs()))
             val loaded = Ledger.load(sources, categories, budgets, txs)
             assertEquals(valid, loaded is Change.Accepted, "seed $seed: $loaded $sources $categories $budgets $txs")
+            // Loading takes a shorter way than adding one by one, and must end the same, with the same reason.
+            var added: Change = Change.Accepted(Ledger.EMPTY)
+            fun step(next: (Ledger) -> Change) = (added as? Change.Accepted)?.let { added = next(it.ledger) }
+            sources.forEach { step { l -> l.addSource(it) } }
+            categories.forEach { step { l -> l.addCategory(it) } }
+            budgets.forEach { step { l -> l.addBudget(it) } }
+            txs.sortedBy { it.loanId != null }.forEach { step { l -> l.add(it) } }
+            assertEquals((added as? Change.Refused)?.reason, (loaded as? Change.Refused)?.reason, "seed $seed")
             if (txs.isNotEmpty()) outcomes[if (valid) 1 else 0]++
         }
         println("Loaded ledgers with transactions: ${outcomes[1]} valid, ${outcomes[0]} invalid")
@@ -59,6 +67,7 @@ class LedgerMatchesModelTest {
         val firstDay = LocalDate.of(2023, 12, 1)
         for (offset in 0L..100L) for (cycle in BudgetCycle.entries) for (length in listOf(null, 0L, 45L, 800L)) {
             val start = firstDay.plusDays(offset)
+            if (cycle == BudgetCycle.ONCE && length == null) continue // Never accepted.
             val post = BudgetPost(1, 1, start, length?.let(start::plusDays), cycle)
             val model = post.toModel()
             var date = start.minusDays(2)
@@ -120,7 +129,11 @@ class LedgerMatchesModelTest {
     private fun compareNumbers(app: Ledger, model: MLedger, r: Random, where: String) {
         val txs = model.dtor_txs()
         val day = r.date()
-        for (s in app.sources) assertEquals(Model.Balance(txs, s.toModel()), app.balance(s.id).big, "$where: balance ${s.id}")
+        val untilDay = Model.UpTo(txs, day.plusDays(1).toModel())
+        for (s in app.sources) {
+            assertEquals(Model.Balance(txs, s.toModel()), app.balance(s.id).big, "$where: balance ${s.id}")
+            assertEquals(Model.Balance(untilDay, s.toModel()), app.balanceOn(s.id, day).big, "$where: balance ${s.id} on $day")
+        }
         assertEquals(Model.NetWorth(model), app.netWorth().big, "$where: net worth")
         assertEquals(Model.NetWorthAt(model, day.plusDays(1).toModel()), app.netWorthOn(day).big, "$where: net worth on $day")
         for (t in app.transactions) {
@@ -136,20 +149,15 @@ class LedgerMatchesModelTest {
             for (direction in listOf(Direction.INCOME, Direction.EXPENSE)) {
                 val groups = app.totalByCategory(direction, within, loans)
                 for (key in app.categories + null) assertEquals(
-                    Model.GroupTotal(modelTxs, LedgerModel.Grouping.create_ByCategory(), key.toModel(), direction.toModel(), loans),
+                    Model.GroupTotal(modelTxs, key.toModel(), direction.toModel(), loans),
                     (groups[key] ?: 0L).big, "$where: category $key $within",
                 )
             }
-            val posts = app.spendingByBudget(within, loans)
-            for (key in app.budgets.map { it.id } + null) assertEquals(
-                Model.GroupTotal(modelTxs, LedgerModel.Grouping.create_ByPost(), key.toModel(), Direction.EXPENSE.toModel(), loans),
-                (posts[key] ?: 0L).big, "$where: budget $key $within",
-            )
         }
         for (post in app.budgets) {
             val period = post.periodOn(day) ?: continue
             for (loans in listOf(false, true)) assertEquals(
-                Model.BudgetSpent(txs, post.id.big, period.start.toModel(), period.endExclusive.toModel(), loans),
+                Model.BudgetSpent(txs, post.toModel(), period.start.toModel(), period.endExclusive.toModel(), loans),
                 app.budgetSpent(post.id, period, loans).big, "$where: budget ${post.id} in $period",
             )
         }
@@ -168,9 +176,10 @@ class LedgerMatchesModelTest {
             id = nextLong(1, 4),
             limit = nextLong(if (nextInt(6) == 0) -1 else 1, 100),
             start = start,
-            end = if (nextInt(3) == 0) start.plusDays(nextLong(-10, 100)) else null,
+            end = if (nextInt(2) == 0) start.plusDays(nextLong(-10, 100)) else null,
             cycle = BudgetCycle.entries.random(this),
-            rule = when (nextInt(4)) {
+            rule = when (nextInt(6)) {
+                2, 3 -> CategoryRule.Chosen
                 0 -> CategoryRule.Only(ids)
                 1 -> CategoryRule.Except(ids)
                 else -> CategoryRule.Every
@@ -186,13 +195,14 @@ class LedgerMatchesModelTest {
             Kind.LENT -> Direction.EXPENSE
             Kind.BORROWED -> Direction.INCOME
             Kind.REPAYMENT -> if (loan?.kind == Kind.LENT) Direction.INCOME else Direction.EXPENSE
+            Kind.CORRECTION -> if (nextBoolean()) Direction.INCOME else Direction.EXPENSE
             else -> Direction.entries.random(this)
         }
         // Mostly things that exist in the ledger, otherwise any small id.
         fun pick(ids: List<Long>, until: Long) = ids.randomOrNull(this)?.takeIf { nextInt(10) > 0 } ?: nextLong(1, until)
         val sources = ledger.sources.map { it.id }
         val category = if (nextInt(4) == 0) null else pick(ledger.categories, 5)
-        val fittingPosts = ledger.budgets.filter { it.rule.accepts(category) }.map { it.id }
+        val fittingPosts = ledger.budgets.filter { it.rule == CategoryRule.Chosen }.map { it.id }
         val sensible = Transaction(
             id = nextLong(1, 26),
             amount = nextLong(1, if (kind == Kind.REPAYMENT) 40 else 100),
@@ -204,7 +214,7 @@ class LedgerMatchesModelTest {
             dueDate = if (kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION) date() else null,
             toSourceId = if (direction == Direction.TRANSFER) pick(sources, 5) else null,
             loanId = if (kind == Kind.REPAYMENT) loan?.id ?: nextLong(1, 16) else null,
-            budgetPostId = if (direction == Direction.EXPENSE && nextBoolean()) pick(fittingPosts, 4) else null,
+            budgetPostId = if (direction == Direction.EXPENSE && kind != Kind.CORRECTION && nextBoolean()) pick(fittingPosts, 4) else null,
             paid = (kind != Kind.UPCOMING && kind != Kind.SUBSCRIPTION) || nextBoolean(),
         )
         return if (nextInt(5) == 0) mutate(sensible) else sensible
@@ -248,12 +258,19 @@ class LedgerMatchesModelTest {
 
     private fun CategoryRule.toModel() = when (this) {
         CategoryRule.Every -> LedgerModel.Rule.create_Every()
+        CategoryRule.Chosen -> LedgerModel.Rule.create_Chosen()
         is CategoryRule.Only -> LedgerModel.Rule.create_Only(categoryIds.toList().toModelIds())
         is CategoryRule.Except -> LedgerModel.Rule.create_Except(categoryIds.toList().toModelIds())
     }
 
+    private fun BudgetCycle.toModel() = when (this) {
+        BudgetCycle.MONTHLY -> LedgerModel.Cycle.create_Monthly()
+        BudgetCycle.YEARLY -> LedgerModel.Cycle.create_Yearly()
+        BudgetCycle.ONCE -> LedgerModel.Cycle.create_Once()
+    }
+
     private fun BudgetPost.toModel() =
-        MBudget(id.big, limit.big, rule.toModel(), cycle == BudgetCycle.YEARLY, start.toModel(), end.toModelOption())
+        MBudget(id.big, limit.big, rule.toModel(), cycle.toModel(), start.toModel(), end.toModelOption())
 
     private fun LocalDate.toModel() = MDate(year.big, monthValue.big, dayOfMonth.big)
     private fun Source.toModel() = MSource(id.big, openingBalance.big)
@@ -268,6 +285,7 @@ class LedgerMatchesModelTest {
             Kind.LENT -> LedgerModel.Kind.create_Lent()
             Kind.BORROWED -> LedgerModel.Kind.create_Borrowed()
             Kind.REPAYMENT -> LedgerModel.Kind.create_Repayment()
+            Kind.CORRECTION -> LedgerModel.Kind.create_Correction()
         },
         sourceId.big, toSourceId.toModel(), loanId.toModel(), categoryId.toModel(), budgetPostId.toModel(),
         dueDate.toModelOption(), date.toModel(), paid,

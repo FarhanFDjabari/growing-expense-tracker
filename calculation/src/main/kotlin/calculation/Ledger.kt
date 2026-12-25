@@ -27,6 +27,12 @@ public class Ledger private constructor(
         return transactions.fold(source.openingBalance) { sum, t -> Math.addExact(sum, t.effectOn(sourceId)) }
     }
 
+    /** The balance at the end of [date], for a chart. */
+    public fun balanceOn(sourceId: Long, date: LocalDate): Long {
+        val source = requireNotNull(sources.find { it.id == sourceId }) { "No source $sourceId" }
+        return transactions.filter { it.date <= date }.fold(source.openingBalance) { sum, t -> Math.addExact(sum, t.effectOn(sourceId)) }
+    }
+
     /**
      * Money in all sources, plus what others still owe the user, minus what the user still owes.
      * So lending, borrowing and repaying never change it.
@@ -46,7 +52,7 @@ public class Ledger private constructor(
     public fun netWorthOn(date: LocalDate): Long {
         val opening = sources.sumExact { it.openingBalance }
         val change = transactions.filter { it.date <= date }.sumExact {
-            it.countedAs(Direction.INCOME, false) - it.countedAs(Direction.EXPENSE, false)
+            it.countedAs(Direction.INCOME, false) - it.countedAs(Direction.EXPENSE, false) + it.correction()
         }
         return Math.addExact(opening, change)
     }
@@ -55,6 +61,10 @@ public class Ledger private constructor(
     public fun total(direction: Direction, range: DateRange? = null, includeLoans: Boolean = false): Long =
         dated(range).sumExact { it.inTotal(direction, includeLoans) }
 
+    /** Whether [total] counts this transaction as income or spending. */
+    public fun counts(transaction: Transaction, includeLoans: Boolean = false): Boolean =
+        transaction.inTotal(transaction.direction, includeLoans) != 0L
+
     /** Income or spending per category. The null key is Uncategorized. Adds up to [total]. */
     public fun totalByCategory(
         direction: Direction,
@@ -62,15 +72,11 @@ public class Ledger private constructor(
         includeLoans: Boolean = false,
     ): Map<Long?, Long> = grouped(direction, range, includeLoans) { it.categoryId }
 
-    /** Spending per budget post. The null key is unassigned. Adds up to [total]. */
-    public fun spendingByBudget(range: DateRange? = null, includeLoans: Boolean = false): Map<Long?, Long> =
-        grouped(Direction.EXPENSE, range, includeLoans) { it.budgetPostId }
-
-    /** [period] normally comes from [BudgetPost.periodOn]. */
-    public fun budgetSpent(postId: Long, period: DateRange, includeLoans: Boolean = false): Long =
-        dated(period)
-            .filter { it.budgetPostId == postId }
-            .sumExact { it.countedAs(Direction.EXPENSE, includeLoans) }
+    /** Everything in [period] that the post takes, also what was recorded before the post was made. [period] normally comes from [BudgetPost.periodOn]. */
+    public fun budgetSpent(postId: Long, period: DateRange, includeLoans: Boolean = false): Long {
+        val post = budgets.find { it.id == postId } ?: return 0
+        return dated(period).filter(post::takes).sumExact { it.countedAs(Direction.EXPENSE, includeLoans) }
+    }
 
     /** What is still owed on a lent or borrowed transaction. */
     public fun outstanding(loanId: Long): Long {
@@ -132,13 +138,11 @@ public class Ledger private constructor(
         return accept(budgets = budgets + post)
     }
 
-    /** Replaces the post with the same id. Its rule must still accept every expense assigned to it. */
+    /** Replaces the post with the same id. While expenses are chosen for it, it has to go on counting chosen ones. */
     public fun updateBudget(post: BudgetPost): Change {
         if (budgets.none { it.id == post.id }) return refuse(NOT_FOUND)
         problemWith(post)?.let { return refuse(it) }
-        if (transactions.any { it.budgetPostId == post.id && !post.rule.accepts(it.categoryId) }) {
-            return refuse(CATEGORY_NOT_ACCEPTED)
-        }
+        if (post.rule != CategoryRule.Chosen && transactions.any { it.budgetPostId == post.id }) return refuse(BUDGET_NOT_CHOSEN)
         return accept(budgets = budgets.map { if (it.id == post.id) post else it })
     }
 
@@ -149,7 +153,8 @@ public class Ledger private constructor(
     }
 
     private fun problemWith(post: BudgetPost): Refusal? = when {
-        post.limit <= 0 || (post.end != null && post.end < post.start) -> INVALID_FIELDS
+        post.limit <= 0 || (post.end != null && post.end < post.start) ||
+            (post.cycle == BudgetCycle.ONCE && post.end == null) -> INVALID_FIELDS
         post.limit > MAX_AMOUNT -> AMOUNT_TOO_LARGE
         !categories.containsAll(post.rule.mentioned) -> UNKNOWN_CATEGORY
         else -> null
@@ -187,7 +192,7 @@ public class Ledger private constructor(
         if (t.categoryId != null && t.categoryId !in categories) return UNKNOWN_CATEGORY
         if (t.budgetPostId != null) {
             val post = budgets.find { it.id == t.budgetPostId } ?: return UNKNOWN_BUDGET
-            if (!post.rule.accepts(t.categoryId)) return CATEGORY_NOT_ACCEPTED
+            if (post.rule != CategoryRule.Chosen) return BUDGET_NOT_CHOSEN
         }
         if (t.loanId != null) {
             val loan = others.find { it.id == t.loanId } ?: return INVALID_LOAN_LINK
@@ -224,16 +229,23 @@ public class Ledger private constructor(
             transactions: List<Transaction>,
         ): Change {
             var ledger = EMPTY
-            // Loans go first so that their repayments can find them.
             val steps = sources.map { s -> { l: Ledger -> l.addSource(s) } } +
                 categories.map { c -> { l: Ledger -> l.addCategory(c) } } +
-                budgets.map { b -> { l: Ledger -> l.addBudget(b) } } +
-                transactions.sortedBy { it.loanId != null }.map { t -> { l: Ledger -> l.add(t) } }
+                budgets.map { b -> { l: Ledger -> l.addBudget(b) } }
             for (step in steps) {
                 when (val change = step(ledger)) {
                     is Change.Accepted -> ledger = change.ledger
                     is Change.Refused -> return change
                 }
+            }
+            // The same checks as add, but a new Ledger for each one would make a long history slow.
+            val ids = HashSet<Long>()
+            val checked = ArrayList<Transaction>(transactions.size)
+            // Loans go first so that their repayments can find them.
+            for (transaction in transactions.sortedBy { it.loanId != null }) {
+                if (!ids.add(transaction.id)) return Change.Refused(DUPLICATE_ID)
+                ledger.problemWith(transaction, others = checked)?.let { return Change.Refused(it) }
+                checked += transaction
             }
             return Change.Accepted(Ledger(sources.toList(), categories.toList(), budgets.toList(), transactions.toList()))
         }
@@ -252,6 +264,7 @@ private fun Transaction.fieldsFit(): Boolean =
             Kind.LENT -> direction == Direction.EXPENSE
             Kind.BORROWED -> direction == Direction.INCOME
             Kind.REPAYMENT -> direction != Direction.TRANSFER
+            Kind.CORRECTION -> direction != Direction.TRANSFER && budgetPostId == null
             else -> true
         }
 
@@ -274,7 +287,13 @@ private fun Transaction.inTotal(wanted: Direction, includeLoans: Boolean): Long 
     if (wanted == Direction.TRANSFER) 0 else countedAs(wanted, includeLoans)
 
 private fun Transaction.countedAs(wanted: Direction, includeLoans: Boolean): Long =
-    if (paid && direction == wanted && (includeLoans || !isLoanRelated)) amount else 0
+    if (paid && direction == wanted && kind != Kind.CORRECTION && (includeLoans || !isLoanRelated)) amount else 0
+
+private fun Transaction.correction(): Long = when {
+    !paid || kind != Kind.CORRECTION -> 0
+    direction == Direction.INCOME -> amount
+    else -> -amount
+}
 
 private inline fun <T> Iterable<T>.sumExact(value: (T) -> Long): Long =
     fold(0L) { sum, item -> Math.addExact(sum, value(item)) }

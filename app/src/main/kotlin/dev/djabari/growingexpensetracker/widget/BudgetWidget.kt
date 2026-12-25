@@ -1,0 +1,200 @@
+package dev.djabari.growingexpensetracker.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.view.View
+import android.widget.RemoteViews
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
+import calculation.Direction
+import dev.djabari.growingexpensetracker.ExpenseTrackerApp
+import dev.djabari.growingexpensetracker.MainActivity
+import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.spec.Period
+import dev.djabari.growingexpensetracker.ui.BudgetPace
+import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.budgetPace
+import dev.djabari.growingexpensetracker.ui.design.aroundNumber
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+
+enum class WidgetShape(val layout: Int) {
+    ADD(R.layout.budget_widget_add),
+    ROW(R.layout.budget_widget_row),
+    FULL(R.layout.budget_widget_full),
+}
+
+/** In dp, as the launcher reports it for the phone held upright. */
+data class WidgetSize(val width: Int, val height: Int) {
+    val shape: WidgetShape
+        get() = when {
+            width < 130 -> WidgetShape.ADD
+            height < 200 -> WidgetShape.ROW
+            else -> WidgetShape.FULL
+        }
+
+    /** A row can be as low as 60 dp, and then only the name and the amount fit. */
+    val hasRoomForBar: Boolean get() = height >= 80
+    val hasRoomForDetails: Boolean get() = shape == WidgetShape.FULL || height >= 95
+
+    companion object {
+        /** Some launchers report nothing at first. */
+        fun of(options: Bundle) = WidgetSize(
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 250,
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 110,
+        )
+    }
+}
+
+/**
+ * One budget post, or this month's spending, on the home screen, with a button to add a transaction.
+ *
+ * Android's plain widget classes are enough for this. Its library for widgets in Compose would bring several more
+ * permissions and a background job system.
+ */
+class BudgetWidget : AppWidgetProvider() {
+    /** When a widget is added, and every few hours, because a new day changes what can be spent per day. */
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val app = context.applicationContext as ExpenseTrackerApp
+        val done = goAsync()
+        app.scope.launch {
+            try {
+                app.store.addDueRepeats(LocalDate.now())
+                draw(context, app.store.book.value!!, ids)
+            } finally {
+                done.finish()
+            }
+        }
+    }
+
+    /** The user made it larger or smaller. */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
+        onUpdate(context, manager, intArrayOf(id))
+
+    override fun onDeleted(context: Context, ids: IntArray) =
+        choices(context).edit { ids.forEach { remove(it.toString()) } }
+
+    companion object {
+        const val STORE = "widgets"
+
+        /** Shows this month's spending instead of a budget post. */
+        const val MONTH = 0L
+
+        private fun choices(context: Context) = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+
+        fun choose(context: Context, widget: Int, budgetPostId: Long) =
+            choices(context).edit(commit = true) { putLong(widget.toString(), budgetPostId) }
+
+        fun drawAll(context: Context, book: Book) {
+            val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, BudgetWidget::class.java))
+            if (ids.isNotEmpty()) draw(context, book, ids)
+        }
+
+        fun draw(context: Context, book: Book, ids: IntArray) = ids.forEach { id ->
+            val manager = AppWidgetManager.getInstance(context)
+            val chosen = choices(context).getLong(id.toString(), -1)
+            manager.updateAppWidget(id, views(context, book, chosen, LocalDate.now(), WidgetSize.of(manager.getAppWidgetOptions(id))))
+        }
+
+        /** [chosen] may be a post that was deleted, or none. Then it is the first active post, or else the month. */
+        fun views(context: Context, book: Book, chosen: Long, today: LocalDate, size: WidgetSize): RemoteViews {
+            val views = RemoteViews(context.packageName, size.shape.layout)
+            views.setOnClickPendingIntent(android.R.id.background, open(context, Intent.ACTION_MAIN))
+            views.setOnClickPendingIntent(R.id.widget_add, open(context, MainActivity.ADD))
+            if (size.shape != WidgetShape.ADD) views.show(context, content(context, book, chosen, today), size)
+            return views
+        }
+
+        /** What the widget says. [pace] is null if there is no limit to compare with. */
+        private class Content(val name: String, val amount: String, val details: String? = null, val pace: BudgetPace? = null)
+
+        private fun content(context: Context, book: Book, chosen: Long, today: LocalDate): Content {
+            val settings = book.settings ?: return Content(context.getString(R.string.app_name), context.getString(R.string.widget_empty))
+            val money = Money.of(settings)
+            val post = when {
+                chosen == MONTH -> null
+                chosen in book.budgetPostNames -> chosen
+                else -> book.ledger.budgets.find { it.periodOn(today) != null }?.id
+            }
+            if (post == null) {
+                fun total(direction: Direction) =
+                    money.format(book.ledger.total(direction, Period.THIS_MONTH.range(today), settings.countLoansInTotals))
+                return Content(
+                    context.getString(R.string.widget_month), total(Direction.EXPENSE),
+                    context.getString(R.string.widget_income, total(Direction.INCOME)),
+                )
+            }
+            val name = book.budgetPostNames.getValue(post)
+            val pace = book.budgetPace(post, today) ?: return Content(name, context.getString(R.string.budget_not_active))
+            val perDay = pace.perDay(money.whole)
+            return Content(
+                name,
+                if (pace.isOver) context.getString(R.string.over_by, money.format(-pace.left))
+                else context.getString(R.string.left, money.format(pace.left)),
+                if (perDay > 0) context.resources.getQuantityString(R.plurals.widget_per_day, pace.daysLeft, money.format(perDay), pace.daysLeft)
+                else context.getString(R.string.spent_of, money.short(pace.spent), money.short(pace.limit)),
+                pace,
+            )
+        }
+
+        private fun RemoteViews.show(context: Context, content: Content, size: WidgetSize) {
+            val pace = content.pace
+            val problem = pace?.isOver == true
+            setTextViewText(R.id.widget_name, content.name)
+            setTextViewText(R.id.widget_amount, SpannableString(content.amount).apply {
+                content.amount.aroundNumber().forEach { setSpan(RelativeSizeSpan(0.62f), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            })
+            setTextColor(R.id.widget_amount, context.getColor(if (problem) R.color.widget_danger else R.color.widget_ink))
+            setTextViewText(R.id.widget_details, content.details.orEmpty())
+            showIf(R.id.widget_details, content.details != null && size.hasRoomForDetails)
+            if (size.shape == WidgetShape.FULL) {
+                setTextViewText(R.id.widget_percent, pace?.let { context.getString(R.string.widget_percent, it.percent) }.orEmpty())
+                setTextColor(R.id.widget_percent, context.getColor(if (problem) R.color.widget_danger else R.color.widget_accent))
+            }
+            showIf(R.id.widget_bar, pace != null && size.hasRoomForBar)
+            if (pace != null) setImageViewBitmap(R.id.widget_bar, bar(context, pace, size.width))
+        }
+
+        private fun RemoteViews.showIf(view: Int, visible: Boolean) = setViewVisibility(view, if (visible) View.VISIBLE else View.GONE)
+
+        /** The bar of the budget card, with today on it. Android has no widget view that can show both. */
+        private fun bar(context: Context, pace: BudgetPace, widthDp: Int): Bitmap {
+            val density = context.resources.displayMetrics.density
+            val bitmap = createBitmap((widthDp.coerceIn(100, 600) * density).toInt(), (18 * density).toInt())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val top = 4 * density
+            val bottom = 14 * density
+            val round = 5 * density
+            Canvas(bitmap).apply {
+                paint.color = context.getColor(R.color.widget_quiet)
+                drawRoundRect(0f, top, bitmap.width.toFloat(), bottom, round, round, paint)
+                val used = bitmap.width * (pace.percent.coerceIn(0, 100) / 100f)
+                paint.color = context.getColor(if (pace.isOver) R.color.widget_danger else R.color.widget_accent)
+                if (used > 0) drawRoundRect(0f, top, used.coerceAtLeast(2 * round), bottom, round, round, paint)
+                if (!pace.isRunning) return@apply
+                paint.color = context.getColor(R.color.widget_ink)
+                val x = bitmap.width * pace.elapsed
+                drawRect(x - density, density, x + density, 17 * density, paint)
+            }
+            return bitmap
+        }
+
+        private fun open(context: Context, action: String): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java).setAction(action)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+    }
+}

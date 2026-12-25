@@ -4,7 +4,11 @@ import java.time.LocalDate
 
 public enum class Direction { INCOME, EXPENSE, TRANSFER }
 
-public enum class Kind { DEFAULT, UPCOMING, SUBSCRIPTION, REPEATING, LENT, BORROWED, REPAYMENT }
+public enum class Kind {
+    DEFAULT, UPCOMING, SUBSCRIPTION, REPEATING, LENT, BORROWED, REPAYMENT,
+    /** Makes the balance of a source right, up or down. It is neither income nor spending. */
+    CORRECTION,
+}
 
 /** Where money is kept: a bank account, cash, a wallet. */
 public data class Source(val id: Long, val openingBalance: Long)
@@ -47,8 +51,8 @@ public enum class Refusal {
     UNKNOWN_SOURCE,
     UNKNOWN_CATEGORY,
     UNKNOWN_BUDGET,
-    /** The budget post doesn't accept the category of an expense assigned to it. */
-    CATEGORY_NOT_ACCEPTED,
+    /** An expense is assigned to a budget post that counts by category on its own. */
+    BUDGET_NOT_CHOSEN,
     /** The repaid loan is missing, is not a loan, or runs the wrong way. */
     INVALID_LOAN_LINK,
     /** Repayments would add up to more than the loan. */

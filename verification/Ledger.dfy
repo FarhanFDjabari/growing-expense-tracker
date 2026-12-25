@@ -4,7 +4,7 @@
 module LedgerModel {
   datatype Option<T> = None | Some(value: T)
   datatype Direction = Income | Expense | Transfer
-  datatype Kind = Default | Upcoming | Subscription | Repeating | Lent | Borrowed | Repayment
+  datatype Kind = Default | Upcoming | Subscription | Repeating | Lent | Borrowed | Repayment | Correction
   datatype Date = Date(year: int, month: int, day: int)
   datatype Source = Source(id: int, opening: int)
   datatype Tx = Tx(
@@ -13,11 +13,14 @@ module LedgerModel {
     toSource: Option<int>,  // transfers only
     loan: Option<int>,      // repayments only: the loan being repaid
     category: Option<int>,  // None: Uncategorized
-    post: Option<int>,      // budget post, expenses only. None: unassigned
+    post: Option<int>,      // the budget post the user chose, expenses only. Most posts need no choice, see Rule
     due: Option<Date>,      // bills only
     date: Date, paid: bool)
-  datatype Rule = Every | Only(ids: seq<int>) | Except(ids: seq<int>)
-  datatype Budget = Budget(id: int, limit: int, rule: Rule, yearly: bool, start: Date, end: Option<Date>)
+  // Which expenses a budget post counts: by their category, or only those the user chose for it.
+  datatype Rule = Every | Only(ids: seq<int>) | Except(ids: seq<int>) | Chosen
+  // Once: a single period from the start to the end date, such as a holiday.
+  datatype Cycle = Monthly | Yearly | Once
+  datatype Budget = Budget(id: int, limit: int, rule: Rule, cycle: Cycle, start: Date, end: Option<Date>)
   datatype Ledger = Ledger(sources: seq<Source>, categories: seq<int>, budgets: seq<Budget>, txs: seq<Tx>)
 
   // ---------- Dates and budget periods ----------
@@ -59,7 +62,7 @@ module LedgerModel {
   // Start of the k-th period (from 0). Always counted from the post's own start date, so
   // after a short month the next period returns to the original day.
   function NthStart(b: Budget, k: int): Date {
-    DayIn(MonthOf(b.start) + (if b.yearly then 12 * k else k), b.start.day)
+    DayIn(MonthOf(b.start) + (if b.cycle == Yearly then 12 * k else k), b.start.day)
   }
 
   predicate Runs(b: Budget, d: Date) {
@@ -69,16 +72,17 @@ module LedgerModel {
   // Which period a date is in. Only meaningful when Runs(b, d).
   function PeriodIndex(b: Budget, d: Date): int {
     var months := MonthOf(d) - MonthOf(b.start);
-    var k := if b.yearly then months / 12 else months;
+    var k := if b.cycle == Yearly then months / 12 else months;
     if Before(d, NthStart(b, k)) then k - 1 else k
   }
 
-  function PeriodStart(b: Budget, d: Date): Date { NthStart(b, PeriodIndex(b, d)) }
+  function PeriodStart(b: Budget, d: Date): Date { if b.cycle == Once then b.start else NthStart(b, PeriodIndex(b, d)) }
 
   // First day after the period. The post's end date cuts the last period short.
   function PeriodEnd(b: Budget, d: Date): Date {
     var next := NthStart(b, PeriodIndex(b, d) + 1);
-    if b.end.Some? && Before(NextDay(b.end.value), next) then NextDay(b.end.value) else next
+    if b.end.Some? && b.cycle == Once then NextDay(b.end.value)
+    else if b.end.Some? && Before(NextDay(b.end.value), next) then NextDay(b.end.value) else next
   }
 
   predicate IsBill(t: Tx) { t.kind == Upcoming || t.kind == Subscription }
@@ -111,26 +115,35 @@ module LedgerModel {
   }
   function EffectOn(s: int): Tx -> int { t => Effect(t, s) }
 
+  // A correction makes a balance right. It is neither income nor spending, because nobody knows what it was.
   function Counted(t: Tx, d: Direction, includeLoans: bool): int {
-    if t.paid && t.direction == d && (includeLoans || !IsLoanRelated(t)) then t.amount else 0
+    if t.paid && t.direction == d && t.kind != Correction && (includeLoans || !IsLoanRelated(t)) then t.amount else 0
   }
   function CountedAs(d: Direction, includeLoans: bool): Tx -> int { t => Counted(t, d, includeLoans) }
 
-  function InBudget(t: Tx, post: int, start: Date, end: Date, includeLoans: bool): int {
-    if t.post == Some(post) && InRange(t.date, start, end) then Counted(t, Expense, includeLoans) else 0
+  function Corrected(): Tx -> int {
+    (t: Tx) => if !t.paid || t.kind != Correction then 0
+      else if t.direction == Income then t.amount else if t.direction == Expense then -t.amount else 0
   }
-  function InBudgetOf(post: int, start: Date, end: Date, includeLoans: bool): Tx -> int {
+  function CorrectionTotal(txs: seq<Tx>): int { SumBy(txs, Corrected()) }
+
+  // Whether a budget post counts t, if its date is right. Several posts can count the same expense.
+  predicate Takes(b: Budget, t: Tx) {
+    if b.rule == Chosen then t.post == Some(b.id) else Accepts(b.rule, t.category)
+  }
+  function InBudget(t: Tx, post: Budget, start: Date, end: Date, includeLoans: bool): int {
+    if Takes(post, t) && InRange(t.date, start, end) then Counted(t, Expense, includeLoans) else 0
+  }
+  function InBudgetOf(post: Budget, start: Date, end: Date, includeLoans: bool): Tx -> int {
     t => InBudget(t, post, start, end, includeLoans)
   }
 
-  datatype Grouping = ByCategory | ByPost
-  function Key(t: Tx, g: Grouping): Option<int> { if g == ByCategory then t.category else t.post }
-  function InGroup(g: Grouping, key: Option<int>, d: Direction, includeLoans: bool): Tx -> int {
-    (t: Tx) => if Key(t, g) == key then Counted(t, d, includeLoans) else 0
+  function InGroup(key: Option<int>, d: Direction, includeLoans: bool): Tx -> int {
+    (t: Tx) => if t.category == key then Counted(t, d, includeLoans) else 0
   }
-  // Income or spending of one category or budget post; None is Uncategorized or unassigned.
-  function GroupTotal(txs: seq<Tx>, g: Grouping, key: Option<int>, d: Direction, includeLoans: bool): int {
-    SumBy(txs, InGroup(g, key, d, includeLoans))
+  // Income or spending of one category; None is Uncategorized.
+  function GroupTotal(txs: seq<Tx>, key: Option<int>, d: Direction, includeLoans: bool): int {
+    SumBy(txs, InGroup(key, d, includeLoans))
   }
 
   function RepaidBy(loan: int): Tx -> int {
@@ -146,7 +159,7 @@ module LedgerModel {
   function IncomeTotal(txs: seq<Tx>, includeLoans: bool): int { SumBy(txs, CountedAs(Income, includeLoans)) }
   function SpendingTotal(txs: seq<Tx>, includeLoans: bool): int { SumBy(txs, CountedAs(Expense, includeLoans)) }
 
-  function BudgetSpent(txs: seq<Tx>, post: int, start: Date, end: Date, includeLoans: bool): int {
+  function BudgetSpent(txs: seq<Tx>, post: Budget, start: Date, end: Date, includeLoans: bool): int {
     SumBy(txs, InBudgetOf(post, start, end, includeLoans))
   }
 
@@ -176,7 +189,7 @@ module LedgerModel {
   }
   function NetWorthAt(l: Ledger, after: Date): int {
     var txs := UpTo(l.txs, after);
-    Openings(l.sources) + IncomeTotal(txs, false) - SpendingTotal(txs, false)
+    Openings(l.sources) + IncomeTotal(txs, false) - SpendingTotal(txs, false) + CorrectionTotal(txs)
   }
 
   // ---------- What a valid ledger is ----------
@@ -206,6 +219,7 @@ module LedgerModel {
     && (t.kind == Lent ==> t.direction == Expense)
     && (t.kind == Borrowed ==> t.direction == Income)
     && (t.kind == Repayment ==> t.direction != Transfer)
+    && (t.kind == Correction ==> t.direction != Transfer && t.post.None?)
     && (t.post.Some? ==> t.direction == Expense)
   }
 
@@ -228,22 +242,24 @@ module LedgerModel {
     case Every => true
     case Only(ids) => category.Some? && category.value in ids
     case Except(ids) => category.None? || category.value !in ids
+    case Chosen => false  // not by category
   }
 
-  // Its category exists, and its budget post exists and accepts that category.
+  // Its category exists, and only a budget post that counts chosen expenses is chosen.
   predicate Filed(categories: seq<int>, budgets: seq<Budget>, t: Tx) {
     && (t.category.Some? ==> t.category.value in categories)
     && (t.post.Some? ==>
         var i := FindBudget(budgets, t.post.value);
-        i.Some? && Accepts(budgets[i.value].rule, t.category))
+        i.Some? && budgets[i.value].rule == Chosen)
   }
 
-  function RuleIds(rule: Rule): seq<int> { match rule case Every => [] case Only(ids) => ids case Except(ids) => ids }
+  function RuleIds(rule: Rule): seq<int> { match rule case Every => [] case Only(ids) => ids case Except(ids) => ids case Chosen => [] }
 
   predicate BudgetOk(categories: seq<int>, b: Budget) {
     && b.limit > 0
     && ValidDate(b.start)
     && (b.end.Some? ==> ValidDate(b.end.value) && !Before(b.end.value, b.start))
+    && (b.cycle == Once ==> b.end.Some?)
     && var ids := RuleIds(b.rule);
        forall i :: 0 <= i < |ids| ==> ids[i] in categories
   }
@@ -318,11 +334,11 @@ module LedgerModel {
     if FindBudget(l.budgets, b.id).Some? || !BudgetOk(l.categories, b) then None
     else Some(l.(budgets := l.budgets + [b]))
   }
-  // Refused if an expense already on the post has a category the new rule doesn't accept.
+  // Refused if an expense is chosen for the post and the new rule doesn't count chosen ones.
   function UpdateBudget(l: Ledger, b: Budget): Option<Ledger> {
     var i := FindBudget(l.budgets, b.id);
     if i.None? || !BudgetOk(l.categories, b)
-      || exists j :: 0 <= j < |l.txs| && l.txs[j].post == Some(b.id) && !Accepts(b.rule, l.txs[j].category) then None
+      || exists j :: 0 <= j < |l.txs| && l.txs[j].post == Some(b.id) && b.rule != Chosen then None
     else Some(l.(budgets := l.budgets[i.value := b]))
   }
   // Refused while an expense is assigned to the post.

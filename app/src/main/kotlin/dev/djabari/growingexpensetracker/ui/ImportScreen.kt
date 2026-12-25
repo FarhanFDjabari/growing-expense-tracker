@@ -1,0 +1,416 @@
+package dev.djabari.growingexpensetracker.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import calculation.BudgetCycle
+import calculation.Kind
+import calculation.Ledger
+import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.RepeatEvery
+import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.transfer.Backup
+import dev.djabari.growingexpensetracker.transfer.BackupResult
+import dev.djabari.growingexpensetracker.transfer.Csv
+import dev.djabari.growingexpensetracker.transfer.ForeignField
+import dev.djabari.growingexpensetracker.transfer.ForeignFile
+import dev.djabari.growingexpensetracker.transfer.ForeignMapping
+import dev.djabari.growingexpensetracker.transfer.ForeignQuestions
+import dev.djabari.growingexpensetracker.transfer.ForeignResult
+import dev.djabari.growingexpensetracker.transfer.Import
+import dev.djabari.growingexpensetracker.transfer.LeftOut
+import dev.djabari.growingexpensetracker.transfer.RowType
+import dev.djabari.growingexpensetracker.ui.design.ItemRow
+import dev.djabari.growingexpensetracker.ui.design.Panel
+import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.form.AmountInput
+import dev.djabari.growingexpensetracker.ui.form.Choice
+import dev.djabari.growingexpensetracker.ui.form.SwitchRow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What a file turned out to be. */
+private sealed interface Opened {
+    data class Failed(val result: BackupResult.Broken) : Opened
+    data class Restore(val import: Import) : Opened
+    data class Foreign(val file: ForeignFile, val questions: ForeignQuestions, val settings: Settings) : Opened
+    data object NeedsCurrency : Opened
+}
+
+/**
+ * What the user has answered about a table from another app. It outlives the questions on screen, so going back from
+ * the summary loses nothing. Reading the file happens in the background, because it takes long for years of records.
+ */
+private class Matching(private val file: ForeignFile, first: ForeignQuestions, current: Book, val money: Money, private val scope: CoroutineScope) {
+    val header get() = file.header
+    var questions by mutableStateOf(first)
+        private set
+    var working by mutableStateOf(false)
+        private set
+    /** Until the file is read again, the questions belong to the column before. */
+    var outdated by mutableStateOf(false)
+        private set
+    val mapping get() = questions.mapping
+
+    /** What was typed as the limit of each budget. Starts with the limits the user already has for the same names. */
+    val limits = mutableStateMapOf<String, String>().apply {
+        current.ledger.budgets.filter { it.cycle == BudgetCycle.MONTHLY }.forEach {
+            put(current.budgetPostNames.getValue(it.id).lowercase(), money.toInput(it.limit))
+        }
+    }
+
+    private var settled = first.mapping
+    private var reading: Job? = null
+
+    fun answer(mapping: ForeignMapping) {
+        questions = questions.copy(mapping = mapping)
+        settled = mapping
+    }
+
+    fun choose(field: ForeignField, column: Int?) {
+        val columns = if (column == null) mapping.columns - field else mapping.columns + (field to column)
+        // The choice is seen at once. What it means for the rest follows.
+        questions = questions.copy(mapping = mapping.copy(columns = columns), examples = questions.examples - field)
+        outdated = true
+        work {
+            val new = withContext(Dispatchers.Default) { file.questions(file.withColumns(columns, before = settled)) }
+            questions = new
+            settled = new.mapping
+            outdated = false
+        }
+    }
+
+    fun convert(onDone: (ForeignResult) -> Unit) = work {
+        val budgets = questions.budgets.mapNotNull { name ->
+            money.parse(limits[name.lowercase()].orEmpty())?.takeIf { it in 1..Ledger.MAX_AMOUNT }?.let { name to it }
+        }
+        withContext(Dispatchers.Default) { file.convert(mapping.copy(budgetLimits = budgets.toMap())) }?.let(onDone)
+    }
+
+    private fun work(block: suspend () -> Unit) {
+        reading?.cancel()
+        working = true
+        reading = scope.launch {
+            block()
+            working = false
+        }
+    }
+}
+
+/**
+ * Imports a file: this app's own export, or a table from another app. Nothing changes before the user has seen what
+ * is in it and what it replaces.
+ */
+@Composable
+fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImport: (Import) -> Unit, onBack: () -> Unit) {
+    val opened by produceState<Opened?>(null, bytes) { value = withContext(Dispatchers.Default) { open(bytes, current) } }
+    var foreign by remember { mutableStateOf<ForeignResult?>(null) }
+    val scope = rememberCoroutineScope()
+    val matching = (opened as? Opened.Foreign)?.let { remember(it) { Matching(it.file, it.questions, current, Money.of(it.settings), scope) } }
+    // The summary starts at its top, not where the questions were scrolled to.
+    key(foreign != null) {
+        BuiltInScreen(stringResource(R.string.import_title), onBack = { if (foreign != null) foreign = null else onBack() }) {
+            when (val file = opened) {
+                null -> Text(stringResource(R.string.reading_file), color = palette.mutedInk)
+                is Opened.Failed -> Failed(file.result)
+                Opened.NeedsCurrency -> Message(stringResource(R.string.import_needs_currency))
+                is Opened.Restore -> Summary(file.import, emptyList(), current, onExport, onImport)
+                is Opened.Foreign -> {
+                    val result = foreign
+                    if (result == null) MatchingQuestions(matching!!) { foreign = it }
+                    else Summary(Import(result.book, null), result.leftOut, current, onExport, onImport) { StartingBalances(result, matching!!.money) }
+                }
+            }
+        }
+    }
+}
+
+private fun open(bytes: ByteArray?, current: Book): Opened {
+    val unreadable = Opened.Failed(BackupResult.Broken(BackupResult.Problem.UNREADABLE))
+    val table = Csv.read(Csv.decode(bytes ?: return unreadable)) ?: return unreadable
+    val header = table.rows.firstOrNull() ?: return unreadable
+    if (Backup.isBackup(table)) {
+        return when (val result = Backup.read(table)) {
+            is BackupResult.Ready -> Opened.Restore(result.import)
+            is BackupResult.Broken -> Opened.Failed(result)
+        }
+    }
+    if (header.size < 2 || table.rows.size < 2) return unreadable
+    val settings = current.settings ?: return Opened.NeedsCurrency
+    val file = ForeignFile(table, settings)
+    return Opened.Foreign(file, file.questions(file.guess()), settings)
+}
+
+@Composable
+private fun Failed(result: BackupResult.Broken) {
+    val line = result.line ?: 0
+    Message(
+        when (result.problem) {
+            BackupResult.Problem.UNREADABLE -> stringResource(R.string.import_unreadable)
+            BackupResult.Problem.TOO_NEW -> stringResource(R.string.import_too_new)
+            BackupResult.Problem.MISSING_SETTINGS -> stringResource(R.string.import_no_settings)
+            BackupResult.Problem.BAD_VALUE -> stringResource(R.string.import_bad_value, line, result.detail)
+            BackupResult.Problem.BREAKS_RULE -> stringResource(R.string.import_breaks_rule, line, result.detail)
+        },
+    )
+}
+
+@Composable
+private fun Message(text: String) {
+    Panel(stringResource(R.string.import_nothing_changed)) {
+        Text(text, Modifier.padding(horizontal = Space.edge), style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+// ---------- Matching columns ----------
+
+@Composable
+private fun MatchingQuestions(matching: Matching, onDone: (ForeignResult) -> Unit) {
+    val questions = matching.questions
+    val mapping = matching.mapping
+    Text(stringResource(R.string.match_text), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
+    val columns = matching.header.mapIndexed { index, name -> index to name.ifEmpty { stringResource(R.string.column_number, index + 1) } }
+    // Few files have these, so they are only shown when they are needed.
+    val (more, usual) = remember { ForeignField.entries.partition { it >= ForeignField.BUDGET } }
+    var showMore by rememberSaveable(matching) { mutableStateOf(more.any { it in mapping.columns }) }
+    (if (showMore) usual + more else usual).forEach { field ->
+        if (field == ForeignField.BUDGET) {
+            Text(stringResource(R.string.match_more), Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium)
+        }
+        val needed = field == ForeignField.DATE || field == ForeignField.AMOUNT
+        val chosen = mapping.columns[field]
+        Choice<Int?>(
+            field.text(),
+            if (needed) columns else listOf(null to stringResource(R.string.not_in_file)) + columns,
+            chosen, { matching.choose(field, it) },
+            stringResource(R.string.choose_column).takeIf { needed && chosen == null },
+        )
+        val examples = questions.examples[field].orEmpty()
+        if (examples.isNotEmpty()) Hint(stringResource(R.string.for_example, examples.joinToString(" · ")), maxLines = 2)
+        if (!matching.outdated) Questions(field, matching)
+    }
+
+    if (!showMore) {
+        OutlinedButton({ showMore = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.match_more)) }
+    }
+    Button(
+        { matching.convert(onDone) }, Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        enabled = !matching.working && mapping.dateOrder != null && mapping.numberStyle != null && questions.tooMany.isEmpty(),
+        shape = MaterialTheme.shapes.medium,
+    ) { Text(stringResource(if (matching.working) R.string.reading_file else R.string.next), style = MaterialTheme.typography.titleMedium) }
+}
+
+/** What has to be known about the column chosen for [field], directly below it. */
+@Composable
+private fun Questions(field: ForeignField, matching: Matching) {
+    val questions = matching.questions
+    val mapping = matching.mapping
+    val isChosen = field in mapping.columns
+    if (field in questions.tooMany) return Problem(stringResource(R.string.too_many_values))
+    when (field) {
+        ForeignField.DATE -> when {
+            !isChosen -> Unit
+            questions.dates.isEmpty() -> Problem(stringResource(R.string.no_dates_here))
+            // Asked whenever the file fits more than one order, with a date from the file as the example.
+            questions.dates.size > 1 -> Choice(
+                stringResource(R.string.which_date),
+                questions.dates.map { (order, text, date) -> order to "$text → ${date.formatted()}" },
+                mapping.dateOrder, { matching.answer(mapping.copy(dateOrder = it)) },
+                stringResource(R.string.please_choose).takeIf { mapping.dateOrder == null },
+            )
+        }
+        ForeignField.AMOUNT -> when {
+            !isChosen -> Unit
+            !questions.hasAmounts -> Problem(stringResource(R.string.no_amounts_here))
+            questions.amounts.isNotEmpty() -> Choice(
+                stringResource(R.string.which_amount),
+                questions.amounts.map { (style, text, read) -> style to "$text → $read" },
+                mapping.numberStyle, { matching.answer(mapping.copy(numberStyle = it)) },
+                stringResource(R.string.please_choose).takeIf { mapping.numberStyle == null },
+            )
+        }
+        ForeignField.TYPE -> if (isChosen) {
+            Meanings(mapping.types, RowType.entries.map { it to it.text() }) { matching.answer(mapping.copy(types = it)) }
+        } else if (ForeignField.AMOUNT in mapping.columns) {
+            Panel(label = null) {
+                SwitchRow(
+                    stringResource(R.string.all_expenses), mapping.allExpenses, { matching.answer(mapping.copy(allExpenses = it)) },
+                    Modifier.padding(horizontal = Space.edge),
+                )
+                Hint(stringResource(R.string.all_expenses_text))
+            }
+        }
+        // A repayment belongs to one loan, and a file can't say which.
+        ForeignField.KIND -> Meanings(mapping.kinds, (Kind.entries - Kind.REPAYMENT).map { it to it.text() }) { matching.answer(mapping.copy(kinds = it)) }
+        ForeignField.PAID ->
+            Meanings(mapping.paid, listOf(true to stringResource(R.string.paid), false to stringResource(R.string.unpaid))) { matching.answer(mapping.copy(paid = it)) }
+        ForeignField.REPEAT -> Meanings(
+            mapping.repeats, listOf(null to stringResource(R.string.does_not_repeat)) + RepeatEvery.entries.map { it to it.text() },
+        ) { matching.answer(mapping.copy(repeats = it)) }
+        ForeignField.BUDGET -> if (questions.budgets.isNotEmpty()) {
+            Hint(stringResource(R.string.budget_limits_text))
+            questions.budgets.forEach { name ->
+                val typed = matching.limits[name.lowercase()].orEmpty()
+                key(name) {
+                    AmountInput(
+                        stringResource(R.string.limit_each_month, name), matching.money, typed, { matching.limits[name.lowercase()] = it },
+                        stringResource(R.string.limit_error).takeIf { typed.isNotEmpty() && (matching.money.parse(typed) ?: 0) !in 1..Ledger.MAX_AMOUNT },
+                    )
+                }
+            }
+        }
+        else -> Unit
+    }
+}
+
+/** What each value in a column stands for, with a proposal. */
+@Composable
+private fun <T> Meanings(values: Map<String, T>, options: List<Pair<T, String>>, onChange: (Map<String, T>) -> Unit) {
+    values.forEach { (value, meaning) ->
+        Choice(
+            stringResource(R.string.type_means, value.ifEmpty { stringResource(R.string.empty_value) }), options, meaning,
+            { onChange(values + (value to it)) },
+        )
+    }
+}
+
+@Composable
+private fun Hint(text: String, maxLines: Int = Int.MAX_VALUE) {
+    Text(text, Modifier.padding(horizontal = Space.edge), palette.mutedInk, style = MaterialTheme.typography.bodySmall, maxLines = maxLines)
+}
+
+@Composable
+private fun RowType.text() = stringResource(
+    when (this) {
+        RowType.INCOME -> R.string.income
+        RowType.EXPENSE -> R.string.expense
+        RowType.TRANSFER -> R.string.transfer
+        RowType.SKIP -> R.string.leave_out
+    },
+)
+
+@Composable
+private fun Problem(text: String) {
+    Text(text, Modifier.padding(horizontal = 4.dp), palette.danger.content)
+}
+
+@Composable
+private fun ForeignField.text() = stringResource(
+    when (this) {
+        ForeignField.DATE -> R.string.date
+        ForeignField.AMOUNT -> R.string.amount
+        ForeignField.TYPE -> R.string.income_or_expense
+        ForeignField.CATEGORY -> R.string.category
+        ForeignField.SOURCE -> R.string.source
+        ForeignField.DESTINATION -> R.string.destination_column
+        ForeignField.TITLE -> R.string.title_column
+        ForeignField.NOTES -> R.string.notes
+        ForeignField.BUDGET -> R.string.budget_post
+        ForeignField.KIND -> R.string.kind
+        ForeignField.PAID -> R.string.paid_or_unpaid
+        ForeignField.DUE_DATE -> R.string.due_date
+        ForeignField.REPEAT -> R.string.repeats
+        ForeignField.PERSON -> R.string.person
+    },
+)
+
+// ---------- Summary ----------
+
+@Composable
+private fun Summary(
+    import: Import, leftOut: List<Pair<Int, LeftOut>>, current: Book, onExport: () -> Unit, onImport: (Import) -> Unit, more: @Composable () -> Unit = {},
+) {
+    var importing by remember { mutableStateOf(false) }
+    val replaces = !current.isEmpty()
+    Contents(stringResource(R.string.in_this_file), import.book)
+    more()
+    if (leftOut.isNotEmpty()) {
+        Panel(pluralStringResource(R.plurals.lines_left_out, leftOut.size, leftOut.size)) {
+            Column(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(4.dp)) {
+                leftOut.take(SHOWN).forEach { (line, reason) ->
+                    Text(stringResource(R.string.line_reason, line, reason.text()), style = MaterialTheme.typography.bodyMedium)
+                }
+                if (leftOut.size > SHOWN) Text(pluralStringResource(R.plurals.and_more, leftOut.size - SHOWN, leftOut.size - SHOWN), color = palette.mutedInk)
+            }
+        }
+    }
+    if (replaces) {
+        Contents(stringResource(R.string.this_is_lost), current)
+        OutlinedButton(onExport, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.export_first)) }
+    }
+    Button(
+        {
+            importing = true
+            onImport(import)
+        },
+        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        enabled = !importing && !import.book.isEmpty(), shape = MaterialTheme.shapes.medium,
+        colors = if (replaces) ButtonDefaults.buttonColors(palette.danger.content, palette.danger.container) else ButtonDefaults.buttonColors(),
+    ) {
+        Text(stringResource(if (replaces) R.string.replace_everything else R.string.import_button), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun StartingBalances(result: ForeignResult, money: Money) {
+    Panel(stringResource(R.string.starting_balances)) {
+        result.book.sourceNames.values.forEach { ItemRow(it, value = money.format(result.startingBalances[it] ?: 0)) }
+        Hint(stringResource(if (result.startingBalances.isEmpty()) R.string.starting_balances_missing else R.string.starting_balances_text))
+    }
+}
+
+private const val SHOWN = 10
+
+private fun Book.isEmpty() =
+    ledger.sources.isEmpty() && ledger.categories.isEmpty() && ledger.budgets.isEmpty() && ledger.transactions.isEmpty()
+
+@Composable
+private fun Contents(label: String, book: Book) {
+    Panel(label) {
+        ItemRow(stringResource(R.string.transactions), value = "${book.ledger.transactions.size}")
+        ItemRow(stringResource(R.string.sources), value = "${book.ledger.sources.size}")
+        ItemRow(stringResource(R.string.categories), value = "${book.ledger.categories.size}")
+        ItemRow(stringResource(R.string.budget_posts), value = "${book.ledger.budgets.size}")
+        book.settings?.let { ItemRow(stringResource(R.string.currency), value = it.currency) }
+    }
+}
+
+@Composable
+private fun LeftOut.text() = stringResource(
+    when (this) {
+        LeftOut.NO_DATE -> R.string.left_no_date
+        LeftOut.NO_AMOUNT -> R.string.left_no_amount
+        LeftOut.ZERO -> R.string.left_zero
+        LeftOut.SKIPPED -> R.string.left_skipped
+        LeftOut.NO_DESTINATION -> R.string.left_no_destination
+        LeftOut.NO_DUE_DATE -> R.string.left_no_due_date
+        LeftOut.WRONG_DIRECTION -> R.string.left_wrong_direction
+        LeftOut.NOT_ACCEPTED -> R.string.amount_too_large
+    },
+)

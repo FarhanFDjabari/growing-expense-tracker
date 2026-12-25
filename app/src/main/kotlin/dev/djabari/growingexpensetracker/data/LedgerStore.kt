@@ -1,0 +1,410 @@
+package dev.djabari.growingexpensetracker.data
+
+import androidx.room3.withWriteTransaction
+import calculation.BudgetPost
+import calculation.CategoryRule
+import calculation.Change
+import calculation.Direction
+import calculation.Kind
+import calculation.Ledger
+import calculation.Refusal
+import calculation.Source
+import calculation.Transaction
+import java.math.BigDecimal
+import java.time.LocalDate
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+sealed interface SaveResult {
+    /** [id] is the saved item, or the deleted one. */
+    data class Saved(val id: Long) : SaveResult
+    data class Refused(val reason: Refusal) : SaveResult
+}
+
+/**
+ * The only way to read or change stored data. Every change goes through [Ledger], and is saved only
+ * if the Ledger accepts it. A change made of several steps is saved completely or not at all.
+ *
+ * Ids are chosen by the database and never used again after a delete, so a saved layout can't end up
+ * pointing at a different item. Functions that add something ignore the id they are given.
+ */
+class LedgerStore(private val database: AppDatabase) {
+    private val dao = database.ledgerDao()
+    private val oneAtATime = Mutex()
+    private val current = MutableStateFlow<Book?>(null)
+
+    /** Null until [load] has finished. */
+    val book: StateFlow<Book?> = current.asStateFlow()
+
+    suspend fun load() {
+        oneAtATime.withLock { loaded() }
+    }
+
+    // ---------- Settings ----------
+
+    /** [decimals] is what the phone says about the currency. Works once. Returns false, and changes nothing, if a currency was already chosen. */
+    suspend fun chooseCurrency(code: String, decimals: Int): Boolean = settings { current ->
+        if (current != null) return@settings null
+        Settings(code, maxOf(decimals, Settings.LEAST_DECIMALS)).also { dao.insert(it.toRow()) }
+    }
+
+    /** Returns false if no currency was chosen yet. */
+    suspend fun setCountLoansInTotals(count: Boolean): Boolean = settings { current ->
+        current?.copy(countLoansInTotals = count)?.also { dao.update(it.toRow()) }
+    }
+
+    /**
+     * Stores every amount with [decimals] from now on. Nothing is ever rounded: returns false, and changes nothing, if
+     * an amount needs more decimals than that or would become too large.
+     */
+    suspend fun setDecimals(decimals: Int): Boolean = withContext(NonCancellable + Dispatchers.Default) {
+        oneAtATime.withLock {
+            val book = loaded()
+            val settings = book.settings ?: return@withLock false
+            if (decimals == settings.decimals) return@withLock true
+            val up = BigDecimal.TEN.pow((decimals - settings.decimals).coerceAtLeast(0)).toLong()
+            val down = BigDecimal.TEN.pow((settings.decimals - decimals).coerceAtLeast(0)).toLong()
+            val amounts = book.ledger.run { sources.map { it.openingBalance } + budgets.map { it.limit } + transactions.map { it.amount } }
+            if (amounts.any { it % down != 0L || abs(it) > Ledger.MAX_AMOUNT / up }) return@withLock false
+            database.withWriteTransaction {
+                dao.scaleSources(up, down)
+                dao.scaleBudgetPosts(up, down)
+                dao.scaleTransactions(up, down)
+                dao.update(settings.copy(decimals = decimals).toRow())
+            }
+            current.value = readBook()
+            true
+        }
+    }
+
+    // Settings aren't money, so the Ledger has nothing to check.
+    private suspend fun settings(change: suspend (Settings?) -> Settings?): Boolean = withContext(NonCancellable) {
+        oneAtATime.withLock {
+            val book = loaded()
+            val changed = change(book.settings)
+            if (changed != null) current.value = book.copy(settings = changed)
+            changed != null
+        }
+    }
+
+    // ---------- Import ----------
+
+    /**
+     * Replaces everything with [new], whose ledger can only exist if every rule holds. [also] runs in the same
+     * database transaction, so the data and what belongs to it are replaced together or not at all.
+     */
+    suspend fun replaceEverything(new: Book, also: suspend () -> Unit) = withContext(NonCancellable + Dispatchers.Default) {
+        oneAtATime.withLock {
+            database.withWriteTransaction {
+                dao.deleteSettings()
+                dao.deleteTransactions()
+                dao.deleteBudgetPostCategories()
+                dao.deleteBudgetPosts()
+                dao.deleteCategories()
+                dao.deleteSources()
+                new.settings?.let { dao.insert(it.toRow()) }
+                new.ledger.sources.forEach { dao.insert(SourceRow(it.id, new.sourceNames.getValue(it.id), it.openingBalance)) }
+                new.ledger.categories.forEach { dao.insert(CategoryRow(it, new.categoryNames.getValue(it))) }
+                new.ledger.budgets.forEach { post ->
+                    dao.insert(post.toRow(new.budgetPostNames.getValue(post.id)))
+                    dao.insert(post.rule.mentioned.map { BudgetPostCategoryRow(post.id, it) })
+                }
+                dao.insertTransactions(new.ledger.transactions.map { it.toRow(new.details[it.id] ?: Details()) })
+                also()
+            }
+            // Read back, so what is shown is what was really saved.
+            current.value = readBook()
+        }
+    }
+
+    // ---------- Sources ----------
+
+    suspend fun addSource(name: String, openingBalance: Long = 0): SaveResult = change {
+        val id = dao.insert(SourceRow(0, name, openingBalance))
+        apply(ledger.addSource(Source(id, openingBalance)))
+        book = book.copy(sourceNames = book.sourceNames + (id to name))
+        id
+    }
+
+    suspend fun updateSource(id: Long, name: String, openingBalance: Long): SaveResult = change {
+        apply(ledger.updateSource(Source(id, openingBalance)))
+        dao.update(SourceRow(id, name, openingBalance))
+        book = book.copy(sourceNames = book.sourceNames + (id to name))
+        id
+    }
+
+    suspend fun deleteSource(id: Long): SaveResult = change {
+        apply(ledger.deleteSource(id))
+        dao.deleteSource(id)
+        book = book.copy(sourceNames = book.sourceNames - id)
+        id
+    }
+
+    /**
+     * Moves everything of [from] into [into] and deletes [from], so [into] then has what was in both. Transfers between
+     * them are deleted, because they would go from a source to itself.
+     */
+    suspend fun mergeSource(from: Long, into: Long): SaveResult = change {
+        val moving = ledger.sources.find { it.id == from } ?: throw RefusedException(Refusal.NOT_FOUND)
+        val target = ledger.sources.find { it.id == into && it.id != from } ?: throw RefusedException(Refusal.NOT_FOUND)
+        val both = Source(into, Math.addExact(moving.openingBalance, target.openingBalance))
+        fun Long.moved() = if (this == from) into else this
+        val moved = ledger.transactions.map { it.copy(sourceId = it.sourceId.moved(), toSourceId = it.toSourceId?.moved()) }
+        val (pointless, kept) = moved.partition { it.sourceId == it.toSourceId }
+        val changed = kept.toSet() - ledger.transactions.toSet()
+        val sources = ledger.sources.filter { it.id != from }.map { if (it.id == into) both else it }
+        // All at once, because checking them one by one would take long with a long history.
+        apply(Ledger.load(sources, ledger.categories, ledger.budgets, kept))
+        changed.forEach { dao.update(it.toRow(book.details[it.id] ?: Details())) }
+        pointless.forEach { dao.deleteTransaction(it.id) }
+        dao.update(SourceRow(into, book.sourceNames.getValue(into), both.openingBalance))
+        dao.deleteSource(from)
+        book = book.copy(sourceNames = book.sourceNames - from, details = book.details - pointless.map { it.id }.toSet())
+        into
+    }
+
+    /** Records the difference to what is really in the source, if there is one. */
+    suspend fun correctBalance(source: Long, actual: Long, today: LocalDate): SaveResult {
+        val difference = actual - (book.value ?: return SaveResult.Refused(Refusal.NOT_FOUND)).ledger.balance(source)
+        if (difference == 0L) return SaveResult.Saved(source)
+        val direction = if (difference > 0) Direction.INCOME else Direction.EXPENSE
+        return addTransaction(Transaction(0, abs(difference), direction, source, today, Kind.CORRECTION))
+    }
+
+    // ---------- Categories ----------
+
+    suspend fun addCategory(name: String): SaveResult = change {
+        val id = dao.insert(CategoryRow(0, name))
+        apply(ledger.addCategory(id))
+        book = book.copy(categoryNames = book.categoryNames + (id to name))
+        id
+    }
+
+    suspend fun renameCategory(id: Long, name: String): SaveResult = change {
+        // The ledger doesn't know names, so there is only the id to check.
+        if (id !in ledger.categories) throw RefusedException(Refusal.NOT_FOUND)
+        dao.update(CategoryRow(id, name))
+        book = book.copy(categoryNames = book.categoryNames + (id to name))
+        id
+    }
+
+    /**
+     * With [moveTransactions], transactions in this category become Uncategorized first. Without it,
+     * a category in use is refused. A category named in a budget post's rule is always refused.
+     */
+    suspend fun deleteCategory(id: Long, moveTransactions: Boolean = false): SaveResult = change {
+        if (moveTransactions) {
+            ledger.transactions.filter { it.categoryId == id }.forEach { save(it.copy(categoryId = null)) }
+        }
+        apply(ledger.deleteCategory(id))
+        dao.deleteCategory(id)
+        book = book.copy(categoryNames = book.categoryNames - id)
+        id
+    }
+
+    // ---------- Budget posts ----------
+
+    suspend fun addBudgetPost(name: String, post: BudgetPost): SaveResult = change {
+        val id = dao.insert(post.toRow(name).copy(id = 0))
+        dao.insert(post.rule.mentioned.map { BudgetPostCategoryRow(id, it) })
+        apply(ledger.addBudget(post.copy(id = id)))
+        book = book.copy(budgetPostNames = book.budgetPostNames + (id to name))
+        id
+    }
+
+    /** If the post now counts by category, no expense stays assigned to it. */
+    suspend fun updateBudgetPost(name: String, post: BudgetPost): SaveResult = change {
+        if (post.rule != CategoryRule.Chosen) unassign(post.id)
+        apply(ledger.updateBudget(post))
+        dao.update(post.toRow(name))
+        dao.deleteBudgetPostCategories(post.id)
+        dao.insert(post.rule.mentioned.map { BudgetPostCategoryRow(post.id, it) })
+        book = book.copy(budgetPostNames = book.budgetPostNames + (post.id to name))
+        post.id
+    }
+
+    /**
+     * With [moveTransactions], expenses assigned to this post become unassigned first. Without it,
+     * a post in use is refused.
+     */
+    suspend fun deleteBudgetPost(id: Long, moveTransactions: Boolean = false): SaveResult = change {
+        if (moveTransactions) unassign(id)
+        apply(ledger.deleteBudget(id))
+        dao.deleteBudgetPost(id)
+        dao.deleteBudgetPostCategories(id)
+        book = book.copy(budgetPostNames = book.budgetPostNames - id)
+        id
+    }
+
+    private suspend fun Edit.unassign(post: Long) =
+        ledger.transactions.filter { it.budgetPostId == post }.forEach { save(it.copy(budgetPostId = null)) }
+
+    // ---------- Transactions ----------
+
+    suspend fun addTransaction(transaction: Transaction, details: Details = Details()): SaveResult =
+        change { add(transaction, details).also { renewIfPaid(it) } }
+
+    suspend fun updateTransaction(transaction: Transaction, details: Details): SaveResult = change {
+        save(transaction, details)
+        renewIfPaid(transaction.id)
+        transaction.id
+    }
+
+    /**
+     * Marks a bill as paid. Its date becomes [today], so it counts in the month and budget period it was paid in.
+     * Paying a subscription also adds its next bill.
+     */
+    suspend fun payBill(id: Long, today: LocalDate): SaveResult = change {
+        val bill = ledger.transactions.find { it.id == id } ?: throw RefusedException(Refusal.NOT_FOUND)
+        save(bill.copy(paid = true, date = today))
+        renewIfPaid(id)
+        id
+    }
+
+    /**
+     * The newest transaction of a repeating series holds its schedule. Deleting it ends the series, unless
+     * [keepRepeating] passes the schedule on to [Book.successorOf]. The deleted one isn't added again. For a
+     * subscription, [keepRepeating] skips this bill and adds the next one.
+     */
+    suspend fun deleteTransaction(id: Long, keepRepeating: Boolean = false): SaveResult = change {
+        val subscription = ledger.transactions.any { it.id == id && it.kind == Kind.SUBSCRIPTION }
+        if (keepRepeating && subscription && book.details[id]?.repeat != null) addNextOf(id)
+        val successor = if (keepRepeating) book.successorOf(id) else null
+        if (successor != null) {
+            save(
+                ledger.transactions.first { it.id == successor },
+                book.details.getValue(successor).copy(repeat = book.details.getValue(id).repeat),
+            )
+        }
+        apply(ledger.delete(id))
+        dao.deleteTransaction(id)
+        book = book.copy(details = book.details - id)
+        id
+    }
+
+    /**
+     * Adds every repeating transaction that has come due by [today], including ones missed while the
+     * app was closed. Each copies the newest one of its series, so a changed amount or category carries
+     * forward. The schedule then moves to the new copy, so calling this again adds nothing twice.
+     */
+    suspend fun addDueRepeats(today: LocalDate) {
+        if (oneAtATime.withLock { loaded() }.dueRepeats(today).isEmpty()) return
+        val result = change {
+            book.dueRepeats(today).forEach { firstId ->
+                var newest = firstId
+                while (book.details.getValue(newest).repeat!!.next <= today) newest = addNextOf(newest)
+            }
+            0
+        }
+        // A copy of a valid repeating transaction is valid, so this would be a bug.
+        check(result is SaveResult.Saved) { "Repeating transactions could not be added: $result" }
+    }
+
+    /** Not subscriptions: those wait until the user has paid. */
+    private fun Book.dueRepeats(today: LocalDate): List<Long> = ledger.transactions
+        .filter { it.kind == Kind.REPEATING && details[it.id]?.repeat?.let { repeat -> repeat.next <= today } == true }
+        .map { it.id }
+
+    /** Only an unpaid subscription keeps its schedule, so paying it twice can't add two bills. */
+    private suspend fun Edit.renewIfPaid(id: Long) {
+        val paid = ledger.transactions.any { it.id == id && it.kind == Kind.SUBSCRIPTION && it.paid }
+        if (paid && book.details[id]?.repeat != null) addNextOf(id)
+    }
+
+    private suspend fun Edit.addNextOf(id: Long): Long {
+        val previous = ledger.transactions.first { it.id == id }
+        val details = book.details.getValue(id)
+        val repeat = details.repeat!!
+        save(previous, details.copy(repeat = null))
+        val next = if (previous.kind == Kind.SUBSCRIPTION) previous.copy(dueDate = repeat.next, paid = false)
+        else previous.copy(date = repeat.next)
+        return add(next, details.copy(repeat = repeat.afterNext(), series = details.series ?: id))
+    }
+
+    // ---------- Saving ----------
+
+    /** A change in progress. Nothing is kept if a step is refused. */
+    private inner class Edit(var book: Book) {
+        val ledger: Ledger get() = book.ledger
+
+        fun apply(change: Change) {
+            when (change) {
+                is Change.Accepted -> book = book.copy(ledger = change.ledger)
+                is Change.Refused -> throw RefusedException(change.reason)
+            }
+        }
+
+        suspend fun add(transaction: Transaction, details: Details): Long {
+            val fitting = details.fittingTo(transaction)
+            val id = dao.insert(transaction.toRow(fitting).copy(id = 0))
+            apply(ledger.add(transaction.copy(id = id)))
+            book = book.copy(details = book.details + (id to fitting))
+            return id
+        }
+
+        suspend fun save(
+            transaction: Transaction,
+            details: Details = book.details[transaction.id] ?: Details(),
+        ) {
+            val fitting = details.fittingTo(transaction)
+            apply(ledger.update(transaction))
+            dao.update(transaction.toRow(fitting))
+            book = book.copy(details = book.details + (transaction.id to fitting))
+        }
+    }
+
+    private class RefusedException(val reason: Refusal) : Exception()
+
+    // Not cancellable: closing a screen between saving and showing a change would leave the two different.
+    // Not on the main thread: checking a long history takes time.
+    private suspend fun change(
+        steps: suspend Edit.() -> Long,
+    ): SaveResult = withContext(NonCancellable + Dispatchers.Default) {
+        oneAtATime.withLock {
+            val edit = Edit(loaded())
+            try {
+                // An exception rolls the database back, and `current` hasn't changed yet.
+                val id = database.withWriteTransaction { edit.steps() }
+                current.value = edit.book
+                SaveResult.Saved(id)
+            } catch (refused: RefusedException) {
+                SaveResult.Refused(refused.reason)
+            }
+        }
+    }
+
+    private suspend fun loaded(): Book =
+        current.value ?: withContext(Dispatchers.Default) { readBook() }.also { current.value = it }
+
+    private suspend fun readBook(): Book {
+        val sources = dao.sources()
+        val categories = dao.categories()
+        val posts = dao.budgetPosts()
+        val postCategories = dao.budgetPostCategories().groupBy({ it.budgetPostId }, { it.categoryId })
+        val transactions = dao.transactions()
+        val change = Ledger.load(
+            sources.map { Source(it.id, it.openingBalance) },
+            categories.map { it.id },
+            posts.map { it.toBudgetPost(postCategories[it.id].orEmpty().toSet()) },
+            transactions.map { it.toTransaction() },
+        )
+        return when (change) {
+            is Change.Accepted -> Book(
+                change.ledger,
+                sources.associate { it.id to it.name },
+                categories.associate { it.id to it.name },
+                posts.associate { it.id to it.name },
+                transactions.associate { it.id to it.toDetails() },
+                dao.settings()?.toSettings(),
+            )
+            is Change.Refused -> error("The stored data breaks a rule: ${change.reason}")
+        }
+    }
+}

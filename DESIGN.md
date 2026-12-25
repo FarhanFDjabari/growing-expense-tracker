@@ -1,6 +1,6 @@
 # Design system
 
-Status: used by every component, 2026-12-25. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
+Status: used by every component, 2026-12-25. Motion, the quick entry and budget pace were inspired by Cashew, an open source app. Only ideas were taken, because its license (GPL-3.0) covers its code. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
 
 The AI arranges components but never styles them. So every component has to look right next to any other, in any order, in light and dark.
 
@@ -13,8 +13,8 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 1. **Amounts come first.** The amount is the largest or strongest text in every component. It gets smaller when it doesn't fit, and is never cut off.
 2. **Red means a problem.** Overdue, over the limit, below zero, or an error. Ordinary spending is ink-colored, because spending money isn't a mistake.
 3. **Green means income.** Nothing else.
-4. **Marigold is rare.** The line on the net worth panel, the selected tab, filter or choice. If everything is marigold, nothing is.
-5. **One dark panel.** Only net worth uses it, so a screen has one clear starting point.
+4. **Marigold is rare.** The line on the net worth panel, the selected filter or choice. If everything is marigold, nothing is.
+5. **One dark panel.** Only net worth uses it, so a screen has one clear starting point. The widget has the same look, because on a home screen it is the app's only panel.
 6. **Color never speaks alone.** A state also has words ("Overdue since", "over", "Unpaid"), and an item's color comes with its first letter.
 7. **An item keeps its color.** A category, source or person gets a tint from its ID, so Food looks the same in every list and chart.
 
@@ -31,7 +31,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 | `primary` | `#0E5257` | `#8CD3D0` | Main button, links, bars |
 | `hero` | `#0C3B40` | `#12464B` | The net worth panel |
 | `accent` | `#FFB938` | `#FFB938` | Net worth line and its link |
-| `selected` | `#FFE2A6` | `#5A4000` | Selected tab, filter, choice |
+| `selected` | `#FFE2A6` | `#5A4000` | Selected filter, choice |
 | `income`, `warning`, `danger` | green, amber, red | same, adjusted | States |
 | `tints` | 6 soft pairs | 6 deep pairs | Items the user named |
 
@@ -51,12 +51,95 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 | `bodyLarge` | 16 | Rows |
 | `bodySmall`, `label*` | 11 to 14 | Details, chips, links |
 
+## Amounts
+
+`Money` writes every amount, so they look the same everywhere.
+
+- **The number stands out.** The symbol is smaller and apart from it: "Rp 61,193,000", not "IDR61,193,000".
+- **The symbol people use.** If the phone's language only knows a code, the symbol from the currency's own country is used. There is one currency in the app, so nothing can be mixed up.
+- **No empty decimals** where nobody uses them, such as in IDR. Real cents are always shown.
+- **A day adds up.** Each day in a transaction list has its sum next to it: what came in minus what went out, in the rows below. Transfers and unpaid bills aren't in it. If a list ends in the middle of a day, that day has no sum.
+- **Separators** follow the phone's language, and appear while typing too.
+- **Exact where it matters.** What a component is about is always exact. An amount that only explains another one is rounded from a million on: "Rp 3.02M of Rp 4M".
+- **Negative** amounts have a real minus sign in front of the symbol.
+
 ## Space and shape
 
 - 16 from the screen edge and inside panels, 12 between panels.
+- What scrolls sideways goes from edge to edge, and the 16 scroll with it. `ChipRow` is the only row of chips.
 - Corners: 24 for panels, 16 for buttons and inputs, 12 for tiles, round for chips and bars.
 - No shadows. Panels stand out through color alone, and the only outlines are between the segments of a switch.
 - Everything that can be tapped is at least 44 high.
+
+## Motion
+
+Movement says where something came from. It is never decoration, and it never makes the user wait: a screen can be used while it is still arriving.
+
+| What | How |
+|---|---|
+| Opening an item, or pressing an add button | The item grows into the screen, and the screen shrinks back into it |
+| Following a link | The next screen slides in from the right, and back out the same way |
+| Changing tabs | A fade, because tabs are next to each other |
+| An amount that changed | It counts to the new value. After adding an expense, Home shows the totals move |
+| Bars and lines | They fill once when first seen, then move from where they were |
+| Rows that come, go or move | They slide to their place |
+| Saving, paying a bill, the keypad | A short vibration |
+
+Durations and curves are in `Motion.kt`. Screens take 350 ms, amounts 700 ms. All of it stops when the user turns on "Remove animations" in Android. A screen reader always gets the final amount.
+
+## Adding a transaction
+
+The most frequent task, so it has its own layout: the amount on a keypad that also calculates, and everything else as chips that are visible at once. The usual expense is amount, category, save.
+
+- There is one form for a transaction, for adding, editing, bills and loans alike. What only some transactions have, such as a person or a due date, appears below the kind.
+- If a form of the interface leaves fields out, **Show all fields** adds the rest in the same place. Nothing that was entered is lost, and nothing moves to another screen.
+- The keypad makes room as soon as someone scrolls, and comes back with a tap on the amount. When editing, it starts hidden.
+- Every amount in the app is typed on this keypad, never on the phone's keyboard, so calculating and the decimal mark work the same everywhere. The phone's keyboard is only for words.
+- The source used last is already chosen. Categories used most come first. There is no budget to choose, unless the user made one that only counts what they pick.
+- The add button floats on every screen that isn't a form. It hides while a button of the interface that does the same is in view, so there are never two.
+
+## Charts
+
+- **The form follows the question.** A line for how something went over time, bars from the largest to the smallest for what it was spent on, columns to compare months or periods. No pie or donut: close slices can't be compared, and the six tints aren't different enough for everyone to tell slices apart.
+- **One color.** The bars and lines are teal. What is chosen keeps its color and the rest gets paler, so nothing depends on telling hues apart. Only a column over its limit is red.
+- **What it is compared with is quiet:** the period before is a thin gray line, and a limit is dashed. A key below says which is which.
+- **A tap answers.** Dragging along a line shows the amount on that day. Tapping a column or category narrows everything below it, and tapping it again goes back. The amounts shown are always exact.
+
+## Budget pace
+
+The line on a budget bar is today. A bar that ends before it is within the limit so far. Below it is what can be spent per day until the period ends, rounded down to whole units. A budget with dates of its own has no line before it starts and after it ends.
+
+## Widget
+
+Placing it asks what it shows: one budget, or this month's spending. Android 12 can skip that question, but then nobody would know there is a choice. Holding the widget lets the user change it later.
+
+What is left of one budget, as large as it fits. It has three layouts, chosen by the size the user gives it:
+
+| Size | Shows |
+|---|---|
+| One cell wide | Only the add button |
+| A row | Name, amount and an add button. From 80 dp high also the bar, from 95 dp also what can be spent per day |
+| 200 dp high and more | All of it, with the percentage and a wide add button |
+
+The bar is drawn as a picture, because no widget view can show today on it. Android 12 and newer show the real layout in the widget list, with example texts. Older versions show a picture of it, which `WidgetPreviewTest` draws from the same layout. Draw it again after changing the layout.
+
+## Splash screen
+
+The icon grows: three ledger bars rise from the ground, then the tallest one sprouts. It is the app's idea in 0.7 seconds, on the same dark green as the icon and the net worth panel, in light and dark.
+
+- It never makes the user wait. It stays only until the data is loaded and then fades out, even if the animation isn't finished.
+- It hides the empty moment before the first screen, so the app never opens on a blank page.
+- Before Android 12 the icon stands still, because Android can't move it there.
+
+## Tabs
+
+Inspired by the Claude app. The tabs are part of the screen, not a bar with its own color: solid icons without names, and one quiet pill that slides to the chosen tab. The finger can also slide along them. The name is the title at the top of the screen, and appears when a tab is held. A screen reader always gets it. If the AI gives two tabs the same icon, the names are shown, because the icons alone would say nothing.
+
+A list goes on under the tabs, and there is no line between them. Towards the bottom it gets more blurred and paler. A form ends above the tabs instead, because its buttons are at the bottom.
+
+- The blur needs Android 13. Android 12 can blur too, but there a blurred screen isn't drawn again when its content moves. Older versions only get the fade.
+- The list itself is blurred. A blurred copy inside the bar keeps showing old content, because Android doesn't draw it again when the list scrolls.
+- Android paints no strip of its own behind the phone's three buttons, because that would be a line again.
 
 ## Building blocks
 
@@ -65,8 +148,9 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 | `Panel` | The container of a component, with its label and link |
 | `ItemRow` | One item: tile, name, details, amount |
 | `LetterTile`, `IconTile`, `DateTile` | The start of a row: something the user named, a kind of movement, a due date |
-| `BigAmount` | Any amount larger than a row |
-| `Bar` | How much of something is used. One color, on a quiet track |
+| `BigAmount`, `RollingAmount` | Any amount larger than a row. `RollingAmount` counts when it changes |
+| `Bar` | How much of something is used. One color, on a quiet track, with an optional line to compare with |
+| `Modifier.opens` | Instead of `clickable`, for anything that opens a screen |
 | `StatusChip` | A short state in words |
 | `EmptyText` | What a component says before there is data |
 

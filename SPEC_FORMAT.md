@@ -16,13 +16,15 @@ Status: the app validates and renders it, 2026-12-24. Gemini accepts it. The for
 |---|---|
 | `language` | The language of the user's message. The app ignores it |
 | `plan` | What the AI will change now, in a few words. Empty if nothing. The app refuses `not_possible` with a plan |
-| `result` | `interface`, `not_possible` or `answer` |
+| `result` | `interface`, `transaction`, `not_possible` or `answer` |
 | `spec` | The full interface spec for `interface`, otherwise `null` |
+| `transactions` | What the user said they paid, received or owe, for `transaction`, otherwise `null`. See [AI_FLOW.md](AI_FLOW.md) |
 | `message` | What the chat shows the user |
 
 The order matters, because the AI writes from top to bottom. Naming the language first keeps the whole answer in it. Planning before choosing `result` stops it from refusing a request that is partly possible. Writing `message` last makes it describe what was built instead of promising it.
 
 - `interface`: a new or changed interface. If only part of the request was possible, `message` says what was left out and why.
+- `transaction`: the user described one or more payments. The app shows them to check, and saves nothing by itself. The interface stays as it is.
 - `not_possible`: nothing in the catalog fits. `message` explains why. The interface stays as it is.
 - `answer`: the user asked a question, such as "what can this app do?". The interface stays as it is.
 
@@ -58,7 +60,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `label` | Text |
 | `period` | `last_7_days`, `this_month`, `last_month`, `last_6_months`, `this_year`, `all_time` |
 | `direction` | `income`, `expense`, `transfer` |
-| `kind` | `default`, `upcoming`, `subscription`, `repeating`, `lent`, `borrowed`, `repayment` |
+| `kind` | `default`, `upcoming`, `subscription`, `repeating`, `lent`, `borrowed`, `repayment`, `correction` |
 | `source`, `budget`, `category` | `all`, `ask_user`, or an ID already in the current spec |
 | `status` | `upcoming`, `overdue`, `all` |
 | `limit` | 1 to 50 items |
@@ -80,7 +82,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `budget_card` | `label`, `budget`, `opens` |
 | `net_worth_chart` | `label`, `period`, `opens` |
 | `category_chart` | `label`, `period`, `direction` (`income` or `expense`), `opens` |
-| `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `budget`, `category`, `limit`, `opens` |
+| `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `category`, `limit`, `opens` |
 | `bill_list` | `label`, `status`, `limit`, `opens` |
 | `loan_summary` | `label`, `opens` |
 | `category_list` | `label`, `opens` |
@@ -97,6 +99,7 @@ Several `action_button`s directly below each other are shown as tiles in a row, 
 | `filter_bar` | `filters` (required) |
 | `action_button` | `label` and `opens` (both required) |
 | `setting_switch` | `setting` (required) |
+| `data_tools` | `label` |
 
 ### Form fields
 
@@ -117,20 +120,27 @@ Defaults for hidden fields:
 | Direction | The form's `direction`, otherwise `expense` |
 | Kind | The form's `kind`, otherwise `default` |
 | Category | Uncategorized |
-| Budget post | Unassigned |
+| Budget post | None picked. Most budgets count by category on their own |
 | Notes | Empty |
-| Starting balance | 0 |
-| Budget dates | Starts today, no end date |
-| Budget category rules | Accepts every category |
+
+Only a transaction form can hide fields, because transactions are added often. A form for a source, category or budget always shows all of its fields, so adding one looks the same as editing it.
 
 ## What the app does by itself
 
 These don't appear in the spec, so the AI can't get them wrong:
 
 - Shows the chat and the save button on forms.
-- Tapping an item in a list opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
+- Shows a floating button that adds a transaction, on every screen that isn't a form. It hides while an `action_button` that opens a simple transaction form is in view.
+- Shows every transaction form with the app's own keypad, and the fields and labels the form lists. If it leaves some out, and its `kind` isn't fixed, a button shows the rest. A fixed `direction` stays fixed: a form titled Add expense can't save an income.
+- Tapping something that is made of transactions shows them: a source, a category, a budget, a category in a chart, or a total of income or spending. That screen has the same amount at the top and a button to edit the source, category or budget. These screens are the same in every interface:
+  - A budget shows how it is doing, its spending day by day against the limit and the period before, its categories, and its other periods. Choosing a category narrows the chart and the list to it.
+  - A source shows its balance over the last 6 months, and buttons to transfer from it and to correct its balance.
+  - A category or total shows each of the last 6 months, and filters that start with what was tapped.
+- Tapping a transaction, bill or loan opens it for editing. The app has a complete built-in form for each entity, so every field can be edited even when the user's own form hides it.
+- Tidies up an interface saved by an earlier version. A `transaction_list` for one budget goes away, because tapping the budget shows the same. If the screen has no `budget_card`, one takes its place.
 - `source_list`, `category_list`, `budget_card` for all posts, `bill_list` and `loan_summary` have a button that opens the built-in form to add an item, unless `opens` says otherwise.
 - Pickers can create a new item. A beginner can add their first source from the expense form.
+- Shows `budget_field` only if there is a budget that counts expenses the user picks. Every other budget counts by category on its own.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
 - Bills can be marked as paid from `bill_list`.
 - If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app treats that parameter as `ask_user` again.
@@ -146,14 +156,15 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 5. Each component has only the parameters its type allows, and all the ones it requires.
 6. Normal screens have display and structure components. Forms have fields and `section_header` only.
 7. A form has only its entity's fields, no field twice, and every field that must be shown.
-8. `budget_field` needs `category_field`, because budget posts accept transactions by category.
+8. A screen doesn't end with a `section_header`, because a heading with nothing below it looks broken. A saved interface that still has one is repaired when it is loaded: on a settings screen `data_tools` takes its place, and any other screen that is empty without it goes away.
 9. A form with a fixed `direction` or `kind` shows the field it needs:
    - `transfer`: `destination_field`
    - `upcoming` or `subscription`: `due_date_field`
    - `repeating`: `repeat_field`
    - `lent` or `borrowed`: `person_field`
    - `repayment`: `loan_field`
-10. A form with fixed kind `lent` has direction `expense` or none, one with `borrowed` has `income` or none, and one with `repayment` isn't a `transfer`. The app fills in the right direction, so these forms don't show `direction_field`.
+   - `correction`: `direction_field`, unless the direction is fixed too
+10. A form with fixed kind `lent` has direction `expense` or none, one with `borrowed` has `income` or none, and one with `repayment` or `correction` isn't a `transfer`. The app fills in the right direction, so these forms don't show `direction_field`.
 11. `filter_bar` needs exactly one `transaction_list` on the same screen, which it controls. A screen has at most one `filter_bar`.
 12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
@@ -204,7 +215,7 @@ If a response fails, the app sends the errors back to the AI once. If the second
 
 ### 2. The same user, later
 
-> I made a Life budget. Show how much is left, let me choose a budget when I add an expense, and give me a place to search my history.
+> I made a Life budget and one for our wedding. Show how much is left of Life, let me pick what belongs to the wedding when I add an expense, and give me a place to search my history.
 
 The existing components keep their IDs and order. The AI adds a budget card, a field and a tab.
 
@@ -279,11 +290,11 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["language", "plan", "result", "spec", "message"],
+  "required": ["language", "plan", "result", "spec", "transactions", "message"],
   "properties": {
     "language": {"type": "string", "description": "The language of the user's new message"},
     "plan": {"type": "string", "description": "What will be added, changed or removed now. Empty if nothing"},
-    "result": {"type": "string", "enum": ["interface", "not_possible", "answer"]},
+    "result": {"type": "string", "enum": ["interface", "transaction", "not_possible", "answer"]},
     "spec": {
       "type": ["object", "null"],
       "description": "The full interface when result is interface, otherwise null",
@@ -321,7 +332,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                   "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
                   "kind": {
                     "type": "string",
-                    "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"]
+                    "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment", "correction"]
                   }
                 }
               },
@@ -338,7 +349,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                       "enum": [
                         "source_list", "net_worth_card", "income_expense_summary", "budget_card", "net_worth_chart",
                         "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list", "section_header",
-                        "filter_bar", "action_button", "setting_switch", "amount_field", "source_field", "category_field",
+                        "filter_bar", "action_button", "setting_switch", "data_tools", "amount_field", "source_field", "category_field",
                         "date_field", "direction_field", "kind_field", "budget_field", "destination_field", "due_date_field",
                         "repeat_field", "person_field", "loan_field", "notes_field", "name_field", "starting_balance_field",
                         "spending_limit_field", "budget_period_field", "date_range_field", "category_rules_field"
@@ -352,7 +363,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                     "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
                     "kind": {
                       "type": "string",
-                      "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment"]
+                      "enum": ["default", "upcoming", "subscription", "repeating", "lent", "borrowed", "repayment", "correction"]
                     },
                     "source": {"type": "string", "description": "all, ask_user, or an ID already in the current interface"},
                     "budget": {"type": "string", "description": "all, ask_user, or an ID already in the current interface"},
@@ -370,6 +381,28 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
               }
             }
           }
+        }
+      }
+    },
+    "transactions": {
+      "type": ["array", "null"],
+      "description": "What the user told you about when result is transaction, otherwise null",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "amount", "direction", "kind", "category_guesses", "source_guesses", "to_source_guesses", "person", "notes", "date"
+        ],
+        "properties": {
+          "amount": {"type": "number", "description": "Such as 45000 or 12.50"},
+          "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
+          "kind": {"type": "string", "enum": ["default", "upcoming", "subscription", "lent", "borrowed"]},
+          "category_guesses": {"type": "array", "items": {"type": "string"}},
+          "source_guesses": {"type": "array", "items": {"type": "string"}},
+          "to_source_guesses": {"type": "array", "items": {"type": "string"}},
+          "person": {"type": ["string", "null"]},
+          "notes": {"type": "string"},
+          "date": {"type": ["string", "null"], "description": "Such as 2026-12-31. Null for today"}
         }
       }
     },

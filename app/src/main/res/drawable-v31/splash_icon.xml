@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon, growing: the ledger bars rise from the ground, then the tallest one sprouts. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <group>
+                <!-- The ground. What is still below it can't be seen. -->
+                <clip-path android:pathData="M0,0h108v76h-108z" />
+                <group
+                    android:name="left"
+                    android:translateY="15">
+                    <path
+                        android:fillColor="#FFB938"
+                        android:pathData="M37.0,61h4.0a3.5,3.5 0,0 1,3.5 3.5v8.0a3.5,3.5 0,0 1,-3.5 3.5h-4.0a3.5,3.5 0,0 1,-3.5 -3.5v-8.0a3.5,3.5 0,0 1,3.5 -3.5z" />
+                </group>
+                <group
+                    android:name="middle"
+                    android:translateY="26">
+                    <path
+                        android:fillColor="#FFB938"
+                        android:pathData="M52.0,50h4.0a3.5,3.5 0,0 1,3.5 3.5v19.0a3.5,3.5 0,0 1,-3.5 3.5h-4.0a3.5,3.5 0,0 1,-3.5 -3.5v-19.0a3.5,3.5 0,0 1,3.5 -3.5z" />
+                </group>
+                <group
+                    android:name="right"
+                    android:translateY="20">
+                    <path
+                        android:fillColor="#FFB938"
+                        android:pathData="M67.0,56h4.0a3.5,3.5 0,0 1,3.5 3.5v13.0a3.5,3.5 0,0 1,-3.5 3.5h-4.0a3.5,3.5 0,0 1,-3.5 -3.5v-13.0a3.5,3.5 0,0 1,3.5 -3.5z" />
+                </group>
+            </group>
+            <group
+                android:name="leaf_left"
+                android:pivotX="53"
+                android:pivotY="47"
+                android:scaleX="0"
+                android:scaleY="0">
+                <path
+                    android:fillColor="#8FE3BE"
+                    android:pathData="M53,47C53,36 46,29.5 33.5,29.5C33.5,40.5 40.5,47 53,47z" />
+            </group>
+            <group
+                android:name="leaf_right"
+                android:pivotX="55.5"
+                android:pivotY="43"
+                android:scaleX="0"
+                android:scaleY="0">
+                <path
+                    android:fillColor="#8FE3BE"
+                    android:pathData="M55.5,43C55.5,32.5 61.5,26.5 72.5,26C73,36.5 67,43 55.5,43z" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="left">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="320"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="translateY"
+                android:startOffset="0"
+                android:valueFrom="15"
+                android:valueTo="0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="middle">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="320"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="translateY"
+                android:startOffset="60"
+                android:valueFrom="26"
+                android:valueTo="0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="right">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="320"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="translateY"
+                android:startOffset="120"
+                android:valueFrom="20"
+                android:valueTo="0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="leaf_left">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="300"
+                    android:interpolator="@android:interpolator/overshoot"
+                    android:propertyName="scaleX"
+                    android:startOffset="300"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="300"
+                    android:interpolator="@android:interpolator/overshoot"
+                    android:propertyName="scaleY"
+                    android:startOffset="300"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="leaf_right">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="300"
+                    android:interpolator="@android:interpolator/overshoot"
+                    android:propertyName="scaleX"
+                    android:startOffset="380"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="300"
+                    android:interpolator="@android:interpolator/overshoot"
+                    android:propertyName="scaleY"
+                    android:startOffset="380"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

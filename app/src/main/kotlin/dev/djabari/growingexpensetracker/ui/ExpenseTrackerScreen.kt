@@ -1,0 +1,633 @@
+package dev.djabari.growingexpensetracker.ui
+
+import android.content.res.AssetManager
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import calculation.Direction
+import calculation.Kind
+import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.ai.AiChat
+import dev.djabari.growingexpensetracker.ai.EntryState
+import dev.djabari.growingexpensetracker.ai.KeyVault
+import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.payments.InstalledApps
+import dev.djabari.growingexpensetracker.payments.PaymentAccess
+import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.spec.ComponentSpec
+import dev.djabari.growingexpensetracker.spec.Entity
+import dev.djabari.growingexpensetracker.spec.InterfaceSpec
+import dev.djabari.growingexpensetracker.spec.InterfaceStore
+import dev.djabari.growingexpensetracker.spec.ItemRef
+import dev.djabari.growingexpensetracker.spec.Parameter
+import dev.djabari.growingexpensetracker.spec.ReadyLayout
+import dev.djabari.growingexpensetracker.spec.SavedInterface
+import dev.djabari.growingexpensetracker.spec.ScreenSpec
+import dev.djabari.growingexpensetracker.spec.TabIcon
+import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.validate
+import dev.djabari.growingexpensetracker.transfer.AutoBackup
+import dev.djabari.growingexpensetracker.transfer.Backup
+import dev.djabari.growingexpensetracker.transfer.Csv
+import dev.djabari.growingexpensetracker.ui.design.Growth
+import dev.djabari.growingexpensetracker.ui.design.Link
+import dev.djabari.growingexpensetracker.ui.design.LocalGrowth
+import dev.djabari.growingexpensetracker.ui.design.Motion
+import dev.djabari.growingexpensetracker.ui.design.Radius
+import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Tint
+import dev.djabari.growingexpensetracker.ui.design.blurredUnder
+import dev.djabari.growingexpensetracker.ui.design.grownFrom
+import dev.djabari.growingexpensetracker.ui.design.ignoreTouches
+import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.form.BudgetForm
+import dev.djabari.growingexpensetracker.ui.form.CategoryForm
+import dev.djabari.growingexpensetracker.ui.form.CorrectBalanceSheet
+import dev.djabari.growingexpensetracker.ui.form.SourceForm
+import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
+import dev.djabari.growingexpensetracker.ui.form.TransactionForm
+import java.io.Serializable
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+
+/** What covers the personal interface. */
+private enum class Cover { CHAT, SETTINGS, LAYOUTS, PAYMENT_SETTINGS, PAYMENTS }
+
+/** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
+private data class Stage(val name: Name, val depth: Int) {
+    enum class Name { WELCOME, CURRENCY, IMPORT, LAYOUTS, SETTINGS, CHAT, CONNECT, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
+}
+
+/**
+ * The whole app. First the currency, because no amount means anything without it, then the first interface, from
+ * the AI or a ready-made layout. After that the personal interface, with the chat always one tap away.
+ */
+@Composable
+fun ExpenseTracker(
+    book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, vault: KeyVault,
+    backup: AutoBackup, payments: PaymentInbox, today: LocalDate,
+    /** Something outside the app, such as the widget, asked to add a transaction. */
+    adding: Boolean = false, onAddingShown: () -> Unit = {},
+    documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps,
+) {
+    val scope = rememberCoroutineScope()
+    val assets = LocalContext.current.assets
+    var welcomed by rememberSaveable { mutableStateOf(false) }
+    var covers by rememberSaveable { mutableStateOf<List<Cover>>(arrayListOf()) }
+    val hasKey by vault.hasKey.collectAsState()
+    // Keeps where the user was while the chat covers it.
+    val state = rememberSaveableStateHolder()
+    val spec = remember(saved, book.sourceNames, book.budgetPostNames, book.categoryNames) {
+        saved.spec?.withoutDeletedItems(book)?.takeIf { it.validate(book).isEmpty() }
+    }
+
+    fun open(cover: Cover) {
+        covers = ArrayList(covers + cover)
+    }
+    fun back() {
+        covers = ArrayList(covers.dropLast(1))
+    }
+    fun choose(layout: ReadyLayout) {
+        scope.launch {
+            val errors = interfaces.save(layout.read(assets), book)
+            check(errors.isEmpty()) { "${layout.file} is invalid: $errors" }
+            covers = arrayListOf()
+        }
+    }
+
+    // The file being imported. Not kept when Android closes the app: the user then simply opens it again.
+    var importing by remember { mutableStateOf<OpenedFile?>(null) }
+    var exported by remember { mutableStateOf<Boolean?>(null) }
+    val openFile = documents.opener { importing = OpenedFile(it) }
+    val saveFile = documents.saver({ Csv.encode(Backup.export(book, spec)) }) { exported = it }
+    val export = { saveFile("expense-tracker-$today.csv") }
+    val data = DataActions(export, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
+
+    val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
+    val backupState by backup.state.collectAsState()
+    // A form to open in the interface, asked for from somewhere else.
+    var asked by rememberSaveable { mutableStateOf<Place?>(null) }
+    LaunchedEffect(adding) {
+        if (adding) {
+            covers = arrayListOf()
+            asked = Place.Edit(Entity.TRANSACTION, null)
+            onAddingShown()
+        }
+    }
+
+    val editEntry = { draft: TransactionDraft, origin: EntryOrigin ->
+        covers = arrayListOf()
+        asked = Place.Edit(Entity.TRANSACTION, null, draft = draft, origin = origin)
+    }
+    val found by payments.found.collectAsState()
+
+    // Without an interface there is nothing to cover, so the chat is the start.
+    val cover = covers.lastOrNull() ?: if (spec == null) Cover.CHAT else null
+    val stage = when {
+        importing != null -> Stage(Stage.Name.IMPORT, covers.size + 2)
+        book.settings == null -> if (welcomed) Stage(Stage.Name.CURRENCY, 1) else Stage(Stage.Name.WELCOME, 0)
+        cover == null -> Stage(Stage.Name.INTERFACE, 1)
+        else -> Stage(
+            when (cover) {
+                Cover.LAYOUTS -> Stage.Name.LAYOUTS
+                Cover.SETTINGS -> Stage.Name.SETTINGS
+                Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
+                Cover.PAYMENTS -> Stage.Name.PAYMENTS
+                Cover.CHAT -> if (hasKey) Stage.Name.CHAT else Stage.Name.CONNECT
+            },
+            covers.size + 1,
+        )
+    }
+    val onBack = if (covers.isEmpty()) null else ::back
+
+    AnimatedContent(
+        stage, Modifier.background(palette.background), contentKey = { it.name },
+        transitionSpec = { Motion.between(forward = targetState.depth > initialState.depth) }, label = "stage",
+    ) { shown ->
+        // While one screen replaces another, both are here, and only the new one may react.
+        val current = shown.name == stage.name
+        Box(Modifier.fillMaxSize().ignoreTouches(!current)) {
+            when (shown.name) {
+                Stage.Name.WELCOME -> WelcomeScreen(onStart = { welcomed = true }, onRestore = openFile)
+                Stage.Name.CURRENCY -> CurrencyScreen { code, decimals -> scope.launch { store.chooseCurrency(code, decimals) } }
+                Stage.Name.IMPORT -> {
+                    val file = remember { importing }
+                    if (file != null) {
+                        ImportScreen(
+                            file.bytes, book, onExport = export,
+                            onImport = {
+                                scope.launch {
+                                    interfaces.replaceWith(it, store)
+                                    store.addDueRepeats(today)
+                                    importing = null
+                                    exported = null
+                                    covers = arrayListOf()
+                                }
+                            },
+                            onBack = { importing = null },
+                        )
+                    }
+                }
+                Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
+                Stage.Name.SETTINGS -> SettingsScreen(
+                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store, ::back,
+                )
+                Stage.Name.CHAT -> ChatScreen(
+                    chat, spec, saved, book, store, today,
+                    onEdit = editEntry,
+                    onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
+                    onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
+                    onBack = onBack,
+                )
+                Stage.Name.CONNECT ->
+                    ConnectAi(vault, onSkip = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) }, onBack = onBack)
+                Stage.Name.PAYMENT_SETTINGS -> PaymentSettingsScreen(payments, access, ::back)
+                Stage.Name.PAYMENTS -> FoundPaymentsScreen(payments, book, store, today, editEntry, ::back)
+                Stage.Name.INTERFACE -> state.SaveableStateProvider("interface") {
+                    // On its way out it may already be gone, after an import without a layout.
+                    if (spec != null && book.settings != null) {
+                        PersonalInterface(
+                            spec, book, remember(book.settings) { Money.of(book.settings) }, store, today, current,
+                            onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
+                            onChat = { open(Cover.CHAT) },
+                            foundPayments = found.size, onPayments = { open(Cover.PAYMENTS) },
+                            onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
+                            data, asked, onAskedShown = { asked = null },
+                            onMerged = { from, into -> interfaces.replaceItem(ItemRef.Item(Entity.SOURCE, from), ItemRef.Item(Entity.SOURCE, into)) },
+                            onEntered = { origin, source ->
+                                when (origin) {
+                                    is EntryOrigin.Payment -> scope.launch {
+                                        payments.rememberSource(origin.app, source)
+                                        payments.settle(origin.id)
+                                    }
+                                    is EntryOrigin.Chat -> scope.launch { chat.settle(origin.messageId, origin.position, EntryState.SAVED) }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    BackHandler(covers.isNotEmpty()) { back() }
+    BackHandler(importing != null) { importing = null }
+}
+
+/** [bytes] is null if the file couldn't be read. */
+private class OpenedFile(val bytes: ByteArray?)
+
+private sealed interface Place : Serializable {
+    /** A screen of the interface spec. */
+    data class Screen(val id: String) : Place
+
+    /**
+     * A complete built-in form. Without an [id] it adds a new item, for a transaction of [startKind] or with what
+     * [draft] already holds.
+     */
+    data class Edit(
+        val entity: Entity, val id: Long?, val startKind: Kind? = null, val draft: TransactionDraft? = null,
+        val origin: EntryOrigin? = null,
+        /** Set if the transaction can only be this, because that is what was tapped. */
+        val direction: Direction? = null,
+    ) : Place
+
+    /** The transactions behind something that was tapped. [about] is the item, if it is one that can be edited. */
+    data class History(val filter: TransactionFilter, val about: Subject?) : Place
+
+}
+
+/** A [place] the user went to, and the item it grew out of, if any. */
+private data class Stop(val place: Place, val origin: String? = null) : Serializable
+
+/** One of the [Stop]s on screen. Two of them are, while one replaces the other. */
+private data class Shown(val key: String, val stop: Stop, val depth: Int)
+
+/** The add button is always there, so it needs no saved ID. */
+private const val ADD_BUTTON = "add button"
+
+/** Shows [spec]: its tabs, its screens and the way between them. [current] is false while something else replaces it. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@Composable
+private fun PersonalInterface(
+    spec: InterfaceSpec, book: Book, money: Money, store: LedgerStore, today: LocalDate, current: Boolean,
+    onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onChat: () -> Unit,
+    /** How many payments wait to be checked. */
+    foundPayments: Int, onPayments: () -> Unit,
+    /** Set while the automatic backup fails. */
+    onBackupSettings: (() -> Unit)?,
+    data: DataActions,
+    /** A form to open now. */
+    asked: Place?, onAskedShown: () -> Unit,
+    /** A filled-in transaction was saved in its form. */
+    onEntered: (EntryOrigin, source: Long) -> Unit,
+    /** Two sources became one. */
+    onMerged: suspend (from: Long, into: Long) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val add = stringResource(R.string.add)
+    val start = Stop(Place.Screen(spec.tabs.first().screen))
+    // The first stop is a tab. The interface may have changed since the stops were remembered.
+    var remembered by rememberSaveable { mutableStateOf<List<Stop>>(arrayListOf(start)) }
+    val stops = remembered.takeIf { all -> all.all { it.place !is Place.Screen || spec.screen(it.place.id) != null } } ?: listOf(start)
+    val place = stops.last().place
+    val screen = (place as? Place.Screen)?.let { spec.screen(it.id) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    // The source whose balance is being corrected.
+    var correcting by rememberSaveable { mutableStateOf<Long?>(null) }
+    var formsSaved by rememberSaveable { mutableIntStateOf(0) }
+    // Whether the interface has a button of its own in view that does the same as the app's add button.
+    var ownAddButton by remember { mutableStateOf(true) }
+    // Keeps the scroll position and filters of the places below the current one.
+    val state = rememberSaveableStateHolder()
+    fun key(index: Int) = "$index ${(stops[index].place as? Place.Edit)?.copy(draft = null) ?: stops[index].place} $formsSaved"
+
+    // What was tapped, until it opens something in the same moment.
+    val tapped = remember { arrayOfNulls<String>(1) }
+    fun open(next: Place) {
+        remembered = ArrayList(stops + Stop(next, tapped[0]))
+        tapped[0] = null
+    }
+    fun back() {
+        deleting = false
+        state.removeState(key(stops.lastIndex))
+        remembered = ArrayList(stops.dropLast(1))
+    }
+    /** Leaves the form of a deleted item, and the history that was opened for it. */
+    fun leaveDeleted(item: Subject) {
+        deleting = false
+        val left = stops.dropLast(1).filterNot { (it.place as? Place.History)?.about == item }
+        (left.size..stops.lastIndex).forEach { state.removeState(key(it)) }
+        remembered = ArrayList(left)
+    }
+    fun merge(from: Long, into: Long) {
+        scope.launch {
+            if (store.mergeSource(from, into) is SaveResult.Saved) {
+                onMerged(from, into)
+                leaveDeleted(Subject(Entity.SOURCE, from))
+            }
+        }
+    }
+    fun formDone() {
+        // The form only closes after saving, so the newest transaction is the one from this form.
+        (place as? Place.Edit)?.origin?.let { onEntered(it, store.book.value!!.ledger.transactions.maxBy { saved -> saved.id }.sourceId) }
+        // A form that is a tab has nowhere to go back to, so it starts empty again.
+        if (stops.size > 1) back() else formsSaved++
+    }
+    BackHandler(current && stops.size > 1) { back() }
+    LaunchedEffect(asked, current) {
+        if (asked != null && current) {
+            if (place != asked) open(asked)
+            onAskedShown()
+        }
+    }
+
+    val actions = ScreenActions(
+        link = { id ->
+            val target = spec.screen(id)!!
+            val icon = if (target.form == null) R.drawable.ic_open else R.drawable.ic_add
+            Link(target.title, icon, target.icon()) { open(Place.Screen(id)) }
+        },
+        addLink = { entity, startKind -> Link(add, R.drawable.ic_add, R.drawable.ic_add) { open(Place.Edit(entity, null, startKind)) } },
+        edit = { entity, id ->
+            val form = if (id == null) spec.formOf(entity) else null
+            open(if (form == null) Place.Edit(entity, id) else Place.Screen(form))
+        },
+        formOf = spec::formOf,
+        history = { filter, about -> open(Place.History(filter, about)) },
+        payBill = { scope.launch { store.payBill(it, today) } },
+        setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
+        pick = onPick,
+        adds = { spec.screen(it)?.addsAnything() == true },
+        lends = { spec.screen(it)?.form?.kind in listOf(Kind.LENT, Kind.BORROWED) },
+        data = data,
+    )
+    val shown = Shown(key(stops.lastIndex), stops.last(), stops.size)
+    val isForm = if (place is Place.Screen) screen?.form != null else place !is Place.History
+    // It has no button of its own.
+    LaunchedEffect(place) { if (place is Place.History) ownAddButton = false }
+
+    val hasTabs = spec.tabs.size > 1
+    // A list scrolls under the tabs. A form ends above them, because its buttons are at the bottom.
+    val softEdge by animateFloatAsState(if (hasTabs && !isForm) 1f else 0f, Motion.screen(), label = "edge")
+
+    SharedTransitionLayout {
+        val transitions = this
+        Scaffold(
+            topBar = {
+                Column {
+                    TopAppBar(
+                        title = {
+                            val title = screen?.title ?: if (place is Place.History) historyTitle(place.filter, place.about, book) else title(place)
+                            AnimatedContent(title, transitionSpec = { Motion.fade() }, label = "title") {
+                                Text(
+                                    it, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = if (stops.size == 1) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                                )
+                            }
+                        },
+                        navigationIcon = { if (stops.size > 1) IconAction(R.drawable.ic_back, R.string.back, ::back) },
+                        actions = {
+                            if (place is Place.Edit && place.id != null) {
+                                IconAction(R.drawable.ic_delete, R.string.delete) { deleting = true }
+                            }
+                            (place as? Place.History)?.about?.let { item ->
+                                IconAction(R.drawable.ic_edit, item.entity.editText()) { open(Place.Edit(item.entity, item.id)) }
+                            }
+                            IconAction(R.drawable.ic_chat, R.string.chat, onChat)
+                        },
+                    )
+                    if (!isForm) {
+                        if (onBackupSettings != null) {
+                            Notice(stringResource(R.string.auto_backup_failed_short), palette.danger, onBackupSettings)
+                        }
+                        if (foundPayments > 0) {
+                            Notice(pluralStringResource(R.plurals.payments_waiting, foundPayments, foundPayments), palette.selected, onPayments)
+                        }
+                    }
+                }
+            },
+            bottomBar = {
+                // A form that was opened gets the whole height. One that is a tab keeps the way out.
+                AnimatedVisibility(
+                    hasTabs && !(isForm && stops.size > 1),
+                    // Not clipped, because the soft edge is drawn above the tabs.
+                    enter = expandVertically(Motion.screen(), clip = false) + fadeIn(Motion.screen()),
+                    exit = shrinkVertically(Motion.screen(), clip = false) + fadeOut(Motion.screen()),
+                ) {
+                    TabBar(
+                        spec.tabs.map { Tab(spec.screen(it.screen)!!.title, it.icon.drawable()) },
+                        selected = spec.tabs.indexOfFirst { Place.Screen(it.screen) == stops.first().place }.coerceAtLeast(0),
+                        softEdge = { softEdge },
+                    ) { index ->
+                        deleting = false
+                        (1..stops.lastIndex).forEach { state.removeState(key(it)) }
+                        remembered = arrayListOf(Stop(Place.Screen(spec.tabs[index].screen)))
+                    }
+                }
+            },
+            floatingActionButton = {
+                AnimatedVisibility(
+                    !isForm && !ownAddButton, enter = scaleIn(Motion.screen()) + fadeIn(Motion.screen()),
+                    exit = scaleOut(Motion.screen()) + fadeOut(Motion.screen()),
+                ) {
+                    CompositionLocalProvider(LocalGrowth provides Growth(transitions, this) {}) {
+                        FloatingActionButton(
+                            onClick = {
+                                tapped[0] = ADD_BUTTON
+                                open(Place.Edit(Entity.TRANSACTION, null))
+                            },
+                            Modifier.grownFrom(ADD_BUTTON), shape = MaterialTheme.shapes.medium,
+                            containerColor = palette.primary, contentColor = palette.onPrimary,
+                        ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_transaction)) }
+                    }
+                }
+            },
+        ) { insets ->
+            val bottom = PaddingValues(bottom = insets.calculateBottomPadding())
+            val direction = LocalLayoutDirection.current
+            val others = PaddingValues(insets.calculateStartPadding(direction), insets.calculateTopPadding(), insets.calculateEndPadding(direction))
+            AnimatedContent(
+                // What grows stays below the title, which changes by itself.
+                shown, Modifier.blurredUnder(bottom.calculateBottomPadding()) { softEdge }.padding(others).consumeWindowInsets(others),
+                contentKey = { it.key }, label = "place",
+                transitionSpec = {
+                    val forward = targetState.depth > initialState.depth
+                    val grows = (if (forward) targetState else initialState).stop.origin != null
+                    if (targetState.depth == initialState.depth || grows) Motion.fade() else Motion.between(forward)
+                },
+            ) { visible ->
+                val visibility = this
+                CompositionLocalProvider(LocalGrowth provides Growth(transitions, visibility) { tapped[0] = it }) {
+                    Box(
+                        Modifier.fillMaxSize().grownFrom(visible.stop.origin).background(palette.background)
+                            .ignoreTouches(visible.key != shown.key),
+                    ) {
+                        state.SaveableStateProvider(visible.key) {
+                            val aboveTabs = Modifier.padding(bottom).consumeWindowInsets(bottom)
+                            val form = aboveTabs.imePadding()
+                            when (val there = visible.stop.place) {
+                                is Place.Edit -> BuiltInForm(there, book, money, store, today, ::formDone, form, ::merge)
+                                is Place.History -> HistoryContent(
+                                    there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
+                                    covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
+                                    onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onTransfer = { open(Place.Edit(Entity.TRANSACTION, null, draft = TransactionDraft(today, direction = Direction.TRANSFER, sourceId = it), direction = Direction.TRANSFER)) }, onCorrect = { correcting = it },
+                                )
+                                is Place.Screen -> {
+                                    // On its way out it may already be gone from the interface.
+                                    val content = spec.screen(there.id)
+                                    when {
+                                        content == null -> Unit
+                                        content.form == null -> ScreenContent(
+                                            content, book, money, today, actions, if (hasTabs) Modifier else aboveTabs,
+                                            covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
+                                        ) {
+                                            if (visible.key == shown.key) ownAddButton = it
+                                        }
+                                        else -> PersonalForm(content, book, money, store, today, ::formDone, form)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    correcting?.takeIf { it in book.sourceNames }?.let { source ->
+        CorrectBalanceSheet(source, book, money, { correcting = null }) { actual ->
+            correcting = null
+            scope.launch { store.correctBalance(source, actual, today) }
+        }
+    }
+    if (deleting && place is Place.Edit && place.id != null) {
+        DeleteDialog(place.entity, place.id, book, store, onDeleted = { leaveDeleted(Subject(place.entity, place.id)) }, onDismiss = { deleting = false })
+    }
+}
+
+/** Something that waits for the user, above every screen that isn't a form. */
+@Composable
+private fun Notice(text: String, tint: Tint, onOpen: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = Space.edge, vertical = 4.dp).clip(RoundedCornerShape(Radius.control))
+            .background(tint.container).padding(start = Space.edge, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text, Modifier.weight(1f), color = tint.content, style = MaterialTheme.typography.bodyMedium,
+        )
+        TextButton(onOpen) { Text(stringResource(R.string.check), color = tint.content) }
+    }
+}
+
+/** Its own form for new items like this, if it has one. Forms for transactions differ too much to replace each other. */
+private fun InterfaceSpec.formOf(entity: Entity): String? = if (entity == Entity.TRANSACTION) null else screens.find { it.form?.entity == entity }?.id
+
+/** Whether this is a form for ordinary transactions, like the one the app's own add button opens. */
+private fun ScreenSpec.addsAnything(): Boolean =
+    form?.entity == Entity.TRANSACTION && (form.kind == null || form.kind == Kind.DEFAULT)
+
+@Composable
+private fun title(place: Place) = stringResource(
+    when {
+        place is Place.Edit && place.direction == Direction.TRANSFER -> R.string.transfer
+        place !is Place.Edit -> R.string.add_transaction
+        place.id == null -> newItemTitle(place.entity)
+        else -> place.entity.editText()
+    },
+)
+
+private fun Entity.editText(): Int = when (this) {
+    Entity.TRANSACTION -> R.string.edit_transaction
+    Entity.SOURCE -> R.string.edit_source
+    Entity.CATEGORY -> R.string.edit_category
+    Entity.BUDGET -> R.string.edit_budget_post
+}
+
+@Composable
+private fun BuiltInForm(
+    place: Place.Edit, book: Book, money: Money, store: LedgerStore, today: LocalDate, onDone: () -> Unit, modifier: Modifier,
+    onMerge: (from: Long, into: Long) -> Unit,
+) {
+    when (place.entity) {
+        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, direction = place.direction, startKind = place.startKind, start = place.draft)
+        Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier, place.id, onMerge = place.id?.let { id -> { into -> onMerge(id, into) } })
+        Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier, place.id)
+        Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier, place.id)
+    }
+}
+
+/**
+ * A form screen of the interface spec. It only adds. A transaction is added often, so its form can be as short as the
+ * interface wants. Everything else has the same complete form for adding and editing.
+ */
+@Composable
+private fun PersonalForm(
+    screen: ScreenSpec, book: Book, money: Money, store: LedgerStore, today: LocalDate, onDone: () -> Unit,
+    modifier: Modifier,
+) {
+    val form = screen.form!!
+    val items = screen.formItems()
+    when (form.entity) {
+        Entity.TRANSACTION ->
+            TransactionForm(book, money, store, today, onDone, modifier, items = items, direction = form.direction, kind = form.kind)
+        Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier)
+        Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier)
+        Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier)
+    }
+}
+
+private fun TabIcon.drawable(): Int = when (this) {
+    TabIcon.HOME -> R.drawable.ic_home
+    TabIcon.HISTORY -> R.drawable.ic_history
+    TabIcon.BUDGET -> R.drawable.ic_budget
+    TabIcon.CHART -> R.drawable.ic_chart
+    TabIcon.WALLET -> R.drawable.ic_wallet
+    TabIcon.BILL -> R.drawable.ic_bill
+    TabIcon.LOAN -> R.drawable.ic_loan
+    TabIcon.SETTINGS -> R.drawable.ic_settings
+}
+
+/** The layouts are part of the app, so they can always be read. */
+internal fun ReadyLayout.read(assets: AssetManager): InterfaceSpec =
+    InterfaceSpec.parse(assets.open(file).bufferedReader().use { it.readText() })
+
+@Composable
+internal fun IconAction(@DrawableRes icon: Int, @StringRes text: Int, onClick: () -> Unit) {
+    IconButton(onClick) { Icon(painterResource(icon), stringResource(text)) }
+}

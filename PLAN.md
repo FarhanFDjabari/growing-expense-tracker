@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, three ready-made layouts and the AI chat (all build order steps), 2026-12-25. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
+Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, three ready-made layouts and the AI chat (all build order steps), 2026-12-25. After those came a quick entry, motion, an automatic backup, a widget, adding transactions by chat and payments from notifications, with ideas from the open source app Cashew. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
 
 ## Idea
 
@@ -26,10 +26,16 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Charts: net worth over time, expenses and income by category
 - Transaction history, filtered by direction, kind, month, date, source and budget post
 - Chat onboarding, and chat to change the interface later
-- User brings their own AI API key (Gemini first)
+- Chat to add transactions, which the user checks and saves
+- Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)
+- User brings their own AI API key, for Gemini, OpenRouter or another gateway
 - One currency, chosen once
 - Ready-made layouts for using the app without an API key
+- A detail screen for each budget, source and category, with charts that react to a tap
+- Transfers from a source, balance corrections, and merging two sources
 - CSV export of everything, and import of that file or of a table from another app
+- Automatic backup of that CSV to a folder of the user's choice
+- A home screen widget with one budget, and a shortcut to add a transaction
 
 **Raised on the call, not confirmed for the POC**
 
@@ -43,15 +49,15 @@ Four stored entities. Balances, bills, debts and net worth are calculated from t
 |---|---|
 | Source | Name, starting balance |
 | Category | Name, such as food, groceries, electronics, investment |
-| Budget post | Name, accepted or excluded categories, spending limit, period (monthly or yearly), start and end dates |
-| Transaction | Amount, date, direction, kind, category, source, budget post (optional), notes; plus the fields below |
+| Budget post | Name, which expenses it counts, spending limit, period (monthly, yearly, or once between two dates), start and end dates |
+| Transaction | Amount, date, direction, kind, category, source, budget post (only if the user picks one), notes; plus the fields below |
 
-The app also stores its settings: the currency, how many decimals it has, and whether loans count in totals (rule 13).
+The app also stores its settings: the currency, how many decimals it has (at least 2 at first, whatever the phone says, because newer Android versions give currencies such as IDR none; the user can change it as long as no amount would be rounded), and whether loans count in totals (rule 13).
 
 Every transaction has two separate fields:
 
 - **Direction:** income, expense or transfer
-- **Kind:** default, upcoming, subscription, repeating, lent, borrowed or repayment
+- **Kind:** default, upcoming, subscription, repeating, lent, borrowed, repayment or correction
 
 Extra fields:
 
@@ -68,15 +74,15 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 1. Amount and source are always required.
 2. A transaction affects only its own source. A transfer affects its source and its destination.
 3. A transfer never counts as income or spending.
-4. An expense counts toward at most one budget post, chosen by the user. Without one, it stays unassigned and can be assigned later.
-5. A budget post only takes transactions whose category it accepts. The picker shows only the posts that match.
+4. A budget post counts every expense in its period that fits its categories, without the user assigning anything, and also what was recorded before the post was made. So one expense can count toward several posts: a yearly one for everything, and one for a holiday.
+5. A budget post can instead count only the expenses the user picks for it, such as for a wedding. Only these posts can be picked in a transaction form, and the form shows the field only if there is one.
 6. A bill is overdue when its due date has passed and it is unpaid.
 7. An unpaid bill changes neither the source balance nor the budget. Both change when it is marked paid.
 8. A repayment is its own transaction linked to a loan. Partial repayments are allowed. What is left = loan amount - its repayments.
 9. Net worth = source balances + unpaid part of money lent - unpaid part of money borrowed.
 10. Buying an investment is an expense, so it lowers net worth. The app does not track what investments are worth.
 11. Budget progress = spent in the current period / limit.
-12. A budget post restarts from zero each month or year until its end date. Leftover money is not carried over.
+12. A budget post restarts from zero each month or year until its end date. Leftover money is not carried over. A post with dates of its own runs once, and its result stays visible afterwards. A new monthly or yearly post starts on the first day of the month or year, unless the user chooses another date.
 13. The user chooses whether loans (lent, borrowed and repayments) count in the income, spending and budget totals. It is one app-wide setting, off by default, so every total follows the same rule. Source balances and net worth are the same either way.
 14. Amounts are above zero and stored as whole numbers of the currency's smallest unit.
 15. The two sources of a transfer are different.
@@ -84,14 +90,19 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 17. The app sets a repayment's direction from its loan: income for money lent, expense for money borrowed.
 18. A loan with repayments, or a source with transactions, can't be deleted until those are removed.
 19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
-20. When the app opens, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19.
+20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19.
 21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
 22. The currency is chosen once, before anything else, and can't be changed, because every stored amount depends on it.
 23. Marking a bill as paid from the bills list sets its date to that day, so it counts in the month and budget period it was paid in.
 24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Deleting that bill can skip it or end the subscription.
-25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes.
+25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes. A file from another app can bring budgets, bills, series and loans too, but the app never makes up what is missing: a budget needs a limit from the user, and a series that has ended stays ended.
+26. With automatic backup on, every change updates one file per day, in the folder the user chose. The files of the last 7 days with changes are kept. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
+27. A transaction the AI filled in is a suggestion. It becomes a transaction only when the user saves it, and is checked like any other.
+28. Notifications are only read from apps the user chose, on the phone and with fixed rules. A payment found there is a suggestion like in rule 27. Its text is deleted once it is saved or dismissed, or after 3 days, because the text of a bank is private.
+29. A balance correction makes the balance of a source right, up or down. It changes that balance and net worth, but it is neither income nor spending and has no category or budget post, because nobody knows what the money was.
+30. Merging a source into another moves all its transactions and its starting balance, so the other one then has what was in both, and net worth stays the same. Transfers between the two are deleted, because they would go from a source to itself.
 
-Example: lunch paid from Bank A and assigned to the Life budget reduces Bank A only and counts toward Life only.
+Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
 ## Component catalog
 
@@ -141,6 +152,7 @@ Each component takes parameters, so one component covers several uses. The trans
 - Filter bar
 - Action button (opens a form or screen)
 - Setting switch (such as counting loans in totals)
+- Data tools (export, import, and the way to the automatic backup)
 
 The chat box is always reachable. The app provides it, so it is not a component the AI can place or remove.
 
@@ -162,11 +174,12 @@ The AI shapes the whole app, not only the home screen: navigation, dashboards, d
 
 ### Privacy
 
-The AI provider receives only the user's chat messages, the component catalog and the current spec. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
+The AI provider receives only the user's chat messages, the component catalog, the current spec, today's date and the currency. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
 
 - Anything the user types in the chat is sent, including names or amounts they mention.
 - The spec is sent too, so it must refer to a source, category or budget post by a neutral ID, not its name.
 - The AI can't match "my Life budget" to a real budget post. The app has to let the user pick it on the device.
+- For a transaction told in the chat, the AI returns guesses for names, and the app matches them on the device. See [AI_FLOW.md](AI_FLOW.md).
 
 ## Technical direction
 
@@ -175,7 +188,7 @@ The AI provider receives only the user's chat messages, the component catalog an
 - One plain Kotlin module for all calculations, checked against a model proven in Dafny. See [VERIFICATION.md](VERIFICATION.md)
 - Room or DataStore for the saved spec
 - API key encrypted on the device
-- AI access behind one provider interface: request in, JSON or a known error out. Gemini is the first implementation. Adding another provider means adding an implementation, with no change to the chat, validator or renderer.
+- AI access behind one provider interface: request in, JSON or a known error out. Gemini was the first implementation, and a second one covers OpenRouter and similar gateways. Adding another provider means adding an implementation, with no change to the chat, validator or renderer.
 - Best-value model for each provider: the cheapest one that reliably turns requests into the right interface. Gemini starts with `gemini-3.5-flash-lite`. See [AI_FLOW.md](AI_FLOW.md)
 - Generation takes a few seconds, so the chat needs a loading state
 

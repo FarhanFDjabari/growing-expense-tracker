@@ -24,9 +24,13 @@ public abstract class Rule {
   public static Rule create_Except(dafny.DafnySequence<? extends java.math.BigInteger> ids) {
     return new Rule_Except(ids);
   }
+  public static Rule create_Chosen() {
+    return new Rule_Chosen();
+  }
   public boolean is_Every() { return this instanceof Rule_Every; }
   public boolean is_Only() { return this instanceof Rule_Only; }
   public boolean is_Except() { return this instanceof Rule_Except; }
+  public boolean is_Chosen() { return this instanceof Rule_Chosen; }
   public dafny.DafnySequence<? extends java.math.BigInteger> dtor_ids() {
     Rule d = this;
     if (d instanceof Rule_Only) { return ((Rule_Only)d)._ids; }

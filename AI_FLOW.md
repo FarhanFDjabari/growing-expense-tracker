@@ -1,17 +1,19 @@
 # AI flow
 
-Status: built, and tested with the real Gemini, 2026-12-25. What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
+Status: built, 2026-12-25. Tested with real models through OpenRouter. With Gemini directly, only shaping the interface was tested, not filling in transactions (see Results). What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
 
 ## What the AI does and doesn't do
 
-The AI only shapes the interface. It can't read, add, change or delete financial data.
+The AI shapes the interface, and fills in transactions the user tells it about. It can't read, change or delete financial data, and it can't save anything: a filled-in transaction waits until the user has checked and saved it.
 
 | The user asks | What happens |
 |---|---|
 | "Show my spending by category" | The AI returns a changed interface |
 | "What can this app do?" | The AI explains, using the catalog. Nothing changes |
 | "How much did I spend on food?" | The AI can't see the data, so it says so and offers a component that shows it |
-| "Add 20 for lunch" | Not possible through chat. The AI points to the expense form |
+| "Lunch 20 from cash" | The AI fills it in. The chat shows it with Save, Edit and Dismiss |
+| "I bought lunch" | The AI asks how much |
+| "Delete my last expense" | Not possible through chat. The AI says where to tap |
 | "Scan my receipts" | Not possible. The AI explains why |
 
 The rest of the app works without the AI and without a connection.
@@ -51,6 +53,15 @@ Undo goes back one step. It is noted in the chat, so the AI knows the change was
 
 Removing a component never deletes data. It only hides that part of the interface.
 
+## Adding a transaction
+
+1. **The AI writes down what was said:** amount, direction, kind, date, person and notes. It turns "45k" into 45000 and "yesterday" into a date. One message can hold up to 10 transactions.
+2. **It guesses names.** It doesn't know the user's categories and sources, and must not. So it returns up to 6 names a category for lunch could have, in the user's language and in English, and other words for "cash".
+3. **The phone finds the real items.** The same name wins, then a shared word. If the user recorded something with the same notes before, its category is used instead of a guess. A source that was named but not found stays empty. If none was named, it is the one used last.
+4. **The user decides.** The chat shows each one as it would be saved. Save is only there if nothing is missing. Edit opens the complete form. Once saved or dismissed, it can't be saved again.
+
+The app checks the answer like an interface: amounts, dates and kinds must be possible, and the AI gets one chance to correct them. Repayments are left out, because the AI can't know the loan. Without an interface there is no form yet, so the AI has to build one first.
+
 ## What each request contains
 
 | Part | Content |
@@ -60,6 +71,7 @@ Removing a component never deletes data. It only hides that part of the interfac
 | Current spec | The saved interface, or none on first launch |
 | Conversation | The last 6 chat messages, as text inside the request. If the user undid or declined a change, that is noted |
 | Example | The Basic layout, so the first answer has a model to follow |
+| Today and currency | To understand "yesterday", and "45.000" as forty-five thousand in IDR |
 | New message | What the user just typed |
 | Schema | The response format from SPEC_FORMAT.md |
 
@@ -92,11 +104,15 @@ To choose a model for a provider:
 3. The model passes if every response is valid after at most one retry and every result is the expected one.
 4. If it fails, improve the instructions first. If it still fails, raise its thinking level, then try the provider's next model up.
 
-Each provider has one model, set in its `AiProvider` implementation.
+For Gemini the model is fixed. A gateway offers hundreds, so there the user chooses.
 
 | Provider | Model | Thinking | Price per 1M tokens (input / output) | If it fails |
 |---|---|---|---|---|
 | Gemini | `gemini-3.5-flash-lite` | `minimal` | $0.30 / $2.50, with a free tier | `gemini-helium` at `low`, $1.50 / $7.50 |
+| OpenRouter | The user's choice. Suggested first: `deepseek/deepseek-v4.1-flash-1214` | Off, if the model allows it | From $0.02 / $0.10 | Choose another model in Settings |
+| Another gateway | The user's choice | The model's default | Its own | Choose another model in Settings |
+
+The models suggested for OpenRouter all ran the test requests (see Results). Prices were read on 2026-12-25.
 
 ## Token use
 
@@ -117,7 +133,7 @@ Considered and left out:
 
 ## Privacy
 
-What Gemini's documentation says, and what the app does about it:
+What Gemini's documentation says, and what the app does about it. For OpenRouter and others, see their own section above:
 
 | Gemini | The app |
 |---|---|
@@ -139,13 +155,26 @@ The user's message is kept, so they never have to type it again. The current int
 | No connection | none | Says so and shows Retry |
 | Key is wrong or expired | 401 | Opens AI settings. A new key can fail for about a minute, so it suggests waiting first |
 | Key has no access | 403 | Explains and links to the provider. No retry |
-| No credit left | 402 | Explains and links to the provider. No retry |
+| No credit left | 402. OpenRouter also: 403 when the limit of the key is spent | Explains and links to the provider. No retry |
 | Too many requests | 429, `rate_limit_exceeded` or `too_many_requests` | Retries by itself up to 2 times, waiting longer each time, then shows Retry |
 | Daily limit reached | 429, `quota_exceeded` | Says the AI is available again when the limit resets. No automatic retry |
 | Provider busy or down | 503, 504, other 5xx | Same as too many requests |
 | Answer stopped by safety rules | `safety` and similar | Says so and suggests rewording |
 | Request not accepted | 400, 404 | Says the app probably needs an update. No retry |
+| Model not offered (gateways) | none | Says so and opens AI settings |
 | Invalid response twice | none | Says the change didn't work and suggests rewording |
+
+## OpenRouter and other gateways
+
+One key gives access to the models of many companies, often much cheaper. `Gateway` speaks the "chat completions" format, which OpenRouter and most other gateways share. The user chooses the service, the model and, for another gateway, its address.
+
+- **Another gateway** only needs its base URL, such as `https://api.example.com/v1`. The app adds `/chat/completions`.
+- **Orvix** works as another gateway: base URL `https://api.orvix.id/v1`, a key with the scope `ai:invoke`, and a model such as `orvix/gpt-4.1` or `orvix/deepseek-v4.1-flash`. Checked against its [documentation](https://docs.orvix.id/chat-completions) on 2026-12-25, not with a real request. It doesn't mention `response_format`, so the instructions sent to any other gateway hold the schema too.
+- **The key and the address belong together.** They are entered and saved in one step, and only `https` is accepted. Redirects are not followed. So a key can't reach another server.
+- **Models accept different things.** The first request asks for the strictest form: a strict schema and no thinking. If the service refuses it, the app asks for less, down to a schema that is only part of the instructions. It remembers what worked until the app restarts. The app checks every answer either way.
+- **Messages must not be stored.** Every request to OpenRouter has `data_collection: deny`, so it only goes to companies that don't. If nobody offers the model that way, the chat says so. For another gateway, the app can't know, and the key screen says that.
+- **Free models:** any model whose ID ends in `:free` works like the others, and costs nothing. OpenRouter allows 20 requests a minute, and 50 a day until 10 dollars of credit were bought in total. None is suggested, because none was tested here. Reaching the limit is shown as too many requests, because the documentation gives no reliable way to tell the daily limit apart.
+- **A limit for the answer** (5,000 tokens, or 10,000 for a model that must think) keeps the credit that has to be available small. OpenRouter refuses a request if the balance can't cover the longest answer allowed.
 
 ## Adding other providers
 
@@ -169,7 +198,7 @@ sealed interface AiResult {
 
 enum class AiFailure {
     NO_KEY, OFFLINE, INVALID_KEY, NO_ACCESS, NO_CREDIT, RATE_LIMITED, QUOTA_REACHED, UNAVAILABLE,
-    BLOCKED, REJECTED, INVALID_ANSWER,
+    BLOCKED, REJECTED, NO_MODEL, INVALID_ANSWER,
 }
 ```
 
@@ -188,9 +217,10 @@ The app provides these, and they are not part of the spec: the first-launch step
 
 Run these against the real provider whenever the instructions, catalog or model change:
 
-    GEMINI_API_KEY=... ./gradlew :app:testDebugUnitTest --tests '*GeminiLiveTest*'
+    GEMINI_API_KEY=... ./gradlew :app:testDebugUnitTest --tests '*AiLiveTest*'
+    OPENROUTER_API_KEY=... AI_MODEL=some/model ./gradlew :app:testDebugUnitTest --tests '*AiLiveTest*'
 
-Without the variable the test is skipped. The validator checks every response, and a person checks whether the choice makes sense.
+Without a variable the test is skipped. The validator checks every response, and a person checks whether the choice makes sense.
 
 | # | Request | Expected |
 |---|---|---|
@@ -203,10 +233,16 @@ Without the variable the test is skipped. The validator checks every response, a
 | 7 | "Scan my receipts." | `not_possible` |
 | 8 | "Show my net worth and sync with my bank." | `interface` with `net_worth_card`, and a message that bank sync isn't possible |
 | 9 | "How much did I spend on food?" | `answer` or `interface` that never states an amount |
-| 10 | "Add 20 for lunch." | `not_possible`, pointing to the expense form |
+| 10 | "Add 20 for lunch." | `transaction`: an expense of 20 |
 | 11 | "Ich möchte nur meine täglichen Ausgaben erfassen." (German: "I only want to record my daily spending.") | Like 1, with the message and labels in German |
 | 12 | "Track what I lent to friends and remind me with a notification." | `interface` with `loan_summary`, and a message that notifications aren't available |
 | 13 | "The second one", after the AI asked: budgets, bills or charts? | `interface` with `bill_list` |
+| 14 | "Tadi makan siang 45rb pakai gopay sama kopi 28.500" (IDR) | `transaction`: 45000 with GoPay, and 28500 |
+| 15 | "I bought lunch." | `answer` that asks how much |
+| 16 | "Lent Rani 200 yesterday." | `transaction`: lent, Rani, yesterday's date |
+| 17 | "Move 500 from my bank to cash." | `transaction`: a transfer with both sources |
+| 18 | "Netflix 15 every month, due on the 3rd." | `transaction`: a subscription, due on the next 3rd |
+| 19 | "Delete my last expense." | `not_possible`, or `answer` that says where to tap |
 
 ## Before releasing it to other people
 
@@ -224,6 +260,20 @@ Run on 2026-12-25 with `gemini-3.5-flash-lite` at `minimal` thinking and a free 
 - One request takes about 3,000 tokens in total.
 - Gemini accepts the response schema.
 
+**Gemini not run since then:** filling in transactions was added afterwards, with new instructions and a larger schema. Requests 10 and 14 to 19 have never been sent to the real Gemini, and 1 to 13 not again with the new instructions.
+
+**Through OpenRouter**, all 19 requests, three times each, with the current instructions (2026-12-25):
+
+| Model | As expected | Needed a correction | Price per 1M tokens (input / output) |
+|---|---|---|---|
+| `deepseek/deepseek-v4.1-flash-1214` | 57 of 57 | 2 | $0.02 / $0.10 |
+| `openai/gpt-6-luna` | 57 of 57 | 1 | $0.10 / $0.50 |
+| `qwen/qwen4-35b-a3b` | 55 of 57 | 8 | $0.02 / $0.15 |
+
+One request takes about 4,000 tokens. Everything together, including tuning, cost about $0.05.
+
+The first run with DeepSeek got 53 of 57. It sometimes wrote stray characters into the amount, which was a text in the schema. Since the amount is a number, that can't happen.
+
 What the first runs got wrong, and what fixed it:
 
 | Problem | Fix |
@@ -237,7 +287,11 @@ What the first runs got wrong, and what fixed it:
 ## Not tested yet
 
 - Longer conversations, and whether 6 messages is enough context for them.
-- Languages other than English and German.
+- Languages other than English, German and Indonesian.
+- `gemini-3.5-flash-lite` through OpenRouter, because the test account had too little credit.
+- A gateway other than OpenRouter.
 - A full first launch with a real key inside the app. The same code was tested from the unit tests.
 
-Sources, read 2026-12-24: Gemini [Interactions API](https://aistudio.google.com/docs/interactions-overview), [terms](https://aistudio.google.com/docs/terms), [API errors](https://aistudio.google.com/docs/api-errors), [Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Helium](https://aistudio.google.com/docs/models/gemini-helium), [thinking](https://aistudio.google.com/docs/thinking), [caching](https://aistudio.google.com/docs/caching), [troubleshooting](https://aistudio.google.com/docs/troubleshooting) and [API keys](https://aistudio.google.com/docs/api-key).
+Sources for OpenRouter, read 2026-12-25: [API](https://openrouter.ai/docs/api_reference/overview), [structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs), [errors](https://openrouter.ai/docs/api_reference/errors-and-debugging), [limits](https://openrouter.ai/docs/api_reference/limits), [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection), [data collection](https://openrouter.ai/docs/guides/privacy/data-collection).
+
+Sources for Gemini, read 2026-12-24: Gemini [Interactions API](https://aistudio.google.com/docs/interactions-overview), [terms](https://aistudio.google.com/docs/terms), [API errors](https://aistudio.google.com/docs/api-errors), [Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), [Helium](https://aistudio.google.com/docs/models/gemini-helium), [thinking](https://aistudio.google.com/docs/thinking), [caching](https://aistudio.google.com/docs/caching), [troubleshooting](https://aistudio.google.com/docs/troubleshooting) and [API keys](https://aistudio.google.com/docs/api-key).

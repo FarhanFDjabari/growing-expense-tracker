@@ -1,0 +1,8 @@
+<!-- For Android 11 and older. Newer versions use data_extraction_rules.xml. -->
+<full-backup-content>
+    <!-- The key only works on this phone, and the folder, widgets and other apps only exist on it. -->
+    <exclude domain="sharedpref" path="ai.xml" />
+    <exclude domain="sharedpref" path="backup.xml" />
+    <exclude domain="sharedpref" path="widgets.xml" />
+    <exclude domain="sharedpref" path="payments.xml" />
+</full-backup-content>

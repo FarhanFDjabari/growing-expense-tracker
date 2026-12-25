@@ -1,0 +1,513 @@
+package dev.djabari.growingexpensetracker.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import calculation.BudgetCycle
+import calculation.BudgetPost
+import calculation.CategoryRule
+import calculation.Direction
+import calculation.Kind
+import calculation.Refusal
+import calculation.Transaction
+import java.io.File
+import java.time.LocalDate
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class LedgerStoreTest {
+    private val database = Room
+        .inMemoryDatabaseBuilder<AppDatabase>(ApplicationProvider.getApplicationContext<Context>())
+        .setDriver(AndroidSQLiteDriver())
+        .build()
+    private val store = LedgerStore(database)
+    private val book get() = store.book.value!!
+    private val day = LocalDate.parse("2027-01-31")
+
+    @AfterTest
+    fun close() = database.close()
+
+    private fun SaveResult.id() = (this as SaveResult.Saved).id
+
+    /** What a restarted app would read. */
+    private suspend fun reloaded() = LedgerStore(database).run { load(); this.book.value!! }
+
+    private fun expense(source: Long, amount: Long = 100, category: Long? = null, post: Long? = null) =
+        Transaction(0, amount, Direction.EXPENSE, source, day, categoryId = category, budgetPostId = post)
+
+    @Test
+    fun `everything is the same after a restart`() = runBlocking {
+        val bank = store.addSource("Bank", 10_000).id()
+        val cash = store.addSource("Cash").id()
+        val food = store.addCategory("Food").id()
+        val fun_ = store.addCategory("Fun").id()
+        val post = store.addBudgetPost(
+            "Life",
+            BudgetPost(0, 5_000, day, day.plusYears(1), BudgetCycle.YEARLY, CategoryRule.Except(setOf(fun_))),
+        ).id()
+        store.addBudgetPost("Fun only", BudgetPost(0, 1, day, rule = CategoryRule.Only(setOf(fun_))))
+        store.addBudgetPost("All", BudgetPost(0, 1, day))
+        val picked = store.addBudgetPost("Trip", BudgetPost(0, 1, day, day.plusDays(9), BudgetCycle.ONCE, CategoryRule.Chosen)).id()
+        store.addTransaction(expense(bank, 1_200, food, picked), Details(notes = "Lunch"))
+        store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, day, toSourceId = cash))
+        val loan = store.addTransaction(
+            Transaction(0, 300, Direction.EXPENSE, cash, day, Kind.LENT), Details(person = "Sam"),
+        ).id()
+        store.addTransaction(Transaction(0, 100, Direction.INCOME, cash, day, Kind.REPAYMENT, loanId = loan))
+        store.addTransaction(
+            Transaction(0, 70, Direction.EXPENSE, bank, day, Kind.UPCOMING, dueDate = day.plusDays(3), paid = false),
+        )
+        store.addTransaction(
+            Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        )
+
+        val after = reloaded()
+        assertSame(book, after)
+        assertEquals(9_200, after.ledger.balance(bank))
+        val year = after.ledger.budgets.single { it.id == post }.periodOn(day)!!
+        assertEquals(listOf(1_200L, 1_200L), listOf(post, picked).map { after.ledger.budgetSpent(it, year) })
+        assertEquals(300, after.ledger.balance(cash))
+        assertEquals(200, after.ledger.outstanding(loan))
+    }
+
+    @Test
+    fun `a refused change saves nothing`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        store.addTransaction(expense(bank))
+        val before = book
+
+        assertEquals(SaveResult.Refused(Refusal.UNKNOWN_SOURCE), store.addTransaction(expense(source = 99)))
+        assertEquals(SaveResult.Refused(Refusal.INVALID_FIELDS), store.addTransaction(expense(bank, amount = 0)))
+        assertEquals(SaveResult.Refused(Refusal.SOURCE_IN_USE), store.deleteSource(bank))
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.renameCategory(99, "Ghost"))
+        assertEquals(
+            SaveResult.Refused(Refusal.UNKNOWN_CATEGORY),
+            store.addBudgetPost("Life", BudgetPost(0, 100, day, rule = CategoryRule.Only(setOf(99)))),
+        )
+        assertEquals(before, book)
+        assertSame(before, reloaded())
+        assertTrue(database.ledgerDao().budgetPostCategories().isEmpty())
+    }
+
+    @Test
+    fun `deleting a category in use can move its transactions to Uncategorized`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val food = store.addCategory("Food").id()
+        val post = store.addBudgetPost("Trip", BudgetPost(0, 1_000, day, rule = CategoryRule.Chosen)).id()
+        val lunch = store.addTransaction(expense(bank, 100, food, post), Details(notes = "Lunch")).id()
+
+        assertEquals(SaveResult.Refused(Refusal.CATEGORY_IN_USE), store.deleteCategory(food))
+        assertEquals(SaveResult.Saved(food), store.deleteCategory(food, moveTransactions = true))
+
+        val moved = book.ledger.transactions.single()
+        assertNull(moved.categoryId)
+        assertEquals(post, moved.budgetPostId)
+        assertEquals("Lunch", book.details.getValue(lunch).notes)
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a category named in a budget rule is refused and moves nothing`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val food = store.addCategory("Food").id()
+        store.addBudgetPost("Life", BudgetPost(0, 1_000, day, rule = CategoryRule.Only(setOf(food))))
+        store.addTransaction(expense(bank, 100, food))
+
+        assertEquals(
+            SaveResult.Refused(Refusal.CATEGORY_IN_USE),
+            store.deleteCategory(food, moveTransactions = true),
+        )
+        assertEquals(food, book.ledger.transactions.single().categoryId)
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `deleting a budget post in use can make its expenses unassigned`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val food = store.addCategory("Food").id()
+        val post = store.addBudgetPost("Trip", BudgetPost(0, 1_000, day, rule = CategoryRule.Chosen)).id()
+        store.addTransaction(expense(bank, 100, food, post))
+
+        assertEquals(SaveResult.Refused(Refusal.BUDGET_IN_USE), store.deleteBudgetPost(post))
+        assertEquals(SaveResult.Saved(post), store.deleteBudgetPost(post, moveTransactions = true))
+        assertNull(book.ledger.transactions.single().budgetPostId)
+        assertSame(book, reloaded())
+        assertTrue(database.ledgerDao().budgetPostCategories().isEmpty())
+    }
+
+    @Test
+    fun `missed repeats are added once and keep the original day`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        store.addTransaction(
+            Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING),
+            Details(notes = "Salary", repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        )
+
+        store.addDueRepeats(LocalDate.parse("2027-02-27"))
+        assertEquals(1, book.ledger.transactions.size)
+
+        repeat(2) { store.addDueRepeats(LocalDate.parse("2027-04-30")) }
+        assertEquals(
+            listOf("2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"),
+            book.ledger.transactions.map { it.date.toString() },
+        )
+        assertEquals(3_600, book.ledger.balance(bank))
+        assertTrue(book.details.values.all { it.notes == "Salary" })
+        assertEquals(1, book.details.values.count { it.repeat != null })
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a new amount carries forward, and deleting the newest ends the series`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val first = store.addTransaction(
+            Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        store.updateTransaction(
+            book.ledger.transactions.single().copy(amount = 1_000), book.details.getValue(first),
+        )
+        store.addDueRepeats(LocalDate.parse("2027-02-28"))
+        assertEquals(listOf(1_000L, 1_000L), book.ledger.transactions.map { it.amount })
+
+        store.deleteTransaction(book.ledger.transactions.last().id)
+        store.addDueRepeats(LocalDate.parse("2028-01-01"))
+        assertEquals(1, book.ledger.transactions.size)
+    }
+
+    @Test
+    fun `deleting the newest can keep the series going without adding it again`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        store.addTransaction(
+            Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        )
+        store.addDueRepeats(LocalDate.parse("2027-03-31"))
+        val (january, february, march) = book.ledger.transactions.map { it.id }
+        assertEquals(february, book.successorOf(march))
+        assertNull(book.successorOf(february))
+
+        store.deleteTransaction(march, keepRepeating = true)
+        store.addDueRepeats(LocalDate.parse("2027-04-29"))
+        assertEquals(listOf(january, february), book.ledger.transactions.map { it.id })
+        store.addDueRepeats(LocalDate.parse("2027-04-30"))
+        assertEquals("2027-04-30", book.ledger.transactions.last().date.toString())
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `the currency can be chosen only once`() = runBlocking {
+        store.load()
+        assertNull(book.settings)
+        assertEquals(false, store.setCountLoansInTotals(true))
+        assertTrue(store.chooseCurrency("JPY", 0))
+        assertEquals(false, store.chooseCurrency("USD", 2))
+        assertTrue(store.setCountLoansInTotals(true))
+        assertEquals(Settings("JPY", 2, countLoansInTotals = true), book.settings)
+        assertSame(book, reloaded())
+    }
+
+    /** What the app makes of a database of an older [version] that holds what [fill] puts in it. */
+    private suspend fun updatedFrom(version: Int, fill: (SQLiteDatabase) -> Unit): Book {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase("old.db")
+        val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
+        val schema = JSONObject(File("schemas/${AppDatabase::class.qualifiedName}/$version.json").readText())
+            .getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            val tables = schema.getJSONArray("entities")
+            for (i in 0 until tables.length()) {
+                val table = tables.getJSONObject(i)
+                old.execSQL(table.getString("createSql").replace("\${TABLE_NAME}", table.getString("tableName")))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
+            fill(old)
+            old.version = version
+        }
+        val updated = Room.databaseBuilder<AppDatabase>(context, "old.db").setDriver(AndroidSQLiteDriver()).build()
+        return LedgerStore(updated).run { load(); this.book.value!! }.also { updated.close() }
+    }
+
+    private fun SQLiteDatabase.addLunch() {
+        execSQL("INSERT INTO sources (id, name, openingBalance) VALUES (3, 'Bank', 500)")
+        execSQL(
+            "INSERT INTO transactions (id, amount, direction, kind, sourceId, date, paid, notes) " +
+                "VALUES (7, 120, 'EXPENSE', 'DEFAULT', 3, '2026-12-24', 1, 'Lunch')",
+        )
+    }
+
+    @Test
+    fun `a budget that starts to count by category lets go of what was picked`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val food = store.addCategory("Food").id()
+        val trip = BudgetPost(0, 1_000, day, rule = CategoryRule.Chosen)
+        val post = store.addBudgetPost("Trip", trip).id()
+        store.addTransaction(expense(bank, 100, null, post))
+        store.addTransaction(expense(bank, 30, food))
+        assertEquals(SaveResult.Saved(post), store.updateBudgetPost("Trip", trip.copy(id = post, rule = CategoryRule.Only(setOf(food)))))
+        assertTrue(book.ledger.transactions.all { it.budgetPostId == null })
+        assertEquals(30, book.ledger.budgetSpent(post, trip.periodOn(day)!!))
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `merging moves everything, and the balance is what was in both`() = runBlocking {
+        val old = store.addSource("Old", 1_000).id()
+        val bank = store.addSource("Bank", -300).id()
+        val cash = store.addSource("Cash").id()
+        val lunch = store.addTransaction(expense(old, 120), Details("Lunch")).id()
+        store.addTransaction(Transaction(0, 500, Direction.TRANSFER, old, day, toSourceId = bank))
+        store.addTransaction(Transaction(0, 50, Direction.TRANSFER, cash, day, toSourceId = old))
+        val loan = store.addTransaction(Transaction(0, 70, Direction.EXPENSE, old, day, Kind.LENT), Details(person = "Sam")).id()
+        store.addTransaction(Transaction(0, 20, Direction.INCOME, bank, day, Kind.REPAYMENT, loanId = loan))
+        val both = book.ledger.balance(old) + book.ledger.balance(bank)
+        val worth = book.ledger.netWorth()
+
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.mergeSource(old, old))
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.mergeSource(old, 99))
+        assertEquals(SaveResult.Saved(bank), store.mergeSource(old, bank))
+        assertEquals(both, book.ledger.balance(bank))
+        assertEquals(worth, book.ledger.netWorth())
+        assertEquals(setOf(bank, cash), book.sourceNames.keys)
+        assertEquals("Lunch", book.details.getValue(lunch).notes)
+        // The transfer between the two is gone, the one from cash isn't.
+        assertEquals(listOf(cash to bank), book.ledger.transactions.filter { it.toSourceId != null }.map { it.sourceId to it.toSourceId })
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a corrected balance is right, and neither income nor spending`() = runBlocking {
+        val bank = store.addSource("Bank", 1_000).id()
+        store.addTransaction(expense(bank, 100))
+        store.correctBalance(bank, 750, day)
+        assertEquals(750, book.ledger.balance(bank))
+        store.correctBalance(bank, 1_234, day)
+        assertEquals(1_234, book.ledger.balance(bank))
+        val before = book.ledger.transactions.size
+        store.correctBalance(bank, 1_234, day)
+        assertEquals(before, book.ledger.transactions.size)
+        assertEquals(listOf(0L, 100L), listOf(book.ledger.total(Direction.INCOME), book.ledger.total(Direction.EXPENSE)))
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `decimals can be changed as long as nothing is rounded`() = runBlocking {
+        store.load()
+        store.chooseCurrency("IDR", 0)
+        val bank = store.addSource("Bank", 100_000).id()
+        store.addBudgetPost("Life", BudgetPost(0, 50_000, day))
+        val lunch = store.addTransaction(expense(bank, 1_200)).id()
+        assertTrue(store.setDecimals(4))
+        assertEquals(4, book.settings!!.decimals)
+        assertEquals(listOf(9_880_000L, 5_000_000L, 120_000L), book.ledger.run { listOf(balance(bank), budgets.single().limit, transactions.single().amount) })
+        assertSame(book, reloaded())
+        assertTrue(store.setDecimals(0))
+        assertEquals(988, book.ledger.balance(bank))
+
+        assertTrue(store.setDecimals(2))
+        store.updateTransaction(book.ledger.transactions.single().copy(amount = 1_250), Details())
+        assertEquals(false, store.setDecimals(0))
+        assertTrue(store.setDecimals(1))
+        assertEquals(125, book.ledger.transactions.single { it.id == lunch }.amount)
+        // Too large to get more.
+        store.addTransaction(expense(bank, calculation.Ledger.MAX_AMOUNT / 10))
+        assertEquals(false, store.setDecimals(3))
+        assertEquals(1, book.settings!!.decimals)
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a currency stored without decimals gets them, and every amount keeps its value`() = runBlocking {
+        fun SQLiteDatabase.fill(decimals: Int) {
+            addLunch()
+            execSQL("INSERT INTO budget_posts (id, name, spendingLimit, startDate, cycle, rule) VALUES (4, 'Life', 900, '2026-12-01', 'MONTHLY', 'EVERY')")
+            execSQL("UPDATE transactions SET budgetPostId = 4")
+            execSQL("INSERT INTO settings (id, currency, decimals, countLoansInTotals) VALUES (1, 'IDR', $decimals, 1)")
+        }
+        val rupiah = updatedFrom(6) { it.fill(decimals = 0) }
+        assertEquals(Settings("IDR", 2, countLoansInTotals = true), rupiah.settings)
+        assertEquals(38_000, rupiah.ledger.balance(3))
+        assertEquals(90_000, rupiah.ledger.budgets.single().limit)
+        assertEquals(12_000, rupiah.ledger.transactions.single().amount)
+        // The budget counts it without having it assigned now.
+        assertNull(rupiah.ledger.transactions.single().budgetPostId)
+        assertEquals(12_000, rupiah.ledger.budgetSpent(4, rupiah.ledger.budgets.single().periodOn(LocalDate.parse("2026-12-24"))!!))
+        // Already had them.
+        assertEquals(380, updatedFrom(6) { it.fill(decimals = 2) }.ledger.balance(3))
+    }
+
+    @Test
+    fun `data from version 1 is kept`() = runBlocking {
+        val migrated = updatedFrom(1) { it.addLunch() }
+        assertEquals(380, migrated.ledger.balance(3))
+        assertEquals(Details("Lunch"), migrated.details[7])
+        assertNull(migrated.settings)
+    }
+
+    @Test
+    fun `person and schedule are dropped when the kind no longer has them`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val id = store.addTransaction(
+            Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.LENT), Details("Trip", "Sam"),
+        ).id()
+        store.updateTransaction(
+            book.ledger.transactions.single().copy(kind = Kind.DEFAULT),
+            book.details.getValue(id).copy(repeat = Repeat.startingOn(day, RepeatEvery.DAY)),
+        )
+        assertEquals(Details("Trip"), book.details.getValue(id))
+    }
+
+    @Test
+    fun `a paid bill counts on the day it was paid`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val bill = store.addTransaction(
+            Transaction(0, 70, Direction.EXPENSE, bank, day, Kind.UPCOMING, dueDate = day.plusDays(3), paid = false),
+        ).id()
+        assertEquals(0, book.ledger.balance(bank))
+        store.payBill(bill, day.plusDays(5))
+        assertEquals(-70, book.ledger.balance(bank))
+        val paid = book.ledger.transactions.single()
+        assertEquals(listOf(day.plusDays(5), day.plusDays(3)), listOf(paid.date, paid.dueDate))
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.payBill(99, day))
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `paying a subscription adds the next bill, once`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val january = store.addTransaction(
+            Transaction(0, 1_299, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(notes = "Films", repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        // Time alone adds nothing, however late it is.
+        store.addDueRepeats(day.plusYears(1))
+        assertEquals(1, book.ledger.transactions.size)
+
+        store.payBill(january, day.plusDays(2))
+        repeat(2) { store.payBill(january, day.plusDays(2)) }
+        val february = book.ledger.transactions.last()
+        assertEquals(2, book.ledger.transactions.size)
+        assertEquals("2027-02-28", february.dueDate.toString())
+        assertEquals(false, february.paid)
+        assertEquals("Films", book.details.getValue(february.id).notes)
+        assertEquals(-1_299, book.ledger.balance(bank))
+
+        // Through the form, and back on the original day.
+        store.updateTransaction(february.copy(paid = true), book.details.getValue(february.id))
+        assertEquals("2027-03-31", book.ledger.transactions.last().dueDate.toString())
+        assertEquals(1, book.details.values.count { it.repeat != null })
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a subscription bill can be skipped, or end the subscription`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val january = store.addTransaction(
+            Transaction(0, 1_299, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        assertTrue(book.canKeepRepeating(january))
+        store.deleteTransaction(january, keepRepeating = true)
+        val february = book.ledger.transactions.single()
+        assertEquals("2027-02-28", february.dueDate.toString())
+
+        store.deleteTransaction(february.id)
+        assertTrue(book.ledger.transactions.isEmpty())
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `ids are not used again after a delete`() = runBlocking {
+        val first = store.addSource("Old").id()
+        store.deleteSource(first)
+        assertNotEquals(first, store.addSource("New").id())
+    }
+
+    @Test
+    fun `changes made at the same time are all kept`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        List(50) { async { store.addTransaction(expense(bank, 1)) } }.awaitAll()
+        assertEquals(-50, book.ledger.balance(bank))
+        assertSame(book, reloaded())
+    }
+
+    /** Most random changes are refused, some after part of them was already written. */
+    @Test
+    fun `memory and database stay the same through random changes`() = runBlocking {
+        val random = Random(1)
+        var saved = 0
+        var refused = 0
+        fun id() = random.nextLong(1, 9)
+        fun maybeId() = if (random.nextBoolean()) null else id()
+        fun rule() = when (random.nextInt(5)) {
+            3, 4 -> CategoryRule.Chosen
+            0 -> CategoryRule.Every
+            1 -> CategoryRule.Only(setOf(id()))
+            else -> CategoryRule.Except(setOf(id()))
+        }
+        fun transaction(id: Long): Transaction {
+            val kind = Kind.entries.random(random)
+            val bill = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
+            val direction = when (kind) {
+                Kind.LENT -> Direction.EXPENSE
+                Kind.BORROWED -> Direction.INCOME
+                else -> Direction.entries.random(random)
+            }
+            return Transaction(
+                id, random.nextLong(0, 50), direction, id(), day.plusDays(random.nextLong(60)), kind, maybeId(),
+                toSourceId = if (direction == Direction.TRANSFER) id() else null,
+                loanId = if (kind == Kind.REPAYMENT) id() else null,
+                budgetPostId = if (direction == Direction.EXPENSE) maybeId() else null,
+                dueDate = if (bill) day else null,
+                paid = !bill || random.nextBoolean(),
+            )
+        }
+        fun details() = Details("n${random.nextInt()}", "p", Repeat.startingOn(day, RepeatEvery.entries.random(random)))
+
+        repeat(1_500) { step ->
+            val result = when (random.nextInt(14)) {
+                0 -> store.addSource("s$step", random.nextLong(100))
+                1 -> store.updateSource(id(), "s$step", random.nextLong(100))
+                2 -> store.deleteSource(id())
+                3 -> store.addCategory("c$step")
+                4 -> store.renameCategory(id(), "c$step")
+                5 -> store.deleteCategory(id(), random.nextBoolean())
+                6 -> store.addBudgetPost("b$step", BudgetPost(0, random.nextLong(3), day, rule = rule()))
+                7 -> store.updateBudgetPost("b$step", BudgetPost(id(), random.nextLong(3), day, rule = rule()))
+                8 -> store.deleteBudgetPost(id(), random.nextBoolean())
+                9 -> store.deleteTransaction(id(), random.nextBoolean())
+                10 -> store.updateTransaction(transaction(id()), details())
+                else -> store.addTransaction(transaction(0), details())
+            }
+            if (result is SaveResult.Saved) saved++ else refused++
+            if (step % 10 == 0) assertSame(book, reloaded())
+        }
+        assertSame(book, reloaded())
+        println("Random changes: $saved saved, $refused refused, ${book.ledger.transactions.size} transactions left")
+        assertTrue(saved > 200 && refused > 200)
+    }
+
+    private fun assertSame(expected: Book, actual: Book) {
+        fun Book.content() = listOf(
+            ledger.sources, ledger.categories, ledger.budgets, ledger.transactions,
+            sourceNames, categoryNames, budgetPostNames, details, settings,
+        )
+        assertEquals(expected.content(), actual.content())
+    }
+}

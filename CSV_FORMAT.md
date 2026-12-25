@@ -2,6 +2,8 @@
 
 Status: built, 2026-12-25. How export and import work. The code is in `transfer/`, the screens in `ui/ImportScreen.kt`. Rule 25 in [PLAN.md](PLAN.md) says what an import may do.
 
+The automatic backup writes the same format, as `expense-tracker-backup-<date>.csv`. See rule 26 in [PLAN.md](PLAN.md).
+
 ## The app's own export
 
 One file that a spreadsheet can open, and that restores everything exactly: settings, layout, sources, categories, budget posts and transactions. The chat and the API key are not in it.
@@ -19,19 +21,46 @@ If the file has no usable layout, the current one stays, but asks again for ever
 
 ## Files from other apps
 
-The first line has to name the columns. The user matches them to date, amount, income or expense, category, source, second account for transfers, and notes. Only date and amount are required.
+The first line has to name the columns. The user matches them to what the app knows. Only date and amount are required. The app proposes a column for each from its name, and for some also from what is in it. The columns of a Cashew export are found without help.
+
+- **For every transaction:** date, amount, income or expense, category, source, second account for transfers, title and notes. The title comes first in the notes.
+- **For budgets, bills and loans:** budget post, kind, paid or unpaid, due date, how often it repeats, and the person of a loan.
 
 | Question | When the app asks |
 |---|---|
 | Which date is right? | The dates fit more than one order, such as 03/04/2026 |
 | Which amount is right? | The amounts fit both 1,234.56 and 1.234,56, and mean something else in each |
-| What does this type mean? | Always, with a proposal, if there is a column for income or expense |
+| What does this value mean? | Always, with a proposal, if there is a column for income or expense, kind, paid or unpaid, or how often it repeats |
+| How much does this budget allow a month? | If there is a column for budgets, because a file only has their names. Without a limit, the budget is left out and its expenses stay unassigned |
 
-Without that column, amounts below zero are expenses, or every line is one.
+Without a column for income or expense, amounts below zero are expenses, or every line is one.
 
-Lines without a readable date or amount are listed with their line number before anything changes. Budgets, loans, bills and schedules of other apps are not read. Sources start at 0, so their balances may need a new starting balance.
+Lines without a readable date or amount are listed with their line number before anything changes. More decimals than the currency has are rounded.
+
+### How bills and series are read
+
+- Only a bill can be unpaid. So an unpaid line becomes an upcoming bill, or a subscription if it repeats. It changes no balance until it is paid.
+- A bill without a due date is due on its own date.
+- A file has a line for each time something was paid. Lines with the same direction, source, category and notes are one series, and only its last line gets the schedule.
+- A series that should have come back before today has ended. Going on with it would add transactions the file doesn't have.
+- A budget starts in the month of its first expense and counts by month. If the file puts every expense of some categories in it, it counts those categories, and new expenses with them, on its own. If it only has some of them, it counts just the ones in the file and those the user picks later. All of that can be changed in the app.
+
+### How balances are read
+
+Some apps write everything that isn't spending as a correction. Counted as it is written, it would be income or spending.
+
+- The first line that says what was in an account, such as "starting balance", "saldo awal" or Cashew's "balance correction", becomes the starting balance of that source. An account without one starts at 0. The app shows all of them before it changes anything.
+- Later ones become balance corrections. They change the balance, but no total.
+- The two lines Cashew writes for a transfer become one transfer. If the other line isn't in the file, it is a correction.
+
+### Speed
+
+All of it runs in the background, and the screen only shows the results. Choosing another column keeps the answers about the others.
 
 ## Not supported yet
 
+- Repayments, because a file can't say which loan they belong to
+- The amounts of accounts in different currencies. All are read as the app's currency
+- Transfers that other apps than Cashew write as two lines, an expense and an income
 - Separate columns for money in and money out, as some banks have
 - A sample from a real other app. The tests use files written for them.

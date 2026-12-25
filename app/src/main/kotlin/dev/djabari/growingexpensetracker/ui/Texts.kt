@@ -1,0 +1,124 @@
+package dev.djabari.growingexpensetracker.ui
+
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import calculation.Direction
+import calculation.Kind
+import calculation.Refusal
+import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.data.RepeatEvery
+import dev.djabari.growingexpensetracker.spec.ComponentType
+import dev.djabari.growingexpensetracker.spec.Period
+import dev.djabari.growingexpensetracker.ui.form.usualLabel
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Formatter
+import java.util.Locale
+
+fun LocalDate.formatted(): String = format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+/** Without saying anything twice: "Dec 1 – 31, 2026". */
+@Composable
+fun formattedRange(first: LocalDate, last: LocalDate): String {
+    val context = LocalContext.current
+    return remember(first, last, context) {
+        fun LocalDate.noon() = atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR
+        DateUtils.formatDateRange(context, Formatter(), first.noon(), last.noon(), flags, "UTC").toString()
+    }
+}
+
+fun LocalDate.shortMonth(): String = month.getDisplayName(TextStyle.SHORT_STANDALONE, Locale.getDefault())
+
+fun LocalDate.monthAndYear(locale: Locale = Locale.getDefault()): String =
+    format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMy"), locale))
+
+/** With the day of the week, and the year only if it isn't this one: "Fri, Dec 25". */
+fun LocalDate.withWeekday(today: LocalDate, locale: Locale = Locale.getDefault()): String {
+    val parts = if (year == today.year) "EEEMMMd" else "EEEMMMdy"
+    return format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, parts), locale))
+}
+
+@Composable
+fun Direction.text(): String = stringResource(
+    when (this) {
+        Direction.INCOME -> R.string.income
+        Direction.EXPENSE -> R.string.expense
+        Direction.TRANSFER -> R.string.transfer
+    },
+)
+
+@Composable
+fun Kind.text(): String = stringResource(
+    when (this) {
+        Kind.DEFAULT -> R.string.kind_default
+        Kind.UPCOMING -> R.string.kind_upcoming
+        Kind.SUBSCRIPTION -> R.string.kind_subscription
+        Kind.REPEATING -> R.string.kind_repeating
+        Kind.LENT -> R.string.lent
+        Kind.BORROWED -> R.string.borrowed
+        Kind.REPAYMENT -> R.string.repayment
+        Kind.CORRECTION -> R.string.correction
+    },
+)
+
+@Composable
+fun RepeatEvery.text(): String = stringResource(
+    when (this) {
+        RepeatEvery.DAY -> R.string.every_day
+        RepeatEvery.WEEK -> R.string.every_week
+        RepeatEvery.MONTH -> R.string.every_month
+        RepeatEvery.YEAR -> R.string.every_year
+    },
+)
+
+@Composable
+fun Period.text(): String = stringResource(
+    when (this) {
+        Period.LAST_7_DAYS -> R.string.last_7_days
+        Period.THIS_MONTH -> R.string.this_month
+        Period.LAST_MONTH -> R.string.last_month
+        Period.LAST_6_MONTHS -> R.string.last_6_months
+        Period.THIS_YEAR -> R.string.this_year
+        Period.ALL_TIME -> R.string.all_time
+    },
+)
+
+/** Why a change was refused. The rest can't be caused from a form, so they only name the rule for a bug report. */
+@Composable
+fun refusalText(reason: Refusal): String = when (reason) {
+    Refusal.AMOUNT_TOO_LARGE -> stringResource(R.string.amount_too_large)
+    Refusal.MORE_THAN_LOAN -> stringResource(R.string.refused_more_than_loan)
+    Refusal.LOAN_HAS_REPAYMENTS -> stringResource(R.string.refused_loan_has_repayments)
+    Refusal.SOURCE_IN_USE -> stringResource(R.string.refused_source_in_use)
+    Refusal.CATEGORY_IN_USE -> stringResource(R.string.refused_category_in_use)
+    else -> stringResource(R.string.not_saved, reason.name)
+}
+
+/** What a component is called when it has no label of its own. */
+@Composable
+fun ComponentType.text(): String = when (this) {
+    ComponentType.SOURCE_LIST -> stringResource(R.string.sources)
+    ComponentType.NET_WORTH_CARD -> stringResource(R.string.net_worth)
+    ComponentType.INCOME_EXPENSE_SUMMARY -> "${stringResource(R.string.income)} · ${stringResource(R.string.expenses)}"
+    ComponentType.BUDGET_CARD -> stringResource(R.string.budget_post)
+    ComponentType.NET_WORTH_CHART -> stringResource(R.string.net_worth_chart)
+    ComponentType.CATEGORY_CHART -> stringResource(R.string.category_comparison)
+    ComponentType.TRANSACTION_LIST -> stringResource(R.string.transactions)
+    ComponentType.BILL_LIST -> stringResource(R.string.bills)
+    ComponentType.LOAN_SUMMARY -> stringResource(R.string.loans)
+    ComponentType.CATEGORY_LIST -> stringResource(R.string.categories)
+    ComponentType.SECTION_HEADER -> stringResource(R.string.structure_header)
+    ComponentType.FILTER_BAR -> stringResource(R.string.structure_filter)
+    ComponentType.ACTION_BUTTON -> stringResource(R.string.structure_button)
+    ComponentType.SETTING_SWITCH -> stringResource(R.string.structure_setting)
+    ComponentType.DATA_TOOLS -> stringResource(R.string.your_data)
+    else -> field().usualLabel()
+}

@@ -55,7 +55,7 @@ public class __default {
   }
   public static Date NthStart(Budget b, java.math.BigInteger k)
   {
-    return __default.DayIn((__default.MonthOf((b).dtor_start())).add((((b).dtor_yearly()) ? ((java.math.BigInteger.valueOf(12L)).multiply(k)) : (k))), ((b).dtor_start()).dtor_day());
+    return __default.DayIn((__default.MonthOf((b).dtor_start())).add(((java.util.Objects.equals((b).dtor_cycle(), Cycle.create_Yearly())) ? ((java.math.BigInteger.valueOf(12L)).multiply(k)) : (k))), ((b).dtor_start()).dtor_day());
   }
   public static boolean Runs(Budget b, Date d)
   {
@@ -64,7 +64,7 @@ public class __default {
   public static java.math.BigInteger PeriodIndex(Budget b, Date d)
   {
     java.math.BigInteger _0_months = (__default.MonthOf(d)).subtract(__default.MonthOf((b).dtor_start()));
-    java.math.BigInteger _1_k = (((b).dtor_yearly()) ? (dafny.DafnyEuclidean.EuclideanDivision(_0_months, java.math.BigInteger.valueOf(12L))) : (_0_months));
+    java.math.BigInteger _1_k = ((java.util.Objects.equals((b).dtor_cycle(), Cycle.create_Yearly())) ? (dafny.DafnyEuclidean.EuclideanDivision(_0_months, java.math.BigInteger.valueOf(12L))) : (_0_months));
     if (__default.Before(d, __default.NthStart(b, _1_k))) {
       return (_1_k).subtract(java.math.BigInteger.ONE);
     } else {
@@ -73,12 +73,18 @@ public class __default {
   }
   public static Date PeriodStart(Budget b, Date d)
   {
-    return __default.NthStart(b, __default.PeriodIndex(b, d));
+    if (java.util.Objects.equals((b).dtor_cycle(), Cycle.create_Once())) {
+      return (b).dtor_start();
+    } else {
+      return __default.NthStart(b, __default.PeriodIndex(b, d));
+    }
   }
   public static Date PeriodEnd(Budget b, Date d)
   {
     Date _0_next = __default.NthStart(b, (__default.PeriodIndex(b, d)).add(java.math.BigInteger.ONE));
-    if ((((b).dtor_end()).is_Some()) && (__default.Before(__default.NextDay(((b).dtor_end()).dtor_value()), _0_next))) {
+    if ((((b).dtor_end()).is_Some()) && (java.util.Objects.equals((b).dtor_cycle(), Cycle.create_Once()))) {
+      return __default.NextDay(((b).dtor_end()).dtor_value());
+    } else if ((((b).dtor_end()).is_Some()) && (__default.Before(__default.NextDay(((b).dtor_end()).dtor_value()), _0_next))) {
       return __default.NextDay(((b).dtor_end()).dtor_value());
     } else {
       return _0_next;
@@ -164,7 +170,7 @@ public class __default {
   }
   public static java.math.BigInteger Counted(Tx t, Direction d, boolean includeLoans)
   {
-    if ((((t).dtor_paid()) && (java.util.Objects.equals((t).dtor_direction(), d))) && ((includeLoans) || (!(__default.IsLoanRelated(t))))) {
+    if (((((t).dtor_paid()) && (java.util.Objects.equals((t).dtor_direction(), d))) && (!java.util.Objects.equals((t).dtor_kind(), Kind.create_Correction()))) && ((includeLoans) || (!(__default.IsLoanRelated(t))))) {
       return (t).dtor_amount();
     } else {
       return java.math.BigInteger.ZERO;
@@ -178,41 +184,50 @@ public class __default {
       return __default.Counted(_2_t, _0_d, _1_includeLoans);
     });}).apply(d, includeLoans);
   }
-  public static java.math.BigInteger InBudget(Tx t, java.math.BigInteger post, Date start, Date end, boolean includeLoans)
+  public static java.util.function.Function<Tx, java.math.BigInteger> Corrected() {
+    return ((java.util.function.Function<Tx, java.math.BigInteger>)(_0_t_boxed0) -> {
+      Tx _0_t = ((Tx)(java.lang.Object)(_0_t_boxed0));
+      return (((!((_0_t).dtor_paid())) || (!java.util.Objects.equals((_0_t).dtor_kind(), Kind.create_Correction()))) ? (java.math.BigInteger.ZERO) : (((java.util.Objects.equals((_0_t).dtor_direction(), Direction.create_Income())) ? ((_0_t).dtor_amount()) : (((java.util.Objects.equals((_0_t).dtor_direction(), Direction.create_Expense())) ? ((java.math.BigInteger.ZERO).subtract((_0_t).dtor_amount())) : (java.math.BigInteger.ZERO))))));
+    });
+  }
+  public static java.math.BigInteger CorrectionTotal(dafny.DafnySequence<? extends Tx> txs) {
+    return __default.SumBy(txs, __default.Corrected());
+  }
+  public static boolean Takes(Budget b, Tx t)
   {
-    if ((java.util.Objects.equals((t).dtor_post(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, post))) && (__default.InRange((t).dtor_date(), start, end))) {
+    if (java.util.Objects.equals((b).dtor_rule(), Rule.create_Chosen())) {
+      return java.util.Objects.equals((t).dtor_post(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (b).dtor_id()));
+    } else {
+      return __default.Accepts((b).dtor_rule(), (t).dtor_category());
+    }
+  }
+  public static java.math.BigInteger InBudget(Tx t, Budget post, Date start, Date end, boolean includeLoans)
+  {
+    if ((__default.Takes(post, t)) && (__default.InRange((t).dtor_date(), start, end))) {
       return __default.Counted(t, Direction.create_Expense(), includeLoans);
     } else {
       return java.math.BigInteger.ZERO;
     }
   }
-  public static java.util.function.Function<Tx, java.math.BigInteger> InBudgetOf(java.math.BigInteger post, Date start, Date end, boolean includeLoans)
+  public static java.util.function.Function<Tx, java.math.BigInteger> InBudgetOf(Budget post, Date start, Date end, boolean includeLoans)
   {
-    return ((dafny.Function4<java.math.BigInteger, Date, Date, Boolean, java.util.function.Function<Tx, java.math.BigInteger>>)(_0_post, _1_start, _2_end, __3_includeLoans0) -> {boolean _3_includeLoans = ((boolean)(java.lang.Object)(__3_includeLoans0));
+    return ((dafny.Function4<Budget, Date, Date, Boolean, java.util.function.Function<Tx, java.math.BigInteger>>)(_0_post, _1_start, _2_end, __3_includeLoans0) -> {boolean _3_includeLoans = ((boolean)(java.lang.Object)(__3_includeLoans0));
     return ((java.util.function.Function<Tx, java.math.BigInteger>)(_4_t_boxed0) -> {
       Tx _4_t = ((Tx)(java.lang.Object)(_4_t_boxed0));
       return __default.InBudget(_4_t, _0_post, _1_start, _2_end, _3_includeLoans);
     });}).apply(post, start, end, includeLoans);
   }
-  public static Option<java.math.BigInteger> Key(Tx t, Grouping g)
+  public static java.util.function.Function<Tx, java.math.BigInteger> InGroup(Option<java.math.BigInteger> key, Direction d, boolean includeLoans)
   {
-    if (java.util.Objects.equals(g, Grouping.create_ByCategory())) {
-      return (t).dtor_category();
-    } else {
-      return (t).dtor_post();
-    }
+    return ((dafny.Function3<Option<java.math.BigInteger>, Direction, Boolean, java.util.function.Function<Tx, java.math.BigInteger>>)(_0_key, _1_d, __2_includeLoans0) -> {boolean _2_includeLoans = ((boolean)(java.lang.Object)(__2_includeLoans0));
+    return ((java.util.function.Function<Tx, java.math.BigInteger>)(_3_t_boxed0) -> {
+      Tx _3_t = ((Tx)(java.lang.Object)(_3_t_boxed0));
+      return ((java.util.Objects.equals((_3_t).dtor_category(), _0_key)) ? (__default.Counted(_3_t, _1_d, _2_includeLoans)) : (java.math.BigInteger.ZERO));
+    });}).apply(key, d, includeLoans);
   }
-  public static java.util.function.Function<Tx, java.math.BigInteger> InGroup(Grouping g, Option<java.math.BigInteger> key, Direction d, boolean includeLoans)
+  public static java.math.BigInteger GroupTotal(dafny.DafnySequence<? extends Tx> txs, Option<java.math.BigInteger> key, Direction d, boolean includeLoans)
   {
-    return ((dafny.Function4<Grouping, Option<java.math.BigInteger>, Direction, Boolean, java.util.function.Function<Tx, java.math.BigInteger>>)(_0_g, _1_key, _2_d, __3_includeLoans0) -> {boolean _3_includeLoans = ((boolean)(java.lang.Object)(__3_includeLoans0));
-    return ((java.util.function.Function<Tx, java.math.BigInteger>)(_4_t_boxed0) -> {
-      Tx _4_t = ((Tx)(java.lang.Object)(_4_t_boxed0));
-      return ((java.util.Objects.equals(__default.Key(_4_t, _0_g), _1_key)) ? (__default.Counted(_4_t, _2_d, _3_includeLoans)) : (java.math.BigInteger.ZERO));
-    });}).apply(g, key, d, includeLoans);
-  }
-  public static java.math.BigInteger GroupTotal(dafny.DafnySequence<? extends Tx> txs, Grouping g, Option<java.math.BigInteger> key, Direction d, boolean includeLoans)
-  {
-    return __default.SumBy(txs, __default.InGroup(g, key, d, includeLoans));
+    return __default.SumBy(txs, __default.InGroup(key, d, includeLoans));
   }
   public static java.util.function.Function<Tx, java.math.BigInteger> RepaidBy(java.math.BigInteger loan) {
     return ((java.util.function.Function<java.math.BigInteger, java.util.function.Function<Tx, java.math.BigInteger>>)(_0_loan) -> {return ((java.util.function.Function<Tx, java.math.BigInteger>)(_1_t_boxed0) -> {
@@ -248,7 +263,7 @@ public class __default {
   {
     return __default.SumBy(txs, __default.CountedAs(Direction.create_Expense(), includeLoans));
   }
-  public static java.math.BigInteger BudgetSpent(dafny.DafnySequence<? extends Tx> txs, java.math.BigInteger post, Date start, Date end, boolean includeLoans)
+  public static java.math.BigInteger BudgetSpent(dafny.DafnySequence<? extends Tx> txs, Budget post, Date start, Date end, boolean includeLoans)
   {
     return __default.SumBy(txs, __default.InBudgetOf(post, start, end, includeLoans));
   }
@@ -313,7 +328,7 @@ public class __default {
   public static java.math.BigInteger NetWorthAt(Ledger l, Date after)
   {
     dafny.DafnySequence<? extends Tx> _0_txs = __default.UpTo((l).dtor_txs(), after);
-    return ((__default.Openings((l).dtor_sources())).add(__default.IncomeTotal(_0_txs, false))).subtract(__default.SpendingTotal(_0_txs, false));
+    return (((__default.Openings((l).dtor_sources())).add(__default.IncomeTotal(_0_txs, false))).subtract(__default.SpendingTotal(_0_txs, false))).add(__default.CorrectionTotal(_0_txs));
   }
   public static Option<java.math.BigInteger> Find(dafny.DafnySequence<? extends Tx> txs, java.math.BigInteger id)
   {
@@ -341,7 +356,7 @@ public class __default {
     }));}).apply(sources, id);
   }
   public static boolean Shape(Tx t) {
-    return (((((((((((((t).dtor_amount()).signum() == 1) && (__default.ValidDate((t).dtor_date()))) && (((t).dtor_paid()) || (__default.IsBill(t)))) && ((((t).dtor_due()).is_Some()) == (__default.IsBill(t)))) && (!(((t).dtor_due()).is_Some()) || (__default.ValidDate(((t).dtor_due()).dtor_value())))) && ((java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())) == (((t).dtor_toSource()).is_Some()))) && (!java.util.Objects.equals((t).dtor_toSource(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (t).dtor_source())))) && ((java.util.Objects.equals((t).dtor_kind(), Kind.create_Repayment())) == (((t).dtor_loan()).is_Some()))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Lent())) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Expense())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Borrowed())) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Income())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Repayment())) || (!java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())))) && (!(((t).dtor_post()).is_Some()) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Expense())));
+    return ((((((((((((((t).dtor_amount()).signum() == 1) && (__default.ValidDate((t).dtor_date()))) && (((t).dtor_paid()) || (__default.IsBill(t)))) && ((((t).dtor_due()).is_Some()) == (__default.IsBill(t)))) && (!(((t).dtor_due()).is_Some()) || (__default.ValidDate(((t).dtor_due()).dtor_value())))) && ((java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())) == (((t).dtor_toSource()).is_Some()))) && (!java.util.Objects.equals((t).dtor_toSource(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (t).dtor_source())))) && ((java.util.Objects.equals((t).dtor_kind(), Kind.create_Repayment())) == (((t).dtor_loan()).is_Some()))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Lent())) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Expense())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Borrowed())) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Income())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Repayment())) || (!java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())))) && (!(java.util.Objects.equals((t).dtor_kind(), Kind.create_Correction())) || ((!java.util.Objects.equals((t).dtor_direction(), Direction.create_Transfer())) && (((t).dtor_post()).is_None())))) && (!(((t).dtor_post()).is_Some()) || (java.util.Objects.equals((t).dtor_direction(), Direction.create_Expense())));
   }
   public static boolean Refs(dafny.DafnySequence<? extends Source> sources, Tx t)
   {
@@ -373,21 +388,22 @@ public class __default {
       dafny.DafnySequence<? extends java.math.BigInteger> _0___mcc_h0 = ((LedgerModel.Rule_Only)_source0)._ids;
       dafny.DafnySequence<? extends java.math.BigInteger> _1_ids = _0___mcc_h0;
       return ((category).is_Some()) && ((_1_ids).contains((category).dtor_value()));
-    } else {
+    } else if (_source0.is_Except()) {
       dafny.DafnySequence<? extends java.math.BigInteger> _2___mcc_h1 = ((LedgerModel.Rule_Except)_source0)._ids;
       dafny.DafnySequence<? extends java.math.BigInteger> _3_ids = _2___mcc_h1;
       return ((category).is_None()) || (!(_3_ids).contains((category).dtor_value()));
+    } else {
+      return false;
     }
   }
   public static boolean Filed(dafny.DafnySequence<? extends java.math.BigInteger> categories, dafny.DafnySequence<? extends Budget> budgets, Tx t)
   {
     dafny.DafnySequence<? extends Budget> _pat_let_tv0 = budgets;
-    Tx _pat_let_tv1 = t;
     return (!(((t).dtor_category()).is_Some()) || ((categories).contains(((t).dtor_category()).dtor_value()))) && (!(((t).dtor_post()).is_Some()) || (((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(__default.FindBudget(budgets, ((t).dtor_post()).dtor_value()), boxed0 -> {
       Option<java.math.BigInteger> _pat_let0_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed0));
       return ((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(_pat_let0_0, boxed1 -> {
         Option<java.math.BigInteger> _0_i = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed1));
-        return ((_0_i).is_Some()) && (__default.Accepts((((Budget)(java.lang.Object)((_pat_let_tv0).select(dafny.Helpers.toInt(((_0_i).dtor_value())))))).dtor_rule(), (_pat_let_tv1).dtor_category()));
+        return ((_0_i).is_Some()) && (java.util.Objects.equals((((Budget)(java.lang.Object)((_pat_let_tv0).select(dafny.Helpers.toInt(((_0_i).dtor_value())))))).dtor_rule(), Rule.create_Chosen()));
       }
       )));
     }
@@ -401,16 +417,18 @@ public class __default {
       dafny.DafnySequence<? extends java.math.BigInteger> _0___mcc_h0 = ((LedgerModel.Rule_Only)_source0)._ids;
       dafny.DafnySequence<? extends java.math.BigInteger> _1_ids = _0___mcc_h0;
       return _1_ids;
-    } else {
+    } else if (_source0.is_Except()) {
       dafny.DafnySequence<? extends java.math.BigInteger> _2___mcc_h1 = ((LedgerModel.Rule_Except)_source0)._ids;
       dafny.DafnySequence<? extends java.math.BigInteger> _3_ids = _2___mcc_h1;
       return _3_ids;
+    } else {
+      return dafny.DafnySequence.<java.math.BigInteger> empty(dafny.TypeDescriptor.BIG_INTEGER);
     }
   }
   public static boolean BudgetOk(dafny.DafnySequence<? extends java.math.BigInteger> categories, Budget b)
   {
     dafny.DafnySequence<? extends java.math.BigInteger> _pat_let_tv0 = categories;
-    return (((((b).dtor_limit()).signum() == 1) && (__default.ValidDate((b).dtor_start()))) && (!(((b).dtor_end()).is_Some()) || ((__default.ValidDate(((b).dtor_end()).dtor_value())) && (!(__default.Before(((b).dtor_end()).dtor_value(), (b).dtor_start())))))) && (((boolean)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Boolean>Let(__default.RuleIds((b).dtor_rule()), boxed2 -> {
+    return ((((((b).dtor_limit()).signum() == 1) && (__default.ValidDate((b).dtor_start()))) && (!(((b).dtor_end()).is_Some()) || ((__default.ValidDate(((b).dtor_end()).dtor_value())) && (!(__default.Before(((b).dtor_end()).dtor_value(), (b).dtor_start())))))) && (!(java.util.Objects.equals((b).dtor_cycle(), Cycle.create_Once())) || (((b).dtor_end()).is_Some()))) && (((boolean)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Boolean>Let(__default.RuleIds((b).dtor_rule()), boxed2 -> {
       dafny.DafnySequence<? extends java.math.BigInteger> _pat_let1_0 = ((dafny.DafnySequence<? extends java.math.BigInteger>)(java.lang.Object)(boxed2));
       return ((boolean)(java.lang.Object)(dafny.Helpers.<dafny.DafnySequence<? extends java.math.BigInteger>, Boolean>Let(_pat_let1_0, boxed3 -> {
         dafny.DafnySequence<? extends java.math.BigInteger> _0_ids = ((dafny.DafnySequence<? extends java.math.BigInteger>)(java.lang.Object)(boxed3));
@@ -731,7 +749,7 @@ public class __default {
     if ((((_0_i).is_None()) || (!(__default.BudgetOk((l).dtor_categories(), b)))) || (((dafny.Function2<Ledger, Budget, Boolean>)(_1_l, _2_b) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf(((_1_l).dtor_txs()).length())), false, ((_exists_var_0_boxed0) -> {
       java.math.BigInteger _exists_var_0 = ((java.math.BigInteger)(java.lang.Object)(_exists_var_0_boxed0));
       java.math.BigInteger _3_j = (java.math.BigInteger)_exists_var_0;
-      return ((((_3_j).signum() != -1) && ((_3_j).compareTo(java.math.BigInteger.valueOf(((_1_l).dtor_txs()).length())) < 0)) && (java.util.Objects.equals((((Tx)(java.lang.Object)(((_1_l).dtor_txs()).select(dafny.Helpers.toInt((_3_j)))))).dtor_post(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (_2_b).dtor_id())))) && (!(__default.Accepts((_2_b).dtor_rule(), (((Tx)(java.lang.Object)(((_1_l).dtor_txs()).select(dafny.Helpers.toInt((_3_j)))))).dtor_category())));
+      return ((((_3_j).signum() != -1) && ((_3_j).compareTo(java.math.BigInteger.valueOf(((_1_l).dtor_txs()).length())) < 0)) && (java.util.Objects.equals((((Tx)(java.lang.Object)(((_1_l).dtor_txs()).select(dafny.Helpers.toInt((_3_j)))))).dtor_post(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (_2_b).dtor_id())))) && (!java.util.Objects.equals((_2_b).dtor_rule(), Rule.create_Chosen()));
     }));}).apply(l, b))) {
       return Option.<Ledger>create_None(Ledger._typeDescriptor());
     } else {
