@@ -4,6 +4,12 @@ An Android expense tracker whose interface starts small and grows with its user.
 
 It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works without AI too, with three ready-made layouts.
 
+| Basic | Budgets | Full |
+|---|---|---|
+| ![One screen with this month's spending](docs/images/basic.png) | ![Budgets with their progress](docs/images/budgets.png) | ![Five tabs](docs/images/full.png) |
+
+The same app with the same data. Only the interface is different.
+
 ## The growing concept
 
 Most apps show every feature to everyone, or hide them behind settings. Here every feature is always in the app, and a small JSON document decides which of them are visible, where, and how they are connected. That document is the **interface spec**. Growing means replacing it with a larger one.

@@ -201,10 +201,12 @@ class ExpenseTrackerScreenTest {
 
     /** Scrolling the form puts the keypad away, which covers the lower fields. */
     private fun hideKeypad() {
-        val form = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-        screen.onNode(form).performTouchInput { swipeUp() }
+        scrollForm()
         screen.waitUntil(30_000) { screen.onAllNodes(hasContentDescription("Plus")).fetchSemanticsNodes().isEmpty() }
     }
+
+    private fun scrollForm() =
+        screen.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performTouchInput { swipeUp() }
 
     private fun chip(name: String) {
         if (screen.onAllNodes(hasContentDescription("Plus")).fetchSemanticsNodes().isNotEmpty()) hideKeypad()
@@ -362,7 +364,9 @@ class ExpenseTrackerScreenTest {
         open("Add transaction")
         press("12.99")
         chip("Subscription")
-        screen.onNodeWithText("Every month").performScrollTo().assertIsDisplayed()
+        // When it is due and how often it repeats appeared further down.
+        scrollForm()
+        screen.onNodeWithText("Every month").assertIsDisplayed()
         save()
         waitFor("Net worth")
         screen.onNode(hasContentDescription("Bills") and isSelectable()).performClick()
