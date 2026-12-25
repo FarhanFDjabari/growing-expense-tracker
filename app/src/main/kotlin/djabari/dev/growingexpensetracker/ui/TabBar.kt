@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import djabari.dev.growingexpensetracker.ui.design.Motion
@@ -85,7 +86,7 @@ fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
         val pill = minOf(cell - 4.dp, if (named) 84.dp else 68.dp)
         val at by animateDpAsState(cell * selected + (cell - pill) / 2, Motion.screen(), label = "pill")
         Box(
-            Modifier.align(Alignment.CenterStart).offset(x = at).size(pill, if (named) 56.dp else 44.dp)
+            Modifier.align(Alignment.CenterStart).offset { IntOffset(at.roundToPx(), 0) }.size(pill, if (named) 56.dp else 44.dp)
                 .background(palette.quiet, CircleShape),
         )
         Row(Modifier.fillMaxHeight()) {
