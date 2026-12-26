@@ -51,6 +51,19 @@ fun InterfaceSpec.withoutRepeats(known: Set<String> = emptySet()): InterfaceSpec
     )
 }
 
+/** What was moved away from a screen can leave it with a name that no longer fits. One that the AI changed is left alone. */
+internal fun InterfaceSpec.withFittingNames(before: InterfaceSpec?): InterfaceSpec {
+    if (before == null) return this
+    val old = screens.associate { now ->
+        val was = before.screen(now.id)
+        val lost = was != null && was.form == null && was.title == now.title && now.components.size < was.components.size &&
+            was.components.map { it.id }.containsAll(now.components.map { it.id })
+        now.id to was?.takeIf { lost }
+    }
+    val named = screens.map { now -> old[now.id]?.withOnly(now.components) ?: now }
+    return copy(tabs = tabs.map { tab -> old[tab.screen]?.let { was -> tab.fitting(named.first { it.id == tab.screen }, was) } ?: tab }, screens = named)
+}
+
 /** With one part left, the screen is about that, and its old name could promise what isn't there. */
 internal fun ScreenSpec.withOnly(kept: List<ComponentSpec>): ScreenSpec {
     val label = kept.singleOrNull()?.label

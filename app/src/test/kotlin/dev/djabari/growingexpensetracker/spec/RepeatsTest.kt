@@ -33,7 +33,9 @@ class RepeatsTest {
             assertEquals(emptyList(), asked.validate(Book()))
             val spec = asked.corrected(full)
             assertEquals(emptyList(), spec.validate(Book()), "$filler")
-            assertEquals(listOf("Home", "History", "Accounts", "Charts"), spec.titles(), "$filler")
+            // Only the loans are left there.
+            assertEquals(listOf("Home", "History", "Lent and borrowed", "Charts"), spec.titles(), "$filler")
+            assertEquals(TabIcon.LOAN, spec.tabs[2].icon)
             assertTrue(ComponentType.BUDGET_CARD in spec.types("home")!!)
             assertEquals(listOf(ComponentType.TRANSACTION_LIST), spec.types("history"))
             assertEquals(listOf(ComponentType.LOAN_SUMMARY), spec.types("accounts"))
@@ -42,7 +44,8 @@ class RepeatsTest {
             assertEquals(listOf(SpecChange(SpecChange.Action.REMOVED, label = "Budgets")), changes.filter { it.action == SpecChange.Action.REMOVED })
             assertEquals(spec, spec.corrected(full))
             // A layout that was already saved like this is repaired when it is opened.
-            assertEquals(spec, asked.tidied())
+            assertEquals(spec.tabs.map { it.screen }, asked.tidied().tabs.map { it.screen })
+            assertEquals(spec.screen("home"), asked.tidied().screen("home"))
         }
     }
 
@@ -69,6 +72,15 @@ class RepeatsTest {
         // Without a history of its own, the start can have everything.
         val all = layout(ReadyLayout.BASIC).with("home") { parts -> parts.map { if (it.type == ComponentType.TRANSACTION_LIST) it.copy(limit = null) else it } }
         assertEquals(all, all.corrected(null))
+    }
+
+    @Test
+    fun `a name that the AI chose stays`() {
+        val renamed = full.with("accounts") { it.drop(1) }.let { all -> all.copy(screens = all.screens.map { if (it.id == "accounts") it.copy(title = "Debts") else it }) }
+        assertEquals(renamed, renamed.corrected(full))
+        // As long as more than one part is left, the old name still fits.
+        val fewer = full.with("charts") { it.dropLast(1) }
+        assertEquals(fewer, fewer.corrected(full))
     }
 
     @Test

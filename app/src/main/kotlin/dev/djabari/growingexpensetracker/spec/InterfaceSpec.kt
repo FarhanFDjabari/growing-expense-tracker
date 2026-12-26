@@ -47,7 +47,7 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
 
     /** A new layout from the AI, with only what makes sense. [before] is the one it changes. */
     fun corrected(before: InterfaceSpec?): InterfaceSpec =
-        withoutRepeats(before?.screens?.flatMap { it.components }?.map { it.id }?.toSet().orEmpty()).withoutEmptyHeadings()
+        withoutRepeats(before?.screens?.flatMap { it.components }?.map { it.id }?.toSet().orEmpty()).withoutEmptyHeadings().withFittingNames(before)
 
     /**
      * Without links that a layout gave to components other than buttons, because the app decides where those lead. A
