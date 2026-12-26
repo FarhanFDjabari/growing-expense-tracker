@@ -78,31 +78,16 @@ class DesignerTest {
     }
 
     @Test
-    fun `transactions are passed on, but nothing impossible`() = runTest {
-        val lunch = spoken("45000", categories = "Food,Makan", sources = "cash", notes = "lunch")
-        val exact = lunch.replace("\"45000\"", "45000.10")
-        assertEquals("45000.10", (design(FakeProvider(transactions(exact))) as Design.Done).transactions.single().amount)
-        val good = design(FakeProvider(transactions(lunch, spoken("20000.5", kind = "lent", person = "Ana"))))
-        assertEquals(listOf("45000", "20000.5"), (good as Design.Done).transactions.map { it.amount })
-        assertEquals(null, good.spec)
-
-        listOf(
-            transactions(spoken("45k")), transactions(spoken("0")), transactions(spoken("-5")), transactions(spoken("1,000")),
-            transactions(spoken("5", date = "yesterday")), transactions(spoken("5", date = "2026-02-30")),
-            transactions(spoken("5", kind = "repayment")), transactions(spoken("5", direction = "income", kind = "lent")),
-            transactions(spoken("5", direction = "transfer", kind = "upcoming")), transactions(),
-            transactions(*Array(SpokenTransaction.MOST + 1) { lunch }),
-            AiResult.Success("""{"language":"English","plan":"","result":"answer","message":"Hi","spec":null,"transactions":[$lunch]}"""),
-        ).forEach { bad ->
-            val provider = FakeProvider(bad, transactions(lunch))
-            assertEquals(1, (design(provider) as Design.Done).transactions.size, "$bad")
-            assertEquals(2, provider.requests.size, "$bad")
-        }
+    fun `a payment is only noticed, and an interface with it isn't accepted`() = runTest {
+        assertEquals(Design.Done("You can check it in the form", null, isPayment = true), design(FakeProvider(payment()), "Lunch 5"))
+        val provider = FakeProvider(answer("Both", basic, result = "transaction"), payment())
+        assertEquals(true, (design(provider) as Design.Done).isPayment)
+        assertEquals(2, provider.requests.size)
     }
 
     @Test
     fun `without an interface it has to build one first`() = runTest {
-        val provider = FakeProvider(transactions(spoken("5")), answer("Here", basic))
+        val provider = FakeProvider(payment(), answer("Here", basic))
         val design = InterfaceDesigner(provider, basic).design("Lunch 5", null, emptyList(), book)
         assertEquals(Design.Done("Here", basic), design)
         assertContains(provider.requests[1].message, "There is no interface yet")

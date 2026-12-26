@@ -15,9 +15,11 @@ import dagger.hilt.components.SingletonComponent
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AiProvider
 import dev.djabari.growingexpensetracker.ai.ChosenProvider
+import dev.djabari.growingexpensetracker.ai.ConnectedLineAssistant
 import dev.djabari.growingexpensetracker.ai.InterfaceDesigner
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.KeystoreVault
+import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
@@ -85,6 +87,9 @@ object AppModule {
         // Counts only, never what was said, and only in debug builds.
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) Log.d("AI", "$use")
     }
+
+    @Provides
+    fun assistant(provider: AiProvider): LineAssistant = ConnectedLineAssistant(provider)
 
     @Provides
     @Singleton

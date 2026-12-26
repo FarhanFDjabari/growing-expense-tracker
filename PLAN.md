@@ -26,7 +26,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Charts: net worth over time, expenses and income by category as a pie and bars, and a summary of what a period cost. Each for any period
 - Transaction history with a search, filtered by direction, kind, date, category and source
 - Chat onboarding, and chat to change the interface later
-- Chat to add transactions, which the user checks and saves
+- A line in the user's own words that fills in the form for a transaction, which the user checks and saves
 - Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)
 - User brings their own AI API key, for Gemini, OpenRouter or another gateway
 - A single currency at first. On request, one for each source and budget, and one in which everything is added up. Exchange rates come from a public table, or from the user
@@ -112,6 +112,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 36. Whether there are several currencies is part of the interface, like everything else that not everyone needs. The user picks it at the first start, asks for it in the chat, or switches it in the settings. With a single one, amounts in another currency are shown as what they are worth, marked with "≈" and with the real amount next to them.
 37. The app is in English or Indonesian. Titles and labels that the app itself wrote into a layout follow the language. What the user or the AI wrote stays as it is.
 38. With the backup in Google Drive on, the same files go into the app's hidden folder there, uploaded once there is a connection. Every installation writes and deletes only its own files. A backup from any phone can be restored, after the app has shown what is in it.
+39. What the user writes in the line of a form fills in its fields, but is only saved with Save. Words the app doesn't understand stay in the notes. A field changed by hand is kept until the line says something new about it. With several payments, the next one comes after the first is saved.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -185,12 +186,12 @@ The AI shapes the whole app, not only the home screen: navigation, dashboards, d
 
 ### Privacy
 
-The AI provider receives only the user's chat messages, the component catalog, the current spec, today's date and the currency. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
+The AI provider receives only the user's chat messages, a line about a payment if the user taps for the AI to read it, the component catalog, the current spec, today's date and the currency. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
 
 - Anything the user types in the chat is sent, including names or amounts they mention.
 - The spec is sent too, so it must refer to a source, category or budget post by a neutral ID, not its name.
 - The AI can't match "my Life budget" to a real budget post. The app has to let the user pick it on the device.
-- For a transaction told in the chat, the AI returns guesses for names, and the app matches them on the device. See [AI_FLOW.md](AI_FLOW.md).
+- For such a line, the AI returns guesses for names, and the app matches them on the device. See [AI_FLOW.md](AI_FLOW.md).
 
 ## Technical direction
 
@@ -215,7 +216,7 @@ In this order. What is done is described in the documents above.
 5. **Currencies** for each source and budget, and balances in any of them. Built.
 6. **Languages:** Indonesian next to English, chosen at the first start or in the settings. Built.
 7. **Backup in the user's own Google Drive,** and restoring it on another phone. Built. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md).
-8. **Describing a transaction where transactions are added,** apart from the chat. The add button offers the form or one line such as "lunch 45k from cash", which fills the form in for the user to check. The chat is then only for the layout and for questions about the app.
+8. **Describing a transaction where transactions are added,** apart from the chat. The form starts with a line such as "lunch 45k from cash", which fills it in for the user to check. The phone reads it, or the connected AI if the user asks for it. The chat is then only for the layout and for questions about the app. Built. See [AI_FLOW.md](AI_FLOW.md#adding-a-transaction).
 9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Layouts stay with the connected AI, because the instructions for them are long.
 
 ## Build order

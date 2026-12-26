@@ -150,7 +150,7 @@ internal fun SecretInput(label: String, state: TextFieldState, error: String?) {
 
 /** Inputs look like small panels. The line below appears only while one is used or wrong. */
 @Composable
-private fun inputColors() = TextFieldDefaults.colors(
+internal fun inputColors() = TextFieldDefaults.colors(
     focusedContainerColor = palette.panel,
     unfocusedContainerColor = palette.panel,
     errorContainerColor = palette.panel,

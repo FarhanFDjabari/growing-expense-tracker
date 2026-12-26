@@ -18,13 +18,12 @@ Status: the app validates and renders it, 2026-12-24. Gemini accepts it. The for
 | `plan` | What the AI will change now, in a few words. Empty if nothing. The app refuses `not_possible` with a plan |
 | `result` | `interface`, `transaction`, `not_possible` or `answer` |
 | `spec` | The full interface spec for `interface`, otherwise `null` |
-| `transactions` | What the user said they paid, received or owe, for `transaction`, otherwise `null`. See [AI_FLOW.md](AI_FLOW.md) |
 | `message` | What the chat shows the user |
 
 The order matters, because the AI writes from top to bottom. Naming the language first keeps the whole answer in it. Planning before choosing `result` stops it from refusing a request that is partly possible. Writing `message` last makes it describe what was built instead of promising it.
 
 - `interface`: a new or changed interface. If only part of the request was possible, `message` says what was left out and why.
-- `transaction`: the user described one or more payments. The app shows them to check, and saves nothing by itself. The interface stays as it is.
+- `transaction`: the user wrote about a payment. It belongs in the form for a transaction, so the message leads there with what they wrote. The interface stays as it is.
 - `not_possible`: nothing in the catalog fits. `message` explains why. The interface stays as it is.
 - `answer`: the user asked a question, such as "what can this app do?". The interface stays as it is.
 
@@ -135,6 +134,7 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Decides where a tap leads, so the same tap does the same in every layout ([DESIGN.md](DESIGN.md#one-app-many-layouts)). What a component shows only in part, such as the last 5 transactions, leads to the screen that shows all of it. That is a tab of the interface if it has one, and otherwise a complete screen of the app.
 - Gives the full `transaction_list` a search and filters, even if the interface has no `filter_bar`. Search is also in the top bar of every screen.
 - Shows a floating button that adds a transaction, on the first tab and wherever transactions are listed. It fills in the source or category the screen is about, and hides while an `action_button` that does the same is in view.
+- Puts a line at the top of every form that adds a transaction. What the user writes there fills in the rest. See [AI_FLOW.md](AI_FLOW.md#adding-a-transaction).
 - Shows every transaction form with the app's own keypad, and the fields and labels the form lists. If it leaves some out, and its `kind` isn't fixed, a button shows the rest. A fixed `direction` stays fixed: a form titled Add expense can't save an income.
 - Tapping something that is made of transactions shows them: a source, a category, a budget, a category in a chart, or a total of income or spending. That screen has the same amount at the top and a button to edit the source, category or budget. These screens are the same in every interface:
   - A budget shows how it is doing, its spending day by day against the limit and the period before, its categories, and its other periods. Choosing a category narrows the chart and the list to it.
@@ -294,7 +294,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["language", "plan", "result", "spec", "transactions", "message"],
+  "required": ["language", "plan", "result", "spec", "message"],
   "properties": {
     "language": {"type": "string", "description": "The language of the user's new message"},
     "plan": {"type": "string", "description": "What will be added, changed or removed now. Empty if nothing"},
@@ -386,28 +386,6 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
               }
             }
           }
-        }
-      }
-    },
-    "transactions": {
-      "type": ["array", "null"],
-      "description": "What the user told you about when result is transaction, otherwise null",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "amount", "direction", "kind", "category_guesses", "source_guesses", "to_source_guesses", "person", "notes", "date"
-        ],
-        "properties": {
-          "amount": {"type": "number", "description": "Such as 45000 or 12.50"},
-          "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
-          "kind": {"type": "string", "enum": ["default", "upcoming", "subscription", "lent", "borrowed"]},
-          "category_guesses": {"type": "array", "items": {"type": "string"}},
-          "source_guesses": {"type": "array", "items": {"type": "string"}},
-          "to_source_guesses": {"type": "array", "items": {"type": "string"}},
-          "person": {"type": ["string", "null"]},
-          "notes": {"type": "string"},
-          "date": {"type": ["string", "null"], "description": "Such as 2026-12-31. Null for today"}
         }
       }
     },

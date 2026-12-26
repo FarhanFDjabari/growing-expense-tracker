@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.djabari.growingexpensetracker.R
-import dev.djabari.growingexpensetracker.ai.EntryState
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
@@ -83,7 +82,7 @@ fun PaymentSettingsScreen(payments: PaymentInbox, access: PaymentAccess, onBack:
 /** The payments that wait for the user, the newest first. */
 @Composable
 fun FoundPaymentsScreen(
-    payments: PaymentInbox, book: Book, store: LedgerStore, today: LocalDate, onEdit: (TransactionDraft, EntryOrigin) -> Unit, onBack: () -> Unit,
+    payments: PaymentInbox, book: Book, store: LedgerStore, today: LocalDate, onEdit: (TransactionDraft, FoundOrigin) -> Unit, onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val found by payments.found.collectAsState()
@@ -98,7 +97,7 @@ fun FoundPaymentsScreen(
             key(payment.id) {
                 val draft = remember(payment, book) { TransactionDraft.of(payment, payments.sourceOf(payment.app), book, money, today) }
                 EntryCard(
-                    draft, EntryState.OPEN, book, money,
+                    draft, book, money,
                     save = { built ->
                         store.saveDraft(built, today).also {
                             if (it is SaveResult.Saved) {
@@ -107,7 +106,7 @@ fun FoundPaymentsScreen(
                             }
                         }
                     },
-                    onEdit = { onEdit(draft, EntryOrigin.Payment(payment.id, payment.app)) },
+                    onEdit = { onEdit(draft, FoundOrigin(payment.id, payment.app)) },
                     onDismiss = { scope.launch { payments.settle(payment.id) } },
                     from = "${payment.appName}: ${payment.text}",
                 )

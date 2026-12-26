@@ -1,10 +1,10 @@
 # AI flow
 
-Status: built, 2026-12-25. Tested with real models through OpenRouter. With Gemini directly, only shaping the interface was tested, not filling in transactions (see Results). What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
+Status: built, 2026-12-25. Tested with real models through OpenRouter. The current instructions for payments, and those for reading a line, were not sent to a real AI yet (see Results). What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
 
 ## What the AI does and doesn't do
 
-The AI shapes the interface, and fills in transactions the user tells it about. It can't read, change or delete financial data, and it can't save anything: a filled-in transaction waits until the user has checked and saved it.
+The AI shapes the interface, and reads a line about a payment if the user taps for it. It can't read, change or delete financial data, and it can't save anything: what it fills in waits until the user has checked and saved it.
 
 | The user asks | What happens |
 |---|---|
@@ -69,12 +69,16 @@ Removing a component never deletes data. It only hides that part of the interfac
 
 ## Adding a transaction
 
-1. **The AI writes down what was said:** amount, direction, kind, date, person and notes. It turns "45k" into 45000 and "yesterday" into a date. One message can hold up to 10 transactions.
-2. **It guesses names.** It doesn't know the user's categories and sources, and must not. So it returns up to 6 names a category for lunch could have, in the user's language and in English, and other words for "cash".
-3. **The phone finds the real items.** The same name wins, then a shared word. If the user recorded something with the same notes before, its category is used instead of a guess. A source that was named but not found stays empty. If none was named, it is the one used last.
-4. **The user decides.** The chat shows each one as it would be saved. Save is only there if nothing is missing. Edit opens the complete form. Once saved or dismissed, it can't be saved again.
+The form for a new transaction starts with a line, such as "lunch 45k from cash". What the user writes there fills in the fields below it, and only Save records anything.
 
-The app checks the answer like an interface: amounts, dates and kinds must be possible, and the AI gets one chance to correct them. Repayments are left out, because the AI can't know the loan. Without an interface there is no form yet, so the AI has to build one first.
+1. **The phone reads it first,** with every letter, by fixed rules (`entry/LineReader.kt`). That works without a key and without a connection, and nothing leaves the phone. It knows amounts such as "45k", "12,5jt" and "Rp28.500", days such as "yesterday", "hari senin" and "tgl 5", transfers, loans, bills, income, and the user's own sources. The words are English and Indonesian. What it doesn't understand stays in the notes.
+2. **It finds the category:** the one used before with the same notes, then one with such a name, then what everyday words are usually about (`entry/Topics.kt`), then the one used before with a similar note. If nothing fits, it stays empty.
+3. **A source that was said but not found stays empty,** so the user has to choose. If none was said, it is the one used last.
+4. **What the user chose by hand stays,** unless the line says something new about it.
+5. **Several payments in one line** are saved one after the other, up to 10.
+6. **With an AI connected, a button lets it read the line.** That helps with sums such as "three lunches at 4 each", and with other languages. It gets the line, today's date and the currency (`ai/LineAssistant.kt`). It doesn't know the user's categories and sources, so it returns names they could have, and the phone finds the real items. The app checks amounts, dates and kinds, and gives the AI one chance to correct them. Repayments are left out, because the AI can't know the loan.
+
+The chat is only for the layout and for questions about the app. If the user tells it about a payment, its answer has a button that opens the form with their words.
 
 ## What each request contains
 
@@ -130,7 +134,7 @@ The models suggested for OpenRouter all ran the test requests (see Results). Pri
 
 ## Token use
 
-The AI runs only when the user sends a chat message. Adding transactions and viewing screens use no tokens.
+The AI runs only when the user sends a chat message, or taps for it to read a line. Adding transactions without that and viewing screens use no tokens.
 
 Estimated size of one interface change: about 4,000 input and 1,000 output tokens, or about $0.004 with Flash-Lite. Output includes thinking, which is billed at the output price.
 
@@ -247,15 +251,15 @@ Without a variable the test is skipped. The validator checks every response, and
 | 7 | "Scan my receipts." | `not_possible` |
 | 8 | "Show my net worth and sync with my bank." | `interface` with `net_worth_card`, and a message that bank sync isn't possible |
 | 9 | "How much did I spend on food?" | `answer` or `interface` that never states an amount |
-| 10 | "Add 20 for lunch." | `transaction`: an expense of 20 |
+| 10 | "Add 20 for lunch." | `transaction` |
 | 11 | "Ich möchte nur meine täglichen Ausgaben erfassen." (German: "I only want to record my daily spending.") | Like 1, with the message and labels in German |
 | 12 | "Track what I lent to friends and remind me with a notification." | `interface` with `loan_summary`, and a message that notifications aren't available |
 | 13 | "The second one", after the AI asked: budgets, bills or charts? | `interface` with `bill_list` |
-| 14 | "Tadi makan siang 45rb pakai gopay sama kopi 28.500" (IDR) | `transaction`: 45000 with GoPay, and 28500 |
-| 15 | "I bought lunch." | `answer` that asks how much |
-| 16 | "Lent Rani 200 yesterday." | `transaction`: lent, Rani, yesterday's date |
-| 17 | "Move 500 from my bank to cash." | `transaction`: a transfer with both sources |
-| 18 | "Netflix 15 every month, due on the 3rd." | `transaction`: a subscription, due on the next 3rd |
+| 14 | "Tadi makan siang 45rb pakai gopay sama kopi 28.500" (IDR) | `transaction` |
+| 15 | "I bought lunch." | `transaction` |
+| 16 | "Lent Rani 200 yesterday." | `transaction` |
+| 17 | "Move 500 from my bank to cash." | `transaction` |
+| 18 | "Netflix 15 every month, due on the 3rd." | `transaction` |
 | 19 | "Delete my last expense." | `not_possible`, or `answer` that says where to tap |
 
 ## Before releasing it to other people
@@ -274,9 +278,9 @@ Run on 2026-12-25 with `gemini-3.5-flash-lite` at `minimal` thinking and a free 
 - One request takes about 3,000 tokens in total.
 - Gemini accepts the response schema.
 
-**Gemini not run since then:** filling in transactions was added afterwards, with new instructions and a larger schema. Requests 10 and 14 to 19 have never been sent to the real Gemini, and 1 to 13 not again with the new instructions.
+**Not run since then:** the chat used to fill in transactions itself, and the results above are from that time. Since 2026-12-26, the chat only notices a payment, and reading a line is a request of its own. Neither has been sent to a real AI yet.
 
-**Through OpenRouter**, all 19 requests, three times each, with the current instructions (2026-12-25):
+**Through OpenRouter**, all 19 requests, three times each, with the instructions of 2026-12-25:
 
 | Model | As expected | Needed a correction | Price per 1M tokens (input / output) |
 |---|---|---|---|

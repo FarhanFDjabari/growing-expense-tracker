@@ -6,6 +6,7 @@ import androidx.room3.ColumnTypeConverter
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Dao
 import androidx.room3.Database
+import androidx.room3.DeleteColumn
 import androidx.room3.Entity
 import androidx.room3.Insert
 import androidx.room3.PrimaryKey
@@ -126,8 +127,8 @@ data class ChatMessageRow(
     val outcome: ChangeOutcome?,
     /** What the change added, moved and so on, as JSON. */
     val changes: String?,
-    /** Transactions the user described and what became of them, as JSON. Added in version 5. */
-    val entries: String?,
+    /** What the user told about a payment, for the form it belongs in. Added in version 10. */
+    val line: String?,
     /** Whether everything the app can do is shown with it. What that is gets worked out when it is seen. Added in version 8. */
     @ColumnInfo(defaultValue = "0") val overview: Boolean,
 )
@@ -308,8 +309,12 @@ class ToVersion9 : AutoMigrationSpec {
     }
 }
 
+/** Transactions that were filled in inside the chat. Since then, that happens in the form. */
+@DeleteColumn(tableName = "chat_messages", columnName = "entries")
+class ToVersion10 : AutoMigrationSpec
+
 @Database(
-    version = 9,
+    version = 10,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -319,6 +324,7 @@ class ToVersion9 : AutoMigrationSpec {
         AutoMigration(from = 6, to = 7, spec = ToVersion7::class),
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9, spec = ToVersion9::class),
+        AutoMigration(from = 9, to = 10, spec = ToVersion10::class),
     ],
     entities = [
         SourceRow::class,

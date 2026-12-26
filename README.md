@@ -113,10 +113,10 @@ flowchart TD
 flowchart LR
     subgraph app [":app, Android"]
         ui["ui: Compose screens, forms, design system"]
-        ai["ai: chat, prompt, providers"]
+        ai["ai: chat, prompts, providers"]
         spec["spec: catalog, validator, saved interface"]
         data["data: Room, LedgerStore"]
-        other["transfer: files and backup<br/>payments: notifications<br/>reminders: bills<br/>widget: budget widget"]
+        other["entry: reads a line about a payment<br/>transfer: files and backup<br/>payments: notifications<br/>reminders: bills<br/>widget: budget widget"]
     end
     calc[":calculation, plain Kotlin"]
     dafny["verification: Dafny proofs"]
@@ -140,7 +140,7 @@ flowchart LR
 
 ### What the AI can see and do
 
-A request contains the chat messages, the catalog, the current spec, the date and the currency. Balances, transactions and the names of sources, categories and budgets are never added to it. What the user types themselves is sent, including names and amounts.
+A request contains the chat messages, the catalog, the current spec, the date and the currency. A line about a payment is read on the phone, and only sent, with the date and the currency, if the user taps for the AI to read it. Balances, transactions and the names of sources, categories and budgets are never added to it. What the user types themselves is sent, including names and amounts.
 
 The AI can also fill in a transaction from a sentence such as "lunch 45k from cash". It returns guesses for the names, and the phone matches them to the real ones. The user checks the result and saves it. The AI can't save, change or read any transaction.
 

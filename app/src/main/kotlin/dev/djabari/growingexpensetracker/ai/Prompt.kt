@@ -16,12 +16,9 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 
 /** One line of the conversation, as the AI sees it. */
 data class Turn(val fromUser: Boolean, val text: String, /** What happened to this change afterwards. */ val note: String? = null)
@@ -37,7 +34,7 @@ object Prompt {
     const val TURNS = 6
 
     fun instructions(example: InterfaceSpec): String = """
-You are the assistant in a personal expense tracker. You do two things: you design its interface by choosing and arranging components from the catalog, and you fill in transactions the user tells you about. You never write code and you cannot see the user's financial data.
+You are the assistant in a personal expense tracker. You design its interface by choosing and arranging components from the catalog. You never write code and you cannot see the user's financial data.
 
 # Planning
 First write plan: what you will add, change or remove in the interface now, using the catalog. Go through each part of the request. Leave out parts that aren't possible. plan is empty if you won't change the interface.
@@ -46,28 +43,15 @@ First write plan: what you will add, change or remove in the interface now, usin
 - "What did transport cost me?": plan is "Add a category_chart". You can't see the data, so add the component that shows the answer. Leave plan empty only if the current interface already has a category_chart or a list for that category. A summary or a list of recent transactions doesn't answer it.
 - "I also have a dollar account": plan is "Set currencies to several".
 - "Take a photo of my bill": plan is empty.
-- "Lunch 12.50 from cash": plan is empty. This is a transaction, not a change of the interface.
+- "Lunch 12.50 from cash": plan is empty. This is a payment, not a change of the interface.
 - "This is boring" or "Can you improve it?": plan is empty. It doesn't say what they need, so ask instead of guessing. But once they have answered a question, build something.
 
 # Choosing a result
 - interface: plan is not empty. Build exactly that now. Don't offer to build it, do it.
-- transaction: the user tells you about money they spent, received, moved, lent or borrowed, or a bill they have to pay, and says the amount. Fill in transactions. The app shows them to the user, who checks and saves them, so never say that you saved or recorded anything. If the amount is missing, use answer and ask for it. If the message also asks for a change of the interface, fill in the transactions and say that the change needs a message of its own.
+- transaction: the user tells you about money they spent, received, moved, lent or borrowed, or a bill they have to pay. Transactions are added in a form, not in this chat. The app shows a button below your message that opens the form with what they wrote. In message, say in one short sentence that they can check and save it there. Never say that you saved or recorded anything. If the message also asks for a change of the interface, say that the change needs a message of its own.
 - not_possible: plan is empty, because no part of the request can be met. Explain why in plain words and name the closest thing the app can do, if there is one. Changing or deleting something that is already recorded is not possible through the chat: the user can tap it in a list.
-- answer: the user asked something about the app, or the request is too vague to act on. A question about their own money ("How much...", "Did I...") is a request to see it: plan the component that shows it. Ask at most one clarifying question in a conversation, then build something simple. If they ask what the app can do, name the main things from the catalog. Never suggest something that isn't in the catalog: the app has no savings goals, reports or bank connection. It can use several currencies, see currencies below. It can remind of bills: under Settings at the top of this chat, and next to the bills. It can export and import CSV files and back up automatically: data_tools puts that on a screen, and it is always under Settings at the top of this chat. The main currency and the language of the app, English or Indonesian, are changed under Settings, too. Other settings, such as a theme, don't exist.
-spec is the complete interface for the result interface, and null otherwise. transactions is filled for the result transaction, and null otherwise.
-
-# Filling in transactions
-- One entry for each payment. "Coffee 3 and bus 2.50" is two entries.
-- amount: a number, such as 45000 or 12.50. Write out short forms of the user's language: "45k" and "45rb" are 45000, "1.5jt" is 1500000. Use the currency to read separators: "45.000" is forty-five thousand in IDR. Work out simple sums, such as "3 coffees at 4 each". Never guess an amount.
-- direction: expense for money going out, income for money coming in, transfer between the user's own sources.
-- kind: default, unless it is a bill to pay later (upcoming), a bill that repeats (subscription), or money lent or borrowed (lent goes with expense, borrowed with income). A repayment of a loan can't be filled in: use not_possible and say that the form has the kind repayment.
-- category_guesses: you don't know the names of the user's categories, so give up to 6 names a person could have used, the most likely first, in the user's language and in English. For lunch: "Food", "Makan", "Eating out", "Restaurant". For a transfer: empty.
-- source_guesses: what the user said they paid with or received it in, and up to 3 other names for it, such as "cash", "tunai", "wallet". Empty if they didn't say. For a transfer, this is where the money comes from.
-- to_source_guesses: only for a transfer, where the money goes. Otherwise empty.
-- person: who the user lent to or borrowed from. Otherwise null.
-- notes: what it was for, in a few of the user's own words, such as "lunch with Ana". Without the amount.
-- date: the day it happened, or for a bill the day it is due, as 2026-12-31. Work it out from today's date. Null if the user didn't say.
-- message: one short sentence that asks the user to check it. Don't repeat the amounts.
+- answer: the user asked something about the app, or the request is too vague to act on. A question about their own money ("How much...", "Did I...") is a request to see it: plan the component that shows it. Ask at most one clarifying question in a conversation, then build something simple. If they ask what the app can do, name the main things from the catalog. Never suggest something that isn't in the catalog: the app has no savings goals, reports or bank connection. It can use several currencies, see currencies below. It can remind of bills: under Settings at the top of this chat, and next to the bills. It can record a payment from one line, such as "lunch 12 from cash", at the top of the form for a new transaction. It can export and import CSV files and back up automatically, also to Google Drive: data_tools puts that on a screen, and it is always under Settings at the top of this chat. The main currency and the language of the app, English or Indonesian, are changed under Settings, too. Other settings, such as a theme, don't exist.
+spec is the complete interface for the result interface, and null otherwise.
 
 # Building an interface
 - Use only components and parameters from the catalog.
@@ -168,15 +152,14 @@ ${example.toJson()}
             "plan" to text("What will be added, changed or removed now. Empty if nothing"),
             "result" to enumOf(ResultType.entries),
             "spec" to interfaceSchema,
-            "transactions" to transactionsSchema,
             "message" to text("What the chat shows the user"),
         )
     }
 
     private val interfaceSchema = objectOf(
         "version" to buildJsonObject { put("type", "integer") },
-        "tabs" to listOf(objectOf("screen" to text("A screen ID"), "icon" to enumOf(TabIcon.entries))),
-        "screens" to listOf(
+        "tabs" to itemsOf(objectOf("screen" to text("A screen ID"), "icon" to enumOf(TabIcon.entries))),
+        "screens" to itemsOf(
             objectOf(
                 "id" to text(),
                 "title" to text(),
@@ -187,7 +170,7 @@ ${example.toJson()}
                     required = listOf("entity"),
                     nullable = true,
                 ),
-                "components" to listOf(
+                "components" to itemsOf(
                     objectOf(
                         "id" to text(),
                         "type" to enumOf(ComponentType.entries),
@@ -202,28 +185,6 @@ ${example.toJson()}
         description = "The full interface when result is interface, otherwise null",
     )
 
-    private val transactionsSchema = buildJsonObject {
-        put("type", buildJsonArray { add("array"); add("null") })
-        put("description", "What the user told you about when result is transaction, otherwise null")
-        put(
-            "items",
-            objectOf(
-                "amount" to buildJsonObject {
-                    put("type", "number")
-                    describe("Such as 45000 or 12.50")
-                },
-                "direction" to enumOf(Direction.entries),
-                "kind" to enumOf(SpokenTransaction.KINDS),
-                "category_guesses" to listOf(text()),
-                "source_guesses" to listOf(text()),
-                "to_source_guesses" to listOf(text()),
-                "person" to orNull(text()),
-                "notes" to text(),
-                "date" to orNull(text("Such as 2026-12-31. Null for today")),
-            ),
-        )
-    }
-
     private fun Parameter.schema(): JsonObject = when (this) {
         Parameter.LABEL -> text()
         Parameter.PERIOD -> enumOf(Period.entries)
@@ -233,7 +194,7 @@ ${example.toJson()}
             text("all, ask_user, or an ID already in the current interface")
         Parameter.STATUS -> enumOf(BillStatus.entries)
         Parameter.LIMIT -> buildJsonObject { put("type", "integer") }
-        Parameter.FILTERS -> listOf(enumOf(FilterType.entries))
+        Parameter.FILTERS -> itemsOf(enumOf(FilterType.entries))
         Parameter.SETTING -> enumOf(Setting.entries)
         Parameter.OPENS -> text("A screen ID")
     }
@@ -251,42 +212,5 @@ ${example.toJson()}
         }
     }
 
-    private val Enum<*>.id get() = name.lowercase()
     private fun Iterable<Enum<*>>.ids() = joinToString { it.id }
-
-    // ---------- JSON Schema ----------
-
-    private fun text(description: String? = null) = buildJsonObject {
-        put("type", "string")
-        describe(description)
-    }
-
-    private fun orNull(text: JsonObject) = JsonObject(text + ("type" to buildJsonArray { add("string"); add("null") }))
-
-    private fun enumOf(values: List<Enum<*>>) = buildJsonObject {
-        put("type", "string")
-        put("enum", buildJsonArray { values.forEach { add(it.id) } })
-    }
-
-    private fun listOf(items: JsonObject) = buildJsonObject {
-        put("type", "array")
-        put("items", items)
-    }
-
-    private fun objectOf(
-        vararg properties: Pair<String, JsonObject>,
-        required: List<String> = properties.map { it.first },
-        nullable: Boolean = false,
-        description: String? = null,
-    ) = buildJsonObject {
-        if (nullable) put("type", buildJsonArray { add("object"); add("null") }) else put("type", "object")
-        describe(description)
-        put("additionalProperties", false)
-        put("required", buildJsonArray { required.forEach { add(it) } })
-        putJsonObject("properties") { properties.forEach { (name, schema) -> put(name, schema) } }
-    }
-
-    private fun JsonObjectBuilder.describe(description: String?) {
-        if (description != null) put("description", description)
-    }
 }

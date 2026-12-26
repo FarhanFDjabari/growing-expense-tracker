@@ -26,16 +26,18 @@ fun answer(message: String, spec: InterfaceSpec? = null, result: String = if (sp
     AiResult.Success("""{"language":"English","plan":"","result":"$result","message":${Json.encodeToString(message)},"spec":${spec?.toJson()}}""")
 
 /** An answer with filled-in transactions, each as JSON. */
-fun transactions(vararg transactions: String, message: String = "Please check it") = AiResult.Success(
-    """{"language":"English","plan":"","result":"transaction","message":"$message","spec":null,"transactions":[${transactions.joinToString()}]}""",
-)
+/** An answer about a line, see [LineAssistant]. */
+fun transactions(vararg transactions: String) = AiResult.Success("""{"transactions":[${transactions.joinToString()}]}""")
+
+/** The chat noticed that a message is about a payment. */
+fun payment(message: String = "You can check it in the form") = AiResult.Success("""{"language":"English","plan":"","result":"transaction","message":"$message","spec":null}""")
 
 fun spoken(
     amount: String, direction: String = "expense", kind: String = "default", categories: String = "", sources: String = "",
-    to: String = "", person: String? = null, notes: String = "", date: String? = null,
+    to: String = "", person: String? = null, notes: String = "", date: String? = null, currency: String? = null,
 ): String {
     fun list(text: String) = text.split(',').filter { it.isNotBlank() }.joinToString(prefix = "[", postfix = "]") { "\"${it.trim()}\"" }
     return """{"amount":"$amount","direction":"$direction","kind":"$kind","category_guesses":${list(categories)},""" +
         """"source_guesses":${list(sources)},"to_source_guesses":${list(to)},"person":${person?.let { "\"$it\"" }},""" +
-        """"notes":"$notes","date":${date?.let { "\"$it\"" }}}"""
+        """"notes":"$notes","date":${date?.let { "\"$it\"" }},"currency":${currency?.let { "\"$it\"" }}}"""
 }

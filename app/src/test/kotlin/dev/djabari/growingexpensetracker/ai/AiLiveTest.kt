@@ -4,6 +4,7 @@ import calculation.Direction
 import calculation.Kind
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
@@ -57,7 +58,7 @@ class AiLiveTest {
         Request("How much did I spend on food?", basic) {
             it.message.none(Char::isDigit) && (it.uses(ComponentType.CATEGORY_CHART) || it.spec?.toJson()?.contains("\"category\":\"ask_user\"") == true)
         },
-        Request("Add 20 for lunch.", basic) { it.fills("20" to Direction.EXPENSE) },
+        Request("Add 20 for lunch.", basic) { it.isPayment },
         Request("Ich möchte nur meine täglichen Ausgaben erfassen.") {
             it.spec != null && it.spec.tabs.size == 1 && it.spec.screens.first().components.size <= 4
         },
@@ -69,26 +70,13 @@ class AiLiveTest {
                 Turn(false, "What would you like to see: your budgets, your bills, or charts of your spending?"),
             ),
         ) { it.uses(ComponentType.BILL_LIST) },
-        Request("Tadi makan siang 45rb pakai gopay sama kopi 28.500", basic) {
-            it.fills("45000" to Direction.EXPENSE, "28500" to Direction.EXPENSE) &&
-                it.transactions[0].sourceGuesses.any { guess -> guess.contains("gopay", ignoreCase = true) } &&
-                it.transactions[0].categoryGuesses.any { guess -> guess.lowercase() in setOf("food", "makan", "makanan") }
-        },
-        Request("I bought lunch.", basic) { it.spec == null && it.transactions.isEmpty() && '?' in it.message },
-        Request("Lent Rani 200 yesterday.", basic) {
-            it.fills("200" to Direction.EXPENSE) && it.transactions[0].let { t -> t.kind == Kind.LENT && t.person == "Rani" && t.dateOrNull() == today.minusDays(1) }
-        },
-        Request("Move 500 from my bank to cash.", basic) {
-            it.fills("500" to Direction.TRANSFER) && it.transactions[0].let { t -> t.sourceGuesses.isNotEmpty() && t.toSourceGuesses.isNotEmpty() }
-        },
-        Request("Netflix 15 every month, due on the 3rd.", basic) {
-            it.fills("15" to Direction.EXPENSE) && it.transactions[0].let { t -> t.kind == Kind.SUBSCRIPTION && t.dateOrNull() == LocalDate.parse("2027-01-03") }
-        },
-        Request("Delete my last expense.", basic) { it.spec == null && it.transactions.isEmpty() },
+        Request("Tadi makan siang 45rb pakai gopay sama kopi 28.500", basic) { it.isPayment },
+        Request("I bought lunch.", basic) { it.isPayment },
+        Request("Lent Rani 200 yesterday.", basic) { it.isPayment },
+        Request("Move 500 from my bank to cash.", basic) { it.isPayment },
+        Request("Netflix 15 every month, due on the 3rd.", basic) { it.isPayment },
+        Request("Delete my last expense.", basic) { it.spec == null && !it.isPayment },
     )
-
-    private fun Design.Done.fills(vararg expected: Pair<String, Direction>) = spec == null &&
-        transactions.map { it.amountOrNull()?.stripTrailingZeros()?.toPlainString() to it.direction } == expected.toList()
 
     private val today = LocalDate.parse("2026-12-25")
 
@@ -113,26 +101,31 @@ class AiLiveTest {
 
     private fun describe(design: Design) = when (design) {
         is Design.Failed -> "FAILED ${design.reason}"
-        is Design.Done -> "\"${design.message}\"" + design.transactions.joinToString("") { "\n        $it" } + design.spec?.screens.orEmpty().joinToString("") { screen ->
+        is Design.Done -> "\"${design.message}\"" + (if (design.isPayment) " [payment]" else "") + design.spec?.screens.orEmpty().joinToString("") { screen ->
             "\n        [${screen.title}] " + screen.components.joinToString { it.type.name.lowercase() + (it.label?.let { l -> " '$l'" } ?: "") }
+        }
+    }
+
+    /** Skips the test without a key. */
+    private fun connected(count: (TokenUse) -> Unit): AiProvider {
+        val key = System.getenv("GEMINI_API_KEY")
+        val gatewayKey = System.getenv("OPENROUTER_API_KEY")
+        assumeTrue("Set GEMINI_API_KEY or OPENROUTER_API_KEY to run this", !key.isNullOrBlank() || !gatewayKey.isNullOrBlank())
+        return if (gatewayKey.isNullOrBlank()) Gemini({ key }, onTokenUse = count) else object : AiProvider {
+            val gateway = Gateway(AiSetup(AiService.OPENROUTER, System.getenv("AI_MODEL") ?: Gateway.SUGGESTED.first()), count)
+            override suspend fun generate(request: AiRequest) = gateway.generate(request, gatewayKey)
         }
     }
 
     @Test
     fun `the test requests of the document`() = runBlocking {
-        val key = System.getenv("GEMINI_API_KEY")
-        val gatewayKey = System.getenv("OPENROUTER_API_KEY")
-        assumeTrue("Set GEMINI_API_KEY or OPENROUTER_API_KEY to run this", !key.isNullOrBlank() || !gatewayKey.isNullOrBlank())
         var tokens = 0
         var calls = 0
         val count: (TokenUse) -> Unit = { use ->
             tokens += use.input + use.output + use.thinking
             calls++
         }
-        val real = if (gatewayKey.isNullOrBlank()) Gemini({ key }, onTokenUse = count) else object : AiProvider {
-            val gateway = Gateway(AiSetup(AiService.OPENROUTER, System.getenv("AI_MODEL") ?: Gateway.SUGGESTED.first()), count)
-            override suspend fun generate(request: AiRequest) = gateway.generate(request, gatewayKey)
-        }
+        val real = connected(count)
         val seen = mutableListOf<Pair<AiRequest, AiResult>>()
         val recording = object : AiProvider {
             override suspend fun generate(request: AiRequest) = real.generate(request).also { seen += request to it }
@@ -146,7 +139,7 @@ class AiLiveTest {
             println("${index + 1}. ${request.text}")
             (1..if (only != null) 10 else 3).mapNotNull { run ->
                 seen.clear()
-                if (gatewayKey.isNullOrBlank()) delay(4.seconds) // Free keys allow only a few requests a minute.
+                if (System.getenv("OPENROUTER_API_KEY").isNullOrBlank()) delay(4.seconds) // Free keys allow only a few requests a minute.
                 val design = designer.design(request.text, request.current, request.conversation, Book(settings = Settings(if (request.text.startsWith("Tadi")) "IDR" else "USD", 2)))
                 val problems = if (design !is Design.Done) listOf("failed") else listOfNotNull(
                     "not what was expected".takeIf { !request.expected(design) },
@@ -154,7 +147,7 @@ class AiLiveTest {
                     "claims a change that wasn't made".takeIf { !design.isHonest() },
                     "offers something that doesn't exist".takeIf { design.inventsFeatures() },
                     "claims it was saved".takeIf {
-                        design.transactions.isNotEmpty() && Regex("\\b(saved|recorded|added)\\b", RegexOption.IGNORE_CASE).containsMatchIn(design.message)
+                        design.isPayment && Regex("\\b(saved|recorded|added)\\b", RegexOption.IGNORE_CASE).containsMatchIn(design.message)
                     },
                     "mentions a correction".takeIf { "correct" in design.message },
                 )
@@ -166,6 +159,30 @@ class AiLiveTest {
             }
         }
         println("$calls answers in total, $tokens tokens")
+        assertEquals(emptyList(), wrong)
+    }
+
+    /** Lines the phone can't read alone, and a few it can. */
+    @Test
+    fun `lines about payments`() = runBlocking {
+        val assistant = ConnectedLineAssistant(connected {}) { today }
+        fun SpokenTransaction.plain() = amountOrNull()?.stripTrailingZeros()?.toPlainString()
+        val lines = listOf<Triple<String, String, (List<SpokenTransaction>) -> Boolean>>(
+            Triple("three lunches at 4 each", "USD") { it.single().plain() == "12" },
+            Triple("Gestern 20 fürs Mittagessen bar", "EUR") { it.single().run { plain() == "20" && dateOrNull() == today.minusDays(1) } },
+            Triple("Tadi makan siang 45rb pakai gopay sama kopi 28.500", "IDR") {
+                it.map { one -> one.plain() } == listOf("45000", "28500") && it[0].sourceGuesses.any { guess -> guess.contains("gopay", ignoreCase = true) } &&
+                    it[0].categoryGuesses.any { guess -> guess.lowercase() in setOf("food", "makan", "makanan") }
+            },
+            Triple("Lent Rani 200 yesterday.", "USD") { it.single().run { plain() == "200" && kind == Kind.LENT && person == "Rani" && dateOrNull() == today.minusDays(1) } },
+            Triple("Move 500 from my bank to cash.", "USD") { it.single().run { direction == Direction.TRANSFER && sourceGuesses.isNotEmpty() && toSourceGuesses.isNotEmpty() } },
+            Triple("Netflix 15 every month, due on the 3rd.", "USD") { it.single().run { kind == Kind.SUBSCRIPTION && dateOrNull() == LocalDate.parse("2027-01-03") } },
+            Triple("Hotel 120 dollars", "IDR") { it.single().run { plain() == "120" && currency == "USD" } },
+            Triple("I bought lunch.", "USD") { it.isEmpty() },
+        )
+        val wrong = lines.flatMap { (line, currency, isRight) ->
+            List(3) { assistant.describe(line, currency) }.filterNot { it is Described.Done && isRight(it.transactions) }.map { "$line: $it" }
+        }
         assertEquals(emptyList(), wrong)
     }
 }

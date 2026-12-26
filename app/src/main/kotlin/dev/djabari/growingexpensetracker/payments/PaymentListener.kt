@@ -16,6 +16,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Currency
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -96,9 +97,14 @@ object InstalledApps : PaymentAccess {
     }
 }
 
-/** The ways a currency is written in a notification. */
+/** The ways a currency is written in a notification, or by the user. */
 internal object Currencies {
-    fun marksOf(code: String): Set<String> {
+    // Asking every locale takes a moment, and the answer never changes.
+    private val known = ConcurrentHashMap<String, Set<String>>()
+
+    fun marksOf(code: String): Set<String> = known.getOrPut(code) { find(code) }
+
+    private fun find(code: String): Set<String> {
         val currency = Currency.getInstance(code)
         val everywhere = Locale.getAvailableLocales().filter { it.country == code.take(2) || it.language == "en" }.map { currency.getSymbol(it) }
         return (everywhere + code + currency.symbol).filter { it.isNotBlank() }.toSet()

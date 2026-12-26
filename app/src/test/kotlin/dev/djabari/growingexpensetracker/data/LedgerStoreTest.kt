@@ -253,6 +253,16 @@ class LedgerStoreTest {
         updated.close()
     }
 
+    /** Until version 9, the chat filled in transactions itself. What it said stays, without them. */
+    @Test
+    fun `a conversation with filled-in transactions is kept`() = runBlocking {
+        updatedFrom(9) { it.execSQL("INSERT INTO chat_messages (id, fromUser, text, entries) VALUES (1, 1, 'Lunch 5', NULL), (2, 0, 'Please check it', '[{\"transaction\":{}}]')") }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val updated = Room.databaseBuilder<AppDatabase>(context, "old.db").setDriver(AndroidSQLiteDriver()).build()
+        assertEquals(listOf("Lunch 5" to null, "Please check it" to null), updated.chatDao().messages().map { it.text to it.line })
+        updated.close()
+    }
+
     private fun SQLiteDatabase.addLunch() {
         execSQL("INSERT INTO sources (id, name, openingBalance) VALUES (3, 'Bank', 500)")
         execSQL(

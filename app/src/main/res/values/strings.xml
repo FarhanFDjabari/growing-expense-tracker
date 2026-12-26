@@ -229,9 +229,9 @@
     <string name="welcome_text">Start with just what you need. When you want more, say so, and the app rearranges itself around you.</string>
     <string name="get_started">Get started</string>
     <string name="connect_title">Connect the AI</string>
-    <string name="connect_intro">The AI builds the app\'s screens and fills in transactions from what you tell it. It runs on your own API key.</string>
+    <string name="connect_intro">The AI builds the app\'s screens from what you tell it, and reads a payment you wrote down if you tap for it. It runs on your own API key.</string>
     <string name="sent_title">What is sent to %1$s</string>
-    <string name="sent_text">Your chat messages, the list of parts the app has, your current layout, today\'s date and your currency. Never your balances, transactions, or the names of your sources, categories and budgets.</string>
+    <string name="sent_text">Your chat messages, a line about a payment if you let the AI read it, the list of parts the app has, your current layout, today\'s date and your currency. Never your balances, transactions, or the names of your sources, categories and budgets.</string>
     <string name="sent_openrouter">OpenRouter passes your message on to a company that runs the model. The app only allows companies that don\'t store it. OpenRouter itself doesn\'t store it either, unless you turn that on in your account there.</string>
     <string name="sent_other">What this service does with your messages depends on its own terms. Read them, and leave private details out of the chat.</string>
     <string name="service">AI service</string>
@@ -267,17 +267,17 @@
     <string name="delete_conversation_text">Your layout stays as it is.</string>
     <string name="chat">Assistant</string>
     <string name="chat_first_title">What do you want to use this app for?</string>
-    <string name="chat_change_title">What did you spend, or what should change?</string>
-    <string name="chat_hint">Tell me what you paid or need</string>
+    <string name="chat_change_title">What should change?</string>
+    <string name="chat_hint">Tell me what you need</string>
     <string name="send">Send</string>
     <string name="stop">Stop</string>
     <string name="example_record">I just want to record what I spend</string>
     <string name="example_budgets">I want to manage budgets and several accounts</string>
     <string name="example_what">What can this app do?</string>
-    <string name="example_spent">Lunch 12 from cash</string>
+    <string name="example_spent">Show what I can still spend this month</string>
     <string name="example_chart">Show where my money goes</string>
     <string name="example_bills">Remind me which bills are due</string>
-    <string name="example_what_answer">This is everything. Tap one to open it, even if your layout doesn\'t show it. I can arrange all of it into the screens you want, and fill in what you tell me, such as “lunch 12 from cash”. I can\'t see or change what you recorded, read receipts or connect to your bank.</string>
+    <string name="example_what_answer">This is everything. Tap one to open it, even if your layout doesn\'t show it. I can arrange all of it into the screens you want. To record something, tap the add button and write it, such as “lunch 12 from cash”. I can\'t see or change what you recorded, read receipts or connect to your bank.</string>
     <string name="about_overview">Everything in the app, and where to find it</string>
     <string name="on_your_screen">On your %1$s screen</string>
     <string name="not_in_layout">Not in your layout</string>
@@ -305,7 +305,7 @@
     <string name="show_my_app">Show my app</string>
     <string name="describe_instead">Describe it to the AI instead</string>
     <string name="use_for">I want to use this app for: %1$s</string>
-    <string name="connect_why">With an AI, you can change the layout and record transactions by writing what you want.</string>
+    <string name="connect_why">With an AI, you can change the layout by writing what you want.</string>
     <string name="working">Working on it</string>
     <string name="change_added">Added: %1$s</string>
     <string name="change_changed">Changed: %1$s</string>
@@ -396,7 +396,7 @@
     <string name="about_app">A proof of concept of an app whose interface grows with what you need.</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_records">Your records stay on this phone. There is no account, no server of this app, no ads and no tracking.</string>
-    <string name="privacy_ai">The app only uses the internet for three things. One is the AI service that you connect with your own key. That service gets your chat messages, the list of parts the app has, your current layout, today\'s date and your currency. It never gets your balances, your transactions, or the names of your accounts, categories and budgets, unless you write them in the chat. What it does with your messages depends on its own terms. The second is a public table of exchange rates, which it downloads only if you use more than one currency. Like any website, the one with the table sees your internet address, but nothing about your records. The third is the backup in your own Google Drive, if you turn it on. It goes from this phone directly to Google, into a folder that only this app can use, together with the name of this phone, and Google keeps it under its own terms. Without a key, with a single currency and without that backup, the app sends nothing. The key is encrypted on this phone and only sent to that service.</string>
+    <string name="privacy_ai">The app only uses the internet for three things. One is the AI service that you connect with your own key. That service gets your chat messages, a line about a payment if you tap for the AI to read it, the list of parts the app has, your current layout, today\'s date and your currency. It never gets your balances, your transactions, or the names of your accounts, categories and budgets, unless you write them yourself. What it does with your messages depends on its own terms. The second is a public table of exchange rates, which it downloads only if you use more than one currency. Like any website, the one with the table sees your internet address, but nothing about your records. The third is the backup in your own Google Drive, if you turn it on. It goes from this phone directly to Google, into a folder that only this app can use, together with the name of this phone, and Google keeps it under its own terms. Without a key, with a single currency and without that backup, the app sends nothing. The key is encrypted on this phone and only sent to that service.</string>
     <string name="privacy_notifications">Notifications are only read if you turn that on, only from the apps you choose, and only on this phone. A payment found in one is deleted when you save or dismiss it, or after 3 days. Bill reminders are made on this phone, too.</string>
     <string name="privacy_copies">Exports and automatic backups, also those in Google Drive, go where you save them, and this app doesn\'t encrypt them. If backup is on in Android\'s own settings, Google keeps a copy in your account, without the key.</string>
     <string name="privacy_delete">To delete everything on this phone, clear the storage of the app or uninstall it. Copies that you made stay where they are. To delete those in Google Drive, disconnect this app in the settings of Drive.</string>
@@ -505,10 +505,16 @@
         <item quantity="one">%1$d payment to check</item>
         <item quantity="other">%1$d payments to check</item>
     </plurals>
+    <string name="line_hint">Or write it: lunch 45k from cash</string>
+    <string name="line_ask">Let the AI read it</string>
+    <string name="line_nothing">The AI found no amount in it.</string>
+    <string name="line_open">Open the form</string>
+    <plurals name="line_more">
+        <item quantity="one">%1$d more comes after you save this one.</item>
+        <item quantity="other">%1$d more come after you save this one.</item>
+    </plurals>
     <string name="entry_edit">Edit</string>
     <string name="entry_dismiss">Dismiss</string>
-    <string name="entry_saved">Saved</string>
-    <string name="entry_dismissed">Dismissed</string>
     <string name="entry_incomplete">Something is missing: %1$s</string>
     <string name="entry_due">due %1$s</string>
     <string name="cloud">Google Drive</string>

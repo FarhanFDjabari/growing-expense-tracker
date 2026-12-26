@@ -7,10 +7,11 @@ import calculation.Kind
 import calculation.Ledger
 import calculation.Source
 import calculation.Transaction
-import dev.djabari.growingexpensetracker.ai.SpokenTransaction
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.entry.LineReader
+import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.ui.Money
 import java.time.LocalDate
 import java.util.Locale
@@ -78,6 +79,46 @@ class GuessedDraftTest {
         assertEquals(1, bestMatch(listOf("bank card"), mapOf(1L to "Cash card")))
         assertNull(bestMatch(listOf("Eating out"), names))
         assertNull(bestMatch(listOf("", "?"), names))
+    }
+
+    @Test
+    fun `a word used before, or an everyday one, finds the category`() {
+        fun category(line: String, of: Book = book) = TransactionDraft.of(LineReader.of(of, today, Locale.US).read(line).single(), of, money, today).categoryId
+        assertEquals(1, category("lunch 45k"))
+        assertEquals(1, category("bakso 15rb"))
+        assertEquals(3, category("kopi 20rb"))
+        assertEquals(2, category("bensin 50rb"))
+        assertNull(category("haircut 50k"))
+        // This user keeps their haircuts under Transport, whatever others do.
+        val own = book.copy(details = mapOf(1L to Details("Haircut at Budi's")))
+        assertEquals(2, category("haircut 50k", own))
+        assertNull(category("transfer 5 from bca to gopay"))
+    }
+
+    @Test
+    fun `money in another currency comes from a source that has it`() {
+        val some = book.copy(ledger = (Ledger.load(listOf(Source(1, 0), Source(2, 0, "USD"), Source(3, 0)), listOf(1, 2, 3), emptyList(), emptyList()) as Change.Accepted).ledger)
+        fun source(currency: String?, vararg said: String) = TransactionDraft.of(expense(sources = said.toList()).copy(currency = currency), some, money, today, TransactionDraft(today, sourceId = 1)).sourceId
+        assertEquals(1, source(null))
+        assertEquals(2, source("USD"))
+        assertNull(source("USD", "bca"))
+        assertNull(source("SGD"))
+    }
+
+    @Test
+    fun `the form follows the words, and keeps what was chosen by hand`() {
+        val reader = LineReader.of(book, today, Locale.US)
+        val empty = TransactionDraft.startingWith(book, today)
+        fun read(line: String) = reader.read(line).firstOrNull()?.let { TransactionDraft.of(it, book, money, today, empty) } ?: empty
+        val lunch = empty.following(empty, read("lunch 4"))
+        assertEquals(listOf("4", 1L, 2L), listOf(lunch.amount, lunch.categoryId, lunch.sourceId))
+        val chosen = lunch.copy(categoryId = 3, sourceId = 3)
+        val longer = chosen.following(read("lunch 4"), read("lunch 45k yesterday"))
+        assertEquals(listOf("45000", 3L, 3L, today.minusDays(1)), listOf(longer.amount, longer.categoryId, longer.sourceId, longer.date))
+        // Said after all, so it counts.
+        assertEquals(1, longer.following(read("lunch 45k yesterday"), read("lunch 45k yesterday from bca")).sourceId)
+        // Deleted again, and nothing of it stays.
+        assertEquals(empty, lunch.following(read("lunch 4"), read("")))
     }
 
     @Test

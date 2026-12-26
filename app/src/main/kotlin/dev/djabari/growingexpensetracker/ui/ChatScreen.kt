@@ -44,7 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,12 +61,9 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AiFailure
 import dev.djabari.growingexpensetracker.ai.ChatMessage
-import dev.djabari.growingexpensetracker.ai.EntryState
 import dev.djabari.growingexpensetracker.ai.Proposal
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.ChangeOutcome
-import dev.djabari.growingexpensetracker.data.LedgerStore
-import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.CurrencyMode
 import dev.djabari.growingexpensetracker.spec.Feature
@@ -85,28 +81,23 @@ import dev.djabari.growingexpensetracker.ui.design.Tint
 import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.design.rememberTouch
-import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.of
-import dev.djabari.growingexpensetracker.ui.form.saveDraft
-import java.time.LocalDate
-import kotlinx.coroutines.launch
 
 /** The conversation that shapes the app. [spec] is null before there is a first interface. */
 @Composable
 fun ChatScreen(
-    chat: AiChat, spec: InterfaceSpec?, saved: SavedInterface, book: Book, store: LedgerStore, today: LocalDate,
+    chat: AiChat, spec: InterfaceSpec?, saved: SavedInterface, book: Book,
     /** Without a key there is nobody to answer, but the chat still says what the app can do. */
     hasKey: Boolean,
     onOpen: (Feature) -> Unit, onPayments: () -> Unit, onReminders: () -> Unit, onCurrencies: () -> Unit, onConnect: () -> Unit,
-    onEdit: (TransactionDraft, EntryOrigin) -> Unit,
+    /** To the form for a transaction, with what the user wrote. */
+    onRecord: (line: String) -> Unit,
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onLayout: (ReadyLayout) -> Unit,
     onLayouts: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?,
 ) {
     val state by chat.state.collectAsState()
     var text by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val money = remember(book.settings, book.currencies) { if (book.settings == null) null else Money.of(book) }
     val lastChange = state.messages.lastOrNull { it.outcome == ChangeOutcome.APPLIED }
 
     // What just happened is at the end.
@@ -173,22 +164,9 @@ fun ChatScreen(
                             onShow = if (message.id == state.messages.last().id) onBack else null,
                         )
                         if (message.overview) overview()
-                        if (money != null) {
-                            message.entries.forEachIndexed { position, entry ->
-                                key(position) {
-                                    val draft = remember(entry.transaction, book, today) { TransactionDraft.of(entry.transaction, book, money, today) }
-                                    EntryCard(
-                                        draft, entry.state, book, money,
-                                        save = { built ->
-                                            store.saveDraft(built, today).also {
-                                                if (it is SaveResult.Saved) chat.settle(message.id, position, EntryState.SAVED)
-                                            }
-                                        },
-                                        onEdit = { onEdit(draft, EntryOrigin.Chat(message.id, position)) },
-                                        onDismiss = { scope.launch { chat.settle(message.id, position, EntryState.DISMISSED) } },
-                                    )
-                                }
-                            }
+                        // Only for the newest one, so an old message can't record the same payment again.
+                        message.line?.takeIf { message.id == state.messages.last().id }?.let { line ->
+                            FilledTonalButton({ onRecord(line) }) { Text(stringResource(R.string.line_open)) }
                         }
                     }
                 }
@@ -358,8 +336,8 @@ private fun Removal(proposal: Proposal, chat: AiChat) {
 }
 
 @Composable
-private fun Failure(reason: AiFailure, onRetry: () -> Unit, onSettings: () -> Unit) {
-    val text = when (reason) {
+internal fun AiFailure.text(): String = stringResource(
+    when (this) {
         AiFailure.NO_KEY -> R.string.fail_no_key
         AiFailure.OFFLINE -> R.string.fail_offline
         AiFailure.INVALID_KEY -> R.string.fail_invalid_key
@@ -372,12 +350,16 @@ private fun Failure(reason: AiFailure, onRetry: () -> Unit, onSettings: () -> Un
         AiFailure.REJECTED -> R.string.fail_rejected
         AiFailure.NO_MODEL -> R.string.fail_no_model
         AiFailure.INVALID_ANSWER -> R.string.fail_invalid_answer
-    }
+    },
+)
+
+@Composable
+private fun Failure(reason: AiFailure, onRetry: () -> Unit, onSettings: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(palette.danger.container)
             .semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     ) {
-        Text(stringResource(text), color = palette.danger.content)
+        Text(reason.text(), color = palette.danger.content)
         Row {
             if (reason != AiFailure.NO_KEY) {
                 TextButton(onRetry) { Text(stringResource(R.string.retry), color = palette.danger.content) }

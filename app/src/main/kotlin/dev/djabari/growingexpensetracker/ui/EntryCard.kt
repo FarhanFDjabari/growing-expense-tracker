@@ -17,7 +17,6 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
-import dev.djabari.growingexpensetracker.ai.EntryState
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.SaveResult
@@ -34,23 +33,18 @@ import dev.djabari.growingexpensetracker.ui.form.rememberSaver
 import dev.djabari.growingexpensetracker.ui.form.usualLabel
 import java.io.Serializable
 
-/** Where a filled-in transaction came from, so its suggestion can be settled once it is saved. */
-sealed interface EntryOrigin : Serializable {
-    data class Chat(val messageId: Long, val position: Int) : EntryOrigin
+/** A payment that was found in a notification of [app], so it can be settled once it is saved. */
+data class FoundOrigin(val id: Long, val app: String) : Serializable
 
-    /** Found in a notification of [app]. */
-    data class Payment(val id: Long, val app: String) : EntryOrigin
-}
-
-/** A transaction someone or something filled in for the user. Nothing is recorded until they save it. */
+/** A transaction that was filled in for the user. Nothing is recorded until they save it. */
 @Composable
 fun EntryCard(
-    draft: TransactionDraft, state: EntryState, book: Book, money: Money,
+    draft: TransactionDraft, book: Book, money: Money,
     /** Also settles the suggestion, so it can't be saved twice. */
     save: suspend (Pair<Transaction, Details>) -> SaveResult,
     onEdit: () -> Unit, onDismiss: () -> Unit,
-    /** The text it was read from, for something the user didn't write themselves. */
-    from: String? = null,
+    /** The text it was read from. */
+    from: String,
 ) {
     val built = draft.build(book, money)
     val saver = rememberSaver(built, save, onSaved = {})
@@ -86,13 +80,11 @@ fun EntryCard(
             if (categoryId != null && category != null) LetterTile(category, categoryId)
             else IconTile(if (transfer) R.drawable.ic_loan else R.drawable.ic_budget)
         }
-        if (from != null) {
-            Text(
-                from, Modifier.padding(horizontal = Space.edge).padding(bottom = 4.dp), color = palette.mutedInk,
-                style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (built is Built.Incomplete && state == EntryState.OPEN) {
+        Text(
+            from, Modifier.padding(horizontal = Space.edge).padding(bottom = 4.dp), color = palette.mutedInk,
+            style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        )
+        if (built is Built.Incomplete) {
             val missing = built.fields.map { it.usualLabel() }.joinToString()
             Text(
                 stringResource(R.string.entry_incomplete, missing), Modifier.padding(horizontal = Space.edge),
@@ -103,17 +95,9 @@ fun EntryCard(
             Text(refusalText(it), Modifier.padding(horizontal = Space.edge), palette.danger.content, style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            when (state) {
-                EntryState.SAVED -> StatusChip(stringResource(R.string.entry_saved), palette.income)
-                EntryState.DISMISSED -> StatusChip(stringResource(R.string.entry_dismissed), palette.warning)
-                EntryState.OPEN -> {
-                    if (built is Built.Ready) {
-                        Button({ saver.submit() }, enabled = !saver.saving) { Text(stringResource(R.string.save)) }
-                    }
-                    TextButton(onEdit) { Text(stringResource(R.string.entry_edit)) }
-                    TextButton(onDismiss) { Text(stringResource(R.string.entry_dismiss), color = palette.mutedInk) }
-                }
-            }
+            if (built is Built.Ready) Button({ saver.submit() }, enabled = !saver.saving) { Text(stringResource(R.string.save)) }
+            TextButton(onEdit) { Text(stringResource(R.string.entry_edit)) }
+            TextButton(onDismiss) { Text(stringResource(R.string.entry_dismiss), color = palette.mutedInk) }
         }
     }
 }

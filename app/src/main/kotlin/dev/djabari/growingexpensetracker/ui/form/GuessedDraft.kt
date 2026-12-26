@@ -2,7 +2,7 @@ package dev.djabari.growingexpensetracker.ui.form
 
 import calculation.Direction
 import calculation.Kind
-import dev.djabari.growingexpensetracker.ai.SpokenTransaction
+import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.FoundPaymentRow
 import dev.djabari.growingexpensetracker.ui.Money
@@ -10,11 +10,15 @@ import java.math.RoundingMode
 import java.text.Normalizer
 import java.time.LocalDate
 
-/** Turns [spoken] into a form the user can check, using the items on this phone. */
-fun TransactionDraft.Companion.of(spoken: SpokenTransaction, book: Book, money: Money, today: LocalDate): TransactionDraft {
-    val date = spoken.dateOrNull() ?: today
-    val source = bestMatch(spoken.sourceGuesses, book.sourceNames)
-    val start = startingWith(book, today)
+/** Turns [spoken] into a form the user can check, using the items on this phone. The rest stays as in [start]. */
+fun TransactionDraft.Companion.of(
+    spoken: SpokenTransaction, book: Book, money: Money, today: LocalDate, start: TransactionDraft = startingWith(book, today),
+): TransactionDraft {
+    val date = spoken.dateOrNull() ?: start.date
+    // Money in another currency can only come from a source that has it.
+    val inCurrency = book.sourceNames.filterKeys { spoken.currency == null || book.currencyOf(it) == spoken.currency }
+    val source = bestMatch(spoken.sourceGuesses, inCurrency)
+    val target = bestMatch(spoken.toSourceGuesses, book.sourceNames).takeIf { it != source }
     val amount = spoken.amountOrNull()?.setScale(money.decimals, RoundingMode.HALF_UP)
     return start.copy(
         // A bill is entered today and has to be paid on that day.
@@ -23,12 +27,25 @@ fun TransactionDraft.Companion.of(spoken: SpokenTransaction, book: Book, money: 
         amount = amount?.movePointRight(money.decimals)?.toBigInteger()?.takeIf { it.bitLength() < Long.SIZE_BITS }
             ?.let { money.toInput(it.toLong()) }.orEmpty(),
         // Only what the user said decides. A guess that fits nothing must not look like an answer.
-        sourceId = source ?: start.sourceId.takeIf { spoken.sourceGuesses.isEmpty() },
-        toSourceId = bestMatch(spoken.toSourceGuesses, book.sourceNames).takeIf { it != source },
+        sourceId = source ?: (start.sourceId?.takeIf { it in inCurrency } ?: inCurrency.keys.singleOrNull().takeIf { spoken.currency != null }).takeIf { spoken.sourceGuesses.isEmpty() && (it == null || it != target) },
+        toSourceId = target,
         person = spoken.person.orEmpty(),
         notes = spoken.notes.trim(),
     ).withDirection(spoken.direction).withKind(spoken.kind, book)
-        .copy(categoryId = categoryFor(spoken, book))
+        .let { it.copy(categoryId = categoryFor(spoken, book) ?: it.categoryId) }
+}
+
+/**
+ * Takes over what changed from [before] to [after], while the user writes on. What they chose themselves in the form stays,
+ * unless the new words say something else about it.
+ */
+fun TransactionDraft.following(before: TransactionDraft, after: TransactionDraft): TransactionDraft {
+    fun <T> pick(of: (TransactionDraft) -> T): T = if (of(before) != of(after)) of(after) else of(this)
+    return copy(
+        date = pick { it.date }, amount = pick { it.amount }, direction = pick { it.direction }, kind = pick { it.kind },
+        categoryId = pick { it.categoryId }, sourceId = pick { it.sourceId }, toSourceId = pick { it.toSourceId },
+        dueDate = pick { it.dueDate }, person = pick { it.person }, notes = pick { it.notes },
+    )
 }
 
 /** Turns a payment from a notification into a form the user can check. [source] is the one used last for that app. */
@@ -46,7 +63,10 @@ fun TransactionDraft.Companion.of(payment: FoundPaymentRow, source: Long?, book:
 
 /** What the user did before with the same words says more than any guess. */
 private fun categoryFor(spoken: SpokenTransaction, book: Book): Long? =
-    book.usualCategory(spoken.notes, spoken.direction) ?: bestMatch(spoken.categoryGuesses, book.categoryNames)
+    if (spoken.direction == Direction.TRANSFER) null
+    else book.usualCategory(spoken.notes, spoken.direction) ?: bestMatch(spoken.categoryGuesses, book.categoryNames)
+        // Without guesses, the notes are only the name of a shop or person, and many of those share a word.
+        ?: if (spoken.categoryGuesses.isEmpty()) null else book.categoryOfSimilar(spoken.notes, spoken.direction)
 
 /** The category of the newest transaction with the same notes. */
 internal fun Book.usualCategory(notes: String, direction: Direction): Long? {
@@ -56,8 +76,18 @@ internal fun Book.usualCategory(notes: String, direction: Direction): Long? {
         .find { details[it.id]?.notes?.simplified() == wanted }?.categoryId
 }
 
+/** The category of the newest transaction whose notes share a word that says something. */
+private fun Book.categoryOfSimilar(notes: String, direction: Direction): Long? {
+    val wanted = notes.words()
+    if (wanted.isEmpty()) return null
+    return ledger.transactions.filter { it.direction == direction && it.categoryId != null }.sortedByDescending { it.id }
+        .find { details[it.id]?.notes.orEmpty().words().any(wanted::contains) }?.categoryId
+}
+
+private fun String.words(): Set<String> = simplified().split(' ').filter { it.length > 3 && it !in MEANINGLESS && !it.first().isDigit() }.toSet()
+
 /** In too many names to say anything. Other short words stay, because many banks are called BCA or DBS. */
-private val MEANINGLESS = setOf("a", "an", "and", "at", "dan", "di", "for", "from", "in", "my", "of", "on", "or", "out", "the", "to", "untuk")
+private val MEANINGLESS = setOf("a", "an", "and", "at", "dan", "di", "for", "from", "in", "my", "of", "on", "or", "out", "the", "to", "untuk", "with", "dengan", "sama")
 
 /**
  * The item that fits one of the [guesses], the first guess first. The same name wins over a name that only shares a

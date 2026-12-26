@@ -1,11 +1,26 @@
 package dev.djabari.growingexpensetracker.ai
 
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 
 /** One AI service. It turns a request into text or a known failure, and knows nothing about interfaces. */
 interface AiProvider {
     suspend fun generate(request: AiRequest): AiResult
 }
+
+/** Tries again by itself when waiting is likely to help. */
+internal suspend fun AiProvider.patiently(request: AiRequest): AiResult {
+    WAITS.forEach { wait ->
+        val result = generate(request)
+        if (result !is AiResult.Failure || result.reason !in WORTH_RETRYING) return result
+        delay(wait)
+    }
+    return generate(request)
+}
+
+private val WAITS = listOf(2.seconds, 6.seconds)
+private val WORTH_RETRYING = setOf(AiFailure.RATE_LIMITED, AiFailure.UNAVAILABLE)
 
 /**
  * Everything the provider is told. The earlier conversation is part of [message], not separate turns: Gemini

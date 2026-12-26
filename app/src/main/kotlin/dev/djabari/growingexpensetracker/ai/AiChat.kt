@@ -24,8 +24,8 @@ data class ChatMessage(
     val text: String,
     val outcome: ChangeOutcome? = null,
     val changes: List<SpecChange> = emptyList(),
-    /** Transactions the user described, to check and save. */
-    val entries: List<ChatEntry> = emptyList(),
+    /** What the user told about a payment. It belongs in the form for a transaction, which this message leads to. */
+    val line: String? = null,
     /** Whether everything the app can do is listed below it. Only on the device: the AI gets the text. */
     val overview: Boolean = false,
 )
@@ -43,8 +43,7 @@ data class ChatState(
 
 /**
  * The conversation about the interface. It lives as long as the app, so an answer still arrives when the user has
- * left the chat. Nothing here can read or change financial data. A transaction the AI filled in is only a suggestion
- * next to its message, and the screen saves it when the user says so.
+ * left the chat. Nothing here can read or change financial data.
  */
 class AiChat(
     database: AppDatabase,
@@ -103,14 +102,6 @@ class AiChat(
         scope.launch { add(ChatMessage(0, false, proposal.message, ChangeOutcome.DECLINED, proposal.changes)) }
     }
 
-    /** Remembers what became of a filled-in transaction, so it can't be saved twice. */
-    suspend fun settle(messageId: Long, position: Int, state: EntryState) {
-        val message = current.value.messages.find { it.id == messageId } ?: return
-        val settled = message.copy(entries = message.entries.mapIndexed { i, it -> if (i == position) it.copy(state = state) else it })
-        dao.update(settled.toRow())
-        current.update { chat -> chat.copy(messages = chat.messages.map { if (it.id == messageId) settled else it }) }
-    }
-
     /** Goes back to the interface before the last change. */
     fun undo() {
         scope.launch {
@@ -153,7 +144,7 @@ class AiChat(
         when (val design = designer.design(question.text, shownInterface(), conversation, book())) {
             is Design.Failed -> current.update { it.copy(failure = design.reason) }
             is Design.Done -> if (design.spec == null) {
-                add(ChatMessage(0, fromUser = false, design.message, entries = design.transactions.map { ChatEntry(it) }))
+                add(ChatMessage(0, fromUser = false, design.message, line = question.text.takeIf { design.isPayment }))
             } else {
                 // Compared with what is shown now, because the user may have picked an item in the meantime.
                 val changes = shownInterface()?.changesTo(design.spec).orEmpty()
@@ -188,26 +179,20 @@ private fun ChatMessage.toTurn() = Turn(
     when (outcome) {
         ChangeOutcome.UNDONE -> "The user undid this change."
         ChangeOutcome.DECLINED -> "The user declined this change, so it was not made."
-        ChangeOutcome.APPLIED, null -> entries.takeIf { it.isNotEmpty() }?.groupingBy { it.state }?.eachCount()?.let { count ->
-            "You filled in ${entries.size}. The user saved ${count[EntryState.SAVED] ?: 0} and dismissed ${count[EntryState.DISMISSED] ?: 0}."
-        }
+        ChangeOutcome.APPLIED, null -> null
     },
 )
 
 private val changesSerializer = ListSerializer(SpecChange.serializer())
 
-private val entriesSerializer = ListSerializer(ChatEntry.serializer())
-
 private fun ChatMessage.toRow() = ChatMessageRow(
     id, fromUser, text, outcome,
     if (changes.isEmpty()) null else Json.encodeToString(changesSerializer, changes),
-    if (entries.isEmpty()) null else Json.encodeToString(entriesSerializer, entries),
-    overview,
+    line, overview,
 )
 
 private fun ChatMessageRow.toMessage() = ChatMessage(
     id, fromUser, text, outcome,
     changes?.let { Json.decodeFromString(changesSerializer, it) }.orEmpty(),
-    entries?.let { Json.decodeFromString(entriesSerializer, it) }.orEmpty(),
-    overview,
+    line, overview,
 )

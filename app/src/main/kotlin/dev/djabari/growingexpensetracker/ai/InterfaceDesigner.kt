@@ -5,8 +5,6 @@ import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.LowercaseSerializer
 import dev.djabari.growingexpensetracker.spec.validate
 import java.time.LocalDate
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -25,16 +23,15 @@ data class AiAnswer(
     @Serializable(ResultTypeSerializer::class) val result: ResultType,
     val message: String,
     val spec: InterfaceSpec?,
-    val transactions: List<SpokenTransaction>? = null,
 )
 
 sealed interface Design {
-    /** [spec] is valid. It is null if the interface stays as it is. [transactions] are for the user to check and save. */
-    data class Done(val message: String, val spec: InterfaceSpec?, val transactions: List<SpokenTransaction> = emptyList()) : Design
+    /** [spec] is valid. It is null if the interface stays as it is. With [isPayment], the user told about one instead. */
+    data class Done(val message: String, val spec: InterfaceSpec?, val isPayment: Boolean = false) : Design
     data class Failed(val reason: AiFailure) : Design
 }
 
-/** Turns what the user said into a valid interface, or into transactions to check. The same for every provider. */
+/** Turns what the user said into a valid interface. The same for every provider. */
 class InterfaceDesigner(
     private val provider: AiProvider, private val example: InterfaceSpec, private val today: () -> LocalDate = LocalDate::now,
 ) {
@@ -56,16 +53,7 @@ class InterfaceDesigner(
         }
     }
 
-    /** Tries again by itself when waiting is likely to help. */
-    private suspend fun send(message: String): AiResult {
-        val request = AiRequest(Prompt.instructions(example), message, Prompt.responseSchema)
-        WAITS.forEach { wait ->
-            val result = provider.generate(request)
-            if (result !is AiResult.Failure || result.reason !in WORTH_RETRYING) return result
-            delay(wait)
-        }
-        return provider.generate(request)
-    }
+    private suspend fun send(message: String): AiResult = provider.patiently(AiRequest(Prompt.instructions(example), message, Prompt.responseSchema))
 
     private sealed interface Checked {
         data class Good(val design: Design.Done) : Checked
@@ -79,18 +67,11 @@ class InterfaceDesigner(
             // The first line says what is wrong. The rest repeats the answer.
             return Checked.Bad(listOf(e.message?.lineSequence()?.first() ?: "The answer isn't valid JSON"))
         }
-        val transactions = answer.transactions.orEmpty()
         val errors = when {
             answer.message.isBlank() -> listOf("message is empty")
-            answer.result != ResultType.TRANSACTION && transactions.isNotEmpty() -> listOf("transactions must be null unless result is transaction")
-            answer.result == ResultType.TRANSACTION -> when {
-                // Without one, there is no form to check it in and no source to pay from.
-                current == null -> listOf("There is no interface yet. Use the result interface and build a simple one to record transactions")
-                transactions.isEmpty() -> listOf("transactions is empty, but result is transaction")
-                transactions.size > SpokenTransaction.MOST -> listOf("At most ${SpokenTransaction.MOST} transactions fit in one answer")
-                answer.spec != null -> listOf("spec must be null unless result is interface")
-                else -> transactions.flatMapIndexed { i, it -> it.problems(i) }
-            }
+            // Without one, there is no form to record it in.
+            answer.result == ResultType.TRANSACTION && current == null ->
+                listOf("There is no interface yet. Use the result interface and build a simple one to record transactions")
             answer.result == ResultType.INTERFACE -> answer.spec?.validate(book) ?: listOf("spec is null, but result is interface")
             answer.result == ResultType.NOT_POSSIBLE && answer.plan.isNotBlank() ->
                 listOf(
@@ -103,12 +84,7 @@ class InterfaceDesigner(
         return if (errors.isEmpty()) {
             // Repairing it costs nothing, and asking again would. It stays as it was if that made it invalid.
             val spec = answer.spec?.let { spec -> spec.corrected(current).takeIf { it.validate(book).isEmpty() } ?: spec }
-            Checked.Good(Design.Done(answer.message.trim(), spec, transactions))
+            Checked.Good(Design.Done(answer.message.trim(), spec, answer.result == ResultType.TRANSACTION))
         } else Checked.Bad(errors)
-    }
-
-    private companion object {
-        val WAITS = listOf(2.seconds, 6.seconds)
-        val WORTH_RETRYING = setOf(AiFailure.RATE_LIMITED, AiFailure.UNAVAILABLE)
     }
 }

@@ -63,6 +63,7 @@ import dev.djabari.growingexpensetracker.ai.AiRequest
 import dev.djabari.growingexpensetracker.ai.AiResult
 import dev.djabari.growingexpensetracker.ai.AiService
 import dev.djabari.growingexpensetracker.ai.AiSetup
+import dev.djabari.growingexpensetracker.ai.ConnectedLineAssistant
 import dev.djabari.growingexpensetracker.ai.InterfaceDesigner
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.data.AppDatabase
@@ -198,7 +199,7 @@ class ExpenseTrackerScreenTest {
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
             CompositionLocalProvider(LocalHapticFeedback provides haptics) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, backup, cloud, payments, reminders, today, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), vault, backup, cloud, payments, reminders, today, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
             }
         }
     }
@@ -1165,37 +1166,70 @@ class ExpenseTrackerScreenTest {
         waitFor("$0.00 of $10.00")
     }
 
+    /** On the phone, without a key. */
     @Test
-    fun whatIsToldInTheChatIsSavedOnlyByTheUser() {
+    fun aLineFillsInTheFormWhileItIsWritten() {
+        start(ReadyLayout.BASIC) {
+            store.addSource("Bank")
+            store.addSource("Cash")
+            store.addCategory("Food")
+            store.addCategory("Coffee")
+        }
+        screen.onNodeWithText("Add expense").performClick()
+        waitFor(LINE)
+        screen.onNodeWithText(LINE).performTextInput("lunch 12.50 from cash")
+        waitFor("$12.50")
+        screen.onNodeWithText("Food").assertIsSelected()
+        screen.onNodeWithText("Cash").assertIsSelected()
+        screen.onNodeWithContentDescription("Let the AI read it").assertDoesNotExist()
+        // Chosen by hand, and it stays while the line goes on.
+        screen.onNodeWithText("Bank").performScrollTo().performClick()
+        screen.onNodeWithText("lunch 12.50 from cash").performScrollTo().performTextInput(" with Ana yesterday, coffee 3 cash")
+        waitFor("1 more comes after you save this one.")
+        screen.onNodeWithText("Bank").assertIsSelected()
+        // This layout's form leaves the date and the notes out, but they were filled in.
+        screen.onNodeWithText("Yesterday").assertIsSelected()
+        screen.onNodeWithText("lunch with Ana").assertExists()
+        save()
+        waitFor("$3")
+        assertEquals(1250L to today.minusDays(1), book.ledger.transactions.single().let { it.amount to it.date })
+        assertEquals("lunch with Ana", book.details.values.single().notes)
+        screen.onNodeWithText("Coffee").assertIsSelected()
+        save()
+        waitFor("Spent this month")
+        assertEquals(listOf(1250L, 300L), book.ledger.transactions.map { it.amount })
+        assertEquals(listOf("Bank", "Cash"), book.ledger.transactions.map { book.sourceNames[it.sourceId] })
+    }
+
+    /** The chat is for the layout. A payment goes to the form, where the AI can read it as well. */
+    @Test
+    fun aPaymentToldInTheChatOpensTheForm() {
         vault.hasKey.value = true
         start(ReadyLayout.BASIC) {
             store.addSource("Cash")
             store.addCategory("Food")
         }
-        fun told(amount: String, sources: String, notes: String) = """{"amount":"$amount","direction":"expense","kind":"default",
-            "category_guesses":["Meals","food"],"source_guesses":[$sources],"to_source_guesses":[],"person":null,"notes":"$notes","date":null}"""
-        answers += AiResult.Success(
-            """{"language":"English","plan":"","result":"transaction","message":"Please check these.","spec":null,
-                "transactions":[${told("12.5", "\"cash\"", "Lunch")},${told("3", "\"PayPal\"", "Coffee")}]}""",
-        )
+        answers += AiResult.Success("""{"language":"English","plan":"","result":"transaction","message":"You can check it in the form.","spec":null}""")
         screen.onNodeWithContentDescription("Assistant").performClick()
-        say("Lunch 12.50 cash, coffee 3 with PayPal")
-        waitFor("Please check these.")
-        // PayPal isn't one of the sources, so the coffee can't be saved like this.
-        screen.onNodeWithText("Something is missing: Source").assertExists()
-        assertEquals(0, book.ledger.transactions.size)
-        screen.onNodeWithText("Save").performScrollTo().performClick()
-        waitFor("Saved")
-        assertEquals(1250, book.ledger.transactions.single().amount)
-        assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
-
-        screen.onNodeWithText("Edit").performScrollTo().performClick()
+        say("three lunches at 4 each")
+        waitFor("Open the form")
+        screen.onNodeWithText("Open the form").performClick()
         waitFor("Add transaction")
-        chip("Cash")
+        answers += AiResult.Failure(AiFailure.OFFLINE)
+        answers += AiResult.Success(
+            """{"transactions":[{"amount":12,"currency":null,"direction":"expense","kind":"default","category_guesses":["Meals","food"],
+                "source_guesses":[],"to_source_guesses":[],"person":null,"notes":"three lunches","date":null}]}""",
+        )
+        screen.onNodeWithContentDescription("Let the AI read it").performClick()
+        waitFor("No connection", substring = true)
+        screen.onNodeWithContentDescription("Let the AI read it").performClick()
+        waitFor("$12")
+        screen.onNodeWithText("Food").assertIsSelected()
+        assertEquals(0, book.ledger.transactions.size)
         save()
-        waitFor("$15.50")
-        screen.onNodeWithContentDescription("Assistant").performClick()
-        screen.onAllNodesWithText("Saved").assertCountEquals(2)
+        waitFor("Spent this month")
+        assertEquals(1200, book.ledger.transactions.single().amount)
+        assertEquals("three lunches", book.details.values.single().notes)
     }
 
     @Test
@@ -1209,7 +1243,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("This doesn't look like an API key", substring = true).assertExists()
         screen.onNode(hasSetTextAction()).performScrollTo().performTextInput("example-key-0123456789")
         screen.onNodeWithText("Connect").performScrollTo().performClick()
-        waitFor("What did you spend, or what should change?")
+        waitFor("What should change?")
 
         answers += AiResult.Failure(AiFailure.INVALID_KEY)
         answer("Hello")
@@ -1231,7 +1265,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("gpt-6-luna").performScrollTo().performClick()
         screen.onNode(hasSetTextAction() and hasText("API key")).performScrollTo().performTextInput("example-key-0123456789")
         screen.onNodeWithText("Connect").performScrollTo().performClick()
-        waitFor("What did you spend, or what should change?")
+        waitFor("What should change?")
         assertEquals(AiSetup(AiService.OPENROUTER, "openai/gpt-6-luna"), vault.setup.value)
 
         screen.onNodeWithContentDescription("Settings").performClick()
@@ -1498,6 +1532,8 @@ private object ShortAnimations : MotionDurationScale {
 }
 
 /** A folder that is always gone. */
+private const val LINE = "Or write it: lunch 45k from cash"
+
 private object NoFolder : BackupFolder {
     override suspend fun create(folder: String, name: String, bytes: ByteArray) = Written.Failed(BackupProblem.GONE)
     override suspend fun write(file: String, bytes: ByteArray) = Written.Failed(BackupProblem.GONE)

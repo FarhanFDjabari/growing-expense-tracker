@@ -24,6 +24,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.KeyVault
+import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var store: LedgerStore
     @Inject lateinit var interfaces: InterfaceStore
     @Inject lateinit var chat: AiChat
+    @Inject lateinit var assistant: LineAssistant
     @Inject lateinit var vault: KeyVault
     @Inject lateinit var backup: AutoBackup
     @Inject lateinit var cloud: CloudBackup
@@ -101,7 +103,7 @@ class MainActivity : ComponentActivity() {
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
                     CompositionLocalProvider(LocalRateKeeper provides rates) {
-                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, vault, backup, cloud, payments, reminders, today, adding, { adding = false }, showingBills, { showingBills = false })
+                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, vault, backup, cloud, payments, reminders, today, adding, { adding = false }, showingBills, { showingBills = false })
                     }
                     SideEffect { ready = true }
                 }

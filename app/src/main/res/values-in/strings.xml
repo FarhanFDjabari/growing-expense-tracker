@@ -226,9 +226,9 @@
     <string name="welcome_text">Mulai dengan yang kamu butuhkan saja. Kalau ingin lebih, katakan, dan aplikasi ini menata ulang dirinya untukmu.</string>
     <string name="get_started">Mulai</string>
     <string name="connect_title">Hubungkan AI</string>
-    <string name="connect_intro">AI menyusun layar aplikasi dan mengisi transaksi dari apa yang kamu ceritakan. AI berjalan dengan API key milikmu sendiri.</string>
+    <string name="connect_intro">AI menyusun layar aplikasi dari apa yang kamu ceritakan, dan membaca pembayaran yang kamu tulis jika kamu memintanya. AI berjalan dengan API key milikmu sendiri.</string>
     <string name="sent_title">Yang dikirim ke %1$s</string>
-    <string name="sent_text">Pesan chat kamu, daftar bagian yang dimiliki aplikasi, tata letakmu saat ini, tanggal hari ini, dan mata uangmu. Tidak pernah saldo, transaksi, atau nama akun, kategori, dan anggaranmu.</string>
+    <string name="sent_text">Pesan chat kamu, baris tentang pembayaran jika kamu meminta AI membacanya, daftar bagian yang dimiliki aplikasi, tata letakmu saat ini, tanggal hari ini, dan mata uangmu. Tidak pernah saldo, transaksi, atau nama akun, kategori, dan anggaranmu.</string>
     <string name="sent_openrouter">OpenRouter meneruskan pesanmu ke perusahaan yang menjalankan modelnya. Aplikasi ini hanya mengizinkan perusahaan yang tidak menyimpannya. OpenRouter sendiri juga tidak menyimpannya, kecuali kamu mengaktifkannya di akunmu di sana.</string>
     <string name="sent_other">Apa yang dilakukan layanan ini dengan pesanmu tergantung pada ketentuannya sendiri. Bacalah, dan jangan tulis hal pribadi di chat.</string>
     <string name="service">Layanan AI</string>
@@ -264,17 +264,17 @@
     <string name="delete_conversation_text">Tata letakmu tidak berubah.</string>
     <string name="chat">Asisten</string>
     <string name="chat_first_title">Kamu ingin memakai aplikasi ini untuk apa?</string>
-    <string name="chat_change_title">Kamu habis belanja apa, atau apa yang ingin diubah?</string>
-    <string name="chat_hint">Tulis yang kamu bayar atau butuhkan</string>
+    <string name="chat_change_title">Apa yang ingin diubah?</string>
+    <string name="chat_hint">Tulis yang kamu butuhkan</string>
     <string name="send">Kirim</string>
     <string name="stop">Berhenti</string>
     <string name="example_record">Saya cuma ingin mencatat pengeluaran</string>
     <string name="example_budgets">Saya ingin mengelola anggaran dan beberapa akun</string>
     <string name="example_what">Aplikasi ini bisa apa saja?</string>
-    <string name="example_spent">Makan siang 25rb dari dompet</string>
+    <string name="example_spent">Tunjukkan sisa anggaran saya bulan ini</string>
     <string name="example_chart">Tunjukkan ke mana uang saya pergi</string>
     <string name="example_bills">Ingatkan tagihan yang jatuh tempo</string>
-    <string name="example_what_answer">Ini semuanya. Ketuk salah satu untuk membukanya, meskipun tidak ada di tata letakmu. Saya bisa menyusun semuanya menjadi layar yang kamu mau, dan mengisi apa yang kamu ceritakan, seperti “makan siang 25rb dari dompet”. Saya tidak bisa melihat atau mengubah catatanmu, membaca struk, atau terhubung ke bank.</string>
+    <string name="example_what_answer">Ini semuanya. Ketuk salah satu untuk membukanya, meskipun tidak ada di tata letakmu. Saya bisa menyusun semuanya menjadi layar yang kamu mau. Untuk mencatat sesuatu, ketuk tombol tambah lalu tulis, seperti “makan siang 25rb dari dompet”. Saya tidak bisa melihat atau mengubah catatanmu, membaca struk, atau terhubung ke bank.</string>
     <string name="about_overview">Semua yang ada di aplikasi, dan di mana letaknya</string>
     <string name="on_your_screen">Di layar %1$s</string>
     <string name="not_in_layout">Tidak ada di tata letakmu</string>
@@ -302,7 +302,7 @@
     <string name="show_my_app">Tampilkan aplikasi saya</string>
     <string name="describe_instead">Ceritakan ke AI saja</string>
     <string name="use_for">Saya ingin memakai aplikasi ini untuk: %1$s</string>
-    <string name="connect_why">Dengan AI, kamu bisa mengubah tata letak dan mencatat transaksi hanya dengan menulis.</string>
+    <string name="connect_why">Dengan AI, kamu bisa mengubah tata letak hanya dengan menulis.</string>
     <string name="working">Sedang dikerjakan</string>
     <string name="change_added">Ditambahkan: %1$s</string>
     <string name="change_changed">Diubah: %1$s</string>
@@ -393,7 +393,7 @@
     <string name="about_app">Bukti konsep sebuah aplikasi yang tampilannya tumbuh sesuai kebutuhanmu.</string>
     <string name="privacy">Privasi</string>
     <string name="privacy_records">Catatanmu tetap di HP ini. Tidak ada akun, tidak ada server dari aplikasi ini, tidak ada iklan, dan tidak ada pelacakan.</string>
-    <string name="privacy_ai">Aplikasi ini hanya memakai internet untuk tiga hal. Yang pertama adalah layanan AI yang kamu hubungkan dengan key milikmu sendiri. Layanan itu menerima pesan chat kamu, daftar bagian yang dimiliki aplikasi, tata letakmu saat ini, tanggal hari ini, dan mata uangmu. Layanan itu tidak pernah menerima saldo, transaksi, atau nama akun, kategori, dan anggaranmu, kecuali kamu menulisnya di chat. Apa yang dilakukannya dengan pesanmu tergantung pada ketentuannya sendiri. Yang kedua adalah tabel kurs publik, yang hanya diunduh jika kamu memakai lebih dari satu mata uang. Seperti situs web mana pun, situs penyedia tabel itu melihat alamat internetmu, tetapi tidak melihat apa pun tentang catatanmu. Yang ketiga adalah cadangan di Google Drive milikmu sendiri, jika kamu mengaktifkannya. Cadangan itu dikirim langsung dari HP ini ke Google, ke folder yang hanya bisa dipakai aplikasi ini, bersama nama HP ini, dan Google menyimpannya menurut ketentuannya sendiri. Tanpa key, dengan satu mata uang, dan tanpa cadangan itu, aplikasi ini tidak mengirim apa pun. Key dienkripsi di HP ini dan hanya dikirim ke layanan tersebut.</string>
+    <string name="privacy_ai">Aplikasi ini hanya memakai internet untuk tiga hal. Yang pertama adalah layanan AI yang kamu hubungkan dengan key milikmu sendiri. Layanan itu menerima pesan chat kamu, baris tentang pembayaran jika kamu meminta AI membacanya, daftar bagian yang dimiliki aplikasi, tata letakmu saat ini, tanggal hari ini, dan mata uangmu. Layanan itu tidak pernah menerima saldo, transaksi, atau nama akun, kategori, dan anggaranmu, kecuali kamu menulisnya sendiri. Apa yang dilakukannya dengan pesanmu tergantung pada ketentuannya sendiri. Yang kedua adalah tabel kurs publik, yang hanya diunduh jika kamu memakai lebih dari satu mata uang. Seperti situs web mana pun, situs penyedia tabel itu melihat alamat internetmu, tetapi tidak melihat apa pun tentang catatanmu. Yang ketiga adalah cadangan di Google Drive milikmu sendiri, jika kamu mengaktifkannya. Cadangan itu dikirim langsung dari HP ini ke Google, ke folder yang hanya bisa dipakai aplikasi ini, bersama nama HP ini, dan Google menyimpannya menurut ketentuannya sendiri. Tanpa key, dengan satu mata uang, dan tanpa cadangan itu, aplikasi ini tidak mengirim apa pun. Key dienkripsi di HP ini dan hanya dikirim ke layanan tersebut.</string>
     <string name="privacy_notifications">Notifikasi hanya dibaca jika kamu mengaktifkannya, hanya dari aplikasi yang kamu pilih, dan hanya di HP ini. Pembayaran yang ditemukan di dalamnya dihapus saat kamu menyimpan atau mengabaikannya, atau setelah 3 hari. Pengingat tagihan juga dibuat di HP ini.</string>
     <string name="privacy_copies">Ekspor dan cadangan otomatis, termasuk yang di Google Drive, disimpan di tempat yang kamu pilih, dan tidak dienkripsi oleh aplikasi ini. Jika pencadangan aktif di pengaturan Android, Google menyimpan salinannya di akunmu, tanpa key.</string>
     <string name="privacy_delete">Untuk menghapus semuanya di HP ini, hapus penyimpanan aplikasi atau copot aplikasinya. Salinan yang kamu buat tetap ada di tempatnya. Untuk menghapus salinan di Google Drive, putuskan aplikasi ini di pengaturan Drive.</string>
@@ -501,10 +501,15 @@
     <plurals name="payments_waiting">
         <item quantity="other">%1$d pembayaran perlu diperiksa</item>
     </plurals>
+    <string name="line_hint">Atau tulis: makan siang 45rb dari dompet</string>
+    <string name="line_ask">Biarkan AI membacanya</string>
+    <string name="line_nothing">AI tidak menemukan jumlahnya.</string>
+    <string name="line_open">Buka formulir</string>
+    <plurals name="line_more">
+        <item quantity="other">%1$d lagi muncul setelah yang ini disimpan.</item>
+    </plurals>
     <string name="entry_edit">Ubah</string>
     <string name="entry_dismiss">Abaikan</string>
-    <string name="entry_saved">Tersimpan</string>
-    <string name="entry_dismissed">Diabaikan</string>
     <string name="entry_incomplete">Ada yang kurang: %1$s</string>
     <string name="entry_due">jatuh tempo %1$s</string>
     <string name="cloud">Google Drive</string>
