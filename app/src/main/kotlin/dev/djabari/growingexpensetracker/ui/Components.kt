@@ -433,7 +433,8 @@ fun LazyListScope.transactionList(
 private fun Upcoming(
     bills: List<Transaction>, book: Book, money: Money, today: LocalDate, startsOpen: Boolean, onPay: (Long) -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
 ) {
-    var chosen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // Only for what is on screen now. A search that starts later has to show what it found.
+    var chosen by rememberSaveable(startsOpen) { mutableStateOf<Boolean?>(null) }
     val isOpen = chosen ?: startsOpen
     val overdue = bills.count { it.isOverdue(today) }
     val total = bills.filter { it.direction != Direction.TRANSFER }.sumOf { if (it.direction == Direction.INCOME) it.amount else -it.amount }
