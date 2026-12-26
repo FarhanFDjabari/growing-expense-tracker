@@ -35,6 +35,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `version` | Format version, currently `1` |
 | `tabs` | 1 to 5 entries, each with a `screen` ID and an `icon`. The first is the start screen. With one tab, no navigation bar is shown. |
 | `screens` | Every screen, including forms |
+| `currencies` | `single` or `several`, and `single` if it is missing. With `several`, forms of sources and budgets have a currency, and net worth can be seen in each one in use. With `single`, none of that is there and lists show everything in the main currency, with the real amount next to it. It never changes what is recorded |
 
 **Screen**
 
@@ -302,9 +303,10 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
       "type": ["object", "null"],
       "description": "The full interface when result is interface, otherwise null",
       "additionalProperties": false,
-      "required": ["version", "tabs", "screens"],
+      "required": ["version", "tabs", "screens", "currencies"],
       "properties": {
         "version": {"type": "integer"},
+        "currencies": {"type": "string", "enum": ["single", "several"]},
         "tabs": {
           "type": "array",
           "items": {

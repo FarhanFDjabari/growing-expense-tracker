@@ -11,6 +11,8 @@ import calculation.Source
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
+import dev.djabari.growingexpensetracker.data.OwnRate
+import dev.djabari.growingexpensetracker.data.Rates
 import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
@@ -31,10 +33,10 @@ import kotlinx.serialization.json.contentOrNull
 /** Something in the file that this app can't hold the way it was. */
 enum class CashewRemark {
     /** Left out. */
-    SKIPPED_PAYMENTS, WITHOUT_AMOUNT, INCOME_BUDGETS, ARCHIVED_BUDGETS, BUDGET_PERIODS, CATEGORY_LIMITS, UNKNOWN_RATE, NOT_ACCEPTED,
+    SKIPPED_PAYMENTS, WITHOUT_AMOUNT, INCOME_BUDGETS, ARCHIVED_BUDGETS, BUDGET_PERIODS, CATEGORY_LIMITS, UNKNOWN_CURRENCY, NOT_ACCEPTED,
 
     /** Imported in another way. */
-    SUBCATEGORIES, GOALS, INTERVALS, BUDGET_ACCOUNTS, CONVERTED,
+    SUBCATEGORIES, GOALS, INTERVALS, BUDGET_ACCOUNTS, LOAN_CURRENCIES,
 }
 
 class CashewResult(
@@ -74,20 +76,16 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         remarks.getOrPut(about) { mutableListOf() } += name
     }
 
-    /** Null if no account has a currency this app knows. [current] is what the app uses now. */
+    /** Null if no account has a currency this app knows. Every account keeps its own. [current] is what the app uses now. */
     fun read(current: Settings?): CashewResult? {
         val main = mainCurrency() ?: current?.currency ?: return null
         val decimals = wallets.maxOfOrNull { it.number("decimals") ?: 2 } ?: 2
         val settings = Settings(main, decimals.coerceIn(Settings.LEAST_DECIMALS, Settings.DECIMALS.last), current?.countLoansInTotals == true)
-        val rates = wallets.associate { it.text("wallet_pk") to rate(it.text("currency"), main) }
+        val currencies = wallets.associate { it.text("wallet_pk") to currency(it.text("currency"), main) }
         val known = wallets.filter { wallet ->
-            val rate = rates[wallet.text("wallet_pk")]
-            if (rate == null) remark(CashewRemark.UNKNOWN_RATE, wallet.text("name"))
-            else if (rate.compareTo(BigDecimal.ONE) != 0) remark(CashewRemark.CONVERTED, wallet.text("name"))
-            rate != null
+            (currencies[wallet.text("wallet_pk")] != null).also { if (!it) remark(CashewRemark.UNKNOWN_CURRENCY, wallet.text("name")) }
         }
-        fun minor(amount: BigDecimal, wallet: String): Long =
-            (amount * (rates[wallet] ?: BigDecimal.ONE)).setScale(settings.decimals, RoundingMode.HALF_UP).movePointRight(settings.decimals).toLong()
+        fun minor(amount: BigDecimal): Long = amount.setScale(settings.decimals, RoundingMode.HALF_UP).movePointRight(settings.decimals).toLong()
 
         val sources = known.withIndex().associate { (i, it) -> it.text("wallet_pk") to i + 1L }
         val categories = Categories()
@@ -103,16 +101,16 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         val seen = mutableSetOf<Long>()
         val transactions = mutableListOf<Transaction>()
         val details = mutableMapOf<Long, Details>()
-        /** What is still open of the loans that belong together, the oldest first. */
-        val open = mutableMapOf<String, MutableList<Pair<Long, Long>>>()
+        /** What is still open of the loans that belong together and are in one currency, the oldest first. */
+        val open = mutableMapOf<Pair<String, String>, MutableList<Pair<Long, Long>>>()
 
-        fun add(row: Row, amount: Long, direction: Direction, kind: Kind, detail: Details, to: Long? = null, loan: Long? = null, paid: Boolean = true, due: LocalDate? = null): Long {
+        fun add(row: Row, amount: Long, direction: Direction, kind: Kind, detail: Details, to: Long? = null, loan: Long? = null, paid: Boolean = true, due: LocalDate? = null, arrived: Long? = null): Long {
             val id = transactions.size + 1L
             val plain = direction != Direction.TRANSFER && kind != Kind.CORRECTION && kind != Kind.REPAYMENT
             val budget = row.textOrNull("shared_reference_budget_pk")?.takeIf { it in chosen && direction == Direction.EXPENSE && kind != Kind.CORRECTION }
             transactions += Transaction(
                 id, amount, direction, sources.getValue(row.text("wallet_fk")), row.date("date_created") ?: LocalDate.now(zone), kind,
-                categoryId = if (plain) categories.idOf(row) else null, toSourceId = to, loanId = loan, budgetPostId = budget?.let(budgetIds::get),
+                categoryId = if (plain) categories.idOf(row) else null, toSourceId = to, arrived = arrived, loanId = loan, budgetPostId = budget?.let(budgetIds::get),
                 dueDate = due, paid = paid,
             )
             details[id] = detail
@@ -123,7 +121,8 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
             if (row.text("transaction_pk") in arrivals) continue
             val source = sources.getValue(row.text("wallet_fk"))
             val isFirst = seen.add(source)
-            val signed = minor(row.amount("amount"), row.text("wallet_fk"))
+            val currency = currencies.getValue(row.text("wallet_fk"))!!
+            val signed = minor(row.amount("amount"))
             val amount = abs(signed)
             val direction = if (row.flag("income")) Direction.INCOME else Direction.EXPENSE
             val type = row.number("type")
@@ -151,10 +150,20 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
 
             val arrival = transfers[row.text("transaction_pk")]
             if (arrival != null) {
-                add(row, amount, Direction.TRANSFER, kind, Details(notes), to = sources.getValue(arrival.text("wallet_fk")), paid = paid, due = due.takeIf { isBill })
+                val came = abs(minor(arrival.amount("amount")))
+                // Money that was exchanged is known on both sides.
+                val exchanged = currencies[arrival.text("wallet_fk")] != currency
+                if (exchanged && came == 0L) {
+                    remark(CashewRemark.WITHOUT_AMOUNT, row.text("name"))
+                    continue
+                }
+                add(
+                    row, amount, Direction.TRANSFER, kind, Details(notes), to = sources.getValue(arrival.text("wallet_fk")), paid = paid, due = due.takeIf { isBill },
+                    arrived = came.takeIf { exchanged },
+                )
                 seen += sources.getValue(arrival.text("wallet_fk"))
-                // Another currency, or a side that was changed later: what arrived isn't what left.
-                val rest = minor(arrival.amount("amount"), arrival.text("wallet_fk")) - amount
+                // A side that was changed later: what arrived isn't what left.
+                val rest = if (exchanged) 0 else came - amount
                 if (rest != 0L && paid) add(arrival, abs(rest), if (rest > 0) Direction.INCOME else Direction.EXPENSE, Kind.CORRECTION, Details(notes))
                 continue
             }
@@ -168,7 +177,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
             val group = row.textOrNull("objective_loan_fk")?.takeIf { paid }?.let(goals::get)
             if (group != null) {
                 val lends = group.flag("income")
-                val key = group.text("objective_pk")
+                val key = group.text("objective_pk") to currency
                 val person = group.text("name")
                 if (lends == (direction == Direction.EXPENSE)) {
                     val id = add(row, amount, direction, if (lends) Kind.LENT else Kind.BORROWED, Details(notes, person))
@@ -184,6 +193,8 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                         if (owed > part) loans.add(0, loan to owed - part)
                     }
                     open[key] = loans
+                    // A loan is only repaid in its own currency here.
+                    if (left > 0 && open.any { (other, some) -> other.first == key.first && other != key && some.isNotEmpty() }) remark(CashewRemark.LOAN_CURRENCIES, person)
                     // More than was owed is neither income nor spending in Cashew.
                     if (left > 0) add(row, left, direction, Kind.CORRECTION, Details(notes))
                 }
@@ -205,20 +216,20 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         }
 
         categories.addUnused()
-        val posts = budgetRows.map { row -> post(row, budgetIds.getValue(row.text("budget_pk")), minor(row.amount("amount").abs(), row.text("wallet_fk")), categories) }
-        val accounts = sources.values.map { Source(it, openings[it] ?: 0) }
+        val posts = budgetRows.map { row -> post(row, budgetIds.getValue(row.text("budget_pk")), minor(row.amount("amount").abs()), categories).copy(currency = currencies[row.text("wallet_fk")] ?: main) }
+        val accounts = sources.map { (key, id) -> Source(id, openings[id] ?: 0, currencies.getValue(key)!!) }
         val ledger = load(accounts, categories.names.keys.toList(), posts, transactions) { remark(CashewRemark.NOT_ACCEPTED, details[it.id]?.notes.orEmpty()) }
             ?: return null
         details.keys.retainAll(ledger.transactions.map { it.id }.toSet())
         val book = Book(
             ledger, known.associate { sources.getValue(it.text("wallet_pk")) to it.text("name") }, categories.names,
-            budgetRows.associate { budgetIds.getValue(it.text("budget_pk")) to it.text("name") }, details, settings,
+            budgetRows.associate { budgetIds.getValue(it.text("budget_pk")) to it.text("name") }, details, settings, rates(main),
         )
         // Cashew's own balance: everything that is marked as paid. Each amount may have been rounded.
         val different = known.filter { wallet ->
             val key = wallet.text("wallet_pk")
             val own = all.filter { it.text("wallet_fk") == key && it.flag("paid") }
-            abs(minor(own.sumOf { it.amount("amount") }, key) - ledger.balance(sources.getValue(key))) > own.size
+            abs(minor(own.sumOf { it.amount("amount") }) - ledger.balance(sources.getValue(key))) > own.size
         }.map { it.text("name") }
         return CashewResult(Import(book, null), remarks.mapValues { it.value.toList() }, different)
     }
@@ -246,15 +257,20 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         return order.firstOrNull { code -> runCatching { Currency.getInstance(code) }.isSuccess }
     }
 
-    /** What one unit of [currency] is in [main], with the rates that are in the file. Null if there is none. */
-    private fun rate(currency: String, main: String): BigDecimal? {
-        if (currency.isEmpty() || currency.equals(main, ignoreCase = true)) return BigDecimal.ONE
-        fun perDollar(code: String): BigDecimal? = listOf("customCurrencyAmounts", "cachedCurrencyExchange").firstNotNullOfOrNull { name ->
-            val rates = options[name] as? JsonObject
-            (rates?.get(code.lowercase()) as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
-        }
-        val from = perDollar(currency) ?: return null
-        return (perDollar(main) ?: return null).divide(from, 12, RoundingMode.HALF_UP)
+    /** Null for what isn't a currency, such as a coin of the user's own. An account without one is in [main]. */
+    private fun currency(code: String, main: String): String? =
+        code.uppercase().ifEmpty { main }.takeIf { runCatching { Currency.getInstance(it) }.isSuccess }
+
+    /** The rates in the file, in case there is no connection. The ones the user entered in Cashew stay the user's own. */
+    private fun rates(main: String): Rates {
+        fun table(name: String) = (options[name] as? JsonObject).orEmpty().mapNotNull { (code, value) ->
+            val rate = (value as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+            currency(code, main)?.let { known -> rate?.let { known to it } }
+        }.toMap()
+        val own = table("customCurrencyAmounts").filterKeys { it != Rates.DOLLAR }.map { (code, rate) -> OwnRate(Rates.DOLLAR, code, rate) }
+        // The file doesn't say how old they are, so any table of this app is newer.
+        val cached = table("cachedCurrencyExchange")
+        return Rates(cached, Rates.LONG_AGO.takeIf { cached.isNotEmpty() }, own)
     }
 
     // ---------- Transfers ----------

@@ -32,9 +32,9 @@ class BudgetWidgetTest {
     private val book = Book(
         (
             Ledger.load(
-                listOf(Source(1, 0)), emptyList(),
+                listOf(Source(1, 0, "USD")), emptyList(),
                 listOf(
-                    BudgetPost(1, 50_000, june, rule = CategoryRule.Chosen), BudgetPost(2, 1_000, june, rule = CategoryRule.Chosen), BudgetPost(3, 1_000, june, end = june),
+                    BudgetPost(1, 50_000, june, rule = CategoryRule.Chosen, currency = "USD"), BudgetPost(2, 1_000, june, rule = CategoryRule.Chosen, currency = "USD"), BudgetPost(3, 1_000, june, end = june, currency = "USD"),
                 ),
                 listOf(
                     Transaction(1, 40_000, Direction.EXPENSE, 1, today, budgetPostId = 1),

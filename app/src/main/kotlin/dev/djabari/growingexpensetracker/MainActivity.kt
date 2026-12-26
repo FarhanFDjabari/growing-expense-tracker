@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,11 +24,13 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.ExpenseTracker
+import dev.djabari.growingexpensetracker.ui.LocalRateKeeper
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.time.LocalDate
 import javax.inject.Inject
@@ -42,6 +45,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var backup: AutoBackup
     @Inject lateinit var payments: PaymentInbox
     @Inject lateinit var reminders: BillReminders
+    @Inject lateinit var rates: RateKeeper
 
     private var today by mutableStateOf(LocalDate.now())
     /** The widget or the shortcut asked to add a transaction. */
@@ -76,6 +80,7 @@ class MainActivity : ComponentActivity() {
                 today = LocalDate.now()
                 store.addDueRepeats(today)
                 payments.deleteOld(System.currentTimeMillis())
+                rates.refresh()
             }
         }
         setContent {
@@ -85,7 +90,9 @@ class MainActivity : ComponentActivity() {
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, vault, backup, payments, reminders, today, adding, { adding = false }, showingBills, { showingBills = false })
+                    CompositionLocalProvider(LocalRateKeeper provides rates) {
+                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, vault, backup, payments, reminders, today, adding, { adding = false }, showingBills, { showingBills = false })
+                    }
                     SideEffect { ready = true }
                 }
             }

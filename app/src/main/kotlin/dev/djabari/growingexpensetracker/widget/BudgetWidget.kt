@@ -28,6 +28,7 @@ import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.ui.BudgetPace
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.budgetPace
+import dev.djabari.growingexpensetracker.ui.countLoans
 import dev.djabari.growingexpensetracker.ui.design.aroundNumber
 import java.time.LocalDate
 import javax.inject.Inject
@@ -128,8 +129,8 @@ class BudgetWidget : AppWidgetProvider() {
         private class Content(val name: String, val amount: String, val details: String? = null, val pace: BudgetPace? = null)
 
         private fun content(context: Context, book: Book, chosen: Long, today: LocalDate): Content {
-            val settings = book.settings ?: return Content(context.getString(R.string.app_name), context.getString(R.string.widget_empty))
-            val money = Money.of(settings)
+            if (book.settings == null) return Content(context.getString(R.string.app_name), context.getString(R.string.widget_empty))
+            val main = Money.of(book)
             val post = when {
                 chosen == MONTH -> null
                 chosen in book.budgetPostNames -> chosen
@@ -137,7 +138,7 @@ class BudgetWidget : AppWidgetProvider() {
             }
             if (post == null) {
                 fun total(direction: Direction) =
-                    money.format(book.ledger.total(direction, Period.THIS_MONTH.range(today), settings.countLoansInTotals))
+                    main.format(book.sum { it.total(direction, Period.THIS_MONTH.range(today), book.countLoans) })
                 return Content(
                     context.getString(R.string.widget_month), total(Direction.EXPENSE),
                     context.getString(R.string.widget_income, total(Direction.INCOME)),
@@ -145,6 +146,7 @@ class BudgetWidget : AppWidgetProvider() {
             }
             val name = book.budgetPostNames.getValue(post)
             val pace = book.budgetPace(post, today) ?: return Content(name, context.getString(R.string.budget_not_active))
+            val money = main.of(book.ledger.budgets.first { it.id == post }.currency)
             val perDay = pace.perDay(money.whole)
             return Content(
                 name,

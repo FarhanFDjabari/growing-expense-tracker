@@ -156,7 +156,7 @@ class FiltersTest {
             )
         }
         val ledger = (Ledger.load(listOf(Source(1, 0), Source(2, 0)), listOf(1, 2, 3), emptyList(), transactions) as Change.Accepted).ledger
-        fun sum(filter: TransactionFilter) = abs(filter.apply(Book(ledger), today).sumOrNull() ?: 0)
+        fun sum(filter: TransactionFilter) = abs(Book(ledger).run { sumOrNull(filter.apply(this, today)) } ?: 0)
         for (loans in listOf(false, true)) for (period in Period.entries) for (direction in listOf(Direction.INCOME, Direction.EXPENSE)) {
             val counted = TransactionFilter(period, direction, onlyCounted = true, countLoans = loans)
             assertEquals(ledger.total(direction, period.range(today), loans), sum(counted), "$loans $period $direction")
@@ -179,12 +179,13 @@ class FiltersTest {
                 listOf(Transaction(1, 30, Direction.EXPENSE, 1, date("2026-10-10"))),
             ) as Change.Accepted
             ).ledger
-        val points = netWorthPoints(ledger, Period.LAST_6_MONTHS.range(today), today)
+        val book = Book(ledger)
+        val points = netWorthPoints(book, Period.LAST_6_MONTHS.range(today), today)
         assertEquals(60, points.size)
         assertEquals(NetWorthPoint(date("2026-08-01"), 100), points.first())
         assertEquals(NetWorthPoint(today, 70), points.last())
-        assertEquals(3, netWorthPoints(ledger, Period.THIS_MONTH.range(today), today).size)
-        assertEquals(date("2026-12-31"), netWorthPoints(ledger, Period.LAST_MONTH.range(today), today).last().date)
-        assertEquals(listOf(NetWorthPoint(today, 0)), netWorthPoints(Ledger.EMPTY, Period.ALL_TIME.range(today), today))
+        assertEquals(3, netWorthPoints(book, Period.THIS_MONTH.range(today), today).size)
+        assertEquals(date("2026-12-31"), netWorthPoints(book, Period.LAST_MONTH.range(today), today).last().date)
+        assertEquals(listOf(NetWorthPoint(today, 0)), netWorthPoints(Book(), Period.ALL_TIME.range(today), today))
     }
 }

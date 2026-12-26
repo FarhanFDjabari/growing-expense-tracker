@@ -84,14 +84,14 @@ import kotlin.math.roundToInt
 data class NetWorthPoint(val date: LocalDate, val amount: Long)
 
 /** Net worth at up to [count] evenly spread dates, always including the first and last. Never after [today]. */
-fun netWorthPoints(ledger: Ledger, range: DateRange?, today: LocalDate, count: Int = 60): List<NetWorthPoint> {
+fun netWorthPoints(book: Book, range: DateRange?, today: LocalDate, count: Int = 60): List<NetWorthPoint> {
     val end = minOf(range?.endExclusive?.minusDays(1) ?: today, today)
-    val start = minOf(range?.start ?: ledger.transactions.minOfOrNull { it.date } ?: today, end)
+    val start = minOf(range?.start ?: book.ledger.transactions.minOfOrNull { it.date } ?: today, end)
     val days = ChronoUnit.DAYS.between(start, end)
     val steps = minOf(days, count - 1L)
     return (0..steps).map {
         val date = start.plusDays(if (steps == 0L) 0 else days * it / steps)
-        NetWorthPoint(date, ledger.netWorthOn(date))
+        NetWorthPoint(date, book.sum { it.netWorthOn(date) })
     }
 }
 
@@ -100,7 +100,7 @@ fun netWorthPoints(ledger: Ledger, range: DateRange?, today: LocalDate, count: I
 fun NetWorthChart(
     book: Book, money: Money, label: String, today: LocalDate, span: Span, corner: @Composable () -> Unit,
 ) {
-    val points = remember(book.ledger, span, today) { netWorthPoints(book.ledger, span.range(today), today) }
+    val points = remember(book, span, today) { netWorthPoints(book, span.range(today), today) }
     var chosen by remember(points) { mutableStateOf<Int?>(null) }
     val shown = points[chosen ?: points.lastIndex]
     val low = points.minOf { it.amount }
@@ -234,8 +234,7 @@ fun CategoryChart(
     direction: Direction = Direction.EXPENSE,
     onOpen: (categoryId: Long?) -> Unit,
 ) {
-    val totals = book.ledger
-        .totalByCategory(direction, span.range(today), book.settings?.countLoansInTotals == true)
+    val totals = book.sums { it.totalByCategory(direction, span.range(today), book.countLoans) }
         .toList().sortedByDescending { it.second }
     Panel(label, corner = corner) {
         if (totals.isEmpty()) EmptyText(stringResource(R.string.no_transactions))

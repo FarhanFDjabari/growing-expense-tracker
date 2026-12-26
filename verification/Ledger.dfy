@@ -382,4 +382,76 @@ module LedgerModel {
     if i.None? || HasRepayments(l.txs, id) then None
     else Some(l.(txs := l.txs[..i.value] + l.txs[i.value + 1..]))
   }
+
+  // ---------- Several currencies ----------
+
+  // Every source has one currency, and every transaction is in the currency of its source. Amounts in different
+  // currencies are never added up. Instead, what is in one currency is a ledger of its own, see In, and everything above
+  // applies to it. A transfer to a source in another currency says what arrived there.
+  datatype Priced = Priced(l: Ledger, of: map<int, int>, arrived: map<int, int>)
+
+  function Currency(m: Priced, source: int): int { if source in m.of then m.of[source] else 0 }
+
+  predicate Crosses(m: Priced, t: Tx) {
+    t.toSource.Some? && Currency(m, t.source) != Currency(m, t.toSource.value)
+  }
+
+  // What arrived is known exactly for the transfers that need it. A loan is repaid in its own currency.
+  predicate CurrencyOk(m: Priced, t: Tx) {
+    && (t.id in m.arrived <==> Crosses(m, t))
+    && (t.id in m.arrived ==> m.arrived[t.id] > 0)
+    && (t.loan.Some? ==>
+        var i := Find(m.l.txs, t.loan.value);
+        i.Some? && Currency(m, m.l.txs[i.value].source) == Currency(m, t.source))
+  }
+
+  predicate PricedValid(m: Priced) {
+    Valid(m.l) && forall i :: 0 <= i < |m.l.txs| ==> CurrencyOk(m, m.l.txs[i])
+  }
+
+  // How t looks to someone who only knows the currency c. Exchanged money leaves or arrives like a correction, because it
+  // is neither income nor spending.
+  function Seen(m: Priced, c: int, t: Tx): seq<Tx> {
+    if !Crosses(m, t) then (if Currency(m, t.source) == c then [t] else [])
+    else if !t.paid || t.id !in m.arrived then []
+    else if Currency(m, t.source) == c then [t.(direction := Expense, kind := Correction, toSource := None, due := None)]
+    else if Currency(m, t.toSource.value) == c then
+      [t.(amount := m.arrived[t.id], direction := Income, kind := Correction, source := t.toSource.value, toSource := None, due := None)]
+    else []
+  }
+  function AllSeen(m: Priced, c: int, txs: seq<Tx>): seq<Tx> {
+    if |txs| == 0 then [] else Seen(m, c, txs[0]) + AllSeen(m, c, txs[1..])
+  }
+  function SourcesIn(m: Priced, c: int, sources: seq<Source>): seq<Source> {
+    if |sources| == 0 then []
+    else (if Currency(m, sources[0].id) == c then [sources[0]] else []) + SourcesIn(m, c, sources[1..])
+  }
+  function In(m: Priced, c: int): Ledger {
+    Ledger(SourcesIn(m, c, m.l.sources), m.l.categories, m.l.budgets, AllSeen(m, c, m.l.txs))
+  }
+
+  // The changes above, refused as well if the currencies wouldn't fit any more.
+  function IfPriced(l: Option<Ledger>, of: map<int, int>, arrived: map<int, int>): Option<Priced> {
+    if l.None? then None
+    else
+      var m := Priced(l.value, of, arrived);
+      if forall i :: 0 <= i < |m.l.txs| ==> CurrencyOk(m, m.l.txs[i]) then Some(m) else None
+  }
+  function Arrivals(m: Priced, id: int, arrived: Option<int>): map<int, int> {
+    if arrived.Some? then m.arrived[id := arrived.value] else m.arrived - {id}
+  }
+  function AddPriced(m: Priced, t: Tx, arrived: Option<int>): Option<Priced> {
+    IfPriced(AddTx(m.l, t), m.of, Arrivals(m, t.id, arrived))
+  }
+  function UpdatePriced(m: Priced, t: Tx, arrived: Option<int>): Option<Priced> {
+    IfPriced(UpdateTx(m.l, t), m.of, Arrivals(m, t.id, arrived))
+  }
+  function DeletePriced(m: Priced, id: int): Option<Priced> { IfPriced(DeleteTx(m.l, id), m.of, m.arrived - {id}) }
+  function AddPricedSource(m: Priced, s: Source, c: int): Option<Priced> {
+    IfPriced(AddSource(m.l, s), m.of[s.id := c], m.arrived)
+  }
+  // The amounts stay as they are, so this can also correct a currency that was chosen by mistake.
+  function UpdatePricedSource(m: Priced, s: Source, c: int): Option<Priced> {
+    IfPriced(UpdateSource(m.l, s), m.of[s.id := c], m.arrived)
+  }
 }

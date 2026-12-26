@@ -2,9 +2,11 @@ package dev.djabari.growingexpensetracker.ui
 
 import android.icu.text.CompactDecimalFormat
 import android.icu.util.ULocale
+import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.ui.form.Calculator
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
@@ -26,8 +28,17 @@ class Money(
     private val hidesEmptyDecimals: Boolean = false,
     /** How many decimals are always written. More of them are only shown if they aren't 0. */
     private val usualDecimals: Int = 2,
+    /** The currencies that can appear next to each other. Their symbols must differ. */
+    private val used: List<String> = emptyList(),
 ) {
+    private val others = mutableMapOf<String, Money>()
+
+    /** For amounts in another currency. They have the same number of decimals. */
+    fun of(code: String): Money =
+        if (code == settings.currency || code.isEmpty()) this else others.getOrPut(code) { of(settings.copy(currency = code), locale, used + settings.currency + code) }
+
     val decimals = settings.decimals
+    val currency = settings.currency
 
     /** One whole unit, such as a dollar, in minor units. */
     val whole: Long = BigDecimal.TEN.pow(decimals).toLong()
@@ -42,6 +53,10 @@ class Money(
         number.maximumFractionDigits = decimals
         return sign(minor) + withSymbol(number.format(BigDecimal.valueOf(minor, decimals).abs()))
     }
+
+    /** Without cents from a hundred on, for what was converted and isn't exact anyway. */
+    fun about(minor: Long): String = format(if (abs(minor) >= 100 * whole) BigDecimal.valueOf(minor, decimals).setScale(0, RoundingMode.HALF_UP).movePointRight(decimals).toLong() else minor)
+        .let { if (abs(minor) >= 100 * whole) it.removeSuffix("$decimalMark${"0".repeat(minOf(decimals, usualDecimals))}") else it }
 
     /**
      * Rounded from a million on, such as "Rp 3.02M". Only for amounts that explain another one next to them. The
@@ -111,17 +126,27 @@ class Money(
         /** Keeps the symbol and its number on one line. */
         const val SPACE = '\u00a0'
 
-        fun of(settings: Settings, locale: Locale = Locale.getDefault()): Money {
+        /** In the main currency of [book]. */
+        fun of(book: Book, locale: Locale = Locale.getDefault()): Money = of(checkNotNull(book.settings), locale, book.currencies)
+
+        fun of(settings: Settings, locale: Locale = Locale.getDefault(), used: List<String> = emptyList()): Money {
             val cashDigits = android.icu.util.Currency.getInstance(settings.currency)
                 .getDefaultFractionDigits(android.icu.util.Currency.CurrencyUsage.CASH)
             val usual = android.icu.util.Currency.getInstance(settings.currency).defaultFractionDigits.coerceAtLeast(2)
-            return Money(settings, locale, symbolOf(settings.currency, locale), hidesEmptyDecimals = cashDigits == 0, usual)
+            return Money(settings, locale, symbolOf(settings.currency, locale, used), hidesEmptyDecimals = cashDigits == 0, usual, used)
         }
 
         /**
-         * The symbol people use. Many languages only know the code of a foreign currency, such as IDR. With one
-         * currency in the app nothing can be mixed up, so the symbol from its own country is used then: Rp.
+         * The symbol people use. Many languages only know the code of a foreign currency, such as IDR. Then the symbol from its
+         * own country is used, Rp, unless another currency in use has the same one, such as $.
          */
+        private fun symbolOf(code: String, locale: Locale, used: List<String>): String {
+            val symbol = symbolOf(code, locale)
+            val isShared = used.any { it != code && symbolOf(it, locale) == symbol }
+            // What the phone's language calls it is never the one that has to give way.
+            return if (isShared && android.icu.util.Currency.getInstance(code).getSymbol(locale) == code) code else symbol
+        }
+
         private fun symbolOf(code: String, locale: Locale): String {
             val currency = android.icu.util.Currency.getInstance(code)
             val here = currency.getSymbol(locale)

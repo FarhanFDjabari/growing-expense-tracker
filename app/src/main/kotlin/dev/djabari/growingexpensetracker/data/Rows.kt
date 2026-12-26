@@ -34,6 +34,7 @@ internal fun Transaction.toRow(details: Details) = TransactionRow(
     repeatStart = details.repeat?.start,
     repeatNext = details.repeat?.next,
     repeatSeries = details.series,
+    arrived = arrived,
 )
 
 internal fun TransactionRow.toTransaction() = Transaction(
@@ -47,6 +48,7 @@ internal fun TransactionRow.toTransaction() = Transaction(
     toSourceId = toSourceId,
     loanId = loanId,
     budgetPostId = budgetPostId,
+    arrived = arrived,
     dueDate = dueDate,
     paid = paid,
 )
@@ -75,6 +77,7 @@ internal fun BudgetPost.toRow(name: String) = BudgetPostRow(
         is CategoryRule.Except -> RuleType.EXCEPT
         CategoryRule.Chosen -> RuleType.CHOSEN
     },
+    currency = currency,
 )
 
 internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
@@ -89,6 +92,7 @@ internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
         RuleType.EXCEPT -> CategoryRule.Except(categoryIds)
         RuleType.CHOSEN -> CategoryRule.Chosen
     },
+    currency = currency,
 )
 
 internal fun Settings.toRow() =

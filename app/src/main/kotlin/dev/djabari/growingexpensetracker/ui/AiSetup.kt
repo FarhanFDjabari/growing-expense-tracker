@@ -135,6 +135,7 @@ fun SettingsScreen(
     onOverview: () -> Unit,
     onAbout: () -> Unit,
     onReminders: () -> Unit,
+    onCurrencies: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -152,8 +153,11 @@ fun SettingsScreen(
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
         Panel(null) { ItemRow(stringResource(R.string.reminders), details = stringResource(R.string.reminders_about), onClick = onReminders) { IconTile(R.drawable.ic_bill) } }
-        DecimalsPanel(store)
         val book by store.book.collectAsState()
+        book?.takeIf { it.settings != null }?.let {
+            Panel(null) { ItemRow(stringResource(R.string.currencies), value = it.currencies.joinToString(), details = stringResource(R.string.currencies_about), onClick = onCurrencies) { IconTile(R.drawable.ic_currencies) } }
+        }
+        DecimalsPanel(store)
         book?.takeIf { it.settings != null }?.let { CountLoansSwitch(it) { count -> scope.launch { store.setCountLoansInTotals(count) } } }
         Panel(stringResource(R.string.payments_title)) {
             Text(stringResource(R.string.payments_row), Modifier.padding(horizontal = Space.edge), palette.mutedInk)

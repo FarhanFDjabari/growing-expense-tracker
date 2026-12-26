@@ -49,17 +49,18 @@ import java.time.LocalDate
  */
 @Composable
 internal fun BudgetContent(
-    post: BudgetPost, book: Book, money: Money, today: LocalDate, modifier: Modifier,
+    post: BudgetPost, book: Book, main: Money, today: LocalDate, modifier: Modifier,
     /** How much of the bottom is under the tabs. */
     covered: Dp, onOpen: (Long) -> Unit, onPay: (Long) -> Unit,
 ) {
+    val money = main.of(post.currency)
     // Any day in the period, so it stays the right one when the budget is changed.
     var day by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var category by rememberSaveable { mutableStateOf<Long?>(null) }
     val period = day?.let { post.periodOn(it) } ?: remember(post, today) { post.currentPeriod(today) }
     val expenses = remember(book.ledger, post, period) { book.countedIn(post, period) }
-    val totals = remember(expenses) {
-        expenses.groupBy { it.categoryId }.map { (id, all) -> id to all.sumOf { it.amount } }.sortedByDescending { it.second }
+    val totals = remember(expenses, book) {
+        expenses.groupBy { it.categoryId }.map { (id, all) -> id to book.sumOf(all, post.currency) }.sortedByDescending { it.second }
     }
     val shownCategory = category?.takeIf { wanted -> totals.any { (it.first ?: TransactionFilter.UNCATEGORIZED) == wanted } }
     val filter = TransactionFilter(
@@ -102,7 +103,7 @@ internal fun BudgetContent(
                 part("periods") { PeriodsPanel(post, periods, period, book, money) { day = it.start } }
             }
         }
-        transactionList("list", book, money, null, today, listing, isLast = true, onPay = onPay, onOpen = onOpen)
+        transactionList("list", book, main, null, today, listing, isLast = true, onPay = onPay, onOpen = onOpen)
     }
 }
 
@@ -134,9 +135,9 @@ private fun SpendingPanel(
     post: BudgetPost, period: DateRange, expenses: List<Transaction>, category: Long?, book: Book, money: Money, today: LocalDate,
 ) {
     fun List<Transaction>.shown() = if (category == null) this else filter { (it.categoryId ?: TransactionFilter.UNCATEGORIZED) == category }
-    val spent = remember(expenses, category, today) { runningTotal(expenses.shown(), period, maxOf(period.start, today)) }
-    val earlier = remember(book.ledger, post, period, category) {
-        post.periodBefore(period)?.let { runningTotal(book.countedIn(post, it).shown(), it, it.endExclusive) }.orEmpty().takeIf { it.lastOrNull() != 0L }.orEmpty()
+    val spent = remember(expenses, category, today, book) { book.runningTotal(expenses.shown(), period, maxOf(period.start, today), post.currency) }
+    val earlier = remember(book, post, period, category) {
+        post.periodBefore(period)?.let { book.runningTotal(book.countedIn(post, it).shown(), it, it.endExclusive, post.currency) }.orEmpty().takeIf { it.lastOrNull() != 0L }.orEmpty()
     }
     var chosen by remember(spent) { mutableStateOf<Int?>(null) }
     val at = chosen ?: spent.lastIndex
@@ -176,8 +177,7 @@ private fun SpendingPanel(
 /** The last periods next to each other, to compare them and to go to one. */
 @Composable
 private fun PeriodsPanel(post: BudgetPost, periods: List<DateRange>, shown: DateRange, book: Book, money: Money, onChange: (DateRange) -> Unit) {
-    val countLoans = book.settings?.countLoansInTotals == true
-    val spent = remember(book.ledger, periods, countLoans) { periods.map { book.ledger.budgetSpent(post.id, it, countLoans) } }
+    val spent = remember(book, post, periods) { periods.map { period -> book.sum(post.currency) { it.budgetSpent(post.id, period, book.countLoans) } } }
     Panel(stringResource(R.string.periods)) {
         Column(Modifier.padding(horizontal = Space.edge)) {
             Text(

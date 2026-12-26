@@ -176,7 +176,7 @@ class BackupTest {
         }
         assertEquals(BackupResult.Problem.BREAKS_RULE, broken("transaction", "source_id", "999").problem)
         assertEquals(BackupResult.Problem.BREAKS_RULE, broken("transaction", "id", good.first { it[0] == "transaction" }[1]).problem)
-        assertEquals(BackupResult.Problem.TOO_NEW, broken("settings", "id", "2").problem)
+        assertEquals(BackupResult.Problem.TOO_NEW, broken("settings", "id", "3").problem)
         assertEquals(BackupResult.Problem.MISSING_SETTINGS, (read(Csv.write(good.filter { it[0] != "settings" })) as BackupResult.Broken).problem)
         assertFalse(Backup.isBackup(Csv.read("date,amount\n1,2")!!))
         assertNotEquals(0, good.size)

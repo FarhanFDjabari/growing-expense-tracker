@@ -85,6 +85,8 @@ class ScreenActions(
     /** To the reminders of bills. Null if there are some already. */
     val remind: (() -> Unit)?,
     val setCountLoans: (Boolean) -> Unit,
+    /** Adds everything up in another currency. */
+    val showIn: (currency: String) -> Unit,
     /** The answer to an `ask_user` parameter. */
     val pick: (ComponentSpec, Parameter, ItemRef) -> Unit,
     /** The form on a screen of this interface, if it is one. */
@@ -127,7 +129,7 @@ fun ScreenContent(
             .associate { list ->
                 val all = (if (ownFilterBar || (addsFilterBar && list.showsEverything)) filter else list.filter()).listing(book, today)
                 // Next to the bills themselves, a short list doesn't need them again.
-                list.id to if (list.limit != null && screen.components.any { it.type == ComponentType.BILL_LIST }) Listing(emptyList(), all.days) else all
+                list.id to if (list.limit != null && screen.components.any { it.type == ComponentType.BILL_LIST }) Listing(emptyList(), all.days, all.currency) else all
             }
     var days by remember(screen) { mutableStateOf(listedDays(filter)) }
     var isFirst by remember(screen) { mutableStateOf(true) }
@@ -260,7 +262,7 @@ private fun Component(
             SourceList(book, money, label(R.string.sources), link, component.limit) {
                 actions.history(TransactionFilter(sourceId = it), Subject(Entity.SOURCE, it))
             }
-        ComponentType.NET_WORTH_CARD -> NetWorthCard(book, money, label(R.string.net_worth), today, link)
+        ComponentType.NET_WORTH_CARD -> NetWorthCard(book, money, label(R.string.net_worth), today, link, actions.showIn)
         ComponentType.INCOME_EXPENSE_SUMMARY -> {
             val usual = when (component.direction) {
                 Direction.INCOME -> R.string.income

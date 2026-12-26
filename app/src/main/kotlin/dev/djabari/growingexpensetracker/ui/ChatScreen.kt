@@ -69,6 +69,7 @@ import dev.djabari.growingexpensetracker.data.ChangeOutcome
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
+import dev.djabari.growingexpensetracker.spec.CurrencyMode
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.ItemRef
@@ -96,7 +97,7 @@ fun ChatScreen(
     chat: AiChat, spec: InterfaceSpec?, saved: SavedInterface, book: Book, store: LedgerStore, today: LocalDate,
     /** Without a key there is nobody to answer, but the chat still says what the app can do. */
     hasKey: Boolean,
-    onOpen: (Feature) -> Unit, onPayments: () -> Unit, onReminders: () -> Unit, onConnect: () -> Unit,
+    onOpen: (Feature) -> Unit, onPayments: () -> Unit, onReminders: () -> Unit, onCurrencies: () -> Unit, onConnect: () -> Unit,
     onEdit: (TransactionDraft, EntryOrigin) -> Unit,
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onLayout: (ReadyLayout) -> Unit,
     onLayouts: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?,
@@ -105,7 +106,7 @@ fun ChatScreen(
     var text by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val money = remember(book.settings) { book.settings?.let(Money::of) }
+    val money = remember(book.settings, book.currencies) { if (book.settings == null) null else Money.of(book) }
     val lastChange = state.messages.lastOrNull { it.outcome == ChangeOutcome.APPLIED }
 
     // What just happened is at the end.
@@ -130,7 +131,7 @@ fun ChatScreen(
     val isBusy = state.working || state.proposal != null
     val overview = @Composable {
         Overview(
-            spec, book, onOpen, onPayments, onReminders, onData = onSettings,
+            spec, book, onOpen, onPayments, onReminders, onCurrencies, onData = onSettings,
             onAdd = if (hasKey && !isBusy) ({ name -> chat.send(addToLayout.format(name)) }) else null,
         )
     }
@@ -319,6 +320,7 @@ private fun Changes(changes: List<SpecChange>, color: Color = palette.mutedInk) 
 
 @Composable
 private fun SpecChange.name(): String = when {
+    currencies != null -> stringResource(if (currencies == CurrencyMode.SEVERAL) R.string.several_currencies else R.string.single_currency)
     type == null -> label.orEmpty()
     label == null -> type.text()
     else -> stringResource(R.string.labelled, label, type.text())

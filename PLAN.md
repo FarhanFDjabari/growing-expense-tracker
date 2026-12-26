@@ -29,7 +29,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Chat to add transactions, which the user checks and saves
 - Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)
 - User brings their own AI API key, for Gemini, OpenRouter or another gateway
-- One currency, chosen once
+- A single currency at first. On request, one for each source and budget, and one in which everything is added up. Exchange rates come from a public table, or from the user
 - Ready-made layouts for using the app without an API key
 - A detail screen for each budget, source and category, with charts that react to a tap
 - Transfers from a source, balance corrections, and merging two sources
@@ -54,7 +54,7 @@ Four stored entities. Balances, bills, debts and net worth are calculated from t
 | Budget post | Name, which expenses it counts, spending limit, period (monthly, yearly, or once between two dates), start and end dates |
 | Transaction | Amount, date, direction, kind, category, source, budget post (only if the user picks one), notes; plus the fields below |
 
-The app also stores its settings: the currency, how many decimals it has (at least 2 at first, whatever the phone says, because newer Android versions give currencies such as IDR none; the user can change it as long as no amount would be rounded), and whether loans count in totals (rule 13).
+The app also stores exchange rates (the last public table and the user's own) and its settings: the main currency, how many decimals it has (at least 2 at first, whatever the phone says, because newer Android versions give currencies such as IDR none; the user can change it as long as no amount would be rounded), and whether loans count in totals (rule 13).
 
 Every transaction has two separate fields:
 
@@ -94,7 +94,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
 20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19.
 21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
-22. The currency is chosen once, before anything else, and can't be changed, because every stored amount depends on it.
+22. Every source has one currency, and a transaction is in the currency of its source. Every budget post has one, too. The main currency is chosen before anything else, is what everything is added up in, and can be changed at any time. That changes no recorded amount.
 23. Marking a bill as paid from the bills list sets its date to that day, so it counts in the month and budget period it was paid in.
 24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Deleting that bill can skip it or end the subscription.
 25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes. A file from another app can bring budgets, bills, series and loans too, but the app never makes up what is missing: a budget needs a limit from the user, and a series that has ended stays ended.
@@ -104,6 +104,11 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 29. A balance correction makes the balance of a source right, up or down. It changes that balance and net worth, but it is neither income nor spending and has no category or budget post, because nobody knows what the money was.
 30. Merging a source into another moves all its transactions and its starting balance, so the other one then has what was in both, and net worth stays the same. Transfers between the two are deleted, because they would go from a source to itself.
 31. An unpaid bill is reminded of on the day it is due and, if the user wants, 1, 3 or 7 days before. Each reminder comes once, also if the phone was off then. Bills that were already due when the reminders were turned on are not announced. Paying a bill takes its reminder away.
+32. Amounts in different currencies are added up in each currency first and then converted once, at the latest known rate. So a total of the past can change a little when rates do. The user's own rate wins over the public one.
+33. Without a rate, a total leaves those amounts out and the app says so. A missing rate is never taken for 1.
+34. A transfer between two currencies records what left and what arrived. What arrived is filled in from the rate, and the user can say what it really was. It is neither income nor spending.
+35. A loan is repaid in its own currency, and only sources in the same currency can be merged. Another currency for a source corrects what its amounts are in and converts nothing. Another currency for a budget post converts its limit.
+36. Whether there are several currencies is part of the interface, like everything else that not everyone needs. The user picks it at the first start, asks for it in the chat, or switches it in the settings. With a single one, amounts in another currency are shown as what they are worth, marked with "≈" and with the real amount next to them.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -204,9 +209,7 @@ In this order. What is done is described in the documents above.
 2. **Dependency injection,** before the parts that add the most to wire together. With Hilt, because the app stays on Android. What the app does stays the same. Built.
 3. **Touch:** a short vibration for the same kind of action everywhere. Built.
 4. **Reminders** for bills, from the phone itself. Built.
-5. **Currencies.** Accounts and budgets have one each. The limit of a budget is converted when its currency changes, and expenses count in it with an exchange rate. The user picks the currency in which balances and net worth are shown, and what was recorded stays as it is.
-   - The rates are one public table without an account or key, from the project that Cashew uses, too. The last one is kept for when there is no connection, and shown with its date. A rate of the user's own wins.
-   - A missing rate is said, never counted as 1.
+5. **Currencies** for each source and budget, and balances in any of them. Built.
 6. **Languages:** Indonesian next to English. The user chooses one at the first start and can change it in the settings.
 7. **Backup in the user's own cloud,** and restoring it on another phone. Google Drive is the proposal, because the data stays in the user's account. With Firebase, whoever runs the app would hold everyone's records. Not decided.
 8. **Describing a transaction where transactions are added,** apart from the chat. The add button offers the form or one line such as "lunch 45k from cash", which fills the form in for the user to check. The chat is then only for the layout and for questions about the app.

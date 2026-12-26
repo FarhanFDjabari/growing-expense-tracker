@@ -19,6 +19,8 @@ import dev.djabari.growingexpensetracker.ai.KeystoreVault
 import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.PublicRates
+import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.reminders.PhoneAlarm
@@ -62,6 +64,10 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun rates(store: LedgerStore): RateKeeper = RateKeeper(store, PublicRates)
+
+    @Provides
+    @Singleton
     fun interfaces(database: AppDatabase): InterfaceStore = InterfaceStore(database)
 
     @Provides
@@ -97,6 +103,6 @@ object AppModule {
     fun payments(@ApplicationContext context: Context, database: AppDatabase, store: LedgerStore): PaymentInbox =
         PaymentInbox(database, context.getSharedPreferences(PaymentInbox.STORE, Context.MODE_PRIVATE)) {
             store.load()
-            store.book.value?.settings
+            store.book.value?.currencies.orEmpty()
         }
 }

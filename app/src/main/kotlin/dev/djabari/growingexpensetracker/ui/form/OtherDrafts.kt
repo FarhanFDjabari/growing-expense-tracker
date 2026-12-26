@@ -4,6 +4,7 @@ import calculation.BudgetCycle
 import calculation.BudgetPost
 import calculation.CategoryRule
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.Rates
 import dev.djabari.growingexpensetracker.data.RuleType
 import dev.djabari.growingexpensetracker.ui.Money
 import java.io.Serializable
@@ -11,19 +12,20 @@ import java.time.LocalDate
 
 // Categories have only a name, so they need no draft.
 
-data class SourceDraft(val name: String = "", val startingBalance: String = "") : Serializable {
-    /** The name and starting balance. An empty balance is 0. */
-    fun build(money: Money): Built<Pair<String, Long>> {
+data class SourceDraft(val currency: String, val name: String = "", val startingBalance: String = "") : Serializable {
+    /** The name, starting balance and currency. An empty balance is 0. */
+    fun build(money: Money): Built<Triple<String, Long, String>> {
         val balance = if (startingBalance.isBlank()) 0 else money.parse(startingBalance, allowNegative = true)
         val missing = buildSet {
             if (name.isBlank()) add(Field.NAME)
             if (balance == null) add(Field.STARTING_BALANCE)
         }
-        return if (missing.isEmpty()) Built.Ready(name.trim() to balance!!) else Built.Incomplete(missing)
+        return if (missing.isEmpty()) Built.Ready(Triple(name.trim(), balance!!, currency)) else Built.Incomplete(missing)
     }
 
     companion object {
         fun of(id: Long, book: Book, money: Money) = SourceDraft(
+            book.currencyOf(id),
             book.sourceNames.getValue(id),
             money.toInput(book.ledger.sources.first { it.id == id }.openingBalance),
         )
@@ -32,6 +34,7 @@ data class SourceDraft(val name: String = "", val startingBalance: String = "") 
 
 data class BudgetDraft(
     val start: LocalDate,
+    val currency: String,
     /** Whether the user chose [start]. Until then it follows [cycle]. */
     val startChosen: Boolean = false,
     /** 0 for a new budget post. */
@@ -53,6 +56,10 @@ data class BudgetDraft(
         },
     )
 
+    /** Another currency for the same limit. Without a rate the number stays, and the form says that there is none. */
+    fun withCurrency(new: String, rates: Rates, money: Money): BudgetDraft =
+        copy(currency = new, limit = money.parse(limit)?.let { rates.convert(it, currency, new) }?.let(money::toInput) ?: limit)
+
     /** The name and the post. */
     fun build(money: Money): Built<Pair<String, BudgetPost>> {
         val minor = money.parse(limit)?.takeIf { it > 0 }
@@ -69,16 +76,17 @@ data class BudgetDraft(
             RuleType.EXCEPT -> CategoryRule.Except(categoryIds)
             RuleType.CHOSEN -> CategoryRule.Chosen
         }
-        return Built.Ready(name.trim() to BudgetPost(id, minor!!, start, end, cycle, categoryRule))
+        return Built.Ready(name.trim() to BudgetPost(id, minor!!, start, end, cycle, categoryRule, currency))
     }
 
     companion object {
-        fun startingWith(today: LocalDate) = BudgetDraft(today).withCycle(BudgetCycle.MONTHLY, today)
+        fun startingWith(today: LocalDate, currency: String) = BudgetDraft(today, currency).withCycle(BudgetCycle.MONTHLY, today)
 
         fun of(id: Long, book: Book, money: Money): BudgetDraft {
             val post = book.ledger.budgets.first { it.id == id }
             return BudgetDraft(
                 start = post.start,
+                currency = post.currency,
                 startChosen = true,
                 id = id,
                 name = book.budgetPostNames.getValue(id),

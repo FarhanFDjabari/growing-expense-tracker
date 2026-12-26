@@ -50,15 +50,15 @@ fun Book.spending(span: Span, today: LocalDate): Spending {
     fun during(range: DateRange?) = if (range == null) expenses else expenses.filter { it.date in range }
     val all = during(span.range(today))
     // Something dated later than today has no part in what a day costs until now.
-    val until = all.filter { it.date <= today }.sumOf { it.amount }
+    val until = sumOf(all.filter { it.date <= today })
     val start = span.passed(today)?.start ?: until.takeIf { it > 0 }?.let { all.minOf { it.date } }
     val end = span.passed(today)?.endExclusive ?: today.plusDays(1)
     val days = if (start == null) 1 else ChronoUnit.DAYS.between(start, end).coerceAtLeast(1)
     val before = span.before(today)?.let(::during).orEmpty()
     return Spending(
-        all.sumOf { it.amount }, all.size, until / days, all.maxByOrNull { it.amount },
-        all.groupBy { it.categoryId }.mapValues { (_, some) -> some.sumOf { it.amount } }.maxByOrNull { it.value }?.toPair(),
-        if (before.isEmpty()) null else until - before.sumOf { it.amount },
+        sumOf(all), all.size, until / days, all.maxByOrNull { rates.convert(it.amount, currencyOf(it), main) ?: 0 },
+        all.groupBy { it.categoryId }.mapValues { (_, some) -> sumOf(some) }.maxByOrNull { it.value }?.toPair(),
+        if (before.isEmpty()) null else until - sumOf(before),
         isOver = span.range(today)?.let { it.endExclusive <= today.plusDays(1) } == true,
     )
 }
@@ -108,7 +108,7 @@ fun SpendingSummary(
         spending.largest?.let { largest ->
             val name = largest.categoryId?.let { book.categoryNames[it] } ?: stringResource(R.string.uncategorized)
             ItemRow(
-                stringResource(R.string.largest_expense), value = money.format(largest.amount),
+                stringResource(R.string.largest_expense), value = money.of(book.currencyOf(largest)).format(largest.amount),
                 details = listOfNotNull(book.details[largest.id]?.notes?.takeIf { it.isNotBlank() } ?: name, largest.date.formatted()).joinToString(" · "),
                 onClick = { onTransaction(largest.id) },
             ) { IconTile(R.drawable.ic_money_out) }

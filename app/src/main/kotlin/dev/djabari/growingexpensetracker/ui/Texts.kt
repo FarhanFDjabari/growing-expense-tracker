@@ -99,6 +99,7 @@ fun refusalText(reason: Refusal): String = when (reason) {
     Refusal.LOAN_HAS_REPAYMENTS -> stringResource(R.string.refused_loan_has_repayments)
     Refusal.SOURCE_IN_USE -> stringResource(R.string.refused_source_in_use)
     Refusal.CATEGORY_IN_USE -> stringResource(R.string.refused_category_in_use)
+    Refusal.CURRENCY_MISMATCH -> stringResource(R.string.refused_currency_mismatch)
     else -> stringResource(R.string.not_saved, reason.name)
 }
 

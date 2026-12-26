@@ -46,6 +46,7 @@ import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.RateLine
 import dev.djabari.growingexpensetracker.ui.SectionHeader
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
@@ -123,6 +124,7 @@ fun TransactionForm(
     val finished = draft.copy(amount = money.calculated(draft.amount))
     val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }, onSaved)
     val touch = rememberTouch()
+    val own = money.of(book.currencyOf(draft.sourceId))
     // With an amount already there, the rest is what someone comes for.
     var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty()) }
     val scroll = rememberScrollState()
@@ -130,7 +132,7 @@ fun TransactionForm(
 
     Column(modifier.fillMaxSize()) {
         TypedAmount(
-            draft.amount, money, wrong = saver.wrong(Field.AMOUNT), { key -> draft = draft.copy(amount = money.press(draft.amount, key)) },
+            draft.amount, own, wrong = saver.wrong(Field.AMOUNT), { key -> draft = draft.copy(amount = money.press(draft.amount, key)) },
             onOpen = if (typing) null else ({ typing = true }),
         )
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp), Arrangement.spacedBy(Space.gap)) {
@@ -140,7 +142,7 @@ fun TransactionForm(
                     // Fields come and go, and each keeps its own open menu or dialog.
                     is FormItem.Input -> key(item.field) {
                         TransactionField(
-                            item.field, item.label ?: if (item.field == Field.SOURCE && draft.direction == Direction.TRANSFER) stringResource(R.string.from) else item.field.usualLabel(), draft, { draft = it }, book, store, today, saver.wrong(item.field), direction,
+                            item.field, item.label ?: if (item.field == Field.SOURCE && draft.direction == Direction.TRANSFER) stringResource(R.string.from) else item.field.usualLabel(), draft, { draft = it }, finished, money, book, store, today, saver.wrong(item.field), direction,
                         )
                     }
                 }
@@ -184,6 +186,9 @@ private fun TransactionField(
     label: String,
     draft: TransactionDraft,
     onChange: (TransactionDraft) -> Unit,
+    /** With the amount worked out. */
+    finished: TransactionDraft,
+    money: Money,
     book: Book,
     store: LedgerStore,
     today: LocalDate,
@@ -214,10 +219,25 @@ private fun TransactionField(
             Categories(book, draft.direction, draft.categoryId, store) { onChange(draft.copy(categoryId = it)) }
         }
         Field.SOURCE -> Labelled(label, error(R.string.source_error)) {
-            Sources(book.sourceNames, draft.sourceId, store) { onChange(draft.copy(sourceId = it)) }
+            // A loan is repaid in its own currency.
+            val loan = book.ledger.transactions.find { it.id == draft.loanId && draft.kind == Kind.REPAYMENT }
+            val fitting = if (loan == null) book.sourceNames else book.sourceNames.filterKeys { book.currencyOf(it) == book.currencyOf(loan) }
+            Sources(fitting, draft.sourceId, store) { onChange(draft.copy(sourceId = it, arrived = "")) }
         }
         Field.DESTINATION -> Labelled(label, error(R.string.destination_error)) {
-            Sources(book.sourceNames - setOfNotNull(draft.sourceId), draft.toSourceId, store) { onChange(draft.copy(toSourceId = it)) }
+            Sources(book.sourceNames - setOfNotNull(draft.sourceId), draft.toSourceId, store) { onChange(draft.copy(toSourceId = it, arrived = "")) }
+        }
+        Field.ARRIVED -> Padded {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val from = book.currencyOf(draft.sourceId)
+                val to = book.currencyOf(draft.toSourceId)
+                AmountInput(
+                    stringResource(R.string.arrives_in, book.sourceNames[draft.toSourceId].orEmpty()), money.of(to),
+                    draft.arrived.ifEmpty { finished.arrival(book, money)?.let(money::toInput).orEmpty() },
+                    { onChange(draft.copy(arrived = it)) }, error(R.string.arrived_error),
+                )
+                RateLine(from, to, book, store, Modifier.padding(start = 4.dp))
+            }
         }
         Field.BUDGET -> {
             val running = book.chosenBudgets.filter { it.periodOn(draft.date) != null || it.id == draft.budgetPostId }

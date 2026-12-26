@@ -93,7 +93,7 @@ class FeatureTest {
         val read = { layout: ReadyLayout -> InterfaceSpec.parse(File("src/main/assets/${layout.file}").readText()) }
         val choices = (1 until (1 shl PICKS.size)).map { bits -> PICKS.filterIndexed { i, _ -> bits shr i and 1 == 1 }.toSet() }
         choices.forEach { picks ->
-            val spec = layoutFor(picks, read)
+            val spec = layoutFor(picks, read = read)
             assertEquals(emptyList(), spec.validate(Book()), "$picks")
             assertEquals(spec, spec.tidied(), "$picks")
             val types = spec.screens.filter { it.form == null }.flatMap { it.components }.map { it.type }
@@ -103,11 +103,11 @@ class FeatureTest {
             if (picks != setOf(Feature.HISTORY)) assertEquals(Feature.SOURCES in picks, spec.home(Feature.SOURCES) != null, "$picks")
             // A later change starts with the same choice. Records are always there, except in the layout for bills.
             assertEquals(if (picks == setOf(Feature.BILLS)) picks else picks + Feature.HISTORY, spec.picks(read), "$picks")
-            assertEquals(spec, layoutFor(spec.picks(read), read), "$picks")
+            assertEquals(spec, layoutFor(spec.picks(read), read = read), "$picks")
             assertEquals(spec.tabs.size, spec.tabs.map { it.icon }.toSet().size, "$picks")
         }
-        assertEquals(read(ReadyLayout.FULL), layoutFor(PICKS.toSet(), read))
-        val loans = layoutFor(setOf(Feature.HISTORY, Feature.LOANS), read)
+        assertEquals(read(ReadyLayout.FULL), layoutFor(PICKS.toSet(), read = read))
+        val loans = layoutFor(setOf(Feature.HISTORY, Feature.LOANS), read = read)
         assertEquals(listOf("Home", "History", "Lent and borrowed"), loans.tabs.map { loans.screen(it.screen)!!.title })
     }
 
@@ -122,5 +122,23 @@ class FeatureTest {
             val shown = spec.screens.filter { it.form == null }.flatMap { it.components }.filter { it.type != ComponentType.ACTION_BUTTON }
             assertEquals(shown.size, shown.map { it.copy(id = "", label = null) }.toSet().size, "$layout")
         }
+    }
+
+    @Test
+    fun `currencies are a choice of their own, whatever else is picked`() {
+        val read = { layout: ReadyLayout -> InterfaceSpec.parse(File("src/main/assets/${layout.file}").readText()) }
+        listOf(setOf(Feature.HISTORY), setOf(Feature.BILLS), setOf(Feature.BUDGETS, Feature.SOURCES)).forEach { picks ->
+            val single = layoutFor(picks, read = read)
+            val several = layoutFor(picks, CurrencyMode.SEVERAL, read)
+            assertEquals(CurrencyMode.SINGLE, single.currencies)
+            assertEquals(single.copy(currencies = CurrencyMode.SEVERAL), several)
+            assertEquals(single.picks(read), several.picks(read))
+            assertEquals(listOf(SpecChange(SpecChange.Action.CHANGED, currencies = CurrencyMode.SEVERAL)), single.changesTo(several))
+            // Nothing that tidies up a layout may lose it.
+            assertEquals(several, InterfaceSpec.parse(several.toJson()).tidied().corrected(single))
+        }
+        // A layout from before there was a choice.
+        assertEquals(CurrencyMode.SINGLE, InterfaceSpec.parse("""{"version":1,"tabs":[],"screens":[]}""").currencies)
+        assertEquals(CurrencyMode.SEVERAL, InterfaceSpec.parse("""{"version":1,"currencies":"several","tabs":[],"screens":[]}""").currencies)
     }
 }

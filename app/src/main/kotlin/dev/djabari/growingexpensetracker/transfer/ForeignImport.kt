@@ -426,11 +426,11 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
         addSeries(transactions.filter { it.id in repeating }, repeating, details, today)
         val posts = budgets.names.map { (id, name) ->
             val start = transactions.filter { it.budgetPostId == id }.minOf { it.date }.withDayOfMonth(1)
-            BudgetPost(id, limits.getValue(name.lowercase()), start, rule = ruleOf(id, start, transactions))
+            BudgetPost(id, limits.getValue(name.lowercase()), start, rule = ruleOf(id, start, transactions), currency = settings.currency)
         }
         val counting = posts.filter { it.rule != CategoryRule.Chosen }.map { it.id }.toSet()
         transactions.replaceAll { if (it.budgetPostId in counting) it.copy(budgetPostId = null) else it }
-        val change = Ledger.load(sources.ids.map { Source(it, balances[it] ?: 0) }, categories.ids, posts, transactions)
+        val change = Ledger.load(sources.ids.map { Source(it, balances[it] ?: 0, settings.currency) }, categories.ids, posts, transactions)
         // Everything the Ledger checks was checked above.
         val ledger = (change as? Change.Accepted)?.ledger ?: error("Converted rows were refused: $change")
         return ForeignResult(

@@ -35,7 +35,9 @@ fun TransactionDraft.Companion.of(spoken: SpokenTransaction, book: Book, money: 
 fun TransactionDraft.Companion.of(payment: FoundPaymentRow, source: Long?, book: Book, money: Money, today: LocalDate): TransactionDraft {
     val direction = if (payment.income) Direction.INCOME else Direction.EXPENSE
     // An app such as GoPay is often a source of the same name.
-    val known = source?.takeIf { it in book.sourceNames } ?: bestMatch(listOf(payment.appName), book.sourceNames)
+    // But only one that can have been paid from in this currency.
+    val fitting = book.sourceNames.filterKeys { payment.currency.isEmpty() || book.currencyOf(it) == payment.currency }
+    val known = source?.takeIf { it in fitting } ?: bestMatch(listOf(payment.appName), fitting) ?: fitting.keys.firstOrNull().takeIf { book.usualSource()?.let { it !in fitting } == true }
     val draft = of(
         SpokenTransaction(payment.amount, direction, notes = payment.name.orEmpty(), date = payment.date.toString()), book, money, today,
     )

@@ -59,11 +59,13 @@ fun EntryCard(
     val transfer = draft.direction == Direction.TRANSFER
     val kind = if (draft.kind == Kind.DEFAULT) null else draft.kind.text()
     val bill = draft.kind == Kind.UPCOMING || draft.kind == Kind.SUBSCRIPTION
+    val own = money.of(book.currencyOf(draft.sourceId))
+    val arrived = (built as? Built.Ready)?.item?.first?.arrived?.let { stringResource(R.string.arrived, money.of(book.currencyOf(draft.toSourceId)).format(it)) }
     val amount = money.parse(draft.amount)?.let {
         when (draft.direction) {
-            Direction.INCOME -> "+" + money.format(it)
-            Direction.EXPENSE -> money.format(-it)
-            Direction.TRANSFER -> money.format(it)
+            Direction.INCOME -> "+" + own.format(it)
+            Direction.EXPENSE -> own.format(-it)
+            Direction.TRANSFER -> own.format(it)
         }
     }
     Panel(label = null) {
@@ -76,6 +78,7 @@ fun EntryCard(
                 draft.person.takeIf { it.isNotBlank() },
                 listOfNotNull(draft.sourceId, draft.toSourceId.takeIf { transfer })
                     .joinToString(" → ") { book.sourceNames[it].orEmpty() }.takeIf { it.isNotEmpty() },
+                arrived,
                 draft.budgetPostId?.takeIf { draft.direction == Direction.EXPENSE }?.let { book.budgetPostNames[it] },
                 if (bill) stringResource(R.string.entry_due, draft.dueDate.formatted()) else draft.date.formatted(),
             ).joinToString(" · "),

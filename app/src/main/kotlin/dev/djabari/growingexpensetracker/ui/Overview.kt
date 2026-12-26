@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import calculation.Kind
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.spec.CurrencyMode
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.PICKS
@@ -117,7 +118,7 @@ private fun Feature.state(book: Book): String? {
  */
 @Composable
 internal fun Overview(
-    spec: InterfaceSpec?, book: Book, onOpen: (Feature) -> Unit, onPayments: () -> Unit, onReminders: () -> Unit, onData: () -> Unit,
+    spec: InterfaceSpec?, book: Book, onOpen: (Feature) -> Unit, onPayments: () -> Unit, onReminders: () -> Unit, onCurrencies: () -> Unit, onData: () -> Unit,
     /** Asks the AI to show a hidden one, by its name. Null if that isn't possible now. */
     onAdd: ((String) -> Unit)?,
 ) {
@@ -158,6 +159,13 @@ internal fun Overview(
                 Opens()
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                ItemRow(stringResource(R.string.currencies), Modifier.weight(1f),
+                    details = if (spec.currencies == CurrencyMode.SEVERAL) stringResource(R.string.several_currencies_about) else stringResource(R.string.currencies_single, book.main), onClick = onCurrencies) {
+                    IconTile(R.drawable.ic_currencies)
+                }
+                Opens()
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 ItemRow(stringResource(R.string.your_data), Modifier.weight(1f), details = stringResource(R.string.about_data), onClick = onData) {
                     IconTile(R.drawable.ic_settings)
                 }
@@ -175,8 +183,10 @@ private fun Opens() = Icon(painterResource(R.drawable.ic_open), null, Modifier.p
  * layout they have. [onDescribe] is only there at the first start, and [onBack] only later.
  */
 @Composable
-internal fun PickScreen(start: Set<Feature>, onDone: (Set<Feature>) -> Unit, onDescribe: (() -> Unit)?, onBack: (() -> Unit)?) {
-    val touch = rememberTouch()
+internal fun PickScreen(
+    start: Set<Feature>, startCurrencies: CurrencyMode, onDone: (Set<Feature>, CurrencyMode) -> Unit, onDescribe: (() -> Unit)?, onBack: (() -> Unit)?,
+) {
+    var several by rememberSaveable { mutableStateOf(startCurrencies == CurrencyMode.SEVERAL) }
     var picked by rememberSaveable { mutableStateOf<List<Feature>>(ArrayList(start)) }
     Scaffold(
         topBar = {
@@ -185,7 +195,7 @@ internal fun PickScreen(start: Set<Feature>, onDone: (Set<Feature>) -> Unit, onD
         bottomBar = {
             Column(Modifier.fillMaxWidth().background(palette.background).navigationBarsPadding().padding(horizontal = Space.edge, vertical = 8.dp)) {
                 Button(
-                    { onDone(picked.toSet()) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = picked.isNotEmpty(), shape = MaterialTheme.shapes.medium,
+                    { onDone(picked.toSet(), if (several) CurrencyMode.SEVERAL else CurrencyMode.SINGLE) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = picked.isNotEmpty(), shape = MaterialTheme.shapes.medium,
                 ) { Text(stringResource(if (onBack == null) R.string.show_my_app else R.string.use_layout), style = MaterialTheme.typography.titleMedium) }
                 if (onDescribe != null) TextButton(onDescribe, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.describe_instead)) }
             }
@@ -200,30 +210,37 @@ internal fun PickScreen(start: Set<Feature>, onDone: (Set<Feature>) -> Unit, onD
                 Text(stringResource(if (onBack == null) R.string.pick_text else R.string.pick_replaces), color = palette.mutedInk, style = MaterialTheme.typography.bodyLarge)
             }
             PICKS.forEach { feature ->
-                val isPicked = feature in picked
-                val color by animateColorAsState(if (isPicked) palette.selected.container else palette.panel, Motion.screen(), label = "picked")
-                Row(
-                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(color)
-                        .toggleable(isPicked, role = Role.Checkbox) {
-                            touch(if (it) Touch.ON else Touch.OFF)
-                            picked = ArrayList(if (it) picked + feature else picked - feature)
-                        }
-                        .padding(start = Space.edge, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                ) {
-                    IconTile(if (feature == Feature.HISTORY) R.drawable.ic_add else feature.icon)
-                    Column(Modifier.weight(1f)) {
-                        val content = if (isPicked) palette.selected.content else palette.ink
-                        Text(feature.pickTitle(), color = content, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            if (feature == Feature.HISTORY) stringResource(R.string.about_everyday) else feature.about(),
-                            color = if (isPicked) content else palette.mutedInk, style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Box { Checkbox(isPicked, null) }
-                }
+                PickRow(
+                    if (feature == Feature.HISTORY) R.drawable.ic_add else feature.icon, feature.pickTitle(),
+                    if (feature == Feature.HISTORY) stringResource(R.string.about_everyday) else feature.about(), feature in picked,
+                ) { picked = ArrayList(if (it) picked + feature else picked - feature) }
             }
+            // Not a part of the app, but something about all of them.
+            PickRow(R.drawable.ic_currencies, stringResource(R.string.several_currencies), stringResource(R.string.several_currencies_about), several) { several = it }
         }
+    }
+}
+
+@Composable
+private fun PickRow(@DrawableRes icon: Int, title: String, about: String, isPicked: Boolean, onChange: (Boolean) -> Unit) {
+    val touch = rememberTouch()
+    val color by animateColorAsState(if (isPicked) palette.selected.container else palette.panel, Motion.screen(), label = "picked")
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(color)
+            .toggleable(isPicked, role = Role.Checkbox) {
+                touch(if (it) Touch.ON else Touch.OFF)
+                onChange(it)
+            }
+            .padding(start = Space.edge, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        IconTile(icon)
+        Column(Modifier.weight(1f)) {
+            val content = if (isPicked) palette.selected.content else palette.ink
+            Text(title, color = content, style = MaterialTheme.typography.bodyLarge)
+            Text(about, color = if (isPicked) content else palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+        }
+        Box { Checkbox(isPicked, null) }
     }
 }
 

@@ -90,4 +90,26 @@ class CurrencyFormatTest {
         // What a form keeps is read back as the same amount.
         listOf(-150_050L, 300L, 0L).forEach { assertEquals(it, rupiah.parse(rupiah.toInput(it), allowNegative = true)) }
     }
+
+    @Test
+    fun `two currencies never look the same`() {
+        fun shown(locale: Locale, vararg codes: String) =
+            Money.of(Settings(codes.first(), 2), locale, codes.toList()).let { main -> codes.map { main.of(it).format(5_00).replace(Money.SPACE, ' ') } }
+        // Alone, a Singapore dollar is just $.
+        assertEquals(listOf("$5.00"), shown(Locale.US, "SGD"))
+        assertEquals(listOf("Rp 5", "$5.00", "SGD 5.00"), shown(Locale.US, "IDR", "USD", "SGD"))
+        assertEquals(listOf("$5.00", "A$5.00"), shown(Locale.US, "USD", "AUD"))
+        for (locale in listOf(Locale.US, Locale.GERMANY, Locale.forLanguageTag("id-ID"), Locale.JAPAN)) {
+            val codes = arrayOf("USD", "SGD", "AUD", "IDR", "JPY", "CNY", "EUR", "GBP", "HKD")
+            assertEquals(codes.size, shown(locale, *codes).toSet().size, "$locale: ${shown(locale, *codes)}")
+        }
+    }
+
+    @Test
+    fun `about an amount leaves out what nobody can know`() {
+        val money = Money.of(Settings("USD", 2), Locale.US)
+        assertEquals(listOf("$3,254", "−$3,255", "$99.99", "$100", "$0.05"), listOf(3_254_01L, -3_254_50, 99_99, 100_04, 5).map(money::about))
+        assertEquals("Rp 4,605,542", Money.of(Settings("IDR", 2), Locale.US).about(4_605_542_07).replace(Money.SPACE, ' '))
+        assertEquals("$3,254", Money.of(Settings("USD", 4), Locale.US).about(3_254_0100))
+    }
 }

@@ -69,6 +69,7 @@ import dev.djabari.growingexpensetracker.payments.PaymentAccess
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
+import dev.djabari.growingexpensetracker.spec.CurrencyMode
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
@@ -113,11 +114,11 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What covers the personal interface. */
-private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, ABOUT, REMINDERS, PAYMENT_SETTINGS, PAYMENTS }
+private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, ABOUT, REMINDERS, CURRENCIES, PAYMENT_SETTINGS, PAYMENTS }
 
 /** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
 private data class Stage(val name: Name, val depth: Int) {
-    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, REMINDERS, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
+    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, REMINDERS, CURRENCIES, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
 }
 
 /**
@@ -160,7 +161,10 @@ fun ExpenseTracker(
             covers = arrayListOf()
         }
     }
-    fun choose(layout: ReadyLayout) = use(layout.read(assets))
+    // Someone who already has several, such as from an import, expects to see them.
+    val usualCurrencies = if (book.currencies.size > 1) CurrencyMode.SEVERAL else CurrencyMode.SINGLE
+    // Which layout it is has nothing to do with whether there are several.
+    fun choose(layout: ReadyLayout) = use(layout.read(assets).copy(currencies = spec?.currencies ?: usualCurrencies))
     // The first interface opens by itself, wherever it comes from.
     var isFirst by rememberSaveable { mutableStateOf(spec == null) }
     LaunchedEffect(spec != null) {
@@ -216,6 +220,7 @@ fun ExpenseTracker(
     val whatQuestion = stringResource(R.string.example_what)
     val whatAnswer = stringResource(R.string.example_what_answer)
     val useFor = stringResource(R.string.use_for)
+    val severalName = stringResource(R.string.several_currencies)
     val pickNames = PICKS.associateWith { it.pickTitle() }
 
     val cover = covers.lastOrNull()
@@ -229,6 +234,7 @@ fun ExpenseTracker(
                 Cover.PICK -> Stage.Name.PICK
                 Cover.ABOUT -> Stage.Name.ABOUT
                 Cover.REMINDERS -> Stage.Name.REMINDERS
+                Cover.CURRENCIES -> Stage.Name.CURRENCIES
                 Cover.SETTINGS -> Stage.Name.SETTINGS
                 Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
                 Cover.PAYMENTS -> Stage.Name.PAYMENTS
@@ -239,6 +245,9 @@ fun ExpenseTracker(
         )
     }
     val onBack = if (covers.isEmpty()) null else ::back
+    val rateKeeper = LocalRateKeeper.current
+    // As soon as there is a second currency, wherever it came from.
+    LaunchedEffect(book.currencies, today) { rateKeeper?.refresh() }
 
     AnimatedContent(
         stage, Modifier.background(palette.background), contentKey = { it.name },
@@ -253,7 +262,7 @@ fun ExpenseTracker(
         Box(Modifier.fillMaxSize().ignoreTouches(!current)) {
             when (shown.name) {
                 Stage.Name.WELCOME -> WelcomeScreen(onStart = { welcomed = true }, onRestore = openFile)
-                Stage.Name.CURRENCY -> CurrencyScreen { code, decimals -> scope.launch { store.chooseCurrency(code, decimals) } }
+                Stage.Name.CURRENCY -> CurrencyScreen { scope.launch { store.chooseCurrency(it.currencyCode, it.defaultFractionDigits) } }
                 Stage.Name.IMPORT -> {
                     val file = remember { importing }
                     if (file != null) {
@@ -279,12 +288,13 @@ fun ExpenseTracker(
                     val before = remember { spec }
                     PickScreen(
                         start = remember { before?.picks(read) ?: setOf(Feature.HISTORY) },
-                        onDone = { picks ->
+                        startCurrencies = before?.currencies ?: usualCurrencies,
+                        onDone = { picks, currencies ->
                             // The first layout can come from the AI. Here, the user came for one without it.
                             if (before == null && hasKey) {
-                                chat.send(useFor.format(picks.joinToString { pickNames.getValue(it) }))
+                                chat.send(useFor.format((picks.map(pickNames::getValue) + listOfNotNull(severalName.takeIf { currencies == CurrencyMode.SEVERAL })).joinToString()))
                                 open(Cover.CHAT)
-                            } else use(layoutFor(picks, read))
+                            } else use(layoutFor(picks, currencies, read))
                         },
                         onDescribe = if (before == null) ::describe else null,
                         onBack = if (before == null) null else shownOnBack,
@@ -297,10 +307,15 @@ fun ExpenseTracker(
                         chat.showOverview(whatQuestion, whatAnswer)
                         covers = arrayListOf(Cover.CHAT)
                     },
-                    onAbout = { open(Cover.ABOUT) }, onReminders = { open(Cover.REMINDERS) },
+                    onAbout = { open(Cover.ABOUT) }, onReminders = { open(Cover.REMINDERS) }, onCurrencies = { open(Cover.CURRENCIES) },
                     ::back,
                 )
                 Stage.Name.ABOUT -> AboutScreen(::back)
+                Stage.Name.CURRENCIES -> CurrenciesScreen(
+                    book, store, spec?.currencies ?: usualCurrencies,
+                    // Without a layout there is nothing that could show them.
+                    onMode = if (spec == null) null else ({ scope.launch { interfaces.setCurrencies(it) } }), onBack = ::back,
+                )
                 Stage.Name.REMINDERS -> ReminderScreen(reminders, book, reminderAccess, ::back)
                 Stage.Name.CHAT -> ChatScreen(
                     chat, spec, saved, book, store, today, hasKey,
@@ -308,7 +323,7 @@ fun ExpenseTracker(
                         covers = arrayListOf()
                         asked = Place.Whole(it)
                     },
-                    onPayments = { open(Cover.PAYMENT_SETTINGS) }, onReminders = { open(Cover.REMINDERS) }, onConnect = { open(Cover.CONNECT) },
+                    onPayments = { open(Cover.PAYMENT_SETTINGS) }, onReminders = { open(Cover.REMINDERS) }, onCurrencies = { open(Cover.CURRENCIES) }, onConnect = { open(Cover.CONNECT) },
                     onEdit = editEntry,
                     onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                     onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
@@ -321,25 +336,28 @@ fun ExpenseTracker(
                 Stage.Name.INTERFACE -> state.SaveableStateProvider("interface") {
                     // On its way out it may already be gone, after an import without a layout.
                     if (spec != null && book.settings != null) {
-                        PersonalInterface(
-                            spec, book, remember(book.settings) { Money.of(book.settings) }, store, today, current,
-                            onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
-                            onChat = { open(Cover.CHAT) },
-                            foundPayments = found.size, onPayments = { open(Cover.PAYMENTS) },
-                            onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
-                            onRemind = { open(Cover.REMINDERS) }.takeIf { !reminderSettings.on },
-                            data, asked, onAskedShown = { asked = null },
-                            onMerged = { from, into -> interfaces.replaceItem(ItemRef.Item(Entity.SOURCE, from), ItemRef.Item(Entity.SOURCE, into)) },
-                            onEntered = { origin, source ->
-                                when (origin) {
-                                    is EntryOrigin.Payment -> scope.launch {
-                                        payments.rememberSource(origin.app, source)
-                                        payments.settle(origin.id)
+                        CompositionLocalProvider(LocalCurrencyMode provides spec.currencies) {
+                            PersonalInterface(
+                                spec, book, remember(book.settings, book.currencies) { Money.of(book) }, store, today, current,
+                                onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
+                                onChat = { open(Cover.CHAT) },
+                                foundPayments = found.size, onPayments = { open(Cover.PAYMENTS) },
+                                onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
+                                onCurrencies = { open(Cover.CURRENCIES) },
+                                onRemind = { open(Cover.REMINDERS) }.takeIf { !reminderSettings.on },
+                                data, asked, onAskedShown = { asked = null },
+                                onMerged = { from, into -> interfaces.replaceItem(ItemRef.Item(Entity.SOURCE, from), ItemRef.Item(Entity.SOURCE, into)) },
+                                onEntered = { origin, source ->
+                                    when (origin) {
+                                        is EntryOrigin.Payment -> scope.launch {
+                                            payments.rememberSource(origin.app, source)
+                                            payments.settle(origin.id)
+                                        }
+                                        is EntryOrigin.Chat -> scope.launch { chat.settle(origin.messageId, origin.position, EntryState.SAVED) }
                                     }
-                                    is EntryOrigin.Chat -> scope.launch { chat.settle(origin.messageId, origin.position, EntryState.SAVED) }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -395,6 +413,7 @@ private fun PersonalInterface(
     foundPayments: Int, onPayments: () -> Unit,
     /** Set while the automatic backup fails. */
     onBackupSettings: (() -> Unit)?,
+    onCurrencies: () -> Unit,
     /** Set while there are no reminders of bills. */
     onRemind: (() -> Unit)?,
     data: DataActions,
@@ -512,6 +531,7 @@ private fun PersonalInterface(
             open(Place.Edit(Entity.TRANSACTION, null, draft = draft, kind = Kind.REPAYMENT))
         },
         remind = onRemind,
+        showIn = { code -> scope.launch { store.showIn(code) } },
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
         data = data,
@@ -571,6 +591,9 @@ private fun PersonalInterface(
                     if (!isForm) {
                         if (onBackupSettings != null) {
                             Notice(stringResource(R.string.auto_backup_failed_short), palette.danger, onBackupSettings)
+                        }
+                        if (book.withoutRate.isNotEmpty()) {
+                            Notice(stringResource(R.string.rate_missing_short, book.withoutRate.joinToString()), palette.warning, onCurrencies)
                         }
                         if (foundPayments > 0) {
                             Notice(pluralStringResource(R.plurals.payments_waiting, foundPayments, foundPayments), palette.selected, onPayments)
@@ -670,7 +693,7 @@ private fun PersonalInterface(
         }
     }
     correcting?.takeIf { it in book.sourceNames }?.let { source ->
-        CorrectBalanceSheet(source, book, money, { correcting = null }) { actual ->
+        CorrectBalanceSheet(source, book, money.of(book.currencyOf(source)), { correcting = null }) { actual ->
             correcting = null
             scope.launch { touch(if (store.correctBalance(source, actual, today) is SaveResult.Saved) Touch.DONE else Touch.REFUSED) }
         }

@@ -988,4 +988,202 @@ module LedgerProofs {
       }
     }
   }
+
+  // ---------- 28-31: several currencies ----------
+
+  lemma AllSeenAppend(m: Priced, c: int, a: seq<Tx>, b: seq<Tx>)
+    ensures AllSeen(m, c, a + b) == AllSeen(m, c, a) + AllSeen(m, c, b)
+  {
+    if |a| == 0 { assert a + b == b; }
+    else { assert (a + b)[1..] == a[1..] + b; AllSeenAppend(m, c, a[1..], b); }
+  }
+
+  // Where something seen comes from.
+  lemma SeenFrom(m: Priced, c: int, txs: seq<Tx>, x: Tx) returns (i: int)
+    requires x in AllSeen(m, c, txs)
+    ensures 0 <= i < |txs| && x in Seen(m, c, txs[i]) && x.id == txs[i].id
+  {
+    if x in Seen(m, c, txs[0]) { i := 0; }
+    else { var j := SeenFrom(m, c, txs[1..], x); i := j + 1; }
+  }
+
+  lemma IsSeen(m: Priced, c: int, txs: seq<Tx>, i: int, x: Tx)
+    requires 0 <= i < |txs| && x in Seen(m, c, txs[i])
+    ensures x in AllSeen(m, c, txs)
+  { if i > 0 { IsSeen(m, c, txs[1..], i - 1, x); } }
+
+  lemma SeenUnique(m: Priced, c: int, txs: seq<Tx>)
+    requires UniqueTxs(txs)
+    ensures UniqueTxs(AllSeen(m, c, txs))
+  {
+    if |txs| > 0 {
+      SeenUnique(m, c, txs[1..]);
+      var h: seq<Tx> := Seen(m, c, txs[0]);
+      var r: seq<Tx> := AllSeen(m, c, txs[1..]);
+      var hr: seq<Tx> := h + r;
+      assert |h| <= 1;
+      forall i, j | 0 <= i < j < |hr| ensures hr[i].id != hr[j].id {
+        if i < |h| {
+          assert hr[j] == r[j - |h|];
+          var k := SeenFrom(m, c, txs[1..], r[j - |h|]);
+          assert txs[1..][k] == txs[k + 1];
+        } else { assert hr[i] == r[i - |h|] && hr[j] == r[j - |h|]; }
+      }
+    }
+  }
+
+  lemma SourcesInFacts(m: Priced, c: int, s: seq<Source>)
+    requires UniqueSources(s)
+    ensures UniqueSources(SourcesIn(m, c, s))
+    ensures forall x :: HasSource(SourcesIn(m, c, s), x) <==> HasSource(s, x) && Currency(m, x) == c
+  {
+    if |s| > 0 {
+      var h: seq<Source> := if Currency(m, s[0].id) == c then [s[0]] else [];
+      var r := SourcesIn(m, c, s[1..]);
+      var hr: seq<Source> := h + r;
+      SourcesInFacts(m, c, s[1..]);
+      forall x ensures HasSource(s, x) <==> s[0].id == x || HasSource(s[1..], x) {
+        if HasSource(s, x) && s[0].id != x { var i :| 0 <= i < |s| && s[i].id == x; assert s[1..][i-1].id == x; }
+        if HasSource(s[1..], x) { var i :| 0 <= i < |s[1..]| && s[1..][i].id == x; assert s[i+1].id == x; }
+      }
+      forall x ensures HasSource(hr, x) <==> (|h| == 1 && s[0].id == x) || HasSource(r, x) {
+        if HasSource(hr, x) && !(|h| == 1 && s[0].id == x) {
+          var i :| 0 <= i < |hr| && hr[i].id == x; assert r[i - |h|].id == x;
+        }
+        if HasSource(r, x) { var i :| 0 <= i < |r| && r[i].id == x; assert hr[i + |h|].id == x; }
+        if |h| == 1 && s[0].id == x { assert hr[0].id == x; }
+      }
+      forall i, j | 0 <= i < j < |hr| ensures hr[i].id != hr[j].id {
+        if i < |h| {
+          assert HasSource(r, hr[j].id) by { assert r[j - |h|].id == hr[j].id; }
+          if s[0].id == hr[j].id {
+            assert HasSource(s[1..], s[0].id);
+            var k :| 0 <= k < |s[1..]| && s[1..][k].id == s[0].id; assert s[k + 1].id == s[0].id;
+          }
+        } else { assert hr[i] == r[i - |h|] && hr[j] == r[j - |h|]; }
+      }
+    }
+  }
+
+  lemma RepaidIn(m: Priced, c: int, txs: seq<Tx>, loan: int)
+    requires forall t :: t in txs ==> t.amount > 0
+    ensures Repaid(AllSeen(m, c, txs), loan) <= Repaid(txs, loan)
+  {
+    if |txs| > 0 {
+      RepaidIn(m, c, txs[1..], loan);
+      SumAppend(Seen(m, c, txs[0]), AllSeen(m, c, txs[1..]), RepaidBy(loan));
+      assert |Seen(m, c, txs[0])| <= 1;
+      if |Seen(m, c, txs[0])| == 1 { SumOne(Seen(m, c, txs[0])[0], RepaidBy(loan)); }
+    }
+  }
+
+  // 28. What is in one currency is a valid ledger. So everything proven above holds in each currency.
+  lemma EachCurrencyIsValid(m: Priced, c: int)
+    requires PricedValid(m)
+    ensures Valid(In(m, c))
+  {
+    var n := In(m, c);
+    SourcesInFacts(m, c, m.l.sources);
+    SeenUnique(m, c, m.l.txs);
+    forall k | 0 <= k < |n.txs| ensures TxOk(n, n.txs[k]) {
+      var x := n.txs[k];
+      assert x in n.txs;
+      var i := SeenFrom(m, c, m.l.txs, x);
+      var t := m.l.txs[i];
+      assert TxOk(m.l, t) && CurrencyOk(m, t);
+      if x.loan.Some? {
+        var j := LoanOf(m.l, i);
+        var loan := m.l.txs[j];
+        assert TxOk(m.l, loan);
+        assert Seen(m, c, loan) == [loan];
+        IsSeen(m, c, m.l.txs, j, loan);
+        var j' :| 0 <= j' < |n.txs| && n.txs[j'] == loan;
+        FindUnique(n.txs, j');
+      }
+      if IsLoan(x) {
+        forall u | u in m.l.txs ensures u.amount > 0 { var a :| 0 <= a < |m.l.txs| && m.l.txs[a] == u; assert TxOk(m.l, u); }
+        RepaidIn(m, c, m.l.txs, x.id);
+      }
+    }
+  }
+
+  // 29. Every change is accepted exactly when the result is valid, also with several currencies.
+  lemma PricedChangesCorrect(m: Priced, t: Tx, arrived: Option<int>)
+    requires PricedValid(m)
+    ensures AddPriced(m, t, arrived).Some? <==> PricedValid(Priced(m.l.(txs := m.l.txs + [t]), m.of, Arrivals(m, t.id, arrived)))
+    ensures AddPriced(m, t, arrived).Some? ==> PricedValid(AddPriced(m, t, arrived).value)
+    ensures UpdatePriced(m, t, arrived).Some? ==> PricedValid(UpdatePriced(m, t, arrived).value)
+    ensures DeletePriced(m, t.id).Some? ==> PricedValid(DeletePriced(m, t.id).value)
+  {
+    AddTxCorrect(m.l, t);
+    if Find(m.l.txs, t.id).Some? { UpdateTxCorrect(m.l, t); DeleteTxCorrect(m.l, t.id); }
+  }
+  lemma PricedSourceChangesValid(m: Priced, s: Source, c: int)
+    requires PricedValid(m)
+    ensures AddPricedSource(m, s, c).Some? ==> PricedValid(AddPricedSource(m, s, c).value)
+    ensures UpdatePricedSource(m, s, c).Some? ==> PricedValid(UpdatePricedSource(m, s, c).value)
+  {
+    if AddSource(m.l, s).Some? { AddSourceValid(m.l, s); }
+    if UpdateSource(m.l, s).Some? { UpdateSourceValid(m.l, s); }
+  }
+
+  // Forgetting or adding what arrived for t changes nothing for the others.
+  lemma SeenTheSame(m: Priced, n: Priced, c: int, txs: seq<Tx>)
+    requires m.of == n.of
+    requires forall t :: t in txs ==> (t.id in m.arrived <==> t.id in n.arrived) && (t.id in m.arrived ==> m.arrived[t.id] == n.arrived[t.id])
+    ensures AllSeen(m, c, txs) == AllSeen(n, c, txs)
+  { if |txs| > 0 { SeenTheSame(m, n, c, txs[1..]); } }
+
+  // 30. Exchanging money lowers net worth in one currency by exactly what left, raises it in the other by exactly what
+  //     arrived, and changes it in no third one. It is never income or spending.
+  lemma ExchangeIsExact(m: Priced, t: Tx, arrived: int, c: int, d: Direction, loans: bool)
+    requires PricedValid(m) && AddPriced(m, t, Some(arrived)).Some? && t.paid
+    ensures var n := AddPriced(m, t, Some(arrived)).value;
+      && NetWorth(In(n, c)) == NetWorth(In(m, c))
+        - (if c == Currency(m, t.source) then t.amount else 0)
+        + (if t.toSource.Some? && c == Currency(m, t.toSource.value) then arrived else 0)
+      && SumBy(In(n, c).txs, CountedAs(d, loans)) == SumBy(In(m, c).txs, CountedAs(d, loans))
+  {
+    var n := AddPriced(m, t, Some(arrived)).value;
+    PricedChangesCorrect(m, t, Some(arrived));
+    EachCurrencyIsValid(m, c); EachCurrencyIsValid(n, c);
+    assert n.l.txs[|m.l.txs|] == t;
+    assert CurrencyOk(n, t) && TxOk(n.l, t);
+    forall u | u in m.l.txs ensures u.id != t.id { assert Find(m.l.txs, t.id).None?; }
+    SeenTheSame(m, n, c, m.l.txs);
+    AllSeenAppend(n, c, m.l.txs, [t]);
+    assert AllSeen(n, c, [t]) == Seen(n, c, t);
+    assert SourcesInSame(m, n, c, m.l.sources);
+    var before, after := In(m, c), In(n, c);
+    assert after.txs == before.txs + Seen(n, c, t);
+    NetWorthConserved(before); NetWorthConserved(after);
+    SumAppend(before.txs, Seen(n, c, t), CountedAs(d, loans));
+    SumAppend(before.txs, Seen(n, c, t), CountedAs(Income, false));
+    SumAppend(before.txs, Seen(n, c, t), CountedAs(Expense, false));
+    SumAppend(before.txs, Seen(n, c, t), Corrected());
+    if |Seen(n, c, t)| == 1 {
+      var x := Seen(n, c, t)[0];
+      assert Seen(n, c, t) == [x];
+      SumOne(x, CountedAs(d, loans)); SumOne(x, CountedAs(Income, false)); SumOne(x, CountedAs(Expense, false)); SumOne(x, Corrected());
+    }
+  }
+  ghost predicate SourcesInSame(m: Priced, n: Priced, c: int, s: seq<Source>)
+    requires m.of == n.of
+    ensures SourcesInSame(m, n, c, s)
+    ensures SourcesIn(m, c, s) == SourcesIn(n, c, s)
+  { if |s| == 0 then true else SourcesInSame(m, n, c, s[1..]) }
+
+  // 31. With a single currency, nothing is different from before.
+  lemma OneCurrencyIsTheSame(m: Priced, c: int)
+    requires PricedValid(m) && forall s :: Currency(m, s) == c
+    ensures In(m, c) == m.l
+  { SameSources(m, c, m.l.sources); SameTxs(m, c, m.l.txs); }
+  lemma SameSources(m: Priced, c: int, s: seq<Source>)
+    requires forall x :: Currency(m, x) == c
+    ensures SourcesIn(m, c, s) == s
+  { if |s| > 0 { SameSources(m, c, s[1..]); } }
+  lemma SameTxs(m: Priced, c: int, txs: seq<Tx>)
+    requires forall x :: Currency(m, x) == c
+    ensures AllSeen(m, c, txs) == txs
+  { if |txs| > 0 { SameTxs(m, c, txs[1..]); } }
 }

@@ -53,6 +53,29 @@ class LedgerStore(private val database: AppDatabase) {
     suspend fun chooseCurrency(code: String, decimals: Int): Boolean = settings { current ->
         if (current != null) return@settings null
         Settings(code, maxOf(decimals, Settings.LEAST_DECIMALS)).also { dao.insert(it.toRow()) }
+    }.also { chosen ->
+        // Only for a source from before the first version that asked for a currency.
+        if (chosen && currencyMissing()) replaceCurrency(code)
+    }
+
+    private fun currencyMissing() = book.value?.ledger?.run { sources.any { it.currency.isEmpty() } || budgets.any { it.currency.isEmpty() } } == true
+
+    private suspend fun replaceCurrency(code: String) = withContext(NonCancellable + Dispatchers.Default) {
+        oneAtATime.withLock {
+            database.withWriteTransaction {
+                dao.nameSourceCurrency(code)
+                dao.nameBudgetCurrency(code)
+            }
+            current.value = readBook()
+        }
+    }
+
+    /**
+     * Adds everything up in [code] from now on. What was recorded stays as it is, and so do the currencies of sources and
+     * budgets. Returns false if no currency was chosen yet.
+     */
+    suspend fun showIn(code: String): Boolean = settings { current ->
+        current?.copy(currency = code)?.also { dao.update(it.toRow()) }
     }
 
     /** Returns false if no currency was chosen yet. */
@@ -71,7 +94,7 @@ class LedgerStore(private val database: AppDatabase) {
             if (decimals == settings.decimals) return@withLock true
             val up = BigDecimal.TEN.pow((decimals - settings.decimals).coerceAtLeast(0)).toLong()
             val down = BigDecimal.TEN.pow((settings.decimals - decimals).coerceAtLeast(0)).toLong()
-            val amounts = book.ledger.run { sources.map { it.openingBalance } + budgets.map { it.limit } + transactions.map { it.amount } }
+            val amounts = book.ledger.run { sources.map { it.openingBalance } + budgets.map { it.limit } + transactions.flatMap { listOfNotNull(it.amount, it.arrived) } }
             if (amounts.any { it % down != 0L || abs(it) > Ledger.MAX_AMOUNT / up }) return@withLock false
             database.withWriteTransaction {
                 dao.scaleSources(up, down)
@@ -94,15 +117,50 @@ class LedgerStore(private val database: AppDatabase) {
         }
     }
 
+    // ---------- Exchange rates ----------
+
+    /** Replaces the table. The user's own rates stay. */
+    suspend fun saveRates(perDollar: Map<String, BigDecimal>, date: LocalDate) = rates { it.copy(perDollar = perDollar, date = date) }
+
+    /** 1 [from] is [rate] [to] from now on, whatever the table says. Without a [rate], the table counts again. */
+    suspend fun setOwnRate(from: String, to: String, rate: BigDecimal?) = rates { old ->
+        val others = old.own.filter { setOf(it.from, it.to) != setOf(from, to) }
+        old.copy(own = if (rate == null) others else others + OwnRate(from, to, rate))
+    }
+
+    private suspend fun rates(change: (Rates) -> Rates) = withContext(NonCancellable + Dispatchers.Default) {
+        oneAtATime.withLock {
+            val book = loaded()
+            val changed = change(book.rates)
+            if (changed == book.rates) return@withLock
+            database.withWriteTransaction { save(changed) }
+            current.value = book.copy(rates = changed)
+        }
+    }
+
+    private suspend fun save(rates: Rates) {
+        dao.deleteRates()
+        dao.deleteOwnRates()
+        dao.insertRates(rates.perDollar.map { (code, rate) -> RateRow(code, rate.toPlainString(), rates.date ?: Rates.LONG_AGO) })
+        dao.insertOwnRates(rates.own.map { OwnRateRow(it.from, it.to, it.rate.toPlainString()) })
+    }
+
     // ---------- Import ----------
 
     /**
      * Replaces everything with [new], whose ledger can only exist if every rule holds. [also] runs in the same
      * database transaction, so the data and what belongs to it are replaced together or not at all.
+     *
+     * The newer table of exchange rates stays, wherever it comes from. The user's own rates are data like the rest.
      */
     suspend fun replaceEverything(new: Book, also: suspend () -> Unit) = withContext(NonCancellable + Dispatchers.Default) {
         oneAtATime.withLock {
+            val rates = loaded().rates.let { old ->
+                val table = if ((new.rates.date ?: LocalDate.MIN) > (old.date ?: LocalDate.MIN)) new.rates else old
+                table.copy(own = new.rates.own)
+            }
             database.withWriteTransaction {
+                save(rates)
                 dao.deleteSettings()
                 dao.deleteTransactions()
                 dao.deleteBudgetPostCategories()
@@ -110,7 +168,7 @@ class LedgerStore(private val database: AppDatabase) {
                 dao.deleteCategories()
                 dao.deleteSources()
                 new.settings?.let { dao.insert(it.toRow()) }
-                new.ledger.sources.forEach { dao.insert(SourceRow(it.id, new.sourceNames.getValue(it.id), it.openingBalance)) }
+                new.ledger.sources.forEach { dao.insert(SourceRow(it.id, new.sourceNames.getValue(it.id), it.openingBalance, it.currency)) }
                 new.ledger.categories.forEach { dao.insert(CategoryRow(it, new.categoryNames.getValue(it))) }
                 new.ledger.budgets.forEach { post ->
                     dao.insert(post.toRow(new.budgetPostNames.getValue(post.id)))
@@ -126,16 +184,20 @@ class LedgerStore(private val database: AppDatabase) {
 
     // ---------- Sources ----------
 
-    suspend fun addSource(name: String, openingBalance: Long = 0): SaveResult = change {
-        val id = dao.insert(SourceRow(0, name, openingBalance))
-        apply(ledger.addSource(Source(id, openingBalance)))
+    /** In the main currency, unless there is another one. */
+    suspend fun addSource(name: String, openingBalance: Long = 0, currency: String? = null): SaveResult = change {
+        val own = currency ?: book.main
+        val id = dao.insert(SourceRow(0, name, openingBalance, own))
+        apply(ledger.addSource(Source(id, openingBalance, own)))
         book = book.copy(sourceNames = book.sourceNames + (id to name))
         id
     }
 
-    suspend fun updateSource(id: Long, name: String, openingBalance: Long): SaveResult = change {
-        apply(ledger.updateSource(Source(id, openingBalance)))
-        dao.update(SourceRow(id, name, openingBalance))
+    /** Another [currency] only corrects what the amounts are in. None of them changes. */
+    suspend fun updateSource(id: Long, name: String, openingBalance: Long, currency: String? = null): SaveResult = change {
+        val own = currency ?: book.currencyOf(id)
+        apply(ledger.updateSource(Source(id, openingBalance, own)))
+        dao.update(SourceRow(id, name, openingBalance, own))
         book = book.copy(sourceNames = book.sourceNames + (id to name))
         id
     }
@@ -154,7 +216,8 @@ class LedgerStore(private val database: AppDatabase) {
     suspend fun mergeSource(from: Long, into: Long): SaveResult = change {
         val moving = ledger.sources.find { it.id == from } ?: throw RefusedException(Refusal.NOT_FOUND)
         val target = ledger.sources.find { it.id == into && it.id != from } ?: throw RefusedException(Refusal.NOT_FOUND)
-        val both = Source(into, Math.addExact(moving.openingBalance, target.openingBalance))
+        if (moving.currency != target.currency) throw RefusedException(Refusal.CURRENCY_MISMATCH)
+        val both = target.copy(openingBalance = Math.addExact(moving.openingBalance, target.openingBalance))
         fun Long.moved() = if (this == from) into else this
         val moved = ledger.transactions.map { it.copy(sourceId = it.sourceId.moved(), toSourceId = it.toSourceId?.moved()) }
         val (pointless, kept) = moved.partition { it.sourceId == it.toSourceId }
@@ -164,7 +227,7 @@ class LedgerStore(private val database: AppDatabase) {
         apply(Ledger.load(sources, ledger.categories, ledger.budgets, kept))
         changed.forEach { dao.update(it.toRow(book.details[it.id] ?: Details())) }
         pointless.forEach { dao.deleteTransaction(it.id) }
-        dao.update(SourceRow(into, book.sourceNames.getValue(into), both.openingBalance))
+        dao.update(SourceRow(into, book.sourceNames.getValue(into), both.openingBalance, both.currency))
         dao.deleteSource(from)
         book = book.copy(sourceNames = book.sourceNames - from, details = book.details - pointless.map { it.id }.toSet())
         into
@@ -211,7 +274,9 @@ class LedgerStore(private val database: AppDatabase) {
 
     // ---------- Budget posts ----------
 
-    suspend fun addBudgetPost(name: String, post: BudgetPost): SaveResult = change {
+    /** In the main currency, unless it has another one. */
+    suspend fun addBudgetPost(name: String, new: BudgetPost): SaveResult = change {
+        val post = if (new.currency.isEmpty()) new.copy(currency = book.main) else new
         val id = dao.insert(post.toRow(name).copy(id = 0))
         dao.insert(post.rule.mentioned.map { BudgetPostCategoryRow(id, it) })
         apply(ledger.addBudget(post.copy(id = id)))
@@ -390,7 +455,7 @@ class LedgerStore(private val database: AppDatabase) {
         val postCategories = dao.budgetPostCategories().groupBy({ it.budgetPostId }, { it.categoryId })
         val transactions = dao.transactions()
         val change = Ledger.load(
-            sources.map { Source(it.id, it.openingBalance) },
+            sources.map { Source(it.id, it.openingBalance, it.currency) },
             categories.map { it.id },
             posts.map { it.toBudgetPost(postCategories[it.id].orEmpty().toSet()) },
             transactions.map { it.toTransaction() },
@@ -403,6 +468,12 @@ class LedgerStore(private val database: AppDatabase) {
                 posts.associate { it.id to it.name },
                 transactions.associate { it.id to it.toDetails() },
                 dao.settings()?.toSettings(),
+                dao.rates().let { table ->
+                    Rates(
+                        table.associate { it.currency to it.perDollar.toBigDecimal() }, table.firstOrNull()?.date,
+                        dao.ownRates().map { OwnRate(it.currency, it.other, it.rate.toBigDecimal()) },
+                    )
+                },
             )
             is Change.Refused -> error("The stored data breaks a rule: ${change.reason}")
         }

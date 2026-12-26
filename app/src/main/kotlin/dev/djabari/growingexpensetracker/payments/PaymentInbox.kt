@@ -21,8 +21,8 @@ import kotlinx.coroutines.sync.withLock
 class PaymentInbox(
     database: AppDatabase,
     private val stored: SharedPreferences,
-    /** Null before a currency was chosen. Then nothing can be read. */
-    private val settings: suspend () -> Settings?,
+    /** The ones in use, the main one first. None before one was chosen, and then nothing can be read. */
+    private val currencies: suspend () -> List<String>,
 ) {
     private val dao = database.paymentDao()
     private val oneAtATime = Mutex()
@@ -46,7 +46,8 @@ class PaymentInbox(
     /** A notification was shown or changed. [time] is in milliseconds. */
     suspend fun received(app: String, appName: String, text: String, day: LocalDate, time: Long) {
         if (app !in chosen.value) return
-        val payment = PaymentReader.read(text, Currencies.marksOf(settings()?.currency ?: return)) ?: return
+        // The main currency first, because several share a mark such as $.
+        val (currency, payment) = currencies().firstNotNullOfOrNull { code -> PaymentReader.read(text, Currencies.marksOf(code))?.let { code to it } } ?: return
         val kept = text.take(MAX_TEXT)
         oneAtATime.withLock {
             // Apps update their notifications, and Android then shows them again.
@@ -55,7 +56,7 @@ class PaymentInbox(
             dao.insert(
                 FoundPaymentRow(
                     0, app, appName, kept, payment.amount.toPlainString(), payment.direction == Direction.INCOME,
-                    payment.name, day, time,
+                    payment.name, day, time, currency,
                 ),
             )
             waiting.value = dao.all()

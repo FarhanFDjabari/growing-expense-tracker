@@ -213,18 +213,30 @@ class CashewFileTest {
     }
 
     @Test
-    fun `other currencies are converted with the rates in the file`() {
+    fun `accounts keep their currency, and the rates in the file are used`() {
         val result = read {
             wallet("0", "Bank")
             wallet("1", "Dollars", "usd")
             wallet("2", "Euros", "eur")
             category("1", "Food")
-            add("app_settings", "settings_pk" to 0, "settings_j_s_o_n" to """{"selectedWalletPk":"0","cachedCurrencyExchange":{"idr":16000.5,"usd":1},"customCurrencyAmounts":{}}""")
+            add("app_settings", "settings_pk" to 0, "settings_j_s_o_n" to """{"selectedWalletPk":"0","cachedCurrencyExchange":{"idr":16000.5,"usd":1,"btc":0.00001},"customCurrencyAmounts":{"eur":0.9}}""")
+            wallet("3", "Coins", "btc")
+            transaction("c", -2.0, "2026-01-01", wallet = "3")
+            transaction("d", -160_000.0, "2026-01-02", "0", more = arrayOf("paired_transaction_fk" to "e"))
+            transaction("e", 10.0, "2026-01-02", "0", "1", more = arrayOf("paired_transaction_fk" to "d"))
             transaction("a", -2.0, "2026-01-01", wallet = "1")
             transaction("b", -2.0, "2026-01-01", wallet = "2")
         }
-        assertEquals(mapOf("Bank" to 0L, "Dollars" to -3_200_100L), result.balances())
-        assertEquals(mapOf(CashewRemark.CONVERTED to listOf("Dollars"), CashewRemark.UNKNOWN_RATE to listOf("Euros")), result.remarks)
+        val book = result.book
+        assertEquals(mapOf("Bank" to -16_000_000L, "Dollars" to 800L, "Euros" to -200L), result.balances())
+        assertEquals(listOf("IDR", "USD", "EUR"), book.currencies)
+        assertEquals(emptyList(), result.different)
+        assertEquals(1_000L, book.ledger.transactions.single { it.direction == Direction.TRANSFER }.arrived)
+        assertEquals(mapOf(CashewRemark.UNKNOWN_CURRENCY to listOf("Coins")), result.remarks)
+        assertEquals("16000.5", book.rates.rate("USD", "IDR")!!.toPlainString())
+        // Someone entered this one in Cashew, so it stays when newer rates come.
+        assertEquals(listOf("USD" to "EUR"), book.rates.own.map { it.from to it.to })
+        assertEquals(-16_000_000L + 12_800_400 - 3_555_667, book.sum { it.netWorth() })
     }
 
     @Test

@@ -87,7 +87,7 @@ fun FoundPaymentsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val found by payments.found.collectAsState()
-    val money = remember(book.settings) { book.settings?.let(Money::of) } ?: return
+    val money = remember(book.settings, book.currencies) { if (book.settings == null) null else Money.of(book) } ?: return
     BuiltInScreen(stringResource(R.string.payments_found), onBack) {
         if (found.isEmpty()) EmptyText(stringResource(R.string.payments_none))
         else Text(

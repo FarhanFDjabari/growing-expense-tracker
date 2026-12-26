@@ -30,6 +30,8 @@ data class TransactionDraft(
     val categoryId: Long? = null,
     val sourceId: Long? = null,
     val toSourceId: Long? = null,
+    /** What a transfer brings to a source in another currency. Empty means what it is worth. */
+    val arrived: String = "",
     val loanId: Long? = null,
     val budgetPostId: Long? = null,
     val dueDate: LocalDate = date,
@@ -68,7 +70,19 @@ data class TransactionDraft(
     )
 
     /** The loan being repaid decides the direction. */
-    fun withLoan(new: Long, book: Book) = copy(loanId = new).withKind(Kind.REPAYMENT, book)
+    fun withLoan(new: Long, book: Book): TransactionDraft {
+        // It can only be repaid in its own currency.
+        val from = book.ledger.transactions.find { it.id == new }?.sourceId
+        return copy(loanId = new, sourceId = if (from == null || book.currencyOf(sourceId) == book.currencyOf(from)) sourceId else from).withKind(Kind.REPAYMENT, book)
+    }
+
+    /** Whether money is exchanged on the way. */
+    fun exchanges(book: Book): Boolean =
+        direction == Direction.TRANSFER && sourceId != null && toSourceId != null && book.currencyOf(sourceId) != book.currencyOf(toSourceId)
+
+    /** What arrives after an exchange: what was entered, or else what it is worth. Null without a rate. */
+    fun arrival(book: Book, money: Money): Long? = if (arrived.isNotEmpty()) money.parse(arrived)?.takeIf { it > 0 }
+    else money.parse(amount)?.let { book.rates.convert(it, book.currencyOf(sourceId), book.currencyOf(toSourceId)) }?.takeIf { it > 0 }
 
     /**
      * The lines to show, given the ones a form lists: without fields that don't apply now, and with the ones
@@ -79,13 +93,14 @@ data class TransactionDraft(
         val needed = buildList {
             if (kind == Kind.CORRECTION) add(Field.DIRECTION)
             if (direction == Direction.TRANSFER) add(Field.DESTINATION)
+            if (exchanges(book)) add(Field.ARRIVED)
             if (isBill) add(Field.DUE_DATE)
             if (kind.repeats) add(Field.REPEAT)
             if (kind == Kind.LENT || kind == Kind.BORROWED) add(Field.PERSON)
             if (kind == Kind.REPAYMENT) add(Field.LOAN)
         }
         val fields = listed.filterIsInstance<FormItem.Input>().map { it.field }
-        val dependent = setOf(Field.DESTINATION, Field.DUE_DATE, Field.REPEAT, Field.PERSON, Field.LOAN)
+        val dependent = setOf(Field.DESTINATION, Field.ARRIVED, Field.DUE_DATE, Field.REPEAT, Field.PERSON, Field.LOAN)
         val shown = listed.filter {
             when ((it as? FormItem.Input)?.field) {
                 in dependent -> (it as FormItem.Input).field in needed
@@ -100,7 +115,8 @@ data class TransactionDraft(
             return take(at) + added.map { FormItem.Input(it) } + drop(at)
         }
         val (destination, others) = (needed - fields.toSet()).partition { it == Field.DESTINATION }
-        return shown.with(others, Field.KIND, Field.DIRECTION, Field.DATE).with(destination, Field.SOURCE)
+        val (exchange, rest) = others.partition { it == Field.ARRIVED }
+        return shown.with(rest, Field.KIND, Field.DIRECTION, Field.DATE).with(destination, Field.SOURCE).with(exchange, Field.DESTINATION)
     }
 
     fun build(book: Book, money: Money): Built<Pair<Transaction, Details>> {
@@ -110,6 +126,7 @@ data class TransactionDraft(
             if (minor == null) add(Field.AMOUNT)
             if (sourceId == null) add(Field.SOURCE)
             if (transfer && (toSourceId == null || toSourceId == sourceId)) add(Field.DESTINATION)
+            else if (exchanges(book) && minor != null && arrival(book, money) == null) add(Field.ARRIVED)
             if (kind == Kind.REPAYMENT && loanId == null) add(Field.LOAN)
             if ((kind == Kind.LENT || kind == Kind.BORROWED) && person.isBlank()) add(Field.PERSON)
         }
@@ -123,6 +140,7 @@ data class TransactionDraft(
             kind = kind,
             categoryId = categoryId.takeIf { kind != Kind.CORRECTION },
             toSourceId = toSourceId.takeIf { transfer },
+            arrived = if (exchanges(book)) arrival(book, money) else null,
             loanId = loanId.takeIf { kind == Kind.REPAYMENT },
             budgetPostId = budgetPostId.takeIf { direction == Direction.EXPENSE && kind != Kind.CORRECTION },
             dueDate = dueDate.takeIf { isBill },
@@ -164,6 +182,7 @@ data class TransactionDraft(
                 categoryId = transaction.categoryId,
                 sourceId = transaction.sourceId,
                 toSourceId = transaction.toSourceId,
+                arrived = transaction.arrived?.let(money::toInput).orEmpty(),
                 loanId = transaction.loanId,
                 budgetPostId = transaction.budgetPostId,
                 dueDate = transaction.dueDate ?: transaction.date,

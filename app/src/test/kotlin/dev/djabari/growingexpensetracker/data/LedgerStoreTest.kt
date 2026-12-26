@@ -357,6 +357,9 @@ class LedgerStoreTest {
         // The budget counts it without having it assigned now.
         assertNull(rupiah.ledger.transactions.single().budgetPostId)
         assertEquals(12_000, rupiah.ledger.budgetSpent(4, rupiah.ledger.budgets.single().periodOn(LocalDate.parse("2026-12-24"))!!))
+        // Everything was in the one currency there was.
+        assertEquals(listOf("IDR", "IDR"), listOf(rupiah.ledger.sources.single().currency, rupiah.ledger.budgets.single().currency))
+        assertEquals(38_000, rupiah.sum { it.netWorth() })
         // Already had them.
         assertEquals(380, updatedFrom(6) { it.fill(decimals = 2) }.ledger.balance(3))
     }
@@ -367,6 +370,22 @@ class LedgerStoreTest {
         assertEquals(380, migrated.ledger.balance(3))
         assertEquals(Details("Lunch"), migrated.details[7])
         assertNull(migrated.settings)
+    }
+
+    @Test
+    fun `data of version 8 gets the currency it was in`() = runBlocking {
+        val migrated = updatedFrom(8) {
+            it.addLunch()
+            it.execSQL("INSERT INTO settings (id, currency, decimals, countLoansInTotals) VALUES (1, 'IDR', 2, 0)")
+            it.execSQL("INSERT INTO found_payments (app, appName, text, amount, income, date, time) VALUES ('a', 'A', 'Rp5', '5', 0, '2026-12-24', 1)")
+        }
+        assertEquals("IDR", migrated.currencyOf(3))
+        assertEquals(listOf("IDR"), migrated.currencies)
+        assertEquals(380, migrated.sum { it.netWorth() })
+        assertNull(migrated.ledger.transactions.single().arrived)
+        val database = Room.databaseBuilder<AppDatabase>(ApplicationProvider.getApplicationContext<Context>(), "old.db").setDriver(AndroidSQLiteDriver()).build()
+        assertEquals("IDR", database.paymentDao().all().single().currency)
+        database.close()
     }
 
     @Test

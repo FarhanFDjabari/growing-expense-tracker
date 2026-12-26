@@ -404,10 +404,10 @@ private fun StartingBalances(result: ForeignResult, money: Money) {
 /** What isn't exactly as it was, so nothing gets lost without the user knowing. */
 @Composable
 private fun CashewNotes(result: CashewResult) {
-    val money = Money.of(result.import.book.settings!!)
+    val money = Money.of(result.import.book)
     Panel(stringResource(R.string.balances_after)) {
         val book = result.import.book
-        book.sourceNames.forEach { (id, name) -> ItemRow(name, value = money.format(book.ledger.balance(id))) }
+        book.sourceNames.forEach { (id, name) -> ItemRow(name, value = money.of(book.currencyOf(id)).format(book.ledger.balance(id))) }
         Hint(
             if (result.different.isEmpty()) stringResource(R.string.balances_match)
             else stringResource(R.string.balances_differ, result.different.joinToString()),
@@ -438,13 +438,13 @@ private fun CashewRemark.text(): Int = when (this) {
     CashewRemark.ARCHIVED_BUDGETS -> R.string.cashew_archived
     CashewRemark.BUDGET_PERIODS -> R.string.cashew_periods
     CashewRemark.CATEGORY_LIMITS -> R.string.cashew_limits
-    CashewRemark.UNKNOWN_RATE -> R.string.cashew_no_rate
+    CashewRemark.UNKNOWN_CURRENCY -> R.string.cashew_no_currency
     CashewRemark.NOT_ACCEPTED -> R.string.cashew_refused
     CashewRemark.SUBCATEGORIES -> R.string.cashew_subcategories
     CashewRemark.GOALS -> R.string.cashew_goals
     CashewRemark.INTERVALS -> R.string.cashew_intervals
     CashewRemark.BUDGET_ACCOUNTS -> R.string.cashew_budget_accounts
-    CashewRemark.CONVERTED -> R.string.cashew_converted
+    CashewRemark.LOAN_CURRENCIES -> R.string.cashew_loan_currencies
 }
 
 private const val SHOWN = 10
@@ -459,7 +459,7 @@ private fun Contents(label: String, book: Book) {
         ItemRow(stringResource(R.string.sources), value = "${book.ledger.sources.size}")
         ItemRow(stringResource(R.string.categories), value = "${book.ledger.categories.size}")
         ItemRow(stringResource(R.string.budget_posts), value = "${book.ledger.budgets.size}")
-        book.settings?.let { ItemRow(stringResource(R.string.currency), value = it.currency) }
+        book.settings?.let { ItemRow(stringResource(R.string.currency), value = book.currencies.joinToString()) }
     }
 }
 

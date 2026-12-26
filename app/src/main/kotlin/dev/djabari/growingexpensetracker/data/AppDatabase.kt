@@ -30,6 +30,8 @@ data class SourceRow(
     @PrimaryKey(autoGenerate = true) val id: Long,
     val name: String,
     val openingBalance: Long,
+    /** Added in version 9. Before, everything was in the one of the settings. */
+    @ColumnInfo(defaultValue = "") val currency: String,
 )
 
 @Entity(tableName = "categories")
@@ -47,6 +49,8 @@ data class BudgetPostRow(
     val endDate: LocalDate?,
     val cycle: BudgetCycle,
     val rule: RuleType,
+    /** Added in version 9. */
+    @ColumnInfo(defaultValue = "") val currency: String,
 )
 
 enum class RuleType { EVERY, ONLY, EXCEPT, CHOSEN }
@@ -77,6 +81,8 @@ data class TransactionRow(
     val repeatNext: LocalDate?,
     /** The first transaction of the series this one was copied from. Added in version 2. */
     val repeatSeries: Long?,
+    /** What a transfer to a source in another currency brought there. Added in version 9. */
+    val arrived: Long?,
 )
 
 /** App-wide settings. There is one row, created when the currency is chosen. Added in version 2. */
@@ -88,6 +94,19 @@ data class SettingsRow(
     val decimals: Int,
     val countLoansInTotals: Boolean,
 )
+
+/** What 1 US dollar was in this currency on that day, from a public table. Added in version 9. */
+@Entity(tableName = "rates")
+data class RateRow(
+    @PrimaryKey val currency: String,
+    /** As text, because it isn't a whole number. */
+    val perDollar: String,
+    val date: LocalDate,
+)
+
+/** A rate the user entered: 1 [currency] is [rate] [other]. Added in version 9. */
+@Entity(tableName = "own_rates", primaryKeys = ["currency", "other"])
+data class OwnRateRow(val currency: String, val other: String, val rate: String)
 
 /** The user's interface as JSON. One row, or none before a layout is chosen. Added in version 3. */
 @Entity(tableName = "interface")
@@ -129,6 +148,8 @@ data class FoundPaymentRow(
     val date: LocalDate,
     /** In milliseconds. */
     val time: Long,
+    /** Added in version 9. */
+    @ColumnInfo(defaultValue = "") val currency: String,
 )
 
 @Dao
@@ -202,6 +223,13 @@ interface LedgerDao {
     @Query("SELECT * FROM settings")
     suspend fun settings(): SettingsRow?
 
+    @Query("SELECT * FROM rates") suspend fun rates(): List<RateRow>
+    @Query("SELECT * FROM own_rates") suspend fun ownRates(): List<OwnRateRow>
+    @Query("DELETE FROM rates") suspend fun deleteRates()
+    @Query("DELETE FROM own_rates") suspend fun deleteOwnRates()
+    @Insert suspend fun insertRates(rows: List<RateRow>)
+    @Insert suspend fun insertOwnRates(rows: List<OwnRateRow>)
+
     @Insert suspend fun insert(row: SettingsRow)
     @Update suspend fun update(row: SettingsRow)
 
@@ -215,7 +243,10 @@ interface LedgerDao {
     // Only to change how many decimals amounts are stored with.
     @Query("UPDATE sources SET openingBalance = openingBalance * :up / :down") suspend fun scaleSources(up: Long, down: Long)
     @Query("UPDATE budget_posts SET spendingLimit = spendingLimit * :up / :down") suspend fun scaleBudgetPosts(up: Long, down: Long)
-    @Query("UPDATE transactions SET amount = amount * :up / :down") suspend fun scaleTransactions(up: Long, down: Long)
+    @Query("UPDATE transactions SET amount = amount * :up / :down, arrived = arrived * :up / :down") suspend fun scaleTransactions(up: Long, down: Long)
+
+    @Query("UPDATE sources SET currency = :code WHERE currency = ''") suspend fun nameSourceCurrency(code: String)
+    @Query("UPDATE budget_posts SET currency = :code WHERE currency = ''") suspend fun nameBudgetCurrency(code: String)
 
     // Only to replace everything with an imported file.
     @Query("DELETE FROM settings") suspend fun deleteSettings()
@@ -270,8 +301,15 @@ class ToVersion7 : AutoMigrationSpec {
     }
 }
 
+/** Until now, every amount was in the currency of the settings. */
+class ToVersion9 : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) = listOf("sources", "budget_posts", "found_payments").forEach {
+        connection.execSQL("UPDATE $it SET currency = coalesce((SELECT currency FROM settings), '')")
+    }
+}
+
 @Database(
-    version = 8,
+    version = 9,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -280,6 +318,7 @@ class ToVersion7 : AutoMigrationSpec {
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = ToVersion7::class),
         AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9, spec = ToVersion9::class),
     ],
     entities = [
         SourceRow::class,
@@ -288,6 +327,8 @@ class ToVersion7 : AutoMigrationSpec {
         BudgetPostCategoryRow::class,
         TransactionRow::class,
         SettingsRow::class,
+        RateRow::class,
+        OwnRateRow::class,
         InterfaceRow::class,
         ChatMessageRow::class,
         FoundPaymentRow::class,

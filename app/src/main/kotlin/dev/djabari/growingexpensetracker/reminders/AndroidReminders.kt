@@ -49,10 +49,10 @@ class PhoneNotifier(private val context: Context) : BillNotifier {
     // Checked in isAllowed, which Android's check doesn't recognize.
     @SuppressLint("MissingPermission")
     override fun show(bills: List<Transaction>, book: Book, today: LocalDate) {
-        val settings = book.settings ?: return
+        if (book.settings == null) return
         if (!isAllowed(context)) return
         manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.reminders), NotificationManager.IMPORTANCE_DEFAULT))
-        val money = Money.of(settings)
+        val money = Money.of(book)
         bills.forEach { manager.notify(it.id.toString(), BILL, notification(it, book, money, today)) }
         if (bills.size > 1) manager.notify(SUMMARY, group(bills.size))
     }
@@ -68,7 +68,7 @@ class PhoneNotifier(private val context: Context) : BillNotifier {
             else -> context.resources.getQuantityString(R.plurals.reminder_in_days, days, name, days)
         }
         return base().setContentTitle(title)
-            .setContentText(context.getString(R.string.reminder_amount, money.format(bill.amount), book.sourceNames[bill.sourceId].orEmpty()))
+            .setContentText(context.getString(R.string.reminder_amount, money.of(book.currencyOf(bill)).format(bill.amount), book.sourceNames[bill.sourceId].orEmpty()))
             // Nobody else has to know what is owed to whom.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(base().setContentTitle(context.getString(R.string.reminder_hidden)).build())
             .addAction(0, context.getString(R.string.mark_paid), pay(bill.id)).build()

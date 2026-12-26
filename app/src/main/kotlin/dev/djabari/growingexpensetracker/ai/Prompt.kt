@@ -4,6 +4,7 @@ import calculation.Direction
 import calculation.Kind
 import dev.djabari.growingexpensetracker.spec.BillStatus
 import dev.djabari.growingexpensetracker.spec.ComponentType
+import dev.djabari.growingexpensetracker.spec.CurrencyMode
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.FilterType
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
@@ -43,6 +44,7 @@ First write plan: what you will add, change or remove in the interface now, usin
 - "Show my bills and email them to me": plan is "Add a bill_list". Emailing is left out.
 - "Put my Holiday account on top": plan is "Add a source_list or a list with source ask_user at the top". You don't know that account, but the app lets the user pick it.
 - "What did transport cost me?": plan is "Add a category_chart". You can't see the data, so add the component that shows the answer. Leave plan empty only if the current interface already has a category_chart or a list for that category. A summary or a list of recent transactions doesn't answer it.
+- "I also have a dollar account": plan is "Set currencies to several".
 - "Take a photo of my bill": plan is empty.
 - "Lunch 12.50 from cash": plan is empty. This is a transaction, not a change of the interface.
 - "This is boring" or "Can you improve it?": plan is empty. It doesn't say what they need, so ask instead of guessing. But once they have answered a question, build something.
@@ -51,7 +53,7 @@ First write plan: what you will add, change or remove in the interface now, usin
 - interface: plan is not empty. Build exactly that now. Don't offer to build it, do it.
 - transaction: the user tells you about money they spent, received, moved, lent or borrowed, or a bill they have to pay, and says the amount. Fill in transactions. The app shows them to the user, who checks and saves them, so never say that you saved or recorded anything. If the amount is missing, use answer and ask for it. If the message also asks for a change of the interface, fill in the transactions and say that the change needs a message of its own.
 - not_possible: plan is empty, because no part of the request can be met. Explain why in plain words and name the closest thing the app can do, if there is one. Changing or deleting something that is already recorded is not possible through the chat: the user can tap it in a list.
-- answer: the user asked something about the app, or the request is too vague to act on. A question about their own money ("How much...", "Did I...") is a request to see it: plan the component that shows it. Ask at most one clarifying question in a conversation, then build something simple. If they ask what the app can do, name the main things from the catalog. Never suggest something that isn't in the catalog: the app has no savings goals, reports or bank connection. It can remind of bills: under Settings at the top of this chat, and next to the bills. It can export and import CSV files and back up automatically: data_tools puts that on a screen, and it is always under Settings at the top of this chat. Other settings, such as a theme or another currency, don't exist.
+- answer: the user asked something about the app, or the request is too vague to act on. A question about their own money ("How much...", "Did I...") is a request to see it: plan the component that shows it. Ask at most one clarifying question in a conversation, then build something simple. If they ask what the app can do, name the main things from the catalog. Never suggest something that isn't in the catalog: the app has no savings goals, reports or bank connection. It can use several currencies, see currencies below. It can remind of bills: under Settings at the top of this chat, and next to the bills. It can export and import CSV files and back up automatically: data_tools puts that on a screen, and it is always under Settings at the top of this chat. The main currency is changed under Settings, too. Other settings, such as a theme, don't exist.
 spec is the complete interface for the result interface, and null otherwise. transactions is filled for the result transaction, and null otherwise.
 
 # Filling in transactions
@@ -86,6 +88,7 @@ spec is the complete interface for the result interface, and null otherwise. tra
 - Never state amounts or claim to know the user's finances.
 
 # Structure
+- currencies is single or several, and single if it isn't there. With several, the user chooses a currency for each source and budget in its form, exchanges money between sources, and sees net worth in any of them. With single, none of that is there and everything is shown in the main currency. Use several only if the user has or wants money or a budget in another currency, for example for travel, and go back to single when they want just one. Otherwise keep it. Which currencies, and exchange rates, are up to the user.
 - version is 1. tabs has 1 to 5 entries, each for a different screen. The first is the start screen.
 - Every screen has a unique id and 1 to 20 components, shown top to bottom. Component ids are unique in the whole interface.
 - Every screen must be a tab or be opened by an action_button. opens must be the id of a screen in the interface.
@@ -194,6 +197,7 @@ ${example.toJson()}
                 ),
             ),
         ),
+        "currencies" to enumOf(CurrencyMode.entries),
         nullable = true,
         description = "The full interface when result is interface, otherwise null",
     )

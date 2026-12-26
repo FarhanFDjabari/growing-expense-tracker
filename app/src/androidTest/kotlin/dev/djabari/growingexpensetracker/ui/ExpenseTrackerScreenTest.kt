@@ -65,8 +65,8 @@ import dev.djabari.growingexpensetracker.ai.AiService
 import dev.djabari.growingexpensetracker.ai.AiSetup
 import dev.djabari.growingexpensetracker.ai.InterfaceDesigner
 import dev.djabari.growingexpensetracker.ai.KeyVault
-import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.AppDatabase
+import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.Repeat
@@ -80,6 +80,7 @@ import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.reminders.ReminderSettings
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
+import dev.djabari.growingexpensetracker.spec.CurrencyMode
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FormSpec
@@ -97,6 +98,7 @@ import dev.djabari.growingexpensetracker.transfer.BackupFolder
 import dev.djabari.growingexpensetracker.transfer.Csv
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.io.File
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.time.Duration.Companion.minutes
@@ -109,7 +111,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -139,7 +140,7 @@ class ExpenseTrackerScreenTest {
     )
     private val payments = PaymentInbox(
         database, ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_payments", Context.MODE_PRIVATE),
-    ) { book.settings }
+    ) { book.currencies }
     private val access = FakeAccess()
     private var alarm: LocalDateTime? = null
     private val reminders = BillReminders(
@@ -270,10 +271,8 @@ class ExpenseTrackerScreenTest {
         start(layout = null)
         screen.onNodeWithText("Get started").performClick()
         screen.onNode(hasSetTextAction()).performTextInput("yen")
+        waitFor("Japanese Yen")
         screen.onNodeWithText("Japanese Yen").performClick()
-        screen.onNodeWithText("You can't change it later", substring = true).assertIsDisplayed()
-        assertNull(book.settings)
-        screen.onNodeWithText("Use").performClick()
         waitFor("What do you want to use this app for?")
         // Describing it needs an AI, and without one there is a way back.
         screen.onNodeWithText("Describe it to the AI instead").performClick()
@@ -290,7 +289,7 @@ class ExpenseTrackerScreenTest {
         // Exactly what was picked.
         listOf("Home", "History", "Budgets", "Lent and borrowed").forEach { tab(it).assertExists() }
         tab("Charts").assertDoesNotExist()
-        assertEquals(layoutFor(setOf(Feature.HISTORY, Feature.BUDGETS, Feature.LOANS), ::spec), interfaces.saved.value!!.spec)
+        assertEquals(layoutFor(setOf(Feature.HISTORY, Feature.BUDGETS, Feature.LOANS), read = ::spec), interfaces.saved.value!!.spec)
     }
 
     /** Without the AI, the layout can still grow and shrink. */
@@ -865,7 +864,9 @@ class ExpenseTrackerScreenTest {
             layout.screens.forEach { target ->
                 shown.value = null
                 screen.waitForIdle()
-                runBlocking { show(layout.startingAt(target)) }
+                // Both ways to show currencies, taking turns.
+                val currencies = CurrencyMode.entries[layout.screens.indexOf(target) % 2]
+                runBlocking { show(layout.startingAt(target).copy(currencies = currencies)) }
                 // A new start, because the app stays on the tab it is on.
                 shown.value = layout.toJson() + target.id
                 waitFor(target.title)
@@ -875,8 +876,147 @@ class ExpenseTrackerScreenTest {
             }
         }
         openAll()
-        runBlocking { addSomeOfEverything() }
+        runBlocking {
+            addSomeOfEverything()
+            addOtherCurrencies()
+        }
         openAll()
+    }
+
+    /** Amounts in different currencies can't be added up, so anything that tries crashes. */
+    private suspend fun addOtherCurrencies() {
+        store.saveRates(mapOf("IDR" to BigDecimal(16_000)), LocalDate.now())
+        val bank = book.ledger.sources.first().id
+        val rupiah = store.addSource("Rupiah", 1_000_000_00, "IDR").id()
+        // There is no rate for this one.
+        val yen = store.addSource("Yen", 1_000_00, "JPY").id()
+        store.addBudgetPost("In rupiah", BudgetPost(0, 1_000_000_00, today.withDayOfMonth(1), currency = "IDR")).id()
+        store.addTransaction(Transaction(0, 10_00, Direction.TRANSFER, bank, today, toSourceId = rupiah, arrived = 159_000_00)).id()
+        for (source in listOf(rupiah, yen)) {
+            store.addTransaction(Transaction(0, 5_000_00, Direction.EXPENSE, source, today)).id()
+            store.addTransaction(Transaction(0, 7_000_00, Direction.INCOME, source, today.minusMonths(1))).id()
+            store.addTransaction(Transaction(0, 9_000_00, Direction.EXPENSE, source, today, Kind.LENT), Details(person = "Sam")).id()
+            store.addTransaction(Transaction(0, 900_00, Direction.EXPENSE, source, today, Kind.UPCOMING, dueDate = today, paid = false)).id()
+        }
+    }
+
+    /** An account and a budget in another currency, money exchanged between accounts, and the totals in either one. */
+    @Test
+    fun severalCurrencies() {
+        start {
+            store.saveRates(mapOf("IDR" to BigDecimal(16_000)), LocalDate.now())
+            store.addSource("Bank", 1_000_00)
+        }
+        // Nothing about currencies until someone wants it.
+        tab("Accounts").performClick()
+        waitFor("Bank")
+        screen.onAllNodesWithText("Add").onFirst().performClick()
+        waitFor("Starting balance")
+        screen.onNodeWithText("USD · US Dollar").assertDoesNotExist()
+        screen.onNodeWithContentDescription("Back").performClick()
+        openSettings()
+        waitFor("Currencies")
+        screen.onNodeWithText("Currencies").performScrollTo().performClick()
+        waitFor("Everything is shown in USD")
+        screen.onNode(isToggleable()).performClick()
+        waitFor("None needed yet", substring = true)
+        repeat(3) { screen.onNodeWithContentDescription("Back").performClick() }
+        waitFor("Bank")
+        screen.onAllNodesWithText("Add").onFirst().performClick()
+        waitFor("Starting balance")
+        type("Name", "Rupiah")
+        screen.onNodeWithText("USD · US Dollar").performClick()
+        waitFor("Search")
+        screen.onNode(hasSetTextAction() and hasText("Search")).performTextInput("rupiah")
+        waitFor("Indonesian Rupiah")
+        screen.onNodeWithText("Indonesian Rupiah").performClick()
+        waitFor("IDR · Indonesian Rupiah")
+        screen.onNodeWithText("1 USD = Rp\u00a016,000").performScrollTo().assertIsDisplayed()
+        amount("Starting balance", "160000")
+        save()
+        waitFor("Rp\u00a0160,000")
+        screen.onNodeWithText("≈ $10.00").assertExists()
+        assertEquals("IDR", book.currencyOf(book.ledger.sources.last().id))
+
+        // The user knows what really arrived, which is less than the public rate says.
+        screen.onNodeWithText("Bank").performClick()
+        waitFor("Transfer")
+        screen.onNodeWithText("Transfer").performClick()
+        waitFor("From")
+        press("100")
+        hideKeypad()
+        screen.onAllNodes(hasText("Rupiah") and isSelectable()).onLast().performScrollTo().performClick()
+        waitFor("Arrives in Rupiah")
+        screen.onNodeWithText("Rp\u00a01,600,000").assertExists()
+        screen.onNodeWithText("Arrives in Rupiah").performScrollTo().performClick()
+        waitFor("Done")
+        repeat(7) { screen.onAllNodes(hasContentDescription("Delete the last digit")).onLast().performClick() }
+        press("1590000")
+        screen.onNodeWithText("Done").performClick()
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty() }
+        save()
+        waitFor("Rp\u00a01,590,000 arrived", substring = true)
+        assertEquals(listOf(900_00L, 1_750_000_00L), book.ledger.sources.map { book.ledger.balance(it.id) })
+        screen.onNodeWithContentDescription("Back").performClick()
+
+        // 900 + 1,750,000 / 16,000
+        tab("Home").performClick()
+        waitFor("$1,009.38")
+        screen.onNode(hasText("IDR") and isSelectable()).performClick()
+        waitFor("Rp\u00a016,150,000")
+        assertEquals(900_00, book.ledger.balance(book.ledger.sources.first().id))
+        screen.onNode(hasText("USD") and isSelectable()).performClick()
+        waitFor("$1,009.38")
+
+        // A budget is converted when its currency changes.
+        runBlocking { store.addBudgetPost("Food", BudgetPost(0, 100_00, today.withDayOfMonth(1))) }
+        tab("Budgets").performClick()
+        open("Food")
+        screen.onNodeWithContentDescription("Edit budget").performClick()
+        waitFor("$100.00")
+        screen.onNodeWithText("USD · US Dollar").performClick()
+        waitFor("Indonesian Rupiah")
+        screen.onNodeWithText("Indonesian Rupiah").performClick()
+        waitFor("Rp\u00a01,600,000")
+        save()
+        waitFor("Rp\u00a01,600,000 left")
+        assertEquals("IDR" to 1_600_000_00L, book.ledger.budgets.single().let { it.currency to it.limit })
+
+        // Back to one currency: everything in it, with what it really is next to it. No record changes.
+        val before = book.ledger
+        runBlocking { interfaces.setCurrencies(CurrencyMode.SINGLE) }
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("$100.00 left")
+        tab("Accounts").performClick()
+        waitFor("≈ $109")
+        screen.onNodeWithText("Rp\u00a01,750,000").assertExists()
+        tab("Home").performClick()
+        waitFor("$1,009.38")
+        screen.onNode(hasText("IDR") and isSelectable()).assertDoesNotExist()
+        assertTrue(before === book.ledger)
+    }
+
+    /** Without a connection, totals say what they leave out, and the user's own rate is enough. */
+    @Test
+    fun aMissingRateIsSaidAndCanBeEntered() {
+        start {
+            store.addSource("Bank", 1_000_00)
+            store.addSource("Yen", 15_000_00, "JPY")
+        }
+        waitFor("$1,000.00")
+        screen.onNodeWithText("Not in the totals: JPY has no exchange rate").assertIsDisplayed()
+        screen.onNodeWithText("Check").performClick()
+        waitFor("No exchange rate for JPY yet", substring = true)
+        screen.onNodeWithText("Enter one").performClick()
+        waitFor("What is 1 JPY in USD?")
+        screen.onNodeWithText("The other way around").performClick()
+        waitFor("What is 1 USD in JPY?")
+        press("150")
+        screen.onNodeWithText("Save").performClick()
+        waitFor("Your own rate")
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("$1,100.00")
+        screen.onNodeWithText("Not in the totals", substring = true).assertDoesNotExist()
     }
 
     /** Only [first] and the screens that can be opened from it. */

@@ -57,6 +57,7 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.spec.BillStatus
+import dev.djabari.growingexpensetracker.spec.CurrencyMode
 import dev.djabari.growingexpensetracker.spec.Day
 import dev.djabari.growingexpensetracker.spec.Listing
 import dev.djabari.growingexpensetracker.spec.Period
@@ -92,8 +93,10 @@ fun SourceList(book: Book, money: Money, label: String, link: Link? = null, limi
         sources.take(limit ?: sources.size).forEach { source ->
             val name = book.sourceNames[source.id].orEmpty()
             val balance = book.ledger.balance(source.id)
+            // Rolls to the new amount, whichever currency it is shown in.
+            val shown = shownAmount(rolling(balance), source.currency, book, money)
             ItemRow(
-                name, value = money.format(rolling(balance)),
+                name, value = shown.text, details = shown.original ?: inMain(balance, source.currency, book, money),
                 valueColor = if (balance < 0) palette.danger.content else palette.ink,
                 onClick = { onOpen(source.id) },
             ) { LetterTile(name, source.id) }
@@ -101,10 +104,14 @@ fun SourceList(book: Book, money: Money, label: String, link: Link? = null, limi
     }
 }
 
-/** The one dark panel: net worth, with a small line of how it got there over the last 6 months. */
+/** About what [amount] is in the main currency. Null if it is in that one, or nobody knows. */
+internal fun inMain(amount: Long, currency: String, book: Book, money: Money): String? =
+    if (currency == book.main || amount == 0L) null else book.rates.convert(amount, currency, book.main)?.let { "≈ ${money.about(it)}" }
+
+/** The one dark panel: net worth, with a small line of how it got there over the last 6 months. With several currencies, also what it is in each. */
 @Composable
-fun NetWorthCard(book: Book, money: Money, label: String, today: LocalDate, link: Link? = null) {
-    val points = remember(book.ledger, today) { netWorthPoints(book.ledger, Period.LAST_6_MONTHS.range(today), today, count = 40) }
+fun NetWorthCard(book: Book, money: Money, label: String, today: LocalDate, link: Link? = null, onCurrency: (String) -> Unit) {
+    val points = remember(book, today) { netWorthPoints(book, Period.LAST_6_MONTHS.range(today), today, count = 40) }
     Column(
         Modifier.fillMaxWidth().then(if (link != null) Modifier.opens(onClick = link.open) else Modifier)
             .clip(RoundedCornerShape(Radius.panel)).background(palette.hero)
@@ -114,9 +121,10 @@ fun NetWorthCard(book: Book, money: Money, label: String, today: LocalDate, link
             PanelHeader(label, link, Modifier.padding(horizontal = Space.edge), linkColor = palette.accent)
         }
         RollingAmount(
-            book.ledger.netWorth(), money::format, MaterialTheme.typography.displayMedium,
+            book.sum { it.netWorth() }, money::format, MaterialTheme.typography.displayMedium,
             Modifier.fillMaxWidth().padding(horizontal = Space.edge), palette.onHero,
         )
+        if (book.currencies.size > 1 && LocalCurrencyMode.current == CurrencyMode.SEVERAL) CurrencySwitch(book, onCurrency)
         if (points.any { it.amount != points.first().amount }) {
             Sparkline(points, palette.accent, Modifier.fillMaxWidth().padding(top = 12.dp).height(56.dp))
         }
@@ -135,7 +143,7 @@ fun IncomeExpenseSummary(
     direction: Direction? = null,
     onOpen: (Direction) -> Unit,
 ) {
-    fun total(wanted: Direction) = book.ledger.total(wanted, span.range(today), book.countLoans)
+    fun total(wanted: Direction) = book.sum { it.total(wanted, span.range(today), book.countLoans) }
     Panel(label, corner = corner, onClick = direction?.let { { onOpen(it) } }) {
         if (direction != null) {
             RollingAmount(
@@ -191,9 +199,14 @@ private fun share(part: Long, whole: Long): Int = (part.toDouble() / whole * 100
 fun BudgetCard(
     book: Book, money: Money, label: String, today: LocalDate, budgetPostId: Long, link: Link? = null, onOpen: (Long) -> Unit,
 ) {
-    val pace = book.budgetPace(budgetPostId, today)
+    // With a single currency, compared in that one. Opened, it is shown in its own.
+    val single = LocalCurrencyMode.current == CurrencyMode.SINGLE
+    val post = book.ledger.budgets.find { it.id == budgetPostId }?.let { post ->
+        book.rates.convert(post.limit, post.currency, book.main)?.takeIf { single && it > 0 }?.let { post.copy(limit = it, currency = book.main) } ?: post
+    }
+    val pace = post?.let { book.budgetPace(it, today) }
     Panel(label, link = link, onClick = { onOpen(budgetPostId) }) {
-        if (pace == null) EmptyText(stringResource(R.string.budget_not_active)) else BudgetProgress(pace, money)
+        if (pace == null) EmptyText(stringResource(R.string.budget_not_active)) else BudgetProgress(pace, money.of(post.currency))
     }
 }
 
@@ -248,9 +261,8 @@ internal fun BudgetProgress(pace: BudgetPace, money: Money) {
 }
 
 /** What the open subscriptions cost in a year. */
-internal fun yearlySubscriptions(book: Book): Long = book.ledger.transactions
-    .filter { it.kind == Kind.SUBSCRIPTION && !it.paid }
-    .sumOf { bill ->
+internal fun yearlySubscriptions(book: Book): Long =
+    book.sumOf(book.ledger.transactions.filter { it.kind == Kind.SUBSCRIPTION && !it.paid }) { bill ->
         val times = when (book.details[bill.id]?.repeat?.every) {
             RepeatEvery.DAY -> 365
             RepeatEvery.WEEK -> 52
@@ -298,10 +310,12 @@ fun BillList(
         bills.take(limit ?: bills.size).forEach { bill ->
             val due = bill.dueDate!!
             val overdue = bill.isOverdue(today)
+            val shown = shownAmount(bill.amount, book.currencyOf(bill), book, money)
             ItemRow(
-                title(bill, book), value = money.format(bill.amount),
+                title(bill, book), value = shown.text,
                 details = listOfNotNull(
                     stringResource(if (overdue) R.string.overdue_since else R.string.due_on, due.formatted()),
+                    shown.original,
                     book.details[bill.id]?.repeat?.every?.text(),
                     // The category alone doesn't say which bill it is.
                     book.details[bill.id]?.notes?.takeIf { it.isNotBlank() },
@@ -344,9 +358,10 @@ fun LoanSummary(
                 )
                 loans.forEach { (loan, left) ->
                     val person = book.details[loan.id]?.person.orEmpty()
+                    val shown = shownAmount(left, book.currencyOf(loan), book, money)
                     ItemRow(
-                        person, value = money.format(left),
-                        details = stringResource(R.string.left_of, money.short(loan.amount)), onClick = { onOpen(loan.id) },
+                        person, value = shown.text,
+                        details = listOfNotNull(shown.original, stringResource(R.string.left_of, money.of(book.currencyOf(loan)).short(loan.amount))).joinToString(" "), onClick = { onOpen(loan.id) },
                     ) { LetterTile(person, loan.id) }
                     if (left < loan.amount) {
                         Bar(
@@ -402,7 +417,7 @@ fun LazyListScope.transactionList(
         Column(Modifier.padding(horizontal = Space.edge)) {
             if (label != NO_LABEL) PanelHeader(label ?: stringResource(R.string.transactions), link, Modifier.padding(horizontal = 4.dp))
             if (listing.upcoming.isNotEmpty()) {
-                Upcoming(listing.upcoming, book, money, today, startsOpen = isNarrowed, onPay, onOpen, Modifier.padding(bottom = Space.gap))
+                Upcoming(listing.upcoming, book, money, listing.currency, today, startsOpen = isNarrowed, onPay, onOpen, Modifier.padding(bottom = Space.gap))
             }
             // What was looked for may be upcoming.
             if (listing.days.isEmpty() && !(isNarrowed && listing.upcoming.isNotEmpty())) Panel(label = null) { EmptyText(stringResource(if (isNarrowed) R.string.no_match else R.string.no_transactions)) }
@@ -410,15 +425,15 @@ fun LazyListScope.transactionList(
     }
     listing.days.forEach { day ->
         val transactions = day.transactions
-        if (isLast) stickyHeader(key = "$id-${day.date}") { DayHeader(day, money, today, Modifier.animateItem()) }
-        else item(key = "$id-${day.date}") { DayHeader(day, money, today, Modifier.animateItem()) }
+        if (isLast) stickyHeader(key = "$id-${day.date}") { DayHeader(day, money.of(listing.currency), today, Modifier.animateItem()) }
+        else item(key = "$id-${day.date}") { DayHeader(day, money.of(listing.currency), today, Modifier.animateItem()) }
         itemsIndexed(transactions, key = { _, it -> "$id-${it.id}" }) { index, transaction ->
             val first = index == 0
             val last = index == transactions.lastIndex
             Box(
                 Modifier.animateItem().padding(horizontal = Space.edge).padding(bottom = if (last) Space.gap else 0.dp).clip(groupedShape(first, last)).background(palette.panel)
                     .padding(top = if (first) 4.dp else 0.dp, bottom = if (last) 4.dp else 0.dp),
-            ) { TransactionRow(transaction, book, money, today, { onPay(transaction.id) }) { onOpen(transaction.id) } }
+            ) { TransactionRow(transaction, book, money, listing.currency, today, { onPay(transaction.id) }) { onOpen(transaction.id) } }
         }
     }
 }
@@ -429,19 +444,21 @@ fun LazyListScope.transactionList(
  */
 @Composable
 private fun Upcoming(
-    bills: List<Transaction>, book: Book, money: Money, today: LocalDate, startsOpen: Boolean, onPay: (Long) -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
+    bills: List<Transaction>, book: Book, money: Money,
+    /** Of the total. */
+    currency: String, today: LocalDate, startsOpen: Boolean, onPay: (Long) -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
 ) {
     // Only for what is on screen now. A search that starts later has to show what it found.
     var chosen by rememberSaveable(startsOpen) { mutableStateOf<Boolean?>(null) }
     val isOpen = chosen ?: startsOpen
     val overdue = bills.count { it.isOverdue(today) }
-    val total = bills.filter { it.direction != Direction.TRANSFER }.sumOf { if (it.direction == Direction.INCOME) it.amount else -it.amount }
+    val total = book.sumOf(bills.filter { it.direction != Direction.TRANSFER }, currency) { if (it.direction == Direction.INCOME) it.amount else -it.amount }
     val turned by animateFloatAsState(if (isOpen) 180f else 0f, Motion.screen(), label = "arrow")
     val state = stringResource(if (isOpen) R.string.expanded else R.string.collapsed)
     Panel(label = null, modifier) {
         Row(Modifier.clickable { chosen = !isOpen }.semantics { stateDescription = state }, verticalAlignment = Alignment.CenterVertically) {
             ItemRow(
-                stringResource(R.string.upcoming), Modifier.weight(1f), value = if (total == 0L) "" else money.format(total), valueColor = palette.mutedInk,
+                stringResource(R.string.upcoming), Modifier.weight(1f), value = if (total == 0L) "" else money.of(currency).format(total), valueColor = palette.mutedInk,
                 details = listOfNotNull(
                     pluralStringResource(R.plurals.count_unpaid, bills.size, bills.size),
                     if (overdue > 0) pluralStringResource(R.plurals.count_overdue, overdue, overdue) else null,
@@ -450,7 +467,7 @@ private fun Upcoming(
             ) { IconTile(R.drawable.ic_calendar) }
             Icon(painterResource(R.drawable.ic_expand), null, Modifier.padding(end = Space.edge).size(20.dp).graphicsLayer { rotationZ = turned }, palette.mutedInk)
         }
-        if (isOpen) bills.forEach { bill -> key(bill.id) { TransactionRow(bill, book, money, today, { onPay(bill.id) }) { onOpen(bill.id) } } }
+        if (isOpen) bills.forEach { bill -> key(bill.id) { TransactionRow(bill, book, money, currency, today, { onPay(bill.id) }) { onOpen(bill.id) } } }
     }
 }
 
@@ -488,22 +505,26 @@ private fun DayHeader(day: Day, money: Money, today: LocalDate, modifier: Modifi
 }
 
 @Composable
-private fun TransactionRow(transaction: Transaction, book: Book, money: Money, today: LocalDate, onPay: () -> Unit, onClick: () -> Unit) {
+private fun TransactionRow(
+    transaction: Transaction, book: Book, main: Money,
+    /** Of the totals around it. */
+    currency: String, today: LocalDate, onPay: () -> Unit, onClick: () -> Unit,
+) {
     val source = listOfNotNull(transaction.sourceId, transaction.toSourceId)
         .joinToString(" → ") { book.sourceNames[it].orEmpty() }
     val notes = book.details[transaction.id]?.notes?.takeIf { it.isNotEmpty() }
     val due = transaction.dueDate?.takeIf { !transaction.paid }?.let {
         stringResource(if (transaction.isOverdue(today)) R.string.overdue_since else R.string.due_on, it.formatted())
     }
-    val details = listOfNotNull(due, source, notes).joinToString(" · ")
-    val amount = when (transaction.direction) {
-        Direction.INCOME -> "+" + money.format(transaction.amount)
-        Direction.EXPENSE -> money.format(-transaction.amount)
-        Direction.TRANSFER -> money.format(transaction.amount)
-    }
+    val shown = shownAmount(
+        if (transaction.direction == Direction.EXPENSE) -transaction.amount else transaction.amount, book.currencyOf(transaction), book, main,
+        currency, plus = transaction.direction == Direction.INCOME,
+    )
+    val arrived = transaction.arrived?.let { stringResource(R.string.arrived, main.of(book.currencyOf(transaction.toSourceId)).format(it)) }
+    val details = listOfNotNull(due, shown.original, source, arrived, notes).joinToString(" · ")
     Row(verticalAlignment = Alignment.CenterVertically) {
         ItemRow(
-            title(transaction, book), Modifier.weight(1f), amount, details,
+            title(transaction, book), Modifier.weight(1f), shown.text, details,
             valueColor = when {
                 !transaction.paid -> palette.mutedInk
                 // Green is only for income, and a correction isn't.

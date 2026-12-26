@@ -11,6 +11,8 @@ import java.time.LocalDate
  * The rules are stated and proven in verification/, and LedgerMatchesModelTest compares
  * this class against them.
  *
+ * Amounts in different currencies are never added up: with several of them, sums only exist in each [byCurrency].
+ *
  * Sums that don't fit in a Long throw ArithmeticException instead of giving a wrong number.
  */
 public class Ledger private constructor(
@@ -20,6 +22,39 @@ public class Ledger private constructor(
     public val budgets: List<BudgetPost>,
     public val transactions: List<Transaction>,
 ) {
+    // ---------- Currencies ----------
+
+    private val currencyOf: Map<Long, String> = sources.associate { it.id to it.currency }
+
+    /**
+     * What is in each currency, as a valid ledger of its own. Money that was exchanged leaves or arrives there like a
+     * correction, because it is neither income nor spending. With a single currency, that is this whole ledger.
+     */
+    public val byCurrency: Map<String, Ledger> by lazy {
+        val all = currencyOf.values.distinct()
+        all.associateWith { if (all.size == 1) this else onlyIn(it) }
+    }
+
+    private fun onlyIn(currency: String) = Ledger(
+        sources.filter { it.currency == currency }, categories, budgets, transactions.mapNotNull { it.seenIn(currency) },
+    )
+
+    private fun Transaction.seenIn(currency: String): Transaction? = when {
+        !crosses() -> takeIf { currencyOf[sourceId] == currency }
+        !paid -> null
+        currencyOf[sourceId] == currency ->
+            copy(direction = Direction.EXPENSE, kind = Kind.CORRECTION, toSourceId = null, arrived = null, dueDate = null)
+        currencyOf[toSourceId] == currency -> copy(
+            amount = arrived!!, direction = Direction.INCOME, kind = Kind.CORRECTION, sourceId = toSourceId!!,
+            toSourceId = null, arrived = null, dueDate = null,
+        )
+        else -> null
+    }
+
+    private fun Transaction.crosses() = toSourceId != null && currencyOf[sourceId] != currencyOf[toSourceId]
+
+    private fun oneCurrency() = check(byCurrency.size <= 1) { "Amounts in different currencies can't be added up" }
+
     // ---------- Numbers ----------
 
     public fun balance(sourceId: Long): Long {
@@ -38,6 +73,7 @@ public class Ledger private constructor(
      * So lending, borrowing and repaying never change it.
      */
     public fun netWorth(): Long {
+        oneCurrency()
         val owed = transactions.sumExact {
             when (it.kind) {
                 Kind.LENT -> outstanding(it.id)
@@ -50,6 +86,7 @@ public class Ledger private constructor(
 
     /** Net worth at the end of [date], for the chart. */
     public fun netWorthOn(date: LocalDate): Long {
+        oneCurrency()
         val opening = sources.sumExact { it.openingBalance }
         val change = transactions.filter { it.date <= date }.sumExact {
             it.countedAs(Direction.INCOME, false) - it.countedAs(Direction.EXPENSE, false) + it.correction()
@@ -58,8 +95,10 @@ public class Ledger private constructor(
     }
 
     /** Income or spending in [range], or over all time. Transfers are neither, so they give 0. */
-    public fun total(direction: Direction, range: DateRange? = null, includeLoans: Boolean = false): Long =
-        dated(range).sumExact { it.inTotal(direction, includeLoans) }
+    public fun total(direction: Direction, range: DateRange? = null, includeLoans: Boolean = false): Long {
+        oneCurrency()
+        return dated(range).sumExact { it.inTotal(direction, includeLoans) }
+    }
 
     /** Whether [total] counts this transaction as income or spending. */
     public fun counts(transaction: Transaction, includeLoans: Boolean = false): Boolean =
@@ -70,10 +109,14 @@ public class Ledger private constructor(
         direction: Direction,
         range: DateRange? = null,
         includeLoans: Boolean = false,
-    ): Map<Long?, Long> = grouped(direction, range, includeLoans) { it.categoryId }
+    ): Map<Long?, Long> {
+        oneCurrency()
+        return grouped(direction, range, includeLoans) { it.categoryId }
+    }
 
     /** Everything in [period] that the post takes, also what was recorded before the post was made. [period] normally comes from [BudgetPost.periodOn]. */
     public fun budgetSpent(postId: Long, period: DateRange, includeLoans: Boolean = false): Long {
+        oneCurrency()
         val post = budgets.find { it.id == postId } ?: return 0
         return dated(period).filter(post::takes).sumExact { it.countedAs(Direction.EXPENSE, includeLoans) }
     }
@@ -114,7 +157,14 @@ public class Ledger private constructor(
     public fun updateSource(source: Source): Change = when {
         sources.none { it.id == source.id } -> refuse(NOT_FOUND)
         source.openingBalance !in -MAX_AMOUNT..MAX_AMOUNT -> refuse(AMOUNT_TOO_LARGE)
-        else -> accept(sources = sources.map { if (it.id == source.id) source else it })
+        else -> withSources(sources.map { if (it.id == source.id) source else it })
+    }
+
+    /** The amounts stay as they are, so a changed currency only corrects what they are in. */
+    private fun withSources(sources: List<Source>): Change {
+        val changed = accept(sources = sources)
+        val fits = currencyOf == changed.ledger.currencyOf || transactions.all { changed.ledger.currenciesFit(it, transactions) }
+        return if (fits) changed else refuse(CURRENCY_MISMATCH)
     }
 
     public fun deleteSource(id: Long): Change = when {
@@ -173,6 +223,8 @@ public class Ledger private constructor(
         if (hasRepayments(current.id)) {
             if (transaction.kind != current.kind) return refuse(LOAN_HAS_REPAYMENTS)
             if (transaction.amount < repaid(current.id)) return refuse(MORE_THAN_LOAN)
+            // Its repayments are all in the currency it had.
+            if (currencyOf[transaction.sourceId] != currencyOf[current.sourceId]) return refuse(CURRENCY_MISMATCH)
         }
         return accept(transactions = transactions.map { if (it.id == transaction.id) transaction else it })
     }
@@ -187,7 +239,7 @@ public class Ledger private constructor(
 
     private fun problemWith(t: Transaction, others: List<Transaction>): Refusal? {
         if (!t.fieldsFit()) return INVALID_FIELDS
-        if (t.amount > MAX_AMOUNT) return AMOUNT_TOO_LARGE
+        if (maxOf(t.amount, t.arrived ?: 0) > MAX_AMOUNT) return AMOUNT_TOO_LARGE
         if (listOfNotNull(t.sourceId, t.toSourceId).any { id -> sources.none { it.id == id } }) return UNKNOWN_SOURCE
         if (t.categoryId != null && t.categoryId !in categories) return UNKNOWN_CATEGORY
         if (t.budgetPostId != null) {
@@ -200,8 +252,12 @@ public class Ledger private constructor(
             val alreadyRepaid = others.filter { it.loanId == loan.id }.sumExact { it.amount }
             if (alreadyRepaid + t.amount > loan.amount) return MORE_THAN_LOAN
         }
-        return null
+        return if (currenciesFit(t, others)) null else CURRENCY_MISMATCH
     }
+
+    private fun currenciesFit(t: Transaction, others: List<Transaction>): Boolean =
+        t.crosses() == (t.arrived != null) &&
+            (t.loanId == null || currencyOf[others.find { it.id == t.loanId }?.sourceId] == currencyOf[t.sourceId])
 
     private fun accept(
         sources: List<Source> = this.sources,
@@ -254,6 +310,7 @@ public class Ledger private constructor(
 
 private fun Transaction.fieldsFit(): Boolean =
     amount > 0 &&
+        (arrived == null || (arrived > 0 && toSourceId != null)) &&
         (paid || isBill) &&
         isBill == (dueDate != null) &&
         (direction == Direction.TRANSFER) == (toSourceId != null) &&
@@ -272,7 +329,7 @@ private fun Transaction.effectOn(id: Long): Long = when {
     !paid -> 0
     direction == Direction.INCOME && sourceId == id -> amount
     direction != Direction.INCOME && sourceId == id -> -amount
-    toSourceId == id -> amount
+    toSourceId == id -> arrived ?: amount
     else -> 0
 }
 

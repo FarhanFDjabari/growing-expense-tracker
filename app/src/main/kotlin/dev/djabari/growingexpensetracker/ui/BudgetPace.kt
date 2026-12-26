@@ -48,12 +48,15 @@ data class BudgetPace(
  * can also be planned ahead, and looked at when it is over.
  */
 fun Book.budgetPace(budgetPostId: Long, today: LocalDate): BudgetPace? {
-    val post = ledger.budgets.find { it.id == budgetPostId } ?: return null
+    return budgetPace(ledger.budgets.find { it.id == budgetPostId } ?: return null, today)
+}
+
+fun Book.budgetPace(post: BudgetPost, today: LocalDate): BudgetPace? {
     val period = post.periodOn(today) ?: post.takeIf { it.cycle == BudgetCycle.ONCE }?.periodOn(post.start) ?: return null
     return budgetPace(post, period, today)
 }
 
 fun Book.budgetPace(post: BudgetPost, period: DateRange, today: LocalDate): BudgetPace {
-    val spent = ledger.budgetSpent(post.id, period, settings?.countLoansInTotals == true)
+    val spent = sum(post.currency) { it.budgetSpent(post.id, period, countLoans) }
     return BudgetPace(spent, post.limit, post.percentUsed(spent), period, today)
 }

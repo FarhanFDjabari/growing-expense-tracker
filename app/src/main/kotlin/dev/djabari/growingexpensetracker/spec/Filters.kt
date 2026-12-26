@@ -55,16 +55,20 @@ data class TransactionFilter(
 ) : Serializable {
     /** The same transactions as a list shows them: what is still to pay apart from what has happened. */
     fun listing(book: Book, today: LocalDate): Listing =
-        Listing(if (unpaid || onlyCounted) emptyList() else copy(unpaid = true, limit = null).apply(book, today), days(book, today))
+        Listing(if (unpaid || onlyCounted) emptyList() else copy(unpaid = true, limit = null).apply(book, today), days(book, today), currency(book))
+
+    /** What the transactions are added up in: that of the source or budget they are about, or else the main one. */
+    fun currency(book: Book): String = if (sourceId != null) book.currencyOf(sourceId) else book.ledger.budgets.find { it.id == budgetPostId }?.currency ?: book.main
 
     /** What has happened, by day. With [unpaid], what is still to pay, by the day it is due. */
     fun days(book: Book, today: LocalDate): List<Day> {
         val all = copy(limit = null).apply(book, today).filter { unpaid || it.paid }
+        val currency = currency(book)
         val shown = if (limit == null) all else all.take(limit)
         // The limit may end in the middle of a day.
         val incomplete = all.getOrNull(shown.size)?.listedOn
         return shown.groupBy { it.listedOn }.map { (date, transactions) ->
-            Day(date, transactions, if (date == incomplete) null else transactions.sumOrNull())
+            Day(date, transactions, if (date == incomplete) null else book.sumOrNull(transactions, currency))
         }
     }
 
@@ -111,7 +115,7 @@ private fun Book.matches(transaction: Transaction, words: List<String>): Boolean
     val texts = listOfNotNull(
         details?.notes, details?.person, categoryNames[transaction.categoryId], sourceNames[transaction.sourceId], sourceNames[transaction.toSourceId],
     )
-    return words.all { word -> texts.any { it.contains(word, ignoreCase = true) } || isAmount(word, transaction.amount) }
+    return words.all { word -> texts.any { it.contains(word, ignoreCase = true) } || isAmount(word, transaction.amount) || transaction.arrived?.let { isAmount(word, it) } == true }
 }
 
 /** With or without separators, and without having to type the decimals: 45 and 45.000 both find 45,000.50. */
@@ -126,12 +130,16 @@ private fun Book.isAmount(word: String, amount: Long): Boolean {
 }
 
 /** [upcoming] are bills that aren't paid yet, by when they are due. They are never among the [days], because nothing has happened yet. */
-class Listing(val upcoming: List<Transaction>, val days: List<Day>)
+class Listing(
+    val upcoming: List<Transaction>, val days: List<Day>,
+    /** Of the totals. */
+    val currency: String,
+)
 
 /** The [transactions] of one day in a list. [total] is null if there is nothing to add up, or if some of the day isn't in the list. */
 class Day(val date: LocalDate, val transactions: List<Transaction>, val total: Long?)
 
 /** What came in minus what went out. Like in the rows, transfers have no sign, and unpaid bills haven't happened yet. */
-fun List<Transaction>.sumOrNull(): Long? =
-    filter { it.paid && it.direction != Direction.TRANSFER }.takeIf { it.isNotEmpty() }
-        ?.sumOf { if (it.direction == Direction.INCOME) it.amount else -it.amount }
+fun Book.sumOrNull(transactions: List<Transaction>, into: String = main): Long? =
+    transactions.filter { it.paid && it.direction != Direction.TRANSFER }.takeIf { it.isNotEmpty() }
+        ?.let { some -> sumOf(some, into) { if (it.direction == Direction.INCOME) it.amount else -it.amount } }
