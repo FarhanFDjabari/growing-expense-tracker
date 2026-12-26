@@ -42,6 +42,10 @@ android {
 
     buildFeatures { compose = true }
 
+    // Not the translations of libraries into languages the app itself doesn't have.
+    bundle.language.enableSplit = false // The user can choose another one than the phone has.
+    androidResources.localeFilters += listOf("en", "in")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

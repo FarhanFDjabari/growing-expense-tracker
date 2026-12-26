@@ -20,6 +20,7 @@ import androidx.core.graphics.createBitmap
 import calculation.Direction
 import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.AppScope
+import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.MainActivity
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
@@ -117,7 +118,8 @@ class BudgetWidget : AppWidgetProvider() {
         }
 
         /** [chosen] may be a post that was deleted, or none. Then it is the first active post, or else the month. */
-        fun views(context: Context, book: Book, chosen: Long, today: LocalDate, size: WidgetSize): RemoteViews {
+        fun views(from: Context, book: Book, chosen: Long, today: LocalDate, size: WidgetSize): RemoteViews {
+            val context = Language.localized(from)
             val views = RemoteViews(context.packageName, size.shape.layout)
             views.setOnClickPendingIntent(android.R.id.background, open(context, Intent.ACTION_MAIN))
             views.setOnClickPendingIntent(R.id.widget_add, open(context, MainActivity.ADD))

@@ -66,6 +66,13 @@ class InterfaceStore(database: AppDatabase) {
         if (picked.validate(book).isEmpty()) write(now.copy(spec = picked))
     }
 
+    /** After the language changed. [words] are what the app itself writes into a layout. */
+    suspend fun translate(words: Map<String, String>) {
+        val now = current.value ?: return
+        val new = SavedInterface(now.spec?.translated(words), now.previous?.translated(words))
+        if (new != now) write(new)
+    }
+
     /** Not a change to undo, because the switch for it is always there. */
     suspend fun setCurrencies(mode: CurrencyMode) {
         val now = current.value ?: return

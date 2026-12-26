@@ -1,5 +1,21 @@
 <resources>
-    <string name="app_name">Expense Tracker</string>
+    <string name="app_name" translatable="false">Expense Tracker</string>
+    <!-- Tells the app which of its translations Android has picked. -->
+    <string name="language_tag">en</string>
+    <string name="language">Language</string>
+    <string name="language_phone">Automatic</string>
+    <string name="home">Home</string>
+    <string name="add_expense">Add expense</string>
+    <string name="add_income">Add income</string>
+    <string name="add_bill">Add bill</string>
+    <string name="add_subscription">Add subscription</string>
+    <string name="recent">Recent</string>
+    <string name="paid_from">Paid from</string>
+    <string name="pay_from">Pay from</string>
+    <string name="received_in">Received in</string>
+    <string name="to_pay">To pay</string>
+    <string name="next_payment">Next payment</string>
+    <string name="next_bills">Next bills</string>
     <string name="choose_currency">Choose your currency</string>
     <string name="search">Search</string>
     <string name="currency_text">Everything is added up in it. You can change it later, or use several.</string>

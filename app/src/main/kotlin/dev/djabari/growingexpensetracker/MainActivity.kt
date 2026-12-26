@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker
 
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -56,6 +57,11 @@ class MainActivity : ComponentActivity() {
     /** Whether the first screen is there. Until then the splash screen stays. */
     private var ready = false
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Language.attach(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_ExpenseTracker)
         super.onCreate(savedInstanceState)
@@ -71,6 +77,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) follow(intent)
         lifecycleScope.launch {
             interfaces.load()
+            // Changing the language starts this activity again.
+            interfaces.translate(Language.wordsOfLayouts(this@MainActivity))
             chat.load()
             payments.load()
         }

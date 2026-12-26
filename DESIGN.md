@@ -62,7 +62,7 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 - **No empty decimals** where nobody uses them, such as in IDR. Real cents are always shown.
 - **A day adds up.** Each day in a transaction list has its sum next to it: what came in minus what went out, in the rows below. Transfers aren't in it. If a list ends in the middle of a day, that day has no sum.
 - **What is still to pay is apart from what has happened.** Every list of transactions has its unpaid bills in one row at the top, "Upcoming", which opens with a tap, or by itself during a search. Their tile is a page of a calendar instead of the category. A short list next to the bills leaves them out.
-- **Separators** follow the phone's language, and appear while typing too.
+- **Separators** follow the language of the app, and appear while typing too.
 - **Exact where it matters.** What a component is about is always exact. An amount that only explains another one is rounded from a million on: "Rp 3.02M of Rp 4M".
 - **Negative** amounts have a real minus sign in front of the symbol.
 
@@ -73,6 +73,15 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 - Corners: 24 for panels, 16 for buttons and inputs, 12 for tiles, round for chips and bars.
 - No shadows. Panels stand out through color alone, and the only outlines are between the segments of a switch.
 - Everything that can be tapped is at least 44 high.
+
+## Languages
+
+Every text is in `values/strings.xml` in English and in `values-in/strings.xml` in Indonesian. A test fails if one is missing or has other placeholders.
+
+- **Indonesian says "kamu"** and uses the words of everyday banking: "akun" for everything that holds money, "anggaran", "tagihan", "utang piutang", "kekayaan bersih". Words that people here use in English stay, such as "transfer", "e-wallet" and "API key".
+- **Dates, amounts and names of currencies** come from Android, so they never need a translation: "Rp 45.000,50", "26 Des 2026", "7,6 jt".
+- **A sentence is one text,** never put together from parts, because the order of words differs.
+- From Android 13 on, the choice is the phone's own setting for each app. Before that, `Language.kt` keeps it. Texts outside a screen, such as in the widget, have to go through `Language.localized`.
 
 ## Motion
 

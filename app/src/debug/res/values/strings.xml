@@ -1,4 +1,4 @@
 <resources>
     <!-- A build for testing is an app of its own, next to the released one. -->
-    <string name="app_name">Expense Tracker test</string>
+    <string name="app_name" translatable="false">Expense Tracker test</string>
 </resources>

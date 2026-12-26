@@ -33,6 +33,13 @@ data class InterfaceSpec(
         }
     }
 
+    /** Only titles and labels that are exactly one of the [words], because the app wrote those itself. */
+    fun translated(words: Map<String, String>): InterfaceSpec = copy(
+        screens = screens.map { screen ->
+            screen.copy(title = words[screen.title] ?: screen.title, components = screen.components.map { it.copy(label = words[it.label] ?: it.label) })
+        },
+    )
+
     /** Points to [new] wherever it pointed to [old]. */
     fun replacing(old: ItemRef.Item, new: ItemRef.Item): InterfaceSpec = mapComponents { component ->
         component.items().filterValues { it == old }.keys.fold(component) { result, parameter -> result.withItem(parameter, new) }

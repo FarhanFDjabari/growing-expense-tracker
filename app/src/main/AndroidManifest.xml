@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only for the AI provider the user connects. Everything else works without a connection. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -16,14 +17,18 @@
         </intent>
     </queries>
 
+    <!-- The languages are for Android 13 and up. Indonesian is "id" there and "in" in the name of a folder, which lint takes for two languages. -->
     <application
         android:name=".ExpenseTrackerApp"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/languages"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ExpenseTracker">
+        android:theme="@style/Theme.ExpenseTracker"
+        tools:ignore="UnusedTranslation"
+        tools:targetApi="33">
         <!-- The screens make room for the keyboard themselves. Without adjustResize, Android moves the window up as well. -->
         <activity
             android:name=".MainActivity"

@@ -29,6 +29,11 @@ class Upkeep @Inject constructor(
     private val store: LedgerStore, private val interfaces: InterfaceStore, private val backup: AutoBackup,
     private val reminders: BillReminders,
 ) {
+    /** After the language changed. */
+    fun redraw() {
+        store.book.value?.let { BudgetWidget.drawAll(context, it) }
+    }
+
     fun start() {
         scope.launch { store.book.filterNotNull().collectLatest { BudgetWidget.drawAll(context, it) } }
         scope.launch { store.book.filterNotNull().collectLatest { reminders.follow(it, LocalDateTime.now()) } }

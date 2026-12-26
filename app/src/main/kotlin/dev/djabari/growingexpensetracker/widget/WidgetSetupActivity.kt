@@ -1,6 +1,7 @@
 package dev.djabari.growingexpensetracker.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.ui.BuiltInScreen
@@ -26,6 +28,11 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class WidgetSetupActivity : ComponentActivity() {
     @Inject lateinit var store: LedgerStore
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Language.attach(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

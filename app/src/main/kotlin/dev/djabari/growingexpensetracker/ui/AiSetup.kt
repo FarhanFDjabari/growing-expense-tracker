@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AiService
@@ -64,6 +65,7 @@ import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
+import dev.djabari.growingexpensetracker.ui.design.HeroSwitch
 import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
@@ -101,6 +103,12 @@ fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
                 stringResource(R.string.welcome_text), Modifier.padding(top = 12.dp, bottom = 136.dp),
                 color = palette.mutedOnHero, style = MaterialTheme.typography.bodyLarge,
             )
+        }
+        val activity = LocalActivity.current
+        if (activity != null) {
+            Box(Modifier.align(Alignment.TopStart).offset(x = -Space.edge)) {
+                HeroSwitch(Language.entries.map { it to it.ownName }, Language.shown(activity)) { Language.choose(activity, it) }
+            }
         }
         Column(Modifier.align(Alignment.BottomCenter)) {
             Button(
@@ -150,6 +158,7 @@ fun SettingsScreen(
         Panel(null) {
             ItemRow(stringResource(R.string.example_what), details = stringResource(R.string.about_overview), onClick = onOverview) { IconTile(R.drawable.ic_help) }
         }
+        LanguagePanel()
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
         Panel(null) { ItemRow(stringResource(R.string.reminders), details = stringResource(R.string.reminders_about), onClick = onReminders) { IconTile(R.drawable.ic_bill) } }
@@ -234,6 +243,19 @@ internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? =
                 Modifier.padding(horizontal = Space.edge).semantics { liveRegion = LiveRegionMode.Polite },
                 if (data.exported) palette.income.content else palette.danger.content,
             )
+        }
+    }
+}
+
+/** The app starts again in the language that is chosen, on the same screen. */
+@Composable
+private fun LanguagePanel() {
+    val activity = LocalActivity.current ?: return
+    val chosen = remember(activity) { Language.chosen(activity) }
+    Panel(stringResource(R.string.language)) {
+        ChipRow {
+            Chip(stringResource(R.string.language_phone), chosen == null) { Language.choose(activity, null) }
+            Language.entries.forEach { Chip(it.ownName, it == chosen) { Language.choose(activity, it) } }
         }
     }
 }

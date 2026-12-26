@@ -57,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
+import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.EntryState
@@ -137,7 +138,9 @@ fun ExpenseTracker(
 ) {
     val scope = rememberCoroutineScope()
     val touch = rememberTouch()
-    val assets = LocalContext.current.assets
+    val context = LocalContext.current
+    val words = remember(context) { Language.wordsOfLayouts(context) }
+    fun read(layout: ReadyLayout) = layout.read(context.assets).translated(words)
     var welcomed by rememberSaveable { mutableStateOf(false) }
     var covers by rememberSaveable { mutableStateOf<List<Cover>>(arrayListOf()) }
     val hasKey by vault.hasKey.collectAsState()
@@ -164,7 +167,7 @@ fun ExpenseTracker(
     // Someone who already has several, such as from an import, expects to see them.
     val usualCurrencies = if (book.currencies.size > 1) CurrencyMode.SEVERAL else CurrencyMode.SINGLE
     // Which layout it is has nothing to do with whether there are several.
-    fun choose(layout: ReadyLayout) = use(layout.read(assets).copy(currencies = spec?.currencies ?: usualCurrencies))
+    fun choose(layout: ReadyLayout) = use(read(layout).copy(currencies = spec?.currencies ?: usualCurrencies))
     // The first interface opens by itself, wherever it comes from.
     var isFirst by rememberSaveable { mutableStateOf(spec == null) }
     LaunchedEffect(spec != null) {
@@ -283,24 +286,23 @@ fun ExpenseTracker(
                     }
                 }
                 Stage.Name.PICK -> {
-                    val read = { layout: ReadyLayout -> layout.read(assets) }
                     // Stays what it was while it leaves, although there is a layout by then.
                     val before = remember { spec }
                     PickScreen(
-                        start = remember { before?.picks(read) ?: setOf(Feature.HISTORY) },
+                        start = remember { before?.picks(::read) ?: setOf(Feature.HISTORY) },
                         startCurrencies = before?.currencies ?: usualCurrencies,
                         onDone = { picks, currencies ->
                             // The first layout can come from the AI. Here, the user came for one without it.
                             if (before == null && hasKey) {
                                 chat.send(useFor.format((picks.map(pickNames::getValue) + listOfNotNull(severalName.takeIf { currencies == CurrencyMode.SEVERAL })).joinToString()))
                                 open(Cover.CHAT)
-                            } else use(layoutFor(picks, currencies, read))
+                            } else use(layoutFor(picks, currencies, ::read))
                         },
                         onDescribe = if (before == null) ::describe else null,
                         onBack = if (before == null) null else shownOnBack,
                     )
                 }
-                Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onPick = { open(Cover.PICK) }, shownOnBack)
+                Stage.Name.LAYOUTS -> LayoutPicker(::read, ::choose, onPick = { open(Cover.PICK) }, shownOnBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
                     vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
                     onOverview = {
@@ -666,7 +668,7 @@ private fun PersonalInterface(
                                     onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onPay = actions.payBill, onTransfer = { open(Place.Edit(Entity.TRANSACTION, null, draft = TransactionDraft(today, direction = Direction.TRANSFER, sourceId = it), direction = Direction.TRANSFER)) }, onCorrect = { correcting = it },
                                 )
                                 is Place.Whole -> ScreenContent(
-                                    ScreenSpec(there.feature.name, "", null, there.feature.components), book, money, today, actions,
+                                    ScreenSpec(there.feature.name, "", null, there.feature.components.map { if (it.label == null) it else it.copy(label = there.feature.title()) }), book, money, today, actions,
                                     if (hasTabs) Modifier else aboveTabs, if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
                                     arrival.takeIf { visible.key == shown.key }, { arrival = null },
                                 )

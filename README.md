@@ -2,7 +2,7 @@
 
 An Android expense tracker whose interface starts small and grows with its user. After choosing a currency, the user gets one question: what do you want to use this app for? They pick what they need, or describe it to an AI, and get an interface put together from components the app already has. When the user needs more, they ask, and the interface grows.
 
-It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works without AI too, with four ready-made layouts.
+It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works without AI too, with four ready-made layouts. The app is in English and Indonesian.
 
 | Basic | Budgets | Full |
 |---|---|---|

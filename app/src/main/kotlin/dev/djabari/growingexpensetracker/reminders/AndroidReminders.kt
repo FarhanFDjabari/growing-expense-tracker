@@ -17,6 +17,7 @@ import androidx.core.app.NotificationManagerCompat
 import calculation.Transaction
 import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.AppScope
+import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.MainActivity
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
@@ -43,8 +44,10 @@ class PhoneAlarm(private val context: Context) : Alarm {
     }
 }
 
-class PhoneNotifier(private val context: Context) : BillNotifier {
-    private val manager = NotificationManagerCompat.from(context)
+class PhoneNotifier(private val app: Context) : BillNotifier {
+    /** Asked for each time, because the language may have changed. */
+    private val context get() = Language.localized(app)
+    private val manager = NotificationManagerCompat.from(app)
 
     // Checked in isAllowed, which Android's check doesn't recognize.
     @SuppressLint("MissingPermission")

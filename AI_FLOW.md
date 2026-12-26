@@ -20,8 +20,8 @@ The rest of the app works without the AI and without a connection.
 
 ## First launch
 
-1. **Welcome.** One screen that says the app builds itself around what the user needs.
-2. **Currency.** The one of the phone's region is first in the list. The user picks one. It can be changed later. Whether the app has several is a choice in the next step.
+1. **Welcome.** One screen that says the app builds itself around what the user needs, and offers its two languages.
+2. **Currency.** The one of the app's language and the one of the phone's region are first in the list. The user picks one. It can be changed later. Whether the app has several is a choice in the next step.
 3. **What the user needs.** One screen with the question "What do you want to use this app for?" and six things to pick, such as budgets or bills. Income and expenses is picked already.
    - "Show my app" builds a layout with exactly that, without the AI. The Full layout has every part once, so the app takes out what wasn't picked (`spec/Picks.kt`). Only income and expenses gives the Basic layout, only bills the Bills layout.
    - If there is a key already, the choice becomes the first request to the AI instead.

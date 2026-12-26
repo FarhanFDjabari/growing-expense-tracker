@@ -1,6 +1,5 @@
 package dev.djabari.growingexpensetracker.ui
 
-import android.content.res.AssetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +41,7 @@ import dev.djabari.growingexpensetracker.ui.design.palette
 
 /** Chooses a ready-made layout. [onCancel] is null while there is nothing to go back to. */
 @Composable
-fun LayoutPicker(assets: AssetManager, onChoose: (ReadyLayout) -> Unit, onPick: () -> Unit, onCancel: (() -> Unit)?) {
+fun LayoutPicker(read: (ReadyLayout) -> InterfaceSpec, onChoose: (ReadyLayout) -> Unit, onPick: () -> Unit, onCancel: (() -> Unit)?) {
     Scaffold(
         topBar = {
             AppBar(stringResource(R.string.choose_layout), onCancel)
@@ -68,7 +67,7 @@ fun LayoutPicker(assets: AssetManager, onChoose: (ReadyLayout) -> Unit, onPick: 
                         .clickable { onChoose(layout) }.padding(Space.edge),
                     Arrangement.spacedBy(Space.edge), Alignment.CenterVertically,
                 ) {
-                    Preview(remember(layout) { layout.read(assets) })
+                    Preview(remember(layout) { read(layout) })
                     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(name), style = MaterialTheme.typography.titleLarge)
                         Text(stringResource(text), color = palette.mutedInk, style = MaterialTheme.typography.bodyMedium)

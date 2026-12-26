@@ -11,7 +11,7 @@
       "components": [
         {"id": "month_total", "type": "income_expense_summary", "label": "Spent this month", "period": "this_month", "direction": "expense"},
         {"id": "add_button", "type": "action_button", "label": "Add expense", "opens": "add_expense"},
-        {"id": "sources", "type": "source_list", "label": "Sources"},
+        {"id": "sources", "type": "source_list", "label": "Accounts"},
         {"id": "recent", "type": "transaction_list", "label": "Recent", "limit": 10}
       ]
     },

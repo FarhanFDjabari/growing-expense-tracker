@@ -1,8 +1,9 @@
 package dev.djabari.growingexpensetracker.ui
 
+import android.content.res.Resources
+import android.icu.util.ULocale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,17 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,7 +40,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,6 +51,7 @@ import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.data.Rates
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.spec.CurrencyMode
+import dev.djabari.growingexpensetracker.ui.design.HeroSwitch
 import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
@@ -85,14 +81,19 @@ private val SHARED_CURRENCIES = setOf("XAF", "XCD", "XCG", "XOF", "XPF")
 /** Android looks the name up each time it is asked for one, which is slow for so many. */
 private class Named(val code: String, val name: String)
 
-/** Currencies in use today, with the one of the phone's region first. */
+/** The currency of a language's main country, unless [locale] says another one: rupiah for Indonesian. */
+private fun currencyOf(locale: Locale): String? = runCatching {
+    Currency.getInstance(Locale.Builder().setRegion(ULocale.addLikelySubtags(ULocale.forLocale(locale)).country).build()).currencyCode
+}.getOrNull()
+
+/** Currencies in use today. First that of the language the user reads the app in, and then that of the phone. */
 private fun currencies(): List<Named> {
     val now = Date()
-    val regional = runCatching { Currency.getInstance(Locale.getDefault()) }.getOrNull()
+    val likely = listOf(Locale.getDefault(), Resources.getSystem().configuration.locales[0]).mapNotNull(::currencyOf).distinct()
     return Currency.getAvailableCurrencies()
         .filter { !it.currencyCode.startsWith("X") || it.currencyCode in SHARED_CURRENCIES }
         .filter { it.defaultFractionDigits >= 0 && android.icu.util.Currency.isAvailable(it.currencyCode, now, now) }
-        .map { Named(it.currencyCode, it.displayName) }.sortedWith(compareBy({ it.code != regional?.currencyCode }, { it.name }))
+        .map { Named(it.currencyCode, it.displayName) }.sortedWith(compareBy({ named -> likely.indexOf(named.code).let { if (it < 0) likely.size else it } }, { it.name }))
 }
 
 /** The first screen, because no amount means anything without it. */
@@ -343,24 +344,4 @@ fun CurrenciesScreen(
 
 /** Shows net worth in one of the currencies in use, and with it everything else that is added up. */
 @Composable
-internal fun CurrencySwitch(book: Book, onChange: (String) -> Unit) {
-    val touch = rememberTouch()
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.edge - 4.dp).selectableGroup()) {
-        book.currencies.sorted().forEach { code ->
-            val selected = code == book.main
-            // As high as everything that can be tapped, but what is seen is smaller, because it only belongs to the amount.
-            Box(
-                Modifier.height(44.dp).clip(CircleShape).selectable(selected, role = Role.RadioButton) {
-                    if (!selected) touch(Touch.CHOOSE)
-                    onChange(code)
-                }.padding(horizontal = 4.dp),
-                Alignment.Center,
-            ) {
-                Text(
-                    code, Modifier.background(if (selected) palette.onHero.copy(alpha = 0.16f) else Color.Transparent, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
-                    if (selected) palette.onHero else palette.mutedOnHero, style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-    }
-}
+internal fun CurrencySwitch(book: Book, onChange: (String) -> Unit) = HeroSwitch(book.currencies.sorted().map { it to it }, book.main, onChange)
