@@ -123,6 +123,10 @@ Every user has a different layout, so it can't be what the app's behavior depend
 | Income or expenses, a bar of a chart | The transactions behind it | The same |
 | A transaction, bill or loan | Its form | The same |
 
+## Dates
+
+One calendar for a single day and for a range, in `Calendar.kt`. Material's own has margins of its own for its heading, months, weekdays and buttons, which can't be changed. Here the heading, the month, the days and the buttons share the same two edges. The month is swiped or changed with the arrows, and a tap on its name shows the years. The week starts as it does in the user's country.
+
 ## Charts
 
 - **The form follows the question.** A line for how something went over time, a pie for what a whole is made of, bars from the largest to the smallest to compare those parts, columns to compare months or periods. The pie is never alone, because close slices can't be compared by eye.

@@ -7,17 +7,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,9 +33,7 @@ import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.palette
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
+import dev.djabari.growingexpensetracker.ui.form.DateRangeDialog
 
 @Composable
 fun Span.text(): String = if (from != null && until != null) formattedRange(from, until) else period.text()
@@ -70,7 +63,7 @@ private fun PeriodMenu(open: Boolean, span: Span, onChange: (Span) -> Unit, onDi
             trailingIcon = if (span.isChosen) ({ Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }) else null,
         )
     }
-    if (choosing) DatesDialog(span, onChange) { choosing = false }
+    if (choosing) DateRangeDialog(span.from, span.until, { first, last -> onChange(Span(from = first, until = last)) }) { choosing = false }
 }
 
 /** For a filter bar. All time is no filter, so then it only says what it is for. */
@@ -101,36 +94,5 @@ internal fun PeriodPicker(span: Span, isNamed: Boolean, onChange: (Span) -> Unit
             Icon(painterResource(R.drawable.ic_expand), null, Modifier.padding(start = 2.dp).size(20.dp), palette.primary)
         }
         PeriodMenu(open, span, onChange) { open = false }
-    }
-}
-
-/** From the first to the last day, both included. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DatesDialog(span: Span, onChange: (Span) -> Unit, onDismiss: () -> Unit) {
-    // The calendar works in UTC, whatever the phone's time zone.
-    fun LocalDate.millis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    fun Long.date() = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-    val state = rememberDateRangePickerState(span.from?.millis(), span.until?.millis())
-    val first = state.selectedStartDateMillis?.date()
-    val last = state.selectedEndDateMillis?.date()
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            // One tap is one day.
-            TextButton(
-                {
-                    onChange(Span(from = first, until = last ?: first))
-                    onDismiss()
-                },
-                enabled = first != null,
-            ) { Text(stringResource(R.string.ok)) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-    ) {
-        DateRangePicker(
-            state, Modifier.heightIn(max = 520.dp), showModeToggle = false,
-            title = { Text(stringResource(R.string.choose_dates), Modifier.padding(start = 24.dp, top = 20.dp), palette.mutedInk, style = MaterialTheme.typography.labelLarge) },
-        )
     }
 }

@@ -120,6 +120,10 @@
     <string name="by_category">By category</string>
     <string name="period">Period</string>
     <string name="choose_dates">From the first to the last day</string>
+    <string name="no_dates_yet">Tap the first day</string>
+    <string name="choose_year">Choose a year</string>
+    <string name="month_before">Previous month</string>
+    <string name="month_after">Next month</string>
     <string name="own_dates">Own dates…</string>
     <string name="total">Total</string>
     <string name="other_categories">Other</string>

@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -38,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,9 +61,7 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.formatted
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -261,7 +256,6 @@ internal fun NameDialog(title: String, onDismiss: () -> Unit, onConfirm: (String
 }
 
 /** Shows a date and changes it in a calendar. With [onClear], it can also be left empty. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DateInput(
     label: String,
@@ -297,35 +291,6 @@ internal fun DateInput(
         },
     )
     if (open) CalendarDialog(date, onChange, { open = false }, onClear)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun CalendarDialog(date: LocalDate?, onChange: (LocalDate) -> Unit, onDismiss: () -> Unit, onClear: (() -> Unit)? = null) {
-    // The calendar works in UTC, whatever the phone's time zone.
-    val state = rememberDatePickerState(
-        (date ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                state.selectedDateMillis?.let {
-                    onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
-                }
-                onDismiss()
-            }) { Text(stringResource(R.string.ok)) }
-        },
-        dismissButton = {
-            if (onClear != null) {
-                TextButton({
-                    onClear()
-                    onDismiss()
-                }) { Text(stringResource(R.string.clear)) }
-            }
-            TextButton(onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    ) { DatePicker(state) }
 }
 
 @Composable
