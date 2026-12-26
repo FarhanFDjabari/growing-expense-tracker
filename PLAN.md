@@ -198,13 +198,14 @@ The AI provider receives only the user's chat messages, the component catalog, t
 In this order. What is done is described in the documents above.
 
 1. **Seeing the money:** a pie chart, a spending summary, any period for every card, and dates of the user's own. Built.
-2. **Touch:** a short vibration for the same kind of action everywhere.
-3. **Reminders** for bills, from the phone itself.
-4. **A currency for each budget.** The limit is converted when its currency changes, and expenses count in it with an exchange rate. Open: where the rates come from, and what a budget shows without a connection.
-5. **Languages:** Indonesian next to English. The user chooses one at the first start and can change it in the settings.
-6. **Backup in the user's own cloud,** and restoring it on another phone. Google Drive is the proposal, because the data stays in the user's account. With Firebase, whoever runs the app would hold everyone's records. Not decided.
-7. **Describing a transaction where transactions are added,** apart from the chat. The add button offers the form or one line such as "lunch 45k from cash", which fills the form in for the user to check. The chat is then only for the layout and for questions about the app.
-8. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Layouts stay with the connected AI, because the instructions for them are long.
+2. **Dependency injection,** before the parts that add the most to wire together. Hilt is the proposal. What the app does stays the same, so the tests must pass unchanged, except for how they build things.
+3. **Touch:** a short vibration for the same kind of action everywhere.
+4. **Reminders** for bills, from the phone itself.
+5. **A currency for each budget.** The limit is converted when its currency changes, and expenses count in it with an exchange rate. Open: where the rates come from, and what a budget shows without a connection.
+6. **Languages:** Indonesian next to English. The user chooses one at the first start and can change it in the settings.
+7. **Backup in the user's own cloud,** and restoring it on another phone. Google Drive is the proposal, because the data stays in the user's account. With Firebase, whoever runs the app would hold everyone's records. Not decided.
+8. **Describing a transaction where transactions are added,** apart from the chat. The add button offers the form or one line such as "lunch 45k from cash", which fills the form in for the user to check. The chat is then only for the layout and for questions about the app.
+9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Layouts stay with the connected AI, because the instructions for them are long.
 
 ## Build order
 

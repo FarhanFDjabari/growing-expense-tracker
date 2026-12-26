@@ -658,7 +658,7 @@ class ExpenseTrackerScreenTest {
         screen.onNode(hasContentDescription("Charts") and isSelectable()).performClick()
         waitFor("Net worth over time")
         // Its row in the chart, not the category in the list below.
-        open("86%")
+        openFromAbove("86%", past = "Categories")
         waitFor("2 transactions")
         screen.onNodeWithText("$17.75").assertIsDisplayed()
         // The day adds up to the same.
@@ -669,8 +669,8 @@ class ExpenseTrackerScreenTest {
         waitFor("3 transactions")
         screen.onNodeWithText("$116.75").assertIsDisplayed()
         screen.onNodeWithContentDescription("Back").performClick()
-        waitFor("Net worth over time")
-        open("Uncategorized")
+        waitFor("By category")
+        openFromAbove("Uncategorized", past = "Categories")
         waitFor("1 transaction")
 
         tab("Accounts").performClick()
