@@ -73,7 +73,7 @@ class BudgetWidgetTest {
         assertEquals("Life", shown(book, 99).first())
         val withoutPosts = Book(settings = Settings("USD", 2))
         assertEquals(listOf("Spent this month", "$0.00", "Income $0.00"), shown(withoutPosts, 99))
-        assertEquals(listOf("Expense Tracker", "Open the app to start"), shown(Book(), -1))
+        assertEquals(listOf(context.getString(R.string.app_name), "Open the app to start"), shown(Book(), -1))
     }
 
     @Test

@@ -10,18 +10,23 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
-import dev.djabari.growingexpensetracker.ExpenseTrackerApp
+import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.ui.BuiltInScreen
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Panel
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 /** Asks what a widget shows. Android opens it when one is added, or when the user reconfigures it. */
+@AndroidEntryPoint
 class WidgetSetupActivity : ComponentActivity() {
+    @Inject lateinit var store: LedgerStore
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -31,7 +36,6 @@ class WidgetSetupActivity : ComponentActivity() {
         setResult(RESULT_CANCELED, result)
         if (widget == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
 
-        val store = (application as ExpenseTrackerApp).store
         lifecycleScope.launch { store.load() }
         fun choose(budgetPostId: Long) {
             BudgetWidget.choose(this, widget, budgetPostId)

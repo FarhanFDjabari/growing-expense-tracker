@@ -18,16 +18,20 @@ import android.widget.RemoteViews
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import calculation.Direction
-import dev.djabari.growingexpensetracker.ExpenseTrackerApp
+import dagger.hilt.android.AndroidEntryPoint
+import dev.djabari.growingexpensetracker.AppScope
 import dev.djabari.growingexpensetracker.MainActivity
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.ui.BudgetPace
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.budgetPace
 import dev.djabari.growingexpensetracker.ui.design.aroundNumber
 import java.time.LocalDate
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 enum class WidgetShape(val layout: Int) {
@@ -64,15 +68,18 @@ data class WidgetSize(val width: Int, val height: Int) {
  * Android's plain widget classes are enough for this. Its library for widgets in Compose would bring several more
  * permissions and a background job system.
  */
+@AndroidEntryPoint
 class BudgetWidget : AppWidgetProvider() {
+    @Inject lateinit var store: LedgerStore
+    @Inject @AppScope lateinit var scope: CoroutineScope
+
     /** When a widget is added, and every few hours, because a new day changes what can be spent per day. */
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val app = context.applicationContext as ExpenseTrackerApp
         val done = goAsync()
-        app.scope.launch {
+        scope.launch {
             try {
-                app.store.addDueRepeats(LocalDate.now())
-                draw(context, app.store.book.value!!, ids)
+                store.addDueRepeats(LocalDate.now())
+                draw(context, store.book.value!!, ids)
             } finally {
                 done.finish()
             }

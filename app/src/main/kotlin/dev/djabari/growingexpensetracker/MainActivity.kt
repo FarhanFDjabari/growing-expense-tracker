@@ -19,12 +19,28 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dagger.hilt.android.AndroidEntryPoint
+import dev.djabari.growingexpensetracker.ai.AiChat
+import dev.djabari.growingexpensetracker.ai.KeyVault
+import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.spec.InterfaceStore
+import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.ExpenseTracker
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.time.LocalDate
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var store: LedgerStore
+    @Inject lateinit var interfaces: InterfaceStore
+    @Inject lateinit var chat: AiChat
+    @Inject lateinit var vault: KeyVault
+    @Inject lateinit var backup: AutoBackup
+    @Inject lateinit var payments: PaymentInbox
+
     private var today by mutableStateOf(LocalDate.now())
     /** The widget or the shortcut asked to add a transaction. */
     private var adding by mutableStateOf(false)
@@ -45,29 +61,27 @@ class MainActivity : ComponentActivity() {
         )
         // Not after turning the phone: that request was already followed.
         if (savedInstanceState == null) adding = intent.action == ADD
-        val app = application as ExpenseTrackerApp
-        val store = app.store
         lifecycleScope.launch {
-            app.interfaces.load()
-            app.chat.load()
-            app.payments.load()
+            interfaces.load()
+            chat.load()
+            payments.load()
         }
         lifecycleScope.launch {
             // Every time the app is opened, not only when it starts, because the day may have changed.
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 today = LocalDate.now()
                 store.addDueRepeats(today)
-                app.payments.deleteOld(System.currentTimeMillis())
+                payments.deleteOld(System.currentTimeMillis())
             }
         }
         setContent {
             ExpenseTrackerTheme {
                 val book by store.book.collectAsState()
-                val saved by app.interfaces.saved.collectAsState()
+                val saved by interfaces.saved.collectAsState()
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    ExpenseTracker(currentBook, store, currentInterface, app.interfaces, app.chat, app.vault, app.backup, app.payments, today, adding, { adding = false })
+                    ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, vault, backup, payments, today, adding, { adding = false })
                     SideEffect { ready = true }
                 }
             }

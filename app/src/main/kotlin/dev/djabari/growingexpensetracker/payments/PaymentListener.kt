@@ -10,33 +10,39 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
-import dev.djabari.growingexpensetracker.ExpenseTrackerApp
+import dagger.hilt.android.AndroidEntryPoint
+import dev.djabari.growingexpensetracker.AppScope
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Currency
 import java.util.Locale
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Android calls this for every notification once the user has allowed it, also while the app is closed. */
+@AndroidEntryPoint
 class PaymentListener : NotificationListenerService() {
+    @Inject lateinit var payments: PaymentInbox
+    @Inject @AppScope lateinit var scope: CoroutineScope
     private var cleaned = 0L
 
     override fun onNotificationPosted(shown: StatusBarNotification) {
-        val app = application as ExpenseTrackerApp
         // Any notification is a chance to delete old payments, because the app itself may stay closed for days.
         val now = System.currentTimeMillis()
         if (now - cleaned > HOUR) {
             cleaned = now
-            app.scope.launch { app.payments.deleteOld(now) }
+            scope.launch { payments.deleteOld(now) }
         }
         // First, so the text of any other app is never even looked at.
-        if (shown.packageName !in app.payments.apps.value) return
+        if (shown.packageName !in payments.apps.value) return
         val notification = shown.notification
         if (notification.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0) return
         val text = notification.extras.readable()
-        app.scope.launch {
-            app.payments.received(
-                shown.packageName, InstalledApps.nameOf(app, shown.packageName), text,
+        val name = InstalledApps.nameOf(this, shown.packageName)
+        scope.launch {
+            payments.received(
+                shown.packageName, name, text,
                 Instant.ofEpochMilli(shown.postTime).atZone(ZoneId.systemDefault()).toLocalDate(), shown.postTime,
             )
         }
