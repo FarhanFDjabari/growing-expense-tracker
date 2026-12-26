@@ -13,6 +13,20 @@ fun layoutFor(picks: Set<Feature>, read: (ReadyLayout) -> InterfaceSpec): Interf
     else -> read(ReadyLayout.FULL).withOnly(picks)
 }
 
+/** What someone with this layout would pick, so a change starts from what they have. */
+fun InterfaceSpec.picks(read: (ReadyLayout) -> InterfaceSpec): Set<Feature> {
+    // Its accounts are only there because there is room for them.
+    if (this == read(ReadyLayout.BASIC)) return setOf(Feature.HISTORY)
+    val types = screens.flatMap { it.components }.map { it.type }.toSet()
+    return PICKS.filter { feature ->
+        when (feature) {
+            Feature.HISTORY -> ComponentType.TRANSACTION_LIST in types
+            Feature.NET_WORTH -> ComponentType.NET_WORTH_CHART in types || ComponentType.CATEGORY_CHART in types
+            else -> types.any { it.neededFor() == setOf(feature) }
+        }
+    }.toSet()
+}
+
 private fun InterfaceSpec.withOnly(picks: Set<Feature>): InterfaceSpec {
     val kept = screens.map { screen ->
         if (screen.form != null) return@map screen

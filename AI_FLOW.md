@@ -38,7 +38,7 @@ The rest of the app works without the AI and without a connection.
    Tapping an example doesn't call the AI. The first two open the Basic and Budgets layouts, and the third shows the overview (below).
 6. **First interface.** The layout for the choice, or the AI's first valid interface, opens as the home screen.
 
-**Without a key**, the chat shows the overview and a button to connect the AI. The user can also change to a ready-made layout: Basic, Bills, Budgets or Full. These are handwritten specs, the same ones used to test the renderer. They can connect the AI later and continue from the layout they have.
+**Without a key**, the chat shows the overview and a button to connect the AI. Under "Ready-made layouts", the user can pick again what they need, starting from what they have, or change to Basic, Bills, Budgets or Full. Either replaces the current layout. These are handwritten specs, the same ones used to test the renderer. They can connect the AI later and continue from the layout they have.
 
 ## What can this app do?
 

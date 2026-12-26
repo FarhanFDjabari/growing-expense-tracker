@@ -101,6 +101,9 @@ class FeatureTest {
             listOf(Feature.BUDGETS, Feature.LOANS, Feature.NET_WORTH).forEach { assertEquals(it in picks, spec.home(it) != null, "$picks $it") }
             // The smallest layout has its accounts on the only screen.
             if (picks != setOf(Feature.HISTORY)) assertEquals(Feature.SOURCES in picks, spec.home(Feature.SOURCES) != null, "$picks")
+            // A later change starts with the same choice. Records are always there, except in the layout for bills.
+            assertEquals(if (picks == setOf(Feature.BILLS)) picks else picks + Feature.HISTORY, spec.picks(read), "$picks")
+            assertEquals(spec, layoutFor(spec.picks(read), read), "$picks")
             assertEquals(spec.tabs.size, spec.tabs.map { it.icon }.toSet().size, "$picks")
         }
         assertEquals(read(ReadyLayout.FULL), layoutFor(PICKS.toSet(), read))

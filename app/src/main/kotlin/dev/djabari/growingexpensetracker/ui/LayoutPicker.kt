@@ -35,6 +35,9 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
+import dev.djabari.growingexpensetracker.ui.design.IconTile
+import dev.djabari.growingexpensetracker.ui.design.ItemRow
+import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
@@ -42,7 +45,7 @@ import dev.djabari.growingexpensetracker.ui.design.palette
 /** Chooses a ready-made layout. [onCancel] is null while there is nothing to go back to. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LayoutPicker(assets: AssetManager, onChoose: (ReadyLayout) -> Unit, onCancel: (() -> Unit)?) {
+fun LayoutPicker(assets: AssetManager, onChoose: (ReadyLayout) -> Unit, onPick: () -> Unit, onCancel: (() -> Unit)?) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -55,6 +58,10 @@ fun LayoutPicker(assets: AssetManager, onChoose: (ReadyLayout) -> Unit, onCancel
             Modifier.padding(insets).verticalScroll(rememberScrollState()).padding(horizontal = Space.edge, vertical = 8.dp),
             Arrangement.spacedBy(Space.gap),
         ) {
+            // Exactly what is needed fits better than any of the others.
+            Panel(null) {
+                ItemRow(stringResource(R.string.pick_title), details = stringResource(R.string.pick_about), onClick = onPick) { IconTile(R.drawable.ic_check) }
+            }
             ReadyLayout.entries.forEach { layout ->
                 val (name, text) = when (layout) {
                     ReadyLayout.BASIC -> R.string.layout_basic to R.string.layout_basic_text

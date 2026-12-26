@@ -258,6 +258,10 @@
     <string name="about_payments">Suggested from the apps you choose</string>
     <string name="about_data">Import, export and automatic backup</string>
     <string name="pick_text">Pick what you need now. The rest stays in the app, and the assistant lists it whenever you need more.</string>
+    <string name="pick_title">Pick what you need</string>
+    <string name="pick_about">A layout with exactly those parts</string>
+    <string name="pick_replaces">This replaces your current layout, with any changes you made to it. What you recorded stays.</string>
+    <string name="use_layout">Use this layout</string>
     <string name="show_my_app">Show my app</string>
     <string name="describe_instead">Describe it to the AI instead</string>
     <string name="use_for">I want to use this app for: %1$s</string>

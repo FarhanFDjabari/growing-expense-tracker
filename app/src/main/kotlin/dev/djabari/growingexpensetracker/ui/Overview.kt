@@ -17,11 +17,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -162,17 +164,29 @@ internal fun Overview(
 @Composable
 private fun Opens() = Icon(painterResource(R.drawable.ic_open), null, Modifier.padding(end = Space.edge).size(18.dp), palette.mutedInk)
 
-/** The first start: the user says what the app is for, and gets a layout with exactly that. */
+/**
+ * The user says what the app is for, and gets a layout with exactly that: at the first start, or later instead of the
+ * layout they have. [onDescribe] is only there at the first start, and [onBack] only later.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PickScreen(onDone: (Set<Feature>) -> Unit, onDescribe: () -> Unit) {
-    var picked by rememberSaveable { mutableStateOf<List<Feature>>(arrayListOf(Feature.HISTORY)) }
+internal fun PickScreen(start: Set<Feature>, onDone: (Set<Feature>) -> Unit, onDescribe: (() -> Unit)?, onBack: (() -> Unit)?) {
+    var picked by rememberSaveable { mutableStateOf<List<Feature>>(ArrayList(start)) }
     Scaffold(
+        topBar = {
+            if (onBack != null) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.pick_title), style = MaterialTheme.typography.titleLarge) },
+                    navigationIcon = { IconAction(R.drawable.ic_back, R.string.back, onBack) },
+                )
+            }
+        },
         bottomBar = {
             Column(Modifier.fillMaxWidth().background(palette.background).navigationBarsPadding().padding(horizontal = Space.edge, vertical = 8.dp)) {
                 Button(
                     { onDone(picked.toSet()) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = picked.isNotEmpty(), shape = MaterialTheme.shapes.medium,
-                ) { Text(stringResource(R.string.show_my_app), style = MaterialTheme.typography.titleMedium) }
-                TextButton(onDescribe, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.describe_instead)) }
+                ) { Text(stringResource(if (onBack == null) R.string.show_my_app else R.string.use_layout), style = MaterialTheme.typography.titleMedium) }
+                if (onDescribe != null) TextButton(onDescribe, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.describe_instead)) }
             }
         },
     ) { insets ->
@@ -181,8 +195,8 @@ internal fun PickScreen(onDone: (Set<Feature>) -> Unit, onDescribe: () -> Unit) 
             Arrangement.spacedBy(Space.gap),
         ) {
             Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.chat_first_title), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.pick_text), color = palette.mutedInk, style = MaterialTheme.typography.bodyLarge)
+                if (onBack == null) Text(stringResource(R.string.chat_first_title), style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(if (onBack == null) R.string.pick_text else R.string.pick_replaces), color = palette.mutedInk, style = MaterialTheme.typography.bodyLarge)
             }
             PICKS.forEach { feature ->
                 val isPicked = feature in picked

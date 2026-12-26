@@ -83,6 +83,7 @@ import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.layoutFor
+import dev.djabari.growingexpensetracker.spec.picks
 import dev.djabari.growingexpensetracker.spec.validate
 import dev.djabari.growingexpensetracker.spec.whereIs
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
@@ -111,7 +112,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What covers the personal interface. */
-private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PAYMENT_SETTINGS, PAYMENTS }
+private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, PAYMENT_SETTINGS, PAYMENTS }
 
 /** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
 private data class Stage(val name: Name, val depth: Int) {
@@ -212,6 +213,7 @@ fun ExpenseTracker(
         else -> Stage(
             when (cover) {
                 Cover.LAYOUTS -> Stage.Name.LAYOUTS
+                Cover.PICK -> Stage.Name.PICK
                 Cover.SETTINGS -> Stage.Name.SETTINGS
                 Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
                 Cover.PAYMENTS -> Stage.Name.PAYMENTS
@@ -255,16 +257,24 @@ fun ExpenseTracker(
                         )
                     }
                 }
-                Stage.Name.PICK -> PickScreen(
-                    onDone = { picks ->
-                        if (hasKey) {
-                            chat.send(useFor.format(picks.joinToString { pickNames.getValue(it) }))
-                            open(Cover.CHAT)
-                        } else use(layoutFor(picks) { it.read(assets) })
-                    },
-                    onDescribe = ::describe,
-                )
-                Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, shownOnBack)
+                Stage.Name.PICK -> {
+                    val read = { layout: ReadyLayout -> layout.read(assets) }
+                    // Stays what it was while it leaves, although there is a layout by then.
+                    val before = remember { spec }
+                    PickScreen(
+                        start = remember { before?.picks(read) ?: setOf(Feature.HISTORY) },
+                        onDone = { picks ->
+                            // The first layout can come from the AI. Here, the user came for one without it.
+                            if (before == null && hasKey) {
+                                chat.send(useFor.format(picks.joinToString { pickNames.getValue(it) }))
+                                open(Cover.CHAT)
+                            } else use(layoutFor(picks, read))
+                        },
+                        onDescribe = if (before == null) ::describe else null,
+                        onBack = if (before == null) null else shownOnBack,
+                    )
+                }
+                Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onPick = { open(Cover.PICK) }, shownOnBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
                     vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
                     onOverview = {

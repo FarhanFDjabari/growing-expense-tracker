@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
@@ -264,6 +265,32 @@ class ExpenseTrackerScreenTest {
         listOf("Home", "History", "Budgets", "Lent and borrowed").forEach { tab(it).assertExists() }
         tab("Charts").assertDoesNotExist()
         assertEquals(layoutFor(setOf(Feature.HISTORY, Feature.BUDGETS, Feature.LOANS), ::spec), interfaces.saved.value!!.spec)
+    }
+
+    /** Without the AI, the layout can still grow and shrink. */
+    @Test
+    fun theChoiceCanBeChangedLater() {
+        start(ReadyLayout.BASIC) { store.addSource("Bank", 100) }
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        screen.onNodeWithContentDescription("Ready-made layouts").performClick()
+        waitFor("Pick what you need")
+        screen.onNodeWithText("Pick what you need").performClick()
+        waitFor("This replaces your current layout", substring = true)
+        screen.onNode(isToggleable() and hasText("Income and expenses")).assertIsOn()
+        screen.onNode(isToggleable() and hasText("Accounts")).performScrollTo().assertIsOff()
+        screen.onNode(isToggleable() and hasText("Charts")).performScrollTo().performClick()
+        // Looking doesn't change anything.
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Choose a layout")
+        assertEquals(spec(ReadyLayout.BASIC), interfaces.saved.value!!.spec)
+        screen.onNodeWithText("Pick what you need").performClick()
+        waitFor("Use this layout")
+        screen.onNode(isToggleable() and hasText("Charts")).performScrollTo().performClick()
+        screen.onNodeWithText("Use this layout").performClick()
+        waitFor("This month")
+        tab("Charts").assertExists()
+        tab("Budgets").assertDoesNotExist()
+        assertEquals(listOf("Bank"), book.sourceNames.values.toList())
     }
 
     @Test
