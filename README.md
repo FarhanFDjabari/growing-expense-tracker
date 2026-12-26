@@ -167,3 +167,4 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [VERIFICATION.md](VERIFICATION.md) | How the calculations are proven |
 | [CSV_FORMAT.md](CSV_FORMAT.md) | Export, import and backup |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | Payments found in notifications |
+| [CLOUD_BACKUP.md](CLOUD_BACKUP.md) | The backup in the user's Google Drive, and what a build needs for it |

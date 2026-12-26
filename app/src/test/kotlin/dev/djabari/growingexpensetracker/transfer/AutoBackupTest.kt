@@ -5,9 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -70,11 +71,11 @@ class AutoBackupTest {
         backup.save("a", monday)
         folder.gone = true
         backup.save("b", monday)
-        assertTrue(backup.state.value.failed)
-        assertTrue(backup().state.value.failed)
+        assertEquals(BackupProblem.GONE, backup.state.value.problem)
+        assertTrue(backup().state.value.needsUser)
         folder.gone = false
         backup.save("b", monday)
-        assertFalse(backup.state.value.failed)
+        assertNull(backup.state.value.problem)
         assertEquals(mapOf(name(monday) to "b"), texts())
     }
 
@@ -86,6 +87,27 @@ class AutoBackupTest {
         folder.files.clear()
         backup.save("b", monday)
         assertEquals(mapOf(name(monday) to "b"), texts())
+    }
+
+    /** Android may stop an upload at any time. */
+    @Test
+    fun `a file made while it is stopped is still remembered`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        val creating = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        folder.beforeCreate = {
+            creating.complete(Unit)
+            finish.await()
+        }
+        val saving = launch { backup.save("a", monday) }
+        creating.await()
+        saving.cancel()
+        finish.complete(Unit)
+        saving.join()
+        backup.save("b", monday)
+        assertEquals(mapOf(name(monday) to "b"), texts())
+        assertEquals(1, folder.files.size)
     }
 
     @Test
@@ -109,17 +131,19 @@ class FakeFolder : BackupFolder {
     val files = linkedMapOf<String, Pair<String, ByteArray>>()
     val released = mutableListOf<String>()
     var gone = false
+    var beforeCreate: suspend () -> Unit = {}
     private var next = 1
 
-    override suspend fun create(folder: String, name: String): String? {
-        if (gone) return null
-        return "${next++}".also { files[it] = name to ByteArray(0) }
+    override suspend fun create(folder: String, name: String, bytes: ByteArray): Written {
+        beforeCreate()
+        if (gone) return Written.Failed(BackupProblem.GONE)
+        return Written.Done("${next++}".also { files[it] = name to bytes })
     }
 
-    override suspend fun write(file: String, bytes: ByteArray): Boolean {
-        val (name) = files[file]?.takeIf { !gone } ?: return false
+    override suspend fun write(file: String, bytes: ByteArray): Written {
+        val (name) = files[file]?.takeIf { !gone } ?: return Written.Failed(BackupProblem.GONE)
         files[file] = name to bytes
-        return true
+        return Written.Done(file)
     }
 
     override suspend fun delete(file: String) {

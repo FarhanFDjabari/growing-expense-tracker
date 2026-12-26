@@ -93,12 +93,19 @@ import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TabSpec
 import dev.djabari.growingexpensetracker.spec.layoutFor
+import dev.djabari.growingexpensetracker.transfer.Answer
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.BackupFolder
+import dev.djabari.growingexpensetracker.transfer.BackupProblem
+import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.Csv
+import dev.djabari.growingexpensetracker.transfer.Drive
+import dev.djabari.growingexpensetracker.transfer.DriveFile
+import dev.djabari.growingexpensetracker.transfer.Written
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.io.File
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.time.Duration.Companion.minutes
@@ -138,6 +145,9 @@ class ExpenseTrackerScreenTest {
     private val backup = AutoBackup(
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_backup", Context.MODE_PRIVATE), NoFolder,
     )
+    private val drive = FakeDrive()
+    private val cloud = CloudBackup(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_cloud", Context.MODE_PRIVATE), drive)
+    private val cloudAccess = FakeCloudAccess(drive)
     private val payments = PaymentInbox(
         database, ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_payments", Context.MODE_PRIVATE),
     ) { book.currencies }
@@ -167,6 +177,7 @@ class ExpenseTrackerScreenTest {
         chatScope.cancel()
         database.close()
         runBlocking { backup.turnOff() }
+        runBlocking { cloud.turnOff() }
         reminders.change(ReminderSettings(), null, LocalDateTime.now())
         payments.apps.value.forEach { payments.choose(it, false) }
     }
@@ -187,7 +198,7 @@ class ExpenseTrackerScreenTest {
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
             CompositionLocalProvider(LocalHapticFeedback provides haptics) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, backup, payments, reminders, today, documents = documents, access = access, reminderAccess = reminderAccess) } }
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, backup, cloud, payments, reminders, today, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
             }
         }
     }
@@ -1250,6 +1261,40 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithContentDescription("Settings").performClick()
     }
 
+    /** On one phone, then on a new one where nothing was set up yet. */
+    @Test
+    fun aBackupInTheDriveIsRestoredOnANewPhone() {
+        start(ReadyLayout.BASIC) { store.addSource("Bank", 123_45) }
+        openSettings()
+        waitFor("Connect Google Drive")
+        cloudAccess.answer = false
+        screen.onNodeWithText("Connect Google Drive").performScrollTo().performClick()
+        waitFor("This app may not use your Google Drive. Allow it to go on.")
+        assertTrue(drive.contents.isEmpty())
+        cloudAccess.answer = true
+        screen.onNodeWithText("Connect Google Drive").performScrollTo().performClick()
+        waitFor("In the Google Drive of rani@example.com")
+        waitFor("Last saved", substring = true)
+        assertEquals(1, drive.contents.size)
+        drive.problem = BackupProblem.FULL
+        runBlocking { store.addSource("Cash", 5) }
+        screen.onNodeWithText("Back up now").performScrollTo().performClick()
+        waitFor("Your Google Drive is full", substring = true)
+        drive.problem = null
+
+        // Everything is gone, and so is the right to use the Drive.
+        drive.allowed = false
+        runBlocking { store.replaceEverything(Book()) {} }
+        waitFor("Get started")
+        screen.onNodeWithText("Restore from Google Drive").performClick()
+        waitFor("Old phone", substring = true)
+        screen.onNodeWithText("Old phone", substring = true).performClick()
+        waitFor("In this file")
+        screen.onNode(hasText("Import") and hasClickAction()).performClick()
+        waitFor("Bank")
+        assertEquals(123_45, book.ledger.balance(book.ledger.sources.single().id))
+    }
+
     /** Found next to the bills, and only on once Android allows it. */
     @Test
     fun remindersAreTurnedOnNextToTheBills() {
@@ -1454,11 +1499,47 @@ private object ShortAnimations : MotionDurationScale {
 
 /** A folder that is always gone. */
 private object NoFolder : BackupFolder {
-    override suspend fun create(folder: String, name: String) = null
-    override suspend fun write(file: String, bytes: ByteArray) = false
+    override suspend fun create(folder: String, name: String, bytes: ByteArray) = Written.Failed(BackupProblem.GONE)
+    override suspend fun write(file: String, bytes: ByteArray) = Written.Failed(BackupProblem.GONE)
     override suspend fun delete(file: String) = Unit
     override fun nameOf(folder: String) = folder
     override fun release(folder: String) = Unit
+}
+
+/** A Drive that belongs to the user once they allowed it. */
+private class FakeDrive : Drive {
+    var allowed = false
+    var problem: BackupProblem? = null
+    val contents = linkedMapOf<String, ByteArray>()
+
+    private fun <T> answer(value: () -> T): Answer<T> = (problem ?: BackupProblem.NOT_ALLOWED.takeIf { !allowed })?.let { Answer.Bad(it) } ?: Answer.Good(value())
+    private fun keep(file: String, bytes: ByteArray) = when (val answer = answer { file }) {
+        is Answer.Bad -> Written.Failed(answer.why)
+        is Answer.Good -> Written.Done(file).also { contents[file] = bytes }
+    }
+
+    override suspend fun account() = answer { "rani@example.com" }
+    override suspend fun files() = answer { contents.map { (id, bytes) -> DriveFile(id, "Old phone", Instant.parse("2026-12-20T10:15:00Z"), bytes.size.toLong()) } }
+    override suspend fun read(file: String) = answer { contents.getValue(file) }
+    override suspend fun create(folder: String, name: String, bytes: ByteArray) = keep("file${contents.size}", bytes)
+    override suspend fun write(file: String, bytes: ByteArray) = keep(file, bytes)
+    override suspend fun delete(file: String) {
+        contents -= file
+    }
+    override fun nameOf(folder: String) = folder
+    override fun release(folder: String) = Unit
+}
+
+private class FakeCloudAccess(private val drive: FakeDrive) : CloudAccess {
+    /** What the user answers when Google asks. */
+    var answer = true
+    override fun isAvailable(context: Context) = true
+
+    @Composable
+    override fun asker(onAnswer: (BackupProblem?) -> Unit) = {
+        drive.allowed = answer
+        onAnswer(if (answer) null else BackupProblem.NOT_ALLOWED)
+    }
 }
 
 /** Opens [toOpen] and keeps what is saved. */

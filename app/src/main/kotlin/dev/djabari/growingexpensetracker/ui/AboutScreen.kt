@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 /** The names of licenses and of who wrote something are the same in every language. */
 internal enum class License(val title: String, val file: String) {
     APACHE("Apache License 2.0", "licenses/apache_2.0.txt"),
+    PLAY_SERVICES("Android Software Development Kit License", "licenses/play_services.txt"),
     OPEN_FONT("SIL Open Font License 1.1", "licenses/ibm_plex_sans.txt"),
 }
 
@@ -46,6 +47,7 @@ internal val THIRD_PARTIES = listOf(
     ThirdParty("Inject", "The JSR-330 Expert Group and the Eclipse Foundation", License.APACHE, listOf("javax.inject", "jakarta.inject")),
     ThirdParty("JSR-305 annotations", "The FindBugs project", License.APACHE, listOf("com.google.code.findbugs")),
     ThirdParty("JSpecify", "The JSpecify Authors", License.APACHE, listOf("org.jspecify")),
+    ThirdParty("Google Play services client libraries", "Google LLC", License.PLAY_SERVICES, listOf("com.google.android.gms")),
     ThirdParty("Material Icons", "Google", License.APACHE),
     ThirdParty("IBM Plex Sans", "IBM Corp.", License.OPEN_FONT),
 )

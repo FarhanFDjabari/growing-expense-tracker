@@ -1,0 +1,12 @@
+Google Play services client libraries
+
+Copyright Google LLC. All rights reserved.
+
+These libraries let the app ask for access to Google Drive. They are not open source. Google provides them under the
+Android Software Development Kit License Agreement:
+
+https://developer.android.com/studio/terms.html
+
+The use of Google's APIs is also subject to the Google APIs Terms of Service:
+
+https://developers.google.com/terms

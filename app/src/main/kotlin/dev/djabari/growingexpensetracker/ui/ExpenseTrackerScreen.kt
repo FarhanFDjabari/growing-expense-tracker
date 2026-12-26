@@ -89,6 +89,7 @@ import dev.djabari.growingexpensetracker.spec.validate
 import dev.djabari.growingexpensetracker.spec.whereIs
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.Backup
+import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.Csv
 import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.ui.design.Growth
@@ -112,14 +113,16 @@ import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.TransactionForm
 import java.io.Serializable
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What covers the personal interface. */
-private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, ABOUT, REMINDERS, CURRENCIES, PAYMENT_SETTINGS, PAYMENTS }
+private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, ABOUT, REMINDERS, CURRENCIES, CLOUD, PAYMENT_SETTINGS, PAYMENTS }
 
 /** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
 private data class Stage(val name: Name, val depth: Int) {
-    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, REMINDERS, CURRENCIES, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
+    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, REMINDERS, CURRENCIES, CLOUD, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
 }
 
 /**
@@ -129,12 +132,13 @@ private data class Stage(val name: Name, val depth: Int) {
 @Composable
 fun ExpenseTracker(
     book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, vault: KeyVault,
-    backup: AutoBackup, payments: PaymentInbox, reminders: BillReminders, today: LocalDate,
+    backup: AutoBackup, cloud: CloudBackup, payments: PaymentInbox, reminders: BillReminders, today: LocalDate,
     /** Something outside the app, such as the widget, asked to add a transaction. */
     adding: Boolean = false, onAddingShown: () -> Unit = {},
     /** A reminder was tapped. */
     showingBills: Boolean = false, onBillsShown: () -> Unit = {},
     documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps, reminderAccess: ReminderAccess = PhoneReminderAccess,
+    cloudAccess: CloudAccess = PlayCloudAccess,
 ) {
     val scope = rememberCoroutineScope()
     val touch = rememberTouch()
@@ -188,6 +192,7 @@ fun ExpenseTracker(
 
     val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
     val backupState by backup.state.collectAsState()
+    val cloudState by cloud.state.collectAsState()
     val reminderSettings by reminders.settings.collectAsState()
     // A form to open in the interface, asked for from somewhere else.
     var asked by rememberSaveable { mutableStateOf<Place?>(null) }
@@ -229,6 +234,8 @@ fun ExpenseTracker(
     val cover = covers.lastOrNull()
     val stage = when {
         importing != null -> Stage(Stage.Name.IMPORT, covers.size + 3)
+        // Also at the first start, on a new phone.
+        cover == Cover.CLOUD -> Stage(Stage.Name.CLOUD, covers.size + 2)
         book.settings == null -> if (welcomed) Stage(Stage.Name.CURRENCY, 1) else Stage(Stage.Name.WELCOME, 0)
         cover == null -> if (spec == null) Stage(Stage.Name.PICK, 2) else Stage(Stage.Name.INTERFACE, 1)
         else -> Stage(
@@ -238,6 +245,7 @@ fun ExpenseTracker(
                 Cover.ABOUT -> Stage.Name.ABOUT
                 Cover.REMINDERS -> Stage.Name.REMINDERS
                 Cover.CURRENCIES -> Stage.Name.CURRENCIES
+                Cover.CLOUD -> Stage.Name.CLOUD
                 Cover.SETTINGS -> Stage.Name.SETTINGS
                 Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
                 Cover.PAYMENTS -> Stage.Name.PAYMENTS
@@ -264,7 +272,10 @@ fun ExpenseTracker(
         val shownOnBack = lastOnBack[0]
         Box(Modifier.fillMaxSize().ignoreTouches(!current)) {
             when (shown.name) {
-                Stage.Name.WELCOME -> WelcomeScreen(onStart = { welcomed = true }, onRestore = openFile)
+                Stage.Name.WELCOME -> WelcomeScreen(
+                    onStart = { welcomed = true }, onRestore = openFile,
+                    onCloud = { open(Cover.CLOUD) }.takeIf { cloudAccess.isAvailable(context) },
+                )
                 Stage.Name.CURRENCY -> CurrencyScreen { scope.launch { store.chooseCurrency(it.currencyCode, it.defaultFractionDigits) } }
                 Stage.Name.IMPORT -> {
                     val file = remember { importing }
@@ -304,7 +315,12 @@ fun ExpenseTracker(
                 }
                 Stage.Name.LAYOUTS -> LayoutPicker(::read, ::choose, onPick = { open(Cover.PICK) }, shownOnBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
-                    vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
+                    vault, chat, backup, chooseFolder, {
+                        CloudPanel(
+                            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec), today) } },
+                            onRestore = { open(Cover.CLOUD) },
+                        )
+                    }, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
                     onOverview = {
                         chat.showOverview(whatQuestion, whatAnswer)
                         covers = arrayListOf(Cover.CHAT)
@@ -318,6 +334,7 @@ fun ExpenseTracker(
                     // Without a layout there is nothing that could show them.
                     onMode = if (spec == null) null else ({ scope.launch { interfaces.setCurrencies(it) } }), onBack = ::back,
                 )
+                Stage.Name.CLOUD -> CloudRestoreScreen(cloud, cloudAccess, onOpen = { importing = OpenedFile(it) }, onBack = ::back)
                 Stage.Name.REMINDERS -> ReminderScreen(reminders, book, reminderAccess, ::back)
                 Stage.Name.CHAT -> ChatScreen(
                     chat, spec, saved, book, store, today, hasKey,
@@ -344,7 +361,7 @@ fun ExpenseTracker(
                                 onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                                 onChat = { open(Cover.CHAT) },
                                 foundPayments = found.size, onPayments = { open(Cover.PAYMENTS) },
-                                onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
+                                onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.needsUser || cloudState.needsUser },
                                 onCurrencies = { open(Cover.CURRENCIES) },
                                 onRemind = { open(Cover.REMINDERS) }.takeIf { !reminderSettings.on },
                                 data, asked, onAskedShown = { asked = null },

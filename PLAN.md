@@ -34,7 +34,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - A detail screen for each budget, source and category, with charts that react to a tap
 - Transfers from a source, balance corrections, and merging two sources
 - Export of everything as CSV or SQLite, and import of those files, of a backup from Cashew, or of a table from another app
-- Automatic backup of that CSV to a folder of the user's choice
+- Automatic backup of that CSV to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
 - Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
 - English and Indonesian. The user chooses one, or the app follows the phone
 - A screen with privacy, terms and the licenses of what others made. A test fails if one is missing
@@ -111,6 +111,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 35. A loan is repaid in its own currency, and only sources in the same currency can be merged. Another currency for a source corrects what its amounts are in and converts nothing. Another currency for a budget post converts its limit.
 36. Whether there are several currencies is part of the interface, like everything else that not everyone needs. The user picks it at the first start, asks for it in the chat, or switches it in the settings. With a single one, amounts in another currency are shown as what they are worth, marked with "≈" and with the real amount next to them.
 37. The app is in English or Indonesian. Titles and labels that the app itself wrote into a layout follow the language. What the user or the AI wrote stays as it is.
+38. With the backup in Google Drive on, the same files go into the app's hidden folder there, uploaded once there is a connection. Every installation writes and deletes only its own files. A backup from any phone can be restored, after the app has shown what is in it.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -213,7 +214,7 @@ In this order. What is done is described in the documents above.
 4. **Reminders** for bills, from the phone itself. Built.
 5. **Currencies** for each source and budget, and balances in any of them. Built.
 6. **Languages:** Indonesian next to English, chosen at the first start or in the settings. Built.
-7. **Backup in the user's own cloud,** and restoring it on another phone. Google Drive is the proposal, because the data stays in the user's account. With Firebase, whoever runs the app would hold everyone's records. Not decided.
+7. **Backup in the user's own Google Drive,** and restoring it on another phone. Built. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md).
 8. **Describing a transaction where transactions are added,** apart from the chat. The add button offers the form or one line such as "lunch 45k from cash", which fills the form in for the user to check. The chat is then only for the layout and for questions about the app.
 9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Layouts stay with the connected AI, because the instructions for them are long.
 

@@ -13,6 +13,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,11 +21,37 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** A folder the user chose. An interface, because a test can't use Android's folder picker. */
+/** Why a backup wasn't saved. */
+enum class BackupProblem {
+    /** The file or the folder isn't there any more, or the app may not use it now. */
+    GONE,
+
+    /** No connection, or the service is busy. It goes on by itself later. */
+    LATER,
+
+    /** The user has to allow it again. */
+    NOT_ALLOWED,
+    FULL,
+
+    /** The service doesn't know this app, so the user can't do anything about it. */
+    NOT_SET_UP,
+    ;
+
+    /** Whether nothing will happen until the user does something. */
+    val needsUser: Boolean get() = this != LATER
+}
+
+sealed interface Written {
+    data class Done(val file: String) : Written
+    data class Failed(val why: BackupProblem) : Written
+}
+
+/** A place the user chose. An interface, because a test can't use Android's folder picker or an account. */
 interface BackupFolder {
-    /** Returns the ID of the new file, or null if that isn't possible. An existing file is never replaced. */
-    suspend fun create(folder: String, name: String): String?
-    suspend fun write(file: String, bytes: ByteArray): Boolean
+    /** A new file with this content. An existing one is never replaced. */
+    suspend fun create(folder: String, name: String, bytes: ByteArray): Written
+    /** Replaces the content of a file. */
+    suspend fun write(file: String, bytes: ByteArray): Written
     suspend fun delete(file: String)
     /** What the user calls this folder. */
     fun nameOf(folder: String): String
@@ -43,9 +70,11 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
     data class State(
         val folderName: String?,
         val last: LocalDate? = null,
-        /** The last try failed, for example because the folder is gone. */
-        val failed: Boolean = false,
-    )
+        /** Why the last try failed. */
+        val problem: BackupProblem? = null,
+    ) {
+        val needsUser: Boolean get() = problem?.needsUser == true
+    }
 
     private data class DayFile(val day: LocalDate, val id: String)
 
@@ -67,32 +96,39 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
         current.value = read()
     }
 
-    /** Saves [csv] as the file of [today], unless the same content was saved before. */
-    suspend fun save(csv: String, today: LocalDate) = oneAtATime.withLock {
-        val into = stored.getString(FOLDER, null) ?: return@withLock
+    /** Saves [csv] as the file of [today], unless the same content was saved before. Returns what went wrong. */
+    suspend fun save(csv: String, today: LocalDate): BackupProblem? = oneAtATime.withLock {
+        val into = stored.getString(FOLDER, null) ?: return@withLock null
         val content = MessageDigest.getInstance("SHA-256").digest(csv.toByteArray()).joinToString("") { "%02x".format(it) }
-        if (stored.getString(CONTENT, null) == content && !current.value.failed) return@withLock
+        if (stored.getString(CONTENT, null) == content && current.value.problem == null) return@withLock null
 
+        // Stopped halfway, there would be a file that nobody remembers and deletes.
+        withContext(NonCancellable) { replaceFile(into, csv, content, today) }
+    }
+
+    private suspend fun replaceFile(into: String, csv: String, content: String, today: LocalDate): BackupProblem? {
         val bytes = Csv.encode(csv)
         var files = files()
         val existing = files.find { it.day == today }
-        if (existing == null || !folder.write(existing.id, bytes)) {
-            // The user may have deleted today's file.
-            val id = folder.create(into, "$PREFIX$today.csv")
-            if (id == null || !folder.write(id, bytes)) {
-                stored.edit(commit = true) { putBoolean(FAILED, true) }
+        var written = existing?.let { folder.write(it.id, bytes) }
+        // The user may have deleted today's file.
+        if (written == null || (written as? Written.Failed)?.why == BackupProblem.GONE) written = folder.create(into, "$PREFIX$today.csv", bytes)
+        when (written) {
+            is Written.Failed -> {
+                stored.edit(commit = true) { putString(PROBLEM, written.why.name) }
                 current.value = read()
-                return@withLock
+                return written.why
             }
-            files = files - setOfNotNull(existing) + DayFile(today, id)
+            is Written.Done -> files = files - setOfNotNull(existing) + DayFile(today, written.file)
         }
         val old = files.sortedBy { it.day }.dropLast(KEEP)
         old.forEach { folder.delete(it.id) }
         stored.edit(commit = true) {
             putString(FILES, (files - old.toSet()).joinToString("\n") { "${it.day} ${it.id}" })
-            putString(LAST, today.toString()).putString(CONTENT, content).putBoolean(FAILED, false)
+            putString(LAST, today.toString()).putString(CONTENT, content).remove(PROBLEM)
         }
         current.value = read()
+        return null
     }
 
     private fun files(): List<DayFile> = stored.getString(FILES, null).orEmpty().lines().filter { it.isNotEmpty() }
@@ -101,7 +137,7 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
     private fun read() = State(
         stored.getString(FOLDER, null)?.let(folder::nameOf),
         stored.getString(LAST, null)?.let(LocalDate::parse),
-        stored.getBoolean(FAILED, false),
+        stored.getString(PROBLEM, null)?.let { name -> BackupProblem.entries.find { it.name == name } },
     )
 
     companion object {
@@ -113,7 +149,7 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
         private const val FILES = "files"
         private const val LAST = "last"
         private const val CONTENT = "content"
-        private const val FAILED = "failed"
+        private const val PROBLEM = "problem"
 
         /** Nothing recorded yet, so there is nothing to lose. */
         fun isWorthSaving(book: Book): Boolean = book.settings != null && book.ledger.sources.isNotEmpty()
@@ -124,15 +160,19 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
 class ChosenFolder(private val context: Context) : BackupFolder {
     private val files: ContentResolver get() = context.contentResolver
 
-    override suspend fun create(folder: String, name: String): String? = trying {
-        val tree = folder.toUri()
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        DocumentsContract.createDocument(files, parent, "text/csv", name)?.toString()
+    override suspend fun create(folder: String, name: String, bytes: ByteArray): Written {
+        val file = trying {
+            val tree = folder.toUri()
+            val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            DocumentsContract.createDocument(files, parent, "text/csv", name)?.toString()
+        }
+        return if (file == null) Written.Failed(BackupProblem.GONE) else write(file, bytes)
     }
 
-    override suspend fun write(file: String, bytes: ByteArray): Boolean = trying {
-        files.openOutputStream(file.toUri(), "wt")?.use { it.write(bytes) }
-    } != null
+    override suspend fun write(file: String, bytes: ByteArray): Written {
+        val done = trying { files.openOutputStream(file.toUri(), "wt")?.use { it.write(bytes) } }
+        return if (done == null) Written.Failed(BackupProblem.GONE) else Written.Done(file)
+    }
 
     override suspend fun delete(file: String) {
         trying { DocumentsContract.deleteDocument(files, file.toUri()) }

@@ -30,6 +30,7 @@ import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
+import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.ui.ExpenseTracker
 import dev.djabari.growingexpensetracker.ui.LocalRateKeeper
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var chat: AiChat
     @Inject lateinit var vault: KeyVault
     @Inject lateinit var backup: AutoBackup
+    @Inject lateinit var cloud: CloudBackup
     @Inject lateinit var payments: PaymentInbox
     @Inject lateinit var reminders: BillReminders
     @Inject lateinit var rates: RateKeeper
@@ -99,7 +101,7 @@ class MainActivity : ComponentActivity() {
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
                     CompositionLocalProvider(LocalRateKeeper provides rates) {
-                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, vault, backup, payments, reminders, today, adding, { adding = false }, showingBills, { showingBills = false })
+                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, vault, backup, cloud, payments, reminders, today, adding, { adding = false }, showingBills, { showingBills = false })
                     }
                     SideEffect { ready = true }
                 }

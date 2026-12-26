@@ -2,6 +2,8 @@ package dev.djabari.growingexpensetracker
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
@@ -29,6 +31,9 @@ import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.ChosenFolder
+import dev.djabari.growingexpensetracker.transfer.CloudBackup
+import dev.djabari.growingexpensetracker.transfer.GoogleDrive
+import dev.djabari.growingexpensetracker.transfer.PlayDriveKey
 import dev.djabari.growingexpensetracker.ui.read
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -92,6 +97,14 @@ object AppModule {
     @Singleton
     fun backup(@ApplicationContext context: Context): AutoBackup =
         AutoBackup(context.getSharedPreferences(AutoBackup.STORE, Context.MODE_PRIVATE), ChosenFolder(context))
+
+    @Provides
+    @Singleton
+    fun cloud(@ApplicationContext context: Context): CloudBackup {
+        // What the user calls this phone, to tell backups of several phones apart.
+        val device = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL
+        return CloudBackup(context.getSharedPreferences(CloudBackup.STORE, Context.MODE_PRIVATE), GoogleDrive(PlayDriveKey(context), device))
+    }
 
     @Provides
     @Singleton

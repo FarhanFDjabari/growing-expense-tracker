@@ -74,6 +74,7 @@ dependencies {
     ksp("androidx.room3:room3-compiler:3.0.3")
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-compiler:2.61")
+    implementation("com.google.android.gms:play-services-auth:22.0.0") // Asks the user for access to Google Drive.
 
     // Robolectric runs the database tests on the JVM, without an emulator.
     testImplementation(kotlin("test-junit"))

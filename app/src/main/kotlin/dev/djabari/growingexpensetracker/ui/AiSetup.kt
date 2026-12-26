@@ -80,7 +80,7 @@ import kotlinx.coroutines.launch
 
 /** The very first screen. */
 @Composable
-fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
+fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit, /** Null without Google Play services. */ onCloud: (() -> Unit)?) {
     val window = LocalActivity.current?.window
     // The only screen that is dark in light mode, so the status bar and the phone's buttons need light icons here.
     DisposableEffect(window) {
@@ -119,6 +119,9 @@ fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
             TextButton(onRestore, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.restore_from_file), color = palette.mutedOnHero)
             }
+            if (onCloud != null) TextButton(onCloud, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.restore_from_cloud), color = palette.mutedOnHero)
+            }
         }
     }
 }
@@ -138,7 +141,7 @@ fun ConnectAi(vault: KeyVault, onSaved: () -> Unit, onSkip: () -> Unit, onSettin
 /** The user's data, and the AI. */
 @Composable
 fun SettingsScreen(
-    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, data: DataActions,
+    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, cloud: @Composable () -> Unit, onPayments: () -> Unit, data: DataActions,
     store: LedgerStore,
     onOverview: () -> Unit,
     onAbout: () -> Unit,
@@ -161,6 +164,7 @@ fun SettingsScreen(
         LanguagePanel()
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
+        cloud()
         Panel(null) { ItemRow(stringResource(R.string.reminders), details = stringResource(R.string.reminders_about), onClick = onReminders) { IconTile(R.drawable.ic_bill) } }
         val book by store.book.collectAsState()
         book?.takeIf { it.settings != null }?.let {
@@ -302,12 +306,12 @@ private fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
         if (folder != null) {
             Text(
                 when {
-                    state.failed -> stringResource(R.string.auto_backup_failed)
+                    state.problem != null -> stringResource(R.string.auto_backup_failed)
                     last == null -> stringResource(R.string.auto_backup_waiting)
                     else -> stringResource(R.string.auto_backup_last, last.formatted())
                 },
                 Modifier.padding(horizontal = Space.edge, vertical = 4.dp),
-                if (state.failed) palette.danger.content else palette.mutedInk,
+                if (state.problem != null) palette.danger.content else palette.mutedInk,
             )
         }
         Column(Modifier.padding(horizontal = 4.dp)) {
