@@ -46,6 +46,6 @@ private fun ComponentType.neededFor(): Set<Feature>? = when (this) {
     ComponentType.LOAN_SUMMARY -> setOf(Feature.LOANS)
     ComponentType.SOURCE_LIST -> setOf(Feature.SOURCES)
     ComponentType.NET_WORTH_CARD -> setOf(Feature.SOURCES, Feature.NET_WORTH)
-    ComponentType.NET_WORTH_CHART, ComponentType.CATEGORY_CHART, ComponentType.CATEGORY_LIST -> setOf(Feature.NET_WORTH)
+    ComponentType.NET_WORTH_CHART, ComponentType.SPENDING_SUMMARY, ComponentType.CATEGORY_CHART, ComponentType.CATEGORY_LIST -> setOf(Feature.NET_WORTH)
     else -> null
 }

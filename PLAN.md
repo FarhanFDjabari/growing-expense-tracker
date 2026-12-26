@@ -23,7 +23,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Income, expenses and net worth
 - Upcoming and overdue bills, subscriptions, repeating transactions
 - Money lent and borrowed
-- Charts: net worth over time, expenses and income by category
+- Charts: net worth over time, expenses and income by category as a pie and bars, and a summary of what a period cost. Each for any period
 - Transaction history with a search, filtered by direction, kind, date, category and source
 - Chat onboarding, and chat to change the interface later
 - Chat to add transactions, which the user checks and saves
@@ -192,6 +192,19 @@ The AI provider receives only the user's chat messages, the component catalog, t
 - AI access behind one provider interface: request in, JSON or a known error out. Gemini was the first implementation, and a second one covers OpenRouter and similar gateways. Adding another provider means adding an implementation, with no change to the chat, validator or renderer.
 - Best-value model for each provider: the cheapest one that reliably turns requests into the right interface. Gemini starts with `gemini-3.5-flash-lite`. See [AI_FLOW.md](AI_FLOW.md)
 - Generation takes a few seconds, so the chat needs a loading state
+
+## Version 2
+
+In this order. What is done is described in the documents above.
+
+1. **Seeing the money:** a pie chart, a spending summary, any period for every card, and dates of the user's own. Built.
+2. **Touch:** a short vibration for the same kind of action everywhere.
+3. **Reminders** for bills, from the phone itself.
+4. **A currency for each budget.** The limit is converted when its currency changes, and expenses count in it with an exchange rate. Open: where the rates come from, and what a budget shows without a connection.
+5. **Languages:** Indonesian next to English. The user chooses one at the first start and can change it in the settings.
+6. **Backup in the user's own cloud,** and restoring it on another phone. Google Drive is the proposal, because the data stays in the user's account. With Firebase, whoever runs the app would hold everyone's records. Not decided.
+7. **Describing a transaction where transactions are added,** apart from the chat. The add button offers the form or one line such as "lunch 45k from cash", which fills the form in for the user to check. The chat is then only for the layout and for questions about the app.
+8. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Layouts stay with the connected AI, because the instructions for them are long.
 
 ## Build order
 

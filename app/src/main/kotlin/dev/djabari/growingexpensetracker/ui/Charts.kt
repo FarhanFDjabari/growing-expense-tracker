@@ -4,13 +4,18 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,18 +55,19 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import calculation.DateRange
 import calculation.Direction
 import calculation.Ledger
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
-import dev.djabari.growingexpensetracker.spec.Period
+import dev.djabari.growingexpensetracker.spec.Span
+import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.ui.design.Bar
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.EmptyText
 import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
-import dev.djabari.growingexpensetracker.ui.design.Link
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -75,8 +81,7 @@ import kotlin.math.roundToInt
 data class NetWorthPoint(val date: LocalDate, val amount: Long)
 
 /** Net worth at up to [count] evenly spread dates, always including the first and last. Never after [today]. */
-fun netWorthPoints(ledger: Ledger, period: Period, today: LocalDate, count: Int = 60): List<NetWorthPoint> {
-    val range = period.range(today)
+fun netWorthPoints(ledger: Ledger, range: DateRange?, today: LocalDate, count: Int = 60): List<NetWorthPoint> {
     val end = minOf(range?.endExclusive?.minusDays(1) ?: today, today)
     val start = minOf(range?.start ?: ledger.transactions.minOfOrNull { it.date } ?: today, end)
     val days = ChronoUnit.DAYS.between(start, end)
@@ -90,9 +95,9 @@ fun netWorthPoints(ledger: Ledger, period: Period, today: LocalDate, count: Int 
 /** Net worth over time. Tapping or dragging shows the amount on that date. */
 @Composable
 fun NetWorthChart(
-    book: Book, money: Money, label: String, today: LocalDate, link: Link? = null, period: Period = Period.LAST_6_MONTHS,
+    book: Book, money: Money, label: String, today: LocalDate, span: Span, corner: @Composable () -> Unit,
 ) {
-    val points = remember(book.ledger, period, today) { netWorthPoints(book.ledger, period, today) }
+    val points = remember(book.ledger, span, today) { netWorthPoints(book.ledger, span.range(today), today) }
     var chosen by remember(points) { mutableStateOf<Int?>(null) }
     val shown = points[chosen ?: points.lastIndex]
     val low = points.minOf { it.amount }
@@ -102,7 +107,7 @@ fun NetWorthChart(
         money.format(points.first().amount), points.first().date.formatted(),
         money.format(points.last().amount), points.last().date.formatted(),
     )
-    Panel(label, link = link) {
+    Panel(label, corner = corner) {
         Column(Modifier.padding(horizontal = Space.edge)) {
             BigAmount(money.format(shown.amount), MaterialTheme.typography.headlineMedium, Modifier.fillMaxWidth())
             Text(shown.date.formatted(), color = palette.mutedInk, style = MaterialTheme.typography.bodySmall)
@@ -210,29 +215,72 @@ private fun DrawScope.drawTrend(positions: List<Offset>, color: Color, width: Fl
     drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-/** Income or spending per category in [period], the largest first. [onOpen] gets null for what has no category. */
+/** Income or spending per category in [span], the largest first. [onOpen] gets null for what has no category. */
 @Composable
 fun CategoryChart(
     book: Book,
     money: Money,
     label: String,
     today: LocalDate,
-    link: Link? = null,
-    period: Period = Period.THIS_MONTH,
+    span: Span,
+    corner: @Composable () -> Unit,
     direction: Direction = Direction.EXPENSE,
     onOpen: (categoryId: Long?) -> Unit,
 ) {
     val totals = book.ledger
-        .totalByCategory(direction, period.range(today), book.settings?.countLoansInTotals == true)
+        .totalByCategory(direction, span.range(today), book.settings?.countLoansInTotals == true)
         .toList().sortedByDescending { it.second }
-    Panel(label, link = link) {
+    Panel(label, corner = corner) {
         if (totals.isEmpty()) EmptyText(stringResource(R.string.no_transactions))
+        // Only for looking closer. Its transactions are one tap further, in the middle or in its row.
+        var chosen by remember(totals) { mutableStateOf<Long?>(null) }
+        CategoryDonut(book, money, totals, chosen, { chosen = if (it == chosen) null else it }, onOpen)
         CategoryBars(book, money, totals, onOpen)
     }
 }
 
+/** No more slices than there are colors. The rest is one gray slice, and the bars below still name all of it. */
+private const val SLICES = 6
+private const val OTHERS = -1L
+
 /**
- * The largest first, so the bars can be compared, which slices of a circle can't. [selected] stands out from the others.
+ * The [totals] as one whole. [chosen] is a category, [TransactionFilter.UNCATEGORIZED] or null. Not there for a single
+ * category, because a full circle says nothing.
+ */
+@Composable
+internal fun CategoryDonut(
+    book: Book, money: Money, totals: List<Pair<Long?, Long>>, chosen: Long?, onChoose: (Long) -> Unit, onOpen: ((categoryId: Long?) -> Unit)?,
+) {
+    if (totals.size < 2) return
+    val sum = totals.sumOf { it.second }
+    val own = if (totals.size <= SLICES + 1) totals else totals.take(SLICES)
+    val shown = own.map { (id, amount) -> (id ?: TransactionFilter.UNCATEGORIZED) to amount } +
+        listOfNotNull(if (own.size < totals.size) OTHERS to totals.drop(own.size).sumOf { it.second } else null)
+    val quiet = palette.mutedInk
+    val names = shown.associate { (id, _) ->
+        id to when (id) {
+            OTHERS -> stringResource(R.string.other_categories)
+            TransactionFilter.UNCATEGORIZED -> stringResource(R.string.uncategorized)
+            else -> book.categoryNames[id].orEmpty()
+        }
+    }
+    fun percent(amount: Long) = (amount.toDouble() / sum * 100).roundToInt()
+    val index = shown.indexOfFirst { it.first == chosen }.takeIf { it >= 0 }
+    val picked = index?.let(shown::get)
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
+        Donut(
+            shown.map { (id, amount) -> Slice(amount, if (id <= 0) quiet else palette.sliceFor(id)) }, index, { onChoose(shown[it].first) },
+            onCenter = if (picked == null || picked.first == OTHERS || onOpen == null) null else ({ onOpen(picked.first.takeIf { it != TransactionFilter.UNCATEGORIZED }) }),
+            title = if (picked == null) stringResource(R.string.total) else "${names[picked.first]} · ${percent(picked.second)}%",
+            amount = money.short(picked?.second ?: sum),
+            description = shown.joinToString { (id, amount) -> "${names[id]} ${percent(amount)}%" },
+        )
+    }
+}
+
+/**
+ * The largest first, so the bars can be compared, which slices of a circle can't. Each has the color of its slice.
+ * [selected] stands out from the others.
  * It isn't set if tapping leads somewhere else.
  */
 @Composable
@@ -252,8 +300,9 @@ internal fun CategoryBars(
                     name, value = money.format(amount),
                     details = stringResource(R.string.share, (amount / sum * 100).roundToInt()), isPart = true,
                 ) { if (categoryId != null) LetterTile(name, categoryId) else IconTile(R.drawable.ic_budget) }
+                val color = if (categoryId == null) palette.mutedInk else palette.sliceFor(categoryId)
                 Bar(
-                    amount.toFloat() / totals.first().second, if (selected.isNullOrEmpty() || chosen) palette.primary else palette.primary.copy(alpha = 0.35f),
+                    amount.toFloat() / totals.first().second, if (selected.isNullOrEmpty() || chosen) color else color.copy(alpha = 0.35f),
                     Modifier.padding(start = 68.dp, end = Space.edge, bottom = 8.dp), height = 8.dp,
                 )
             }
@@ -270,6 +319,17 @@ internal class ChartColumn(val label: String, val amount: Long, val description:
  */
 @Composable
 internal fun ColumnChart(bars: List<ChartColumn>, chosen: Int?, onChoose: (Int) -> Unit, modifier: Modifier = Modifier, level: Long? = null) {
+    // More than fit can be scrolled, starting with the latest.
+    if (bars.size > COLUMNS_IN_VIEW) BoxWithConstraints(modifier.fillMaxWidth()) {
+        val whole = maxWidth / COLUMNS_IN_VIEW * bars.size
+        Box(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE))) { Columns(bars, chosen, onChoose, Modifier.width(whole), level) }
+    } else Columns(bars, chosen, onChoose, modifier, level)
+}
+
+private const val COLUMNS_IN_VIEW = 6
+
+@Composable
+private fun Columns(bars: List<ChartColumn>, chosen: Int?, onChoose: (Int) -> Unit, modifier: Modifier, level: Long?) {
     val high = maxOf(bars.maxOf { it.amount }, level ?: 0).coerceAtLeast(1).toFloat()
     val quiet = palette.mutedInk
     val grid = palette.line

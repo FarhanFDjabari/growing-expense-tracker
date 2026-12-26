@@ -125,9 +125,11 @@ Every user has a different layout, so it can't be what the app's behavior depend
 
 ## Charts
 
-- **The form follows the question.** A line for how something went over time, bars from the largest to the smallest for what it was spent on, columns to compare months or periods. No pie or donut: close slices can't be compared, and the six tints aren't different enough for everyone to tell slices apart.
-- **One color.** The bars and lines are teal. What is chosen keeps its color and the rest gets paler, so nothing depends on telling hues apart. Only a column over its limit is red.
+- **The form follows the question.** A line for how something went over time, a pie for what a whole is made of, bars from the largest to the smallest to compare those parts, columns to compare months or periods. The pie is never alone, because close slices can't be compared by eye.
+- **Colors belong to items.** A slice and its bar have the color of the category's tile, in a stronger tone (`slices` in `Color.kt`). Any two can be next to each other, so all pairs were checked for people with red-green and blue-yellow color blindness, in both themes. A pie has at most 6 colors, and the rest is one gray slice.
+- **Everything else is teal.** What is chosen keeps its color and the rest gets paler. Only a column over its limit is red.
 - **What it is compared with is quiet:** the period before is a thin gray line, and a limit is dashed. A key below says which is which.
+- **Every card about a period can show another one.** The period is in its corner: the usual ones, all time, or dates of the user's own. It is the same list as in the filters. The layout says where a card starts, and the choice lasts until the app starts again.
 - **A tap answers.** Dragging along a line shows the amount on that day. Tapping a column or category narrows everything below it, and tapping it again goes back. The amounts shown are always exact.
 
 ## Budget pace

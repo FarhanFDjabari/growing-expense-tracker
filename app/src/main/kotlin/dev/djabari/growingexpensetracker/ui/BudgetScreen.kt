@@ -84,6 +84,7 @@ internal fun BudgetContent(
             if (totals.size > 1) {
                 part("categories") {
                     Panel(stringResource(R.string.by_category)) {
+                        CategoryDonut(book, money, totals, shownCategory, { if (it >= 0) category = if (it == shownCategory) null else it }, onOpen = null)
                         CategoryBars(
                             book, money, totals, { id -> (id ?: TransactionFilter.UNCATEGORIZED).let { category = if (it == shownCategory) null else it } },
                             selected = setOfNotNull(shownCategory).map { chosen -> chosen.takeIf { it != TransactionFilter.UNCATEGORIZED } }.toSet(),

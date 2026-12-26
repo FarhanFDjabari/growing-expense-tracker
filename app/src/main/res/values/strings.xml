@@ -118,6 +118,24 @@
     <string name="starts_on">Starts %1$s</string>
     <string name="spending">Spending</string>
     <string name="by_category">By category</string>
+    <string name="period">Period</string>
+    <string name="choose_dates">From the first to the last day</string>
+    <string name="own_dates">Own dates…</string>
+    <string name="total">Total</string>
+    <string name="other_categories">Other</string>
+    <string name="per_day">Average per day</string>
+    <string name="most_on">Most on %1$s</string>
+    <string name="share_of_spending">%1$d%% of your spending</string>
+    <string name="largest_expense">Largest expense</string>
+    <string name="same_as_before">As much as %1$s</string>
+    <string name="more_than_before">%1$s more than %2$s</string>
+    <string name="less_than_before">%1$s less than %2$s</string>
+    <string name="more_than_by_now">%1$s more than %2$s by this day</string>
+    <string name="less_than_by_now">%1$s less than %2$s by this day</string>
+    <string name="before_this_month">last month</string>
+    <string name="before_last_month">the month before</string>
+    <string name="before_this_year">last year</string>
+    <string name="before_others">the period before</string>
     <string name="by_month">By month</string>
     <string name="periods">Compare periods</string>
     <string name="period_before">Period before</string>
@@ -472,6 +490,10 @@
     <plurals name="count_overdue">
         <item quantity="one">%1$d overdue</item>
         <item quantity="other">%1$d overdue</item>
+    </plurals>
+    <plurals name="expense_count">
+        <item quantity="one">%1$d expense</item>
+        <item quantity="other">%1$d expenses</item>
     </plurals>
     <plurals name="count_open">
         <item quantity="one">%1$d open</item>

@@ -61,6 +61,7 @@ import dev.djabari.growingexpensetracker.spec.BillStatus
 import dev.djabari.growingexpensetracker.spec.Day
 import dev.djabari.growingexpensetracker.spec.Listing
 import dev.djabari.growingexpensetracker.spec.Period
+import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.ui.design.Bar
 import dev.djabari.growingexpensetracker.ui.design.DateTile
 import dev.djabari.growingexpensetracker.ui.design.EmptyText
@@ -82,7 +83,6 @@ import java.time.LocalDate
 
 // The display components of the catalog in SPEC_FORMAT.md. Charts are in Charts.kt.
 
-private val Book.countLoans get() = settings?.countLoansInTotals == true
 
 /** Sources with their balances. */
 @Composable
@@ -105,7 +105,7 @@ fun SourceList(book: Book, money: Money, label: String, link: Link? = null, limi
 /** The one dark panel: net worth, with a small line of how it got there over the last 6 months. */
 @Composable
 fun NetWorthCard(book: Book, money: Money, label: String, today: LocalDate, link: Link? = null) {
-    val points = remember(book.ledger, today) { netWorthPoints(book.ledger, Period.LAST_6_MONTHS, today, count = 40) }
+    val points = remember(book.ledger, today) { netWorthPoints(book.ledger, Period.LAST_6_MONTHS.range(today), today, count = 40) }
     Column(
         Modifier.fillMaxWidth().then(if (link != null) Modifier.opens(onClick = link.open) else Modifier)
             .clip(RoundedCornerShape(Radius.panel)).background(palette.hero)
@@ -124,20 +124,20 @@ fun NetWorthCard(book: Book, money: Money, label: String, today: LocalDate, link
     }
 }
 
-/** Income and spending in [period], or only one of them if [direction] is set. */
+/** Income and spending in [span], or only one of them if [direction] is set. */
 @Composable
 fun IncomeExpenseSummary(
     book: Book,
     money: Money,
     label: String,
     today: LocalDate,
-    link: Link? = null,
-    period: Period = Period.THIS_MONTH,
+    span: Span,
+    corner: @Composable () -> Unit,
     direction: Direction? = null,
     onOpen: (Direction) -> Unit,
 ) {
-    fun total(wanted: Direction) = book.ledger.total(wanted, period.range(today), book.countLoans)
-    Panel(label, link = link, onClick = direction?.let { { onOpen(it) } }) {
+    fun total(wanted: Direction) = book.ledger.total(wanted, span.range(today), book.countLoans)
+    Panel(label, corner = corner, onClick = direction?.let { { onOpen(it) } }) {
         if (direction != null) {
             RollingAmount(
                 total(direction), money::format, MaterialTheme.typography.displaySmall,

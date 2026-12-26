@@ -665,7 +665,7 @@ class ExpenseTrackerScreenTest {
         screen.onNode(hasText("Today") and hasText("−$17.75")).assertIsDisplayed()
         // The filters can be changed from there.
         screen.onNodeWithText("This month").performClick()
-        screen.onAllNodesWithText("All").onLast().performClick()
+        screen.onNodeWithText("All time").performClick()
         waitFor("3 transactions")
         screen.onNodeWithText("$116.75").assertIsDisplayed()
         screen.onNodeWithContentDescription("Back").performClick()
@@ -682,6 +682,37 @@ class ExpenseTrackerScreenTest {
         open("Expenses")
         waitFor("3 transactions")
         screen.onNodeWithText("$20.75").assertIsDisplayed()
+    }
+
+    /** Every card about a period can show another one, from the same list. */
+    @Test
+    fun aCardCanShowAnotherPeriod() {
+        start(ReadyLayout.BASIC) {
+            val bank = store.addSource("Bank", 100_000).id()
+            store.addTransaction(Transaction(0, 1_000, Direction.EXPENSE, bank, today))
+            store.addTransaction(Transaction(0, 2_000, Direction.EXPENSE, bank, today.minusMonths(1)))
+            store.addTransaction(Transaction(0, 4_000, Direction.EXPENSE, bank, today.minusYears(2)))
+        }
+        waitFor("$10.00")
+        screen.onNodeWithContentDescription("Period: This month").performClick()
+        screen.onNodeWithText("Last month").performClick()
+        waitFor("$20.00")
+        // "Spent this month" would be wrong now.
+        screen.onNodeWithText("Spent this month").assertDoesNotExist()
+        screen.onNodeWithContentDescription("Period: Last month").performClick()
+        screen.onNodeWithText("All time").performClick()
+        waitFor("$70.00")
+        // What it leads to is about the same time.
+        screen.onNode(hasText("Expenses") and hasClickAction()).performClick()
+        waitFor("3 transactions")
+        screen.onNodeWithText("Date").performClick()
+        screen.onNodeWithText("Own dates…").performClick()
+        waitFor("From the first to the last day")
+        screen.onNodeWithText("OK").assertIsNotEnabled()
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithContentDescription("Back").performClick()
+        // It stays as it was left.
+        waitFor("$70.00")
     }
 
     @Test

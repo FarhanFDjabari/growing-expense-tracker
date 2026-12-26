@@ -31,9 +31,11 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
-import dev.djabari.growingexpensetracker.spec.Period
+import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.span
 import dev.djabari.growingexpensetracker.spec.sumOrNull
+import dev.djabari.growingexpensetracker.spec.within
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -160,7 +162,7 @@ private fun MonthsPanel(
 ) {
     val months = remember(book.ledger, filter, today) { book.monthTotals(filter, today) }
     // A period such as "this month" is one of the columns, too.
-    val range = if (filter.from != null && filter.until != null) DateRange(filter.from, filter.until.plusDays(1)) else filter.period.range(today)
+    val range = filter.span.range(today)
     val chosen = months.indexOfFirst { (month, _) -> range == DateRange(month.atDay(1), month.plusMonths(1).atDay(1)) }.takeIf { it >= 0 }
     Panel(stringResource(R.string.by_month)) {
         ColumnChart(
@@ -169,8 +171,8 @@ private fun MonthsPanel(
             { index ->
                 val month = months[index].first
                 onChange(
-                    if (index == chosen) filter.copy(period = if (start.period.range(today) == range) Period.ALL_TIME else start.period, from = null, until = null)
-                    else filter.copy(period = Period.ALL_TIME, from = month.atDay(1), until = month.atEndOfMonth()),
+                    if (index == chosen) filter.within(if (start.span.range(today) == range) Span() else start.span)
+                    else filter.within(Span(from = month.atDay(1), until = month.atEndOfMonth())),
                 )
             },
             Modifier.padding(horizontal = Space.edge),

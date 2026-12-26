@@ -80,6 +80,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `net_worth_card` | `label` |
 | `income_expense_summary` | `label`, `period`, `direction` (shows one side only) |
 | `budget_card` | `label`, `budget` |
+| `spending_summary` | `label`, `period` |
 | `net_worth_chart` | `label`, `period` |
 | `category_chart` | `label`, `period`, `direction` (`income` or `expense`) |
 | `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `category`, `limit` |
@@ -87,7 +88,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `loan_summary` | `label` |
 | `category_list` | `label` |
 
-Defaults for parameters left out: `income_expense_summary` and `category_chart` show this month, `net_worth_chart` the last 6 months, `category_chart` expenses, `budget_card` every budget post, `bill_list` every unpaid bill, and `transaction_list` everything. A missing `label` gets the usual name. Only an `action_button` has `opens`. Where everything else leads is up to the app, see below.
+Defaults for parameters left out: `income_expense_summary`, `spending_summary` and `category_chart` show this month, `net_worth_chart` the last 6 months, `category_chart` expenses, `budget_card` every budget post, `bill_list` every unpaid bill, and `transaction_list` everything. A missing `label` gets the usual name. Only an `action_button` has `opens`. Where everything else leads is up to the app, see below.
 
 Several `action_button`s directly below each other are shown as tiles in a row, in the same order.
 
@@ -349,7 +350,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                     "type": {
                       "type": "string",
                       "enum": [
-                        "source_list", "net_worth_card", "income_expense_summary", "budget_card", "net_worth_chart",
+                        "source_list", "net_worth_card", "income_expense_summary", "spending_summary", "budget_card", "net_worth_chart",
                         "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list", "section_header",
                         "filter_bar", "action_button", "setting_switch", "data_tools", "amount_field", "source_field", "category_field",
                         "date_field", "direction_field", "kind_field", "budget_field", "destination_field", "due_date_field",

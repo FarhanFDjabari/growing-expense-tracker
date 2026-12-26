@@ -77,6 +77,8 @@ fun Panel(
     modifier: Modifier = Modifier,
     link: Link? = null,
     onClick: (() -> Unit)? = null,
+    /** Instead of a link: what changes the content of this panel. */
+    corner: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -84,18 +86,19 @@ fun Panel(
             .clip(RoundedCornerShape(Radius.panel)).background(palette.panel)
             .padding(top = if (label == null) 12.dp else 6.dp, bottom = 12.dp).animateContentSize(Motion.screen()),
     ) {
-        if (label != null) PanelHeader(label, link, Modifier.padding(horizontal = Space.edge))
+        if (label != null) PanelHeader(label, link, Modifier.padding(horizontal = Space.edge), corner = corner)
         content()
     }
 }
 
 @Composable
-fun PanelHeader(label: String, link: Link?, modifier: Modifier = Modifier, linkColor: Color = palette.primary) {
+fun PanelHeader(label: String, link: Link?, modifier: Modifier = Modifier, linkColor: Color = palette.primary, corner: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             label, Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
+        corner?.invoke()
         if (link != null) {
             Row(
                 Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = link.open)

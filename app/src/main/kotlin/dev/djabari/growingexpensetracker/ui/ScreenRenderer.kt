@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,9 +50,11 @@ import dev.djabari.growingexpensetracker.spec.Listing
 import dev.djabari.growingexpensetracker.spec.Parameter
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
+import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.namesOf
 import dev.djabari.growingexpensetracker.spec.showsEverything
+import dev.djabari.growingexpensetracker.spec.within
 import dev.djabari.growingexpensetracker.ui.design.EmptyText
 import dev.djabari.growingexpensetracker.ui.design.Link
 import dev.djabari.growingexpensetracker.ui.design.Panel
@@ -257,23 +260,28 @@ private fun Component(
             }
         ComponentType.NET_WORTH_CARD -> NetWorthCard(book, money, label(R.string.net_worth), today, link)
         ComponentType.INCOME_EXPENSE_SUMMARY -> {
-            val period = component.period ?: Period.THIS_MONTH
-            IncomeExpenseSummary(book, money, component.label ?: period.text(), today, link, period, component.direction) {
-                actions.history(book.counted(TransactionFilter(period, direction = it)), null)
+            val usual = when (component.direction) {
+                Direction.INCOME -> R.string.income
+                Direction.EXPENSE -> R.string.expenses
+                else -> R.string.income_and_expenses
+            }
+            InPeriod(component, Period.THIS_MONTH, usual) { label, span, corner ->
+                IncomeExpenseSummary(book, money, label, today, span, corner, component.direction) {
+                    actions.history(book.counted(TransactionFilter(direction = it).within(span)), null)
+                }
             }
         }
-        ComponentType.NET_WORTH_CHART -> NetWorthChart(
-            book, money, label(R.string.net_worth_chart), today, link, component.period ?: Period.LAST_6_MONTHS,
-        )
+        ComponentType.SPENDING_SUMMARY -> InPeriod(component, Period.THIS_MONTH, R.string.spending) { label, span, corner ->
+            val spent = book.counted(TransactionFilter(direction = Direction.EXPENSE).within(span))
+            SpendingSummary(book, money, label, today, span, corner, { actions.history(spent, null) }, edit(Entity.TRANSACTION)) { actions.category(spent, it) }
+        }
+        ComponentType.NET_WORTH_CHART -> InPeriod(component, Period.LAST_6_MONTHS, R.string.net_worth_chart) { label, span, corner ->
+            NetWorthChart(book, money, label, today, span, corner)
+        }
         ComponentType.CATEGORY_CHART -> {
-            val period = component.period ?: Period.THIS_MONTH
             val direction = component.direction ?: Direction.EXPENSE
-            val usual = stringResource(if (direction == Direction.INCOME) R.string.income else R.string.expenses)
-            CategoryChart(
-                book, money, component.label ?: "$usual · ${period.text()}", today, link, period, direction,
-            ) { category ->
-                val filter = TransactionFilter(period, direction, categoryId = category ?: TransactionFilter.UNCATEGORIZED)
-                actions.history(book.counted(filter), category?.let { Subject(Entity.CATEGORY, it) })
+            InPeriod(component, Period.THIS_MONTH, if (direction == Direction.INCOME) R.string.income else R.string.expenses) { label, span, corner ->
+                CategoryChart(book, money, label, today, span, corner, direction) { actions.category(book.counted(TransactionFilter(direction = direction).within(span)), it) }
             }
         }
         ComponentType.BILL_LIST -> BillList(
@@ -292,6 +300,25 @@ private fun Component(
         ComponentType.DATA_TOOLS -> DataPanel(label(R.string.your_data), actions.data, actions.data.settings)
         else -> error("${component.type} is shown elsewhere")
     }
+}
+
+/** The part of [filter] that is about one category, or about what has none. */
+private fun ScreenActions.category(filter: TransactionFilter, id: Long?) =
+    history(filter.copy(categoryId = id ?: TransactionFilter.UNCATEGORIZED), id?.let { Subject(Entity.CATEGORY, it) })
+
+/**
+ * A component about a period, with the way to look at another one. It starts with the one of the layout and stays with
+ * what the user chose until the app starts again. A label such as "Spent this month" is only right for that period.
+ */
+@Composable
+private fun InPeriod(
+    component: ComponentSpec, usualPeriod: Period, @StringRes usualLabel: Int, content: @Composable (label: String, Span, corner: @Composable () -> Unit) -> Unit,
+) {
+    val start = Span(component.period ?: usualPeriod)
+    var span by rememberSaveable(start) { mutableStateOf(start) }
+    val isNamed = component.label?.contains(start.period.text(), ignoreCase = true) == true
+    val label = component.label?.takeIf { !isNamed || span == start } ?: stringResource(usualLabel)
+    content(label, span) { PeriodPicker(span, isNamed && span == start) { span = it } }
 }
 
 /** The transactions that a total from this [filter] is made of. */

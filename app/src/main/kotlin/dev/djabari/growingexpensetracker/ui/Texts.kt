@@ -108,6 +108,7 @@ fun ComponentType.text(): String = when (this) {
     ComponentType.SOURCE_LIST -> stringResource(R.string.sources)
     ComponentType.NET_WORTH_CARD -> stringResource(R.string.net_worth)
     ComponentType.INCOME_EXPENSE_SUMMARY -> "${stringResource(R.string.income)} · ${stringResource(R.string.expenses)}"
+    ComponentType.SPENDING_SUMMARY -> stringResource(R.string.spending)
     ComponentType.BUDGET_CARD -> stringResource(R.string.budget_post)
     ComponentType.NET_WORTH_CHART -> stringResource(R.string.net_worth_chart)
     ComponentType.CATEGORY_CHART -> stringResource(R.string.category_comparison)

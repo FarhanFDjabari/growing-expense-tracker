@@ -37,8 +37,9 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
-import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.span
+import dev.djabari.growingexpensetracker.spec.within
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
@@ -67,12 +68,7 @@ fun FilterBar(
     ChipRow(modifier) {
         types.forEach { type ->
             when (type) {
-                FilterType.DATE -> FilterMenu(
-                    stringResource(R.string.date),
-                    (Period.entries - Period.ALL_TIME).map { it to it.text() },
-                    filter.period.takeIf { it != Period.ALL_TIME },
-                    other = if (filter.from != null && filter.until != null) formattedRange(filter.from, filter.until) else null,
-                ) { onChange(filter.copy(period = it ?: Period.ALL_TIME, from = null, until = null)) }
+                FilterType.DATE -> PeriodChip(filter.span) { onChange(filter.within(it)) }
                 // Not there while there is nothing to pay.
                 FilterType.UNPAID -> if (filter.unpaid || book.ledger.transactions.any { !it.paid }) {
                     Chip(stringResource(R.string.unpaid), filter.unpaid) { onChange(filter.copy(unpaid = !filter.unpaid, onlyCounted = filter.onlyCounted && filter.unpaid)) }
@@ -101,12 +97,10 @@ fun FilterBar(
 @Composable
 private fun <T : Any> FilterMenu(
     label: String, options: List<Pair<T, String>>, selected: T?,
-    /** What is chosen now, if it isn't one of [options]. */
-    other: String? = null,
     onSelect: (T?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val selectedText = other ?: options.find { it.first == selected }?.second
+    val selectedText = options.find { it.first == selected }?.second
     Box {
         Chip(
             selectedText ?: label, selectedText != null, role = Role.DropdownList,
