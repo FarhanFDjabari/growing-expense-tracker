@@ -30,17 +30,11 @@ fun InterfaceSpec.picks(read: (ReadyLayout) -> InterfaceSpec): Set<Feature> {
 private fun InterfaceSpec.withOnly(picks: Set<Feature>): InterfaceSpec {
     val kept = screens.map { screen ->
         if (screen.form != null) return@map screen
-        val components = screen.components.filter { it.type.neededFor()?.any(picks::contains) != false }
-        val single = components.singleOrNull()
-        // With one part left, the screen is about that, and its old name could promise what isn't there.
-        if (components.size < screen.components.size && single?.label != null) screen.copy(title = single.label, components = components)
-        else screen.copy(components = components)
+        screen.withOnly(screen.components.filter { it.type.neededFor()?.any(picks::contains) != false })
     }.filter { it.components.isNotEmpty() }
     val left = kept.associateBy { it.id }
     return copy(
-        tabs = tabs.filter { it.screen in left }.map { tab ->
-            if (left.getValue(tab.screen).components.singleOrNull()?.type == ComponentType.LOAN_SUMMARY) tab.copy(icon = TabIcon.LOAN) else tab
-        },
+        tabs = tabs.filter { it.screen in left }.map { it.fitting(left.getValue(it.screen), before = screen(it.screen)!!) },
         screens = kept,
     )
 }

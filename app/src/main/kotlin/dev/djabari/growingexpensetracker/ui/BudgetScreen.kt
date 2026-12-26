@@ -67,7 +67,7 @@ internal fun BudgetContent(
         onlyCounted = true, countLoans = book.settings?.countLoansInTotals == true,
     )
 
-    val days = remember(book, filter, today) { filter.days(book, today) }
+    val listing = remember(book, filter, today) { filter.listing(book, today) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = LIST_END + covered)) {
         fun part(key: String, content: @Composable () -> Unit) = item(key) {
@@ -101,7 +101,7 @@ internal fun BudgetContent(
                 part("periods") { PeriodsPanel(post, periods, period, book, money) { day = it.start } }
             }
         }
-        transactionList("list", book, money, null, today, days, isLast = true, onPay = onPay, onOpen = onOpen)
+        transactionList("list", book, money, null, today, listing, isLast = true, onPay = onPay, onOpen = onOpen)
     }
 }
 

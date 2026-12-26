@@ -425,6 +425,18 @@ class ExpenseTrackerScreenTest {
         screen.onAllNodes(hasContentDescription("Mark paid")).onFirst().performClick()
         screen.waitUntil(30_000) { book.ledger.transactions.count { !it.paid } == 3 }
         assertEquals(true, book.ledger.transactions.first().paid)
+        // Among everything else, they are one row that opens.
+        screen.onNode(hasText("Unpaid") and isSelectable()).performClick()
+        waitFor("−$7.77")
+        screen.onNodeWithText("Due Jan 5, 2027", substring = true).assertDoesNotExist()
+        screen.onNodeWithText("Upcoming").performClick()
+        waitFor("Due Jan 5, 2027", substring = true)
+        screen.onNodeWithText("Upcoming").performClick()
+        // What is looked for is shown at once.
+        screen.onNode(hasSetTextAction()).performTextInput("10.02")
+        waitFor("Due Jan 5, 2027", substring = true)
+        screen.onNodeWithText("Nothing matches").assertDoesNotExist()
+        screen.onNodeWithContentDescription("Clear").performClick()
 
         tab("Accounts").performClick()
         waitFor("Record a repayment")

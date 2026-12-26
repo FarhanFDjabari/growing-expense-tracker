@@ -100,7 +100,11 @@ class InterfaceDesigner(
             answer.spec != null -> listOf("spec must be null unless result is interface")
             else -> emptyList()
         }
-        return if (errors.isEmpty()) Checked.Good(Design.Done(answer.message.trim(), answer.spec, transactions)) else Checked.Bad(errors)
+        return if (errors.isEmpty()) {
+            // Repairing it costs nothing, and asking again would. It stays as it was if that made it invalid.
+            val spec = answer.spec?.let { spec -> spec.corrected(current).takeIf { it.validate(book).isEmpty() } ?: spec }
+            Checked.Good(Design.Done(answer.message.trim(), spec, transactions))
+        } else Checked.Bad(errors)
     }
 
     private companion object {

@@ -34,6 +34,9 @@
     <string name="over_by">%1$s over</string>
     <string name="bills">Bills</string>
     <string name="no_bills">No unpaid bills</string>
+    <string name="upcoming">Upcoming</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
     <string name="due_on">Due %1$s</string>
     <string name="overdue_since">Overdue since %1$s</string>
     <string name="mark_paid">Mark paid</string>
@@ -448,6 +451,10 @@
     <plurals name="count_unpaid">
         <item quantity="one">%1$d unpaid</item>
         <item quantity="other">%1$d unpaid</item>
+    </plurals>
+    <plurals name="count_overdue">
+        <item quantity="one">%1$d overdue</item>
+        <item quantity="other">%1$d overdue</item>
     </plurals>
     <plurals name="count_open">
         <item quantity="one">%1$d open</item>

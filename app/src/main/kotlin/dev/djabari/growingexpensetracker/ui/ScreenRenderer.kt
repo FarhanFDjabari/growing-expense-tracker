@@ -40,12 +40,12 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.BillStatus
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
-import dev.djabari.growingexpensetracker.spec.Day
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
 import dev.djabari.growingexpensetracker.spec.FormSpec
 import dev.djabari.growingexpensetracker.spec.ItemRef
+import dev.djabari.growingexpensetracker.spec.Listing
 import dev.djabari.growingexpensetracker.spec.Parameter
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
@@ -119,7 +119,11 @@ fun ScreenContent(
     // Worked out in the background when something changes, because a long history takes a moment.
     fun listedDays(filter: TransactionFilter) =
         screen.components.filter { it.type == ComponentType.TRANSACTION_LIST }
-            .associate { it.id to (if (ownFilterBar || (addsFilterBar && it.showsEverything)) filter else it.filter()).days(book, today) }
+            .associate { list ->
+                val all = (if (ownFilterBar || (addsFilterBar && list.showsEverything)) filter else list.filter()).listing(book, today)
+                // Next to the bills themselves, a short list doesn't need them again.
+                list.id to if (list.limit != null && screen.components.any { it.type == ComponentType.BILL_LIST }) Listing(emptyList(), all.days) else all
+            }
     var days by remember(screen) { mutableStateOf(listedDays(filter)) }
     var isFirst by remember(screen) { mutableStateOf(true) }
     LaunchedEffect(screen, book, filter, today) {
@@ -206,8 +210,8 @@ fun ScreenContent(
 }
 
 /** How many items of the lazy list this component takes up. */
-private fun ComponentSpec.itemCount(book: Book, days: Map<String, List<Day>>): Int = when {
-    type == ComponentType.TRANSACTION_LIST -> 1 + days.getValue(id).sumOf { 1 + it.transactions.size }
+private fun ComponentSpec.itemCount(book: Book, days: Map<String, Listing>): Int = when {
+    type == ComponentType.TRANSACTION_LIST -> 1 + days.getValue(id).days.sumOf { 1 + it.transactions.size }
     type == ComponentType.BUDGET_CARD && budget !is ItemRef.Item && budget != ItemRef.AskUser -> 1 + book.budgetPostNames.size
     else -> 1
 }

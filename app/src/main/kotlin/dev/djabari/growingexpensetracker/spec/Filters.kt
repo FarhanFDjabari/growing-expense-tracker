@@ -53,9 +53,13 @@ data class TransactionFilter(
     /** Words that all have to be in the notes or a name, or the start of an amount. */
     val search: String = "",
 ) : Serializable {
-    /** The same transactions by day. */
+    /** The same transactions as a list shows them: what is still to pay apart from what has happened. */
+    fun listing(book: Book, today: LocalDate): Listing =
+        Listing(if (unpaid || onlyCounted) emptyList() else copy(unpaid = true, limit = null).apply(book, today), days(book, today))
+
+    /** What has happened, by day. With [unpaid], what is still to pay, by the day it is due. */
     fun days(book: Book, today: LocalDate): List<Day> {
-        val all = copy(limit = null).apply(book, today)
+        val all = copy(limit = null).apply(book, today).filter { unpaid || it.paid }
         val shown = if (limit == null) all else all.take(limit)
         // The limit may end in the middle of a day.
         val incomplete = all.getOrNull(shown.size)?.listedOn
@@ -120,6 +124,9 @@ private fun Book.isAmount(word: String, amount: Long): Boolean {
     val hasCents = decimals > 0 && word.any { !it.isDigit() } && word.takeLastWhile { it.isDigit() }.length == decimals
     return whole.startsWith(digits) || (hasCents && "$amount" == digits)
 }
+
+/** [upcoming] are bills that aren't paid yet, by when they are due. They are never among the [days], because nothing has happened yet. */
+class Listing(val upcoming: List<Transaction>, val days: List<Day>)
 
 /** The [transactions] of one day in a list. [total] is null if there is nothing to add up, or if some of the day isn't in the list. */
 class Day(val date: LocalDate, val transactions: List<Transaction>, val total: Long?)

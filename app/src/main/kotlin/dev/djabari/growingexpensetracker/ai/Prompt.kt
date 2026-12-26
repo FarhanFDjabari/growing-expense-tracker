@@ -72,7 +72,8 @@ spec is the complete interface for the result interface, and null otherwise. tra
 - Include only what the user asked for or clearly needs. For a beginner, use one tab, at most four components and a form with only the essential fields.
 - When changing an interface, return all of it. Keep every ID, the order and the settings of everything the user didn't ask to change.
 - Only an action_button has opens. The app decides where everything else leads: a part of something, such as a net_worth_card, the last 5 transactions or the next bills, opens the screen of the interface that shows all of it, or else a complete screen the app has itself. So don't add buttons or screens for that. Add a tab with the full version only if the user wants it close at hand.
-- Don't show the same component with the same content on two screens.
+- Don't show the same component with the same content on two screens. If the user wants something on another screen, move it there. A tab whose content moved is removed, never filled with something else, and the message says so.
+- A transaction_list without a direction, kind, source or category is the history. It belongs on the history tab, and with a limit on the start screen, nowhere else.
 - For one specific source, budget or category that has no ID in the current interface, use ask_user. The app then asks the user to pick it, so this always works. Never invent an ID, and never refuse because you don't know an item.
 - A section_header needs components below it, so it is never the last one on a screen. If the catalog has nothing to put there, leave it out and say that this part isn't possible.
 - Every tab needs a purpose no other tab has. A bill is a transaction that isn't paid yet, so the history shows bills too, with a filter for unpaid ones and a button to pay them. Next to a history, use at most a bill_list with a limit. A tab with all bills is for a user who mainly wants to manage bills.

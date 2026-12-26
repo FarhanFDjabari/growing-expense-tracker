@@ -77,8 +77,9 @@ internal fun HistoryContent(
         return
     }
     var filter by rememberSaveable { mutableStateOf(start) }
-    val found = remember(book, filter, today) { filter.apply(book, today) }
-    val days = remember(book, filter, today) { filter.days(book, today) }
+    val listing = remember(book, filter, today) { filter.listing(book, today) }
+    // Bills aren't part of the sum, so they aren't counted next to it either.
+    val found = remember(listing) { listing.days.flatMap { it.transactions } }
     val balance = about?.takeIf { it.entity == Entity.SOURCE }?.let { source -> remember(book.ledger, source) { book.balanceOrNull(source.id) } }
     // A screen about one source would make no sense with another one chosen, and budgets have a screen of their own.
     val filters = Feature.FILTERS - when (about?.entity) {
@@ -119,7 +120,7 @@ internal fun HistoryContent(
             part("chart") { MonthsPanel(filter, start, book, money, today) { filter = it } }
         }
         item("filters") { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap), filters) }
-        transactionList("list", book, money, NO_LABEL, today, days, isLast = true, isNarrowed = filter != start, onPay = onPay, onOpen = onOpen)
+        transactionList("list", book, money, NO_LABEL, today, listing, isLast = true, isNarrowed = filter != start, onPay = onPay, onOpen = onOpen)
     }
 }
 

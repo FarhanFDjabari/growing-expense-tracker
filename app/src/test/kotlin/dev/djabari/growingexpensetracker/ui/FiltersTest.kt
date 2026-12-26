@@ -76,8 +76,9 @@ class FiltersTest {
         assertEquals(listOf(2 to 3_225L, 1 to null, 31 to -200L), totals(TransactionFilter()))
         assertEquals(listOf(2 to -1_775L, 31 to -200L), totals(TransactionFilter(direction = Direction.EXPENSE)))
         // A list that ends in the middle of a day can't say what the day added up to.
-        assertEquals(listOf(2 to null), totals(TransactionFilter(limit = 4)))
-        assertEquals(listOf(2 to 3_225L), totals(TransactionFilter(limit = 5)))
+        assertEquals(listOf(2 to null), totals(TransactionFilter(limit = 3)))
+        // The bill isn't one of them.
+        assertEquals(listOf(2 to 3_225L), totals(TransactionFilter(limit = 4)))
     }
 
     @Test
@@ -94,6 +95,12 @@ class FiltersTest {
         val days = TransactionFilter(unpaid = true).days(Book(ledger), today)
         assertEquals(listOf("2027-01-02" to listOf(2L), "2027-02-01" to listOf(1L, 4L)), days.map { "${it.date}" to it.transactions.map { t -> t.id } })
         assertEquals(listOf(null, null), days.map { it.total })
+        // In any other list, they are apart from what has happened, whatever its limit.
+        val listing = TransactionFilter(limit = 1).listing(Book(ledger), today)
+        assertEquals(listOf(2L, 1L, 4L), listing.upcoming.map { it.id })
+        assertEquals(listOf(listOf(5L)), listing.days.map { day -> day.transactions.map { it.id } })
+        assertEquals(setOf(5L, 3L), TransactionFilter().listing(Book(ledger), today).days.flatMap { it.transactions }.map { it.id }.toSet())
+        assertEquals(emptyList(), TransactionFilter(direction = Direction.INCOME).listing(Book(ledger), today).upcoming)
         // This month is about when they are due, not when they were written down.
         val month = TransactionFilter(unpaid = true, period = Period.THIS_MONTH).apply(Book(ledger), today)
         assertEquals(listOf(2L), month.map { it.id })

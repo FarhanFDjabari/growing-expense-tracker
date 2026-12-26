@@ -57,6 +57,7 @@ The chat opens from a button on every screen. Each request goes through the same
 
 1. **Send.** The chat shows that the AI is working. The user can cancel and keep using the app.
 2. **Validate.** The app checks the response against every rule in SPEC_FORMAT.md. If it fails, the errors go back to the AI once.
+   Then it takes out what another screen shows as well (`spec/Repeats.kt`): the same component stays where the user sees it first, and a plain list of transactions is only in the history and, short, on the start screen. A tab without anything left goes away. The instructions say the same, but the AI tends to keep a tab and fill it.
 3. **Compare.** The app compares component IDs between the current and new specs and lists what was added, changed, moved or removed. The list comes from the app, not from the AI's message, so it is always accurate.
 4. **Confirm removals.** If anything would be removed, the app shows the list and asks first. Otherwise it applies the change right away.
 5. **Apply.** The new spec is saved, and the chat shows the AI's message, the list of changes, a Show me button and an Undo button.
