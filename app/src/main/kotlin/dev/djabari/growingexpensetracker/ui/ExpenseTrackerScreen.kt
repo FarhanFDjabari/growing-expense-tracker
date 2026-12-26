@@ -110,11 +110,11 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What covers the personal interface. */
-private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, PAYMENT_SETTINGS, PAYMENTS }
+private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, ABOUT, PAYMENT_SETTINGS, PAYMENTS }
 
 /** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
 private data class Stage(val name: Name, val depth: Int) {
-    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, CHAT, CONNECT, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
+    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
 }
 
 /**
@@ -212,6 +212,7 @@ fun ExpenseTracker(
             when (cover) {
                 Cover.LAYOUTS -> Stage.Name.LAYOUTS
                 Cover.PICK -> Stage.Name.PICK
+                Cover.ABOUT -> Stage.Name.ABOUT
                 Cover.SETTINGS -> Stage.Name.SETTINGS
                 Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
                 Cover.PAYMENTS -> Stage.Name.PAYMENTS
@@ -279,8 +280,10 @@ fun ExpenseTracker(
                         chat.showOverview(whatQuestion, whatAnswer)
                         covers = arrayListOf(Cover.CHAT)
                     },
+                    onAbout = { open(Cover.ABOUT) },
                     ::back,
                 )
+                Stage.Name.ABOUT -> AboutScreen(::back)
                 Stage.Name.CHAT -> ChatScreen(
                     chat, spec, saved, book, store, today, hasKey,
                     onOpen = {

@@ -133,6 +133,7 @@ fun SettingsScreen(
     vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, data: DataActions,
     store: LedgerStore,
     onOverview: () -> Unit,
+    onAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -191,6 +192,7 @@ fun SettingsScreen(
                 Text(stringResource(R.string.delete_conversation), color = palette.danger.content)
             }
         }
+        Panel(null) { ItemRow(stringResource(R.string.about), details = stringResource(R.string.about_about), onClick = onAbout) }
     }
     if (removing) {
         Confirm(R.string.remove_key, R.string.remove_key_text, { removing = false }) { scope.launch { vault.remove() } }

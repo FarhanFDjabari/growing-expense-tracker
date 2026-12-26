@@ -35,6 +35,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Transfers from a source, balance corrections, and merging two sources
 - Export of everything as CSV or SQLite, and import of those files, of a backup from Cashew, or of a table from another app
 - Automatic backup of that CSV to a folder of the user's choice
+- A screen with privacy, terms and the licenses of what others made. A test fails if one is missing
 - A home screen widget with one budget, and a shortcut to add a transaction
 
 **Raised on the call, not confirmed for the POC**

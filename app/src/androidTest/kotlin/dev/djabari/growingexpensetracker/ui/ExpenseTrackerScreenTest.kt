@@ -1050,6 +1050,20 @@ class ExpenseTrackerScreenTest {
     }
 
     @Test
+    fun theLegalTextsAreInTheSettings() {
+        start(ReadyLayout.BASIC)
+        openSettings()
+        screen.onNodeWithText("About and legal").performScrollTo().performClick()
+        waitFor("Your records stay on this phone.", substring = true)
+        screen.onNodeWithText("IBM Plex Sans").performScrollTo().performClick()
+        waitFor("SIL OPEN FONT LICENSE", substring = true)
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Open source licenses")
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Your data")
+    }
+
+    @Test
     fun aBackupThatFailsIsShownUntilItIsTurnedOff() {
         start(ReadyLayout.BASIC)
         openSettings()
