@@ -1,7 +1,9 @@
 package dev.djabari.growingexpensetracker.ui
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -20,36 +22,47 @@ interface Documents {
     @Composable
     fun opener(onRead: (ByteArray?) -> Unit): () -> Unit
 
-    /** Returns what starts saving under a suggested name. [content] is asked for once the user has chosen a place. */
+    /** Returns what starts saving a file of the [type] under a suggested name. [content] is asked for once the user has chosen a place. */
     @Composable
-    fun saver(content: () -> ByteArray, onSaved: (Boolean) -> Unit): (name: String) -> Unit
+    fun saver(type: String, content: () -> ByteArray, onSaved: (Boolean) -> Unit): (name: String) -> Unit
 
     /** Returns what starts choosing a folder the app may use from then on. */
     @Composable
     fun folder(onChosen: (folder: String) -> Unit): () -> Unit
 }
 
+/**
+ * Many file managers don't know a CSV or a database when they see one, so every type is offered. It starts in the
+ * downloads, because Android would start with recent files, and what counts as one differs between phones.
+ */
+internal object OpenAnyFile : ActivityResultContracts.OpenDocument() {
+    val TYPES = arrayOf("*/*")
+    private val DOWNLOADS = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download")
+
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS)
+}
+
 /** The user chooses the file in Android's own picker, so the app needs no permission. */
 object AndroidDocuments : Documents {
     /** Far more than years of transactions, and still safe for the phone's memory. */
-    private const val MAX_BYTES = 10 * 1024 * 1024
+    private const val MAX_BYTES = 32 * 1024 * 1024
 
     @Composable
     override fun opener(onRead: (ByteArray?) -> Unit): () -> Unit {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
-        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val launcher = rememberLauncherForActivityResult(OpenAnyFile) { uri ->
             if (uri != null) scope.launch { onRead(read(context, uri)) }
         }
-        // Many file managers don't know that a CSV is one, so every type is offered.
-        return { launcher.launch(arrayOf("*/*")) }
+        return { launcher.launch(OpenAnyFile.TYPES) }
     }
 
     @Composable
-    override fun saver(content: () -> ByteArray, onSaved: (Boolean) -> Unit): (String) -> Unit {
+    override fun saver(type: String, content: () -> ByteArray, onSaved: (Boolean) -> Unit): (String) -> Unit {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
-        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(type)) { uri ->
             if (uri != null) scope.launch { onSaved(write(context, uri, withContext(Dispatchers.Default) { content() })) }
         }
         return { launcher.launch(it) }

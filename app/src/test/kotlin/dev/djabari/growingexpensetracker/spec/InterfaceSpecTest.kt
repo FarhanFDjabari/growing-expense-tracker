@@ -32,9 +32,10 @@ class InterfaceSpecTest {
     }
 
     @Test
-    fun `the full layout uses every display and structure component`() {
-        val used = layout(ReadyLayout.FULL).screens.flatMap { it.components }.map { it.type }.toSet()
-        assertEquals(emptyList(), ComponentType.entries.filter { !it.isField && it !in used })
+    fun `the ready-made layouts show every component, except what is in the app's settings anyway`() {
+        val used = ReadyLayout.entries.flatMap { layout(it).screens }.flatMap { it.components }.map { it.type }.toSet()
+        val other = setOf(ComponentType.SECTION_HEADER, ComponentType.FILTER_BAR, ComponentType.SETTING_SWITCH, ComponentType.DATA_TOOLS)
+        assertEquals(other, ComponentType.entries.filter { !it.isField && it !in used }.toSet())
     }
 
     @Test
@@ -118,7 +119,8 @@ class InterfaceSpecTest {
         // 2
         wrong(spec("$card,$card"), "Component ID 'a' is used more than once")
         // 3
-        wrong(spec("""{"id":"a","type":"net_worth_card","opens":"nowhere"}"""), "opens screen 'nowhere'")
+        wrong(spec("""{"id":"a","type":"action_button","label":"Go","opens":"nowhere"}"""), "opens screen 'nowhere'")
+        wrong(spec("""{"id":"a","type":"net_worth_card","opens":"record"}"""), "doesn't have the parameter opens")
         wrong(spec(card).let { it.copy(tabs = it.tabs + it.tabs[0]) }, "more than one tab")
         // 4
         wrong(spec(card).let { it.copy(screens = it.screens + it.screens[0].copy(id = "lost", components = spec(card.replace("\"a\"", "\"b\"")).screens[0].components)) }, "'lost' can't be reached")
@@ -212,6 +214,39 @@ class InterfaceSpecTest {
         val only = spec("$card,${list("\"budget\":\"budget_7\",\"opens\":\"record\"")}").let { it.copy(tabs = it.tabs.take(1)) }
         assertEquals(emptyList(), only.tidied().validate(book))
         assertTrue(spec(list("\"budget\":\"budget_7\"")).validate(book).single().contains("doesn't have the parameter budget"))
+    }
+
+    /** Interfaces from before the app decided where components lead. */
+    @Test
+    fun `links of components are dropped, and nothing is lost with them`() {
+        fun screen(id: String, components: String, form: String = "null") = """{"id":"$id","title":"$id","form":$form,"components":[$components]}"""
+        fun old(vararg screens: String, tabs: List<String>) = InterfaceSpec.parse(
+            """{"version":1,"tabs":[${tabs.joinToString(",") { """{"screen":"$it","icon":"home"}""" }}],"screens":[${screens.joinToString(",")}]}""",
+        )
+        val card = """{"id":"n","type":"net_worth_card","opens":"detail"}"""
+        val charts = screen("charts", """{"id":"c","type":"net_worth_chart"}""")
+        val fields = """{"id":"b1","type":"amount_field"},{"id":"b2","type":"source_field"}"""
+        val name = """{"id":"s1","type":"name_field"}"""
+        val record = Json.parseToJsonElement(RECORD).toString()
+
+        // The chart is in a tab already, so a second screen with it goes away. So does a form the app has itself.
+        val twice = old(
+            screen("home", """$card,{"id":"s","type":"source_list","opens":"add_source"}"""), charts, screen("detail", """{"id":"d","type":"net_worth_chart"}"""),
+            screen("add_source", name, """{"entity":"source"}"""), record, tabs = listOf("home", "charts", "record"),
+        ).tidied()
+        assertEquals(listOf("home", "charts", "record"), twice.screens.map { it.id })
+        assertEquals(emptyList(), twice.validate(book))
+
+        // Here it is the only one, and a form with fewer fields was made for the user.
+        val once = old(
+            screen("home", """$card,{"id":"l","type":"bill_list","opens":"add_bill"}"""), screen("detail", """{"id":"d","type":"net_worth_chart","opens":"more"}"""),
+            screen("more", """{"id":"m","type":"category_chart"}"""), screen("add_bill", fields, """{"entity":"transaction"}"""), record, tabs = listOf("home", "record"),
+        ).tidied()
+        assertEquals(emptyList(), once.validate(book))
+        assertEquals(listOf("home", "detail", "more", "add_bill", "record"), once.screens.map { it.id })
+        assertEquals(listOf("n", "open_detail", "l", "open_add_bill"), once.screen("home")!!.components.map { it.id })
+        assertEquals("more", once.screen("detail")!!.components.last().opens)
+        assertEquals(once, once.tidied())
     }
 
     private fun spec(home: String) = InterfaceSpec.parse(

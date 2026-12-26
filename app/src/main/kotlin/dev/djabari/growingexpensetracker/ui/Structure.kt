@@ -35,6 +35,7 @@ import calculation.Direction
 import calculation.Kind
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
@@ -61,7 +62,7 @@ fun SectionHeader(label: String) {
 @Composable
 fun FilterBar(
     book: Book, filter: TransactionFilter, onChange: (TransactionFilter) -> Unit, modifier: Modifier = Modifier,
-    types: List<FilterType> = FilterType.entries,
+    types: List<FilterType> = Feature.FILTERS,
 ) {
     ChipRow(modifier) {
         types.forEach { type ->
@@ -72,6 +73,10 @@ fun FilterBar(
                     filter.period.takeIf { it != Period.ALL_TIME },
                     other = if (filter.from != null && filter.until != null) formattedRange(filter.from, filter.until) else null,
                 ) { onChange(filter.copy(period = it ?: Period.ALL_TIME, from = null, until = null)) }
+                // Not there while there is nothing to pay.
+                FilterType.UNPAID -> if (filter.unpaid || book.ledger.transactions.any { !it.paid }) {
+                    Chip(stringResource(R.string.unpaid), filter.unpaid) { onChange(filter.copy(unpaid = !filter.unpaid, onlyCounted = filter.onlyCounted && filter.unpaid)) }
+                }
                 FilterType.DIRECTION -> FilterMenu(
                     stringResource(R.string.direction), Direction.entries.map { it to it.text() }, filter.direction,
                 ) { onChange(filter.copy(direction = it, onlyCounted = filter.onlyCounted && it != Direction.TRANSFER)) }
@@ -79,7 +84,7 @@ fun FilterBar(
                     stringResource(R.string.kind), Kind.entries.map { it to it.text() }, filter.kind,
                 ) { onChange(filter.copy(kind = it, onlyCounted = filter.onlyCounted && it == null)) }
                 FilterType.CATEGORY -> FilterMenu(
-                    stringResource(R.string.category), 
+                    stringResource(R.string.category),
                     book.categoryNames.toList() + (TransactionFilter.UNCATEGORIZED to stringResource(R.string.uncategorized)), filter.categoryId,
                 ) { onChange(filter.copy(categoryId = it)) }
                 FilterType.SOURCE -> FilterMenu(

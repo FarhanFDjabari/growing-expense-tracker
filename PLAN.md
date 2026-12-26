@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, three ready-made layouts and the AI chat (all build order steps), 2026-12-25. After those came a quick entry, motion, an automatic backup, a widget, adding transactions by chat and payments from notifications, with ideas from the open source app Cashew. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
+Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, four ready-made layouts and the AI chat (all build order steps), 2026-12-25. After those came a quick entry, motion, an automatic backup, a widget, adding transactions by chat and payments from notifications, with ideas from the open source app Cashew. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
 
 ## Idea
 
@@ -24,7 +24,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Upcoming and overdue bills, subscriptions, repeating transactions
 - Money lent and borrowed
 - Charts: net worth over time, expenses and income by category
-- Transaction history, filtered by direction, kind, month, date, source and budget post
+- Transaction history with a search, filtered by direction, kind, date, category and source
 - Chat onboarding, and chat to change the interface later
 - Chat to add transactions, which the user checks and saves
 - Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)
@@ -33,8 +33,9 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Ready-made layouts for using the app without an API key
 - A detail screen for each budget, source and category, with charts that react to a tap
 - Transfers from a source, balance corrections, and merging two sources
-- CSV export of everything, and import of that file or of a table from another app
+- Export of everything as CSV or SQLite, and import of those files, of a backup from Cashew, or of a table from another app
 - Automatic backup of that CSV to a folder of the user's choice
+- A screen with privacy, terms and the licenses of what others made. A test fails if one is missing
 - A home screen widget with one budget, and a shortcut to add a transaction
 
 **Raised on the call, not confirmed for the POC**

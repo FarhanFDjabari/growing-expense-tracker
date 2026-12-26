@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "tabs": [
+    {"screen": "home", "icon": "bill"}
+  ],
+  "screens": [
+    {
+      "id": "home",
+      "title": "Bills",
+      "form": null,
+      "components": [
+        {"id": "add_bill_button", "type": "action_button", "label": "Add bill", "opens": "add_bill"},
+        {"id": "add_subscription_button", "type": "action_button", "label": "Add subscription", "opens": "add_subscription"},
+        {"id": "bills", "type": "bill_list", "label": "To pay"}
+      ]
+    },
+    {
+      "id": "add_bill",
+      "title": "Add bill",
+      "form": {"entity": "transaction", "direction": "expense", "kind": "upcoming"},
+      "components": [
+        {"id": "bill_amount", "type": "amount_field"},
+        {"id": "bill_due", "type": "due_date_field"},
+        {"id": "bill_category", "type": "category_field"},
+        {"id": "bill_source", "type": "source_field", "label": "Pay from"},
+        {"id": "bill_notes", "type": "notes_field"}
+      ]
+    },
+    {
+      "id": "add_subscription",
+      "title": "Add subscription",
+      "form": {"entity": "transaction", "direction": "expense", "kind": "subscription"},
+      "components": [
+        {"id": "sub_amount", "type": "amount_field"},
+        {"id": "sub_due", "type": "due_date_field", "label": "Next payment"},
+        {"id": "sub_repeat", "type": "repeat_field"},
+        {"id": "sub_category", "type": "category_field"},
+        {"id": "sub_source", "type": "source_field", "label": "Pay from"},
+        {"id": "sub_notes", "type": "notes_field"}
+      ]
+    }
+  ]
+}

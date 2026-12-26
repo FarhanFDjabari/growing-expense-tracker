@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -38,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,6 +69,7 @@ import dev.djabari.growingexpensetracker.data.ChangeOutcome
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
+import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.ItemRef
 import dev.djabari.growingexpensetracker.spec.Parameter
@@ -90,10 +89,12 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** The conversation that shapes the app. [spec] is null before there is a first interface. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     chat: AiChat, spec: InterfaceSpec?, saved: SavedInterface, book: Book, store: LedgerStore, today: LocalDate,
+    /** Without a key there is nobody to answer, but the chat still says what the app can do. */
+    hasKey: Boolean,
+    onOpen: (Feature) -> Unit, onPayments: () -> Unit, onConnect: () -> Unit,
     onEdit: (TransactionDraft, EntryOrigin) -> Unit,
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onLayout: (ReadyLayout) -> Unit,
     onLayouts: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?,
@@ -108,15 +109,29 @@ fun ChatScreen(
     // What just happened is at the end.
     LaunchedEffect(state.messages.size, state.working, state.proposal, state.failure) {
         val count = list.layoutInfo.totalItemsCount
-        if (count > 0) list.animateScrollToItem(count - 1)
+        // What is there before the first message, and the overview, are read from their start.
+        if (state.messages.isEmpty() && !state.working) return@LaunchedEffect
+        if (state.messages.lastOrNull()?.overview == true) list.animateScrollToItem(state.messages.lastIndex)
+        else if (count > 0) list.animateScrollToItem(count - 1)
+    }
+    val what = stringResource(R.string.example_what)
+    val whatAnswer = stringResource(R.string.example_what_answer)
+    val addToLayout = stringResource(R.string.add_to_layout_message)
+    val isBusy = state.working || state.proposal != null
+    val overview = @Composable {
+        Overview(
+            spec, book, onOpen, onPayments, onData = onSettings,
+            onAdd = if (hasKey && !isBusy) ({ name -> chat.send(addToLayout.format(name)) }) else null,
+        )
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.chat), style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = { if (onBack != null) IconAction(R.drawable.ic_back, R.string.back, onBack) },
+            AppBar(
+                stringResource(R.string.chat), onBack,
                 actions = {
+                    // Always there, because the examples are gone after the first message.
+                    if (!isBusy) IconAction(R.drawable.ic_help, R.string.example_what) { chat.showOverview(what, whatAnswer) }
                     IconAction(R.drawable.ic_layout, R.string.layout_button, onLayouts)
                     IconAction(R.drawable.ic_settings, R.string.settings, onSettings)
                 },
@@ -129,7 +144,13 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(Space.gap, Alignment.Bottom),
             ) {
                 if (state.messages.isEmpty() && !state.working) {
-                    item("start") { Start(first = spec == null, chat, onLayout) { text = it } }
+                    item("start") {
+                        if (hasKey) Start(first = spec == null, chat, onLayout) { text = it }
+                        else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(what, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.headlineMedium)
+                            overview()
+                        }
+                    }
                 }
                 items(state.messages, key = { it.id }) { message ->
                     if (message.fromUser) {
@@ -140,6 +161,7 @@ fun ChatScreen(
                             onUndo = if (message.id == lastChange?.id && saved.previous != null && !state.working) chat::undo else null,
                             onShow = if (message.id == state.messages.last().id) onBack else null,
                         )
+                        if (message.overview) overview()
                         if (money != null) {
                             message.entries.forEachIndexed { position, entry ->
                                 key(position) {
@@ -169,7 +191,8 @@ fun ChatScreen(
                 if (state.working) item("working") { Working() }
                 item("end") { Box(Modifier.height(4.dp)) }
             }
-            if (state.proposal == null) {
+            if (!hasKey) Connect(onConnect)
+            else if (state.proposal == null) {
                 MessageInput(text, { text = it }, state.working, chat::cancel) {
                     chat.send(text)
                     text = ""
@@ -203,7 +226,7 @@ private fun Start(first: Boolean, chat: AiChat, onLayout: (ReadyLayout) -> Unit,
             Example(chart) { onFillIn(chart) }
             Example(bills) { onFillIn(bills) }
         }
-        Example(what) { chat.answerLocally(what, whatAnswer) }
+        Example(what) { chat.showOverview(what, whatAnswer) }
     }
 }
 
@@ -215,6 +238,15 @@ private fun Example(text: String, onClick: () -> Unit) {
             .heightIn(min = 48.dp).padding(horizontal = Space.edge, vertical = 14.dp),
         style = MaterialTheme.typography.bodyLarge,
     )
+}
+
+/** In place of the message, while there is no AI to read it. */
+@Composable
+private fun Connect(onConnect: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.connect_why), Modifier.padding(horizontal = 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodyMedium)
+        Button(onConnect, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.connect_title)) }
+    }
 }
 
 @Composable

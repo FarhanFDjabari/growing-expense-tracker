@@ -91,6 +91,32 @@ class AiChatTest {
     }
 
     @Test
+    fun `what the app can do is shown without asking the AI`() = runBlocking {
+        start()
+        val failed = AiResult.Failure(AiFailure.OFFLINE)
+        provider.then(failed)
+        chat.send("Add my budget")
+        until { it.failure != null && !it.working }
+        val asked = provider.requests.size
+        chat.showOverview("What can it do?", "Everything")
+        val state = until { it.messages.size == 3 }
+        assertEquals(listOf(false, false, true), state.messages.map { it.overview })
+        // Trying again would send the wrong question.
+        assertNull(state.failure)
+        chat.retry()
+        // Asked twice in a row, it is still there.
+        chat.showOverview("What can it do?", "Everything")
+        assertEquals(asked, provider.requests.size)
+        assertEquals(state.messages, chat(provider).apply { load() }.state.value.messages)
+        assertEquals(state.messages, chat.state.value.messages)
+
+        // The AI only gets the text, not what is in the app.
+        say("Thanks", answer("You're welcome"))
+        assertContains(provider.requests.last().message, "You: Everything")
+        assertFalse("Secret" in provider.requests.last().message)
+    }
+
+    @Test
     fun `filled-in transactions wait for the user and are settled once`() = runBlocking {
         start()
         val state = say("Lunch 5 and bus 2", transactions(spoken("5", notes = "lunch"), spoken("2", notes = "bus")))

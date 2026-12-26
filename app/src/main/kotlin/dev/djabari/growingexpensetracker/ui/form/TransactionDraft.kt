@@ -8,6 +8,7 @@ import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.repeats
+import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
 import java.io.Serializable
@@ -38,6 +39,13 @@ data class TransactionDraft(
     val notes: String = "",
 ) : Serializable {
     val isBill get() = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
+
+    /** For a new one, added while looking at what [filter] shows. */
+    fun about(filter: TransactionFilter, book: Book): TransactionDraft = withDirection(filter.direction ?: direction).copy(
+        sourceId = filter.sourceId ?: sourceId,
+        categoryId = filter.categoryId?.takeIf { it != TransactionFilter.UNCATEGORIZED },
+        budgetPostId = filter.budgetPostId?.takeIf { id -> book.chosenBudgets.any { it.id == id } },
+    )
 
     fun withDirection(new: Direction) = copy(
         direction = new,
@@ -92,7 +100,7 @@ data class TransactionDraft(
             return take(at) + added.map { FormItem.Input(it) } + drop(at)
         }
         val (destination, others) = (needed - fields.toSet()).partition { it == Field.DESTINATION }
-        return shown.with(others, Field.KIND, Field.DIRECTION).with(destination, Field.SOURCE)
+        return shown.with(others, Field.KIND, Field.DIRECTION, Field.DATE).with(destination, Field.SOURCE)
     }
 
     fun build(book: Book, money: Money): Built<Pair<Transaction, Details>> {

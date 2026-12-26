@@ -29,6 +29,7 @@ import calculation.Direction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.Entity
+import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
@@ -67,19 +68,21 @@ internal fun historyTitle(filter: TransactionFilter, about: Subject?, book: Book
 internal fun HistoryContent(
     start: TransactionFilter, about: Subject?, book: Book, money: Money, today: LocalDate, modifier: Modifier,
     /** How much of the bottom is under the tabs. */
-    covered: Dp, onOpen: (Long) -> Unit, onTransfer: (source: Long) -> Unit, onCorrect: (source: Long) -> Unit,
+    covered: Dp, onOpen: (Long) -> Unit, onPay: (Long) -> Unit, onTransfer: (source: Long) -> Unit, onCorrect: (source: Long) -> Unit,
 ) {
     val budget = about?.takeIf { it.entity == Entity.BUDGET }
     if (budget != null) {
         // It is gone right after it was deleted, while this is still on its way out.
-        book.ledger.budgets.find { it.id == budget.id }?.let { BudgetContent(it, book, money, today, modifier, covered, onOpen) }
+        book.ledger.budgets.find { it.id == budget.id }?.let { BudgetContent(it, book, money, today, modifier, covered, onOpen, onPay) }
         return
     }
     var filter by rememberSaveable { mutableStateOf(start) }
-    val found = remember(book.ledger, filter, today) { filter.apply(book.ledger, today) }
+    val listing = remember(book, filter, today) { filter.listing(book, today) }
+    // Bills aren't part of the sum, so they aren't counted next to it either.
+    val found = remember(listing) { listing.days.flatMap { it.transactions } }
     val balance = about?.takeIf { it.entity == Entity.SOURCE }?.let { source -> remember(book.ledger, source) { book.balanceOrNull(source.id) } }
     // A screen about one source would make no sense with another one chosen, and budgets have a screen of their own.
-    val filters = FilterType.entries - FilterType.BUDGET - when (about?.entity) {
+    val filters = Feature.FILTERS - when (about?.entity) {
         Entity.SOURCE -> setOf(FilterType.SOURCE)
         Entity.CATEGORY -> setOf(FilterType.CATEGORY)
         else -> emptySet()
@@ -117,7 +120,7 @@ internal fun HistoryContent(
             part("chart") { MonthsPanel(filter, start, book, money, today) { filter = it } }
         }
         item("filters") { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap), filters) }
-        transactionList("list", book, money, NO_LABEL, today, filter, isLast = true, onOpen = onOpen)
+        transactionList("list", book, money, NO_LABEL, today, listing, isLast = true, isNarrowed = filter != start, onPay = onPay, onOpen = onOpen)
     }
 }
 

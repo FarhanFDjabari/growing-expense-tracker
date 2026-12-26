@@ -1,0 +1,387 @@
+package dev.djabari.growingexpensetracker.transfer
+
+import calculation.BudgetCycle
+import calculation.BudgetPost
+import calculation.CategoryRule
+import calculation.Change
+import calculation.Direction
+import calculation.Kind
+import calculation.Ledger
+import calculation.Source
+import calculation.Transaction
+import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.Details
+import dev.djabari.growingexpensetracker.data.Repeat
+import dev.djabari.growingexpensetracker.data.RepeatEvery
+import dev.djabari.growingexpensetracker.data.Settings
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Currency
+import kotlin.math.abs
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** Something in the file that this app can't hold the way it was. */
+enum class CashewRemark {
+    /** Left out. */
+    SKIPPED_PAYMENTS, WITHOUT_AMOUNT, INCOME_BUDGETS, ARCHIVED_BUDGETS, BUDGET_PERIODS, CATEGORY_LIMITS, UNKNOWN_RATE, NOT_ACCEPTED,
+
+    /** Imported in another way. */
+    SUBCATEGORIES, GOALS, INTERVALS, BUDGET_ACCOUNTS, CONVERTED,
+}
+
+class CashewResult(
+    val import: Import,
+    /** The names of what each remark is about, or how many if they have none. */
+    val remarks: Map<CashewRemark, List<String>>,
+    /** Accounts whose balance isn't what it was in Cashew. Should be empty, and is shown if it isn't. */
+    val different: List<String>,
+)
+
+/**
+ * Reads the database that Cashew saves as a backup. Unlike its CSV, it says which transactions are a transfer, what is
+ * still owed, how often something repeats and what a budget counts.
+ *
+ * Written from the tables of Cashew's version 46. Its own code isn't used.
+ */
+class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, private val zone: ZoneId = ZoneId.systemDefault()) {
+    private class Row(private val values: Map<String, Any?>) {
+        fun text(name: String): String = values[name]?.toString()?.trim().orEmpty()
+        fun textOrNull(name: String): String? = text(name).takeIf { it.isNotEmpty() }
+        fun number(name: String): Int? = (values[name] as? Number)?.toInt()
+        fun flag(name: String): Boolean = number(name) == 1
+        fun amount(name: String): BigDecimal = (values[name] as? Number)?.let { BigDecimal(it.toString()) } ?: BigDecimal.ZERO
+        fun seconds(name: String): Long? = (values[name] as? Number)?.toLong()
+        /** A list of keys, written as JSON. */
+        fun keys(name: String): List<String> = (json(text(name)) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    }
+
+    private fun rows(table: String) = tables[table].orEmpty().map(::Row)
+    private fun Row.date(name: String): LocalDate? = seconds(name)?.let { Instant.ofEpochSecond(it).atZone(zone).toLocalDate() }
+
+    private val wallets = rows("wallets").sortedBy { it.number("order") ?: 0 }
+    private val options = (rows("app_settings").firstNotNullOfOrNull { json(it.text("settings_j_s_o_n")) } as? JsonObject).orEmpty()
+
+    private val remarks = mutableMapOf<CashewRemark, MutableList<String>>()
+    private fun remark(about: CashewRemark, name: String) {
+        remarks.getOrPut(about) { mutableListOf() } += name
+    }
+
+    /** Null if no account has a currency this app knows. [current] is what the app uses now. */
+    fun read(current: Settings?): CashewResult? {
+        val main = mainCurrency() ?: current?.currency ?: return null
+        val decimals = wallets.maxOfOrNull { it.number("decimals") ?: 2 } ?: 2
+        val settings = Settings(main, decimals.coerceIn(Settings.LEAST_DECIMALS, Settings.DECIMALS.last), current?.countLoansInTotals == true)
+        val rates = wallets.associate { it.text("wallet_pk") to rate(it.text("currency"), main) }
+        val known = wallets.filter { wallet ->
+            val rate = rates[wallet.text("wallet_pk")]
+            if (rate == null) remark(CashewRemark.UNKNOWN_RATE, wallet.text("name"))
+            else if (rate.compareTo(BigDecimal.ONE) != 0) remark(CashewRemark.CONVERTED, wallet.text("name"))
+            rate != null
+        }
+        fun minor(amount: BigDecimal, wallet: String): Long =
+            (amount * (rates[wallet] ?: BigDecimal.ONE)).setScale(settings.decimals, RoundingMode.HALF_UP).movePointRight(settings.decimals).toLong()
+
+        val sources = known.withIndex().associate { (i, it) -> it.text("wallet_pk") to i + 1L }
+        val categories = Categories()
+        val goals = rows("objectives").associateBy { it.text("objective_pk") }
+        val budgetRows = budgets()
+        val budgetIds = budgetRows.withIndex().associate { (i, it) -> it.text("budget_pk") to i + 1L }
+        val chosen = budgetRows.filter { it.flag("added_transactions_only") }.map { it.text("budget_pk") }.toSet()
+
+        val all = rows("transactions").filter { it.text("wallet_fk") in sources }.sortedBy { it.seconds("date_created") ?: 0 }
+        val transfers = transfers(all)
+        val arrivals = transfers.values.map { it.text("transaction_pk") }.toSet()
+        val openings = mutableMapOf<Long, Long>()
+        val seen = mutableSetOf<Long>()
+        val transactions = mutableListOf<Transaction>()
+        val details = mutableMapOf<Long, Details>()
+        /** What is still open of the loans that belong together, the oldest first. */
+        val open = mutableMapOf<String, MutableList<Pair<Long, Long>>>()
+
+        fun add(row: Row, amount: Long, direction: Direction, kind: Kind, detail: Details, to: Long? = null, loan: Long? = null, paid: Boolean = true, due: LocalDate? = null): Long {
+            val id = transactions.size + 1L
+            val plain = direction != Direction.TRANSFER && kind != Kind.CORRECTION && kind != Kind.REPAYMENT
+            val budget = row.textOrNull("shared_reference_budget_pk")?.takeIf { it in chosen && direction == Direction.EXPENSE && kind != Kind.CORRECTION }
+            transactions += Transaction(
+                id, amount, direction, sources.getValue(row.text("wallet_fk")), row.date("date_created") ?: LocalDate.now(zone), kind,
+                categoryId = if (plain) categories.idOf(row) else null, toSourceId = to, loanId = loan, budgetPostId = budget?.let(budgetIds::get),
+                dueDate = due, paid = paid,
+            )
+            details[id] = detail
+            return id
+        }
+
+        for (row in all) {
+            if (row.text("transaction_pk") in arrivals) continue
+            val source = sources.getValue(row.text("wallet_fk"))
+            val isFirst = seen.add(source)
+            val signed = minor(row.amount("amount"), row.text("wallet_fk"))
+            val amount = abs(signed)
+            val direction = if (row.flag("income")) Direction.INCOME else Direction.EXPENSE
+            val type = row.number("type")
+            val isLoan = type == LENT || type == BORROWED
+            val paid = row.flag("paid") || isLoan
+            val goal = goals[row.textOrNull("objective_fk")]?.text("name")
+            if (goal != null) remark(CashewRemark.GOALS, goal)
+            val notes = listOfNotNull(row.textOrNull("name"), row.textOrNull("note"), goal).distinct().joinToString(" · ")
+            if (amount == 0L) {
+                remark(CashewRemark.WITHOUT_AMOUNT, row.text("name"))
+                continue
+            }
+            if (!paid && row.flag("skip_paid")) {
+                remark(CashewRemark.SKIPPED_PAYMENTS, row.text("name"))
+                continue
+            }
+            val due = (if (paid) row.date("original_date_due") else null) ?: row.date("date_created")
+            val kind = when {
+                type == SUBSCRIPTION || (type == REPEATING && !paid) -> Kind.SUBSCRIPTION
+                type == REPEATING -> Kind.REPEATING
+                type == UPCOMING || !paid -> Kind.UPCOMING
+                else -> Kind.DEFAULT
+            }
+            val isBill = kind == Kind.SUBSCRIPTION || kind == Kind.UPCOMING
+
+            val arrival = transfers[row.text("transaction_pk")]
+            if (arrival != null) {
+                add(row, amount, Direction.TRANSFER, kind, Details(notes), to = sources.getValue(arrival.text("wallet_fk")), paid = paid, due = due.takeIf { isBill })
+                seen += sources.getValue(arrival.text("wallet_fk"))
+                // Another currency, or a side that was changed later: what arrived isn't what left.
+                val rest = minor(arrival.amount("amount"), arrival.text("wallet_fk")) - amount
+                if (rest != 0L && paid) add(arrival, abs(rest), if (rest > 0) Direction.INCOME else Direction.EXPENSE, Kind.CORRECTION, Details(notes))
+                continue
+            }
+            if (row.text("category_fk") == BALANCE) {
+                // What was in the account before anything else is where it starts.
+                if (isFirst && paid) openings[source] = signed
+                else if (paid) add(row, amount, direction, Kind.CORRECTION, Details(notes))
+                continue
+            }
+            // One that isn't paid yet is only a bill until then.
+            val group = row.textOrNull("objective_loan_fk")?.takeIf { paid }?.let(goals::get)
+            if (group != null) {
+                val lends = group.flag("income")
+                val key = group.text("objective_pk")
+                val person = group.text("name")
+                if (lends == (direction == Direction.EXPENSE)) {
+                    val id = add(row, amount, direction, if (lends) Kind.LENT else Kind.BORROWED, Details(notes, person))
+                    open.getOrPut(key) { mutableListOf() } += id to amount
+                } else {
+                    var left = amount
+                    val loans = open[key].orEmpty().toMutableList()
+                    while (left > 0 && loans.isNotEmpty()) {
+                        val (loan, owed) = loans.removeAt(0)
+                        val part = minOf(left, owed)
+                        add(row, part, direction, Kind.REPAYMENT, Details(notes), loan = loan)
+                        left -= part
+                        if (owed > part) loans.add(0, loan to owed - part)
+                    }
+                    open[key] = loans
+                    // More than was owed is neither income nor spending in Cashew.
+                    if (left > 0) add(row, left, direction, Kind.CORRECTION, Details(notes))
+                }
+                continue
+            }
+            if (isLoan) {
+                val lends = type == LENT
+                val person = row.textOrNull("name") ?: row.textOrNull("note") ?: categories.nameOf(row)
+                val loan = add(row, amount, if (lends) Direction.EXPENSE else Direction.INCOME, if (lends) Kind.LENT else Kind.BORROWED, Details(row.text("note"), person))
+                // Cashew marks a settled loan as unpaid, so that it counts for nothing. Here it was paid back.
+                if (!row.flag("paid")) add(row, amount, if (lends) Direction.INCOME else Direction.EXPENSE, Kind.REPAYMENT, Details(), loan = loan)
+                continue
+            }
+            val every = if (!paid && kind == Kind.SUBSCRIPTION) interval(row) else null
+            if (!paid && kind == Kind.SUBSCRIPTION && every == null) remark(CashewRemark.INTERVALS, row.textOrNull("name") ?: categories.nameOf(row))
+            add(
+                row, amount, direction, kind, Details(notes, repeat = every?.let { Repeat.startingOn(due!!, it) }), paid = paid, due = due.takeIf { isBill },
+            )
+        }
+
+        categories.addUnused()
+        val posts = budgetRows.map { row -> post(row, budgetIds.getValue(row.text("budget_pk")), minor(row.amount("amount").abs(), row.text("wallet_fk")), categories) }
+        val accounts = sources.values.map { Source(it, openings[it] ?: 0) }
+        val ledger = load(accounts, categories.names.keys.toList(), posts, transactions) { remark(CashewRemark.NOT_ACCEPTED, details[it.id]?.notes.orEmpty()) }
+            ?: return null
+        details.keys.retainAll(ledger.transactions.map { it.id }.toSet())
+        val book = Book(
+            ledger, known.associate { sources.getValue(it.text("wallet_pk")) to it.text("name") }, categories.names,
+            budgetRows.associate { budgetIds.getValue(it.text("budget_pk")) to it.text("name") }, details, settings,
+        )
+        // Cashew's own balance: everything that is marked as paid. Each amount may have been rounded.
+        val different = known.filter { wallet ->
+            val key = wallet.text("wallet_pk")
+            val own = all.filter { it.text("wallet_fk") == key && it.flag("paid") }
+            abs(minor(own.sumOf { it.amount("amount") }, key) - ledger.balance(sources.getValue(key))) > own.size
+        }.map { it.text("name") }
+        return CashewResult(Import(book, null), remarks.mapValues { it.value.toList() }, different)
+    }
+
+    /** If something is refused, such as an amount that is too large, only that is left out. */
+    private fun load(sources: List<Source>, categories: List<Long>, budgets: List<BudgetPost>, transactions: List<Transaction>, onRefused: (Transaction) -> Unit): Ledger? {
+        (Ledger.load(sources, categories, budgets, transactions) as? Change.Accepted)?.let { return it.ledger }
+        var ledger = (Ledger.load(sources, categories, budgets, emptyList()) as? Change.Accepted)?.ledger ?: return null
+        // A repayment comes after its loan, so it finds it, or is left out with it.
+        transactions.forEach { transaction ->
+            when (val change = ledger.add(transaction)) {
+                is Change.Accepted -> ledger = change.ledger
+                is Change.Refused -> onRefused(transaction)
+            }
+        }
+        return ledger
+    }
+
+    // ---------- Currencies ----------
+
+    /** That of the account the user had selected, because Cashew counts everything in it. */
+    private fun mainCurrency(): String? {
+        val selected = (options["selectedWalletPk"] as? JsonPrimitive)?.contentOrNull
+        val order = wallets.sortedBy { it.text("wallet_pk") != selected }.map { it.text("currency").uppercase() }
+        return order.firstOrNull { code -> runCatching { Currency.getInstance(code) }.isSuccess }
+    }
+
+    /** What one unit of [currency] is in [main], with the rates that are in the file. Null if there is none. */
+    private fun rate(currency: String, main: String): BigDecimal? {
+        if (currency.isEmpty() || currency.equals(main, ignoreCase = true)) return BigDecimal.ONE
+        fun perDollar(code: String): BigDecimal? = listOf("customCurrencyAmounts", "cachedCurrencyExchange").firstNotNullOfOrNull { name ->
+            val rates = options[name] as? JsonObject
+            (rates?.get(code.lowercase()) as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+        }
+        val from = perDollar(currency) ?: return null
+        return (perDollar(main) ?: return null).divide(from, 12, RoundingMode.HALF_UP)
+    }
+
+    // ---------- Transfers ----------
+
+    /** From the line where money leaves to the one where it arrives. Older versions of Cashew only wrote them at the same moment. */
+    private fun transfers(all: List<Row>): Map<String, Row> {
+        val lines = all.filter { it.text("category_fk") == BALANCE }
+        val byKey = lines.associateBy { it.text("transaction_pk") }
+        val used = mutableSetOf<String>()
+        val found = mutableMapOf<String, Row>()
+        fun pair(one: Row, other: Row) {
+            if (one.text("transaction_pk") in used || other.text("transaction_pk") in used) return
+            if (one.flag("income") == other.flag("income") || one.text("wallet_fk") == other.text("wallet_fk") || one.flag("paid") != other.flag("paid")) return
+            val (leaving, arriving) = if (one.flag("income")) other to one else one to other
+            if (leaving.amount("amount").signum() == 0 || arriving.amount("amount").signum() == 0) return
+            used += listOf(one.text("transaction_pk"), other.text("transaction_pk"))
+            found[leaving.text("transaction_pk")] = arriving
+        }
+        lines.forEach { line -> byKey[line.textOrNull("paired_transaction_fk")]?.let { pair(line, it) } }
+        val left = lines.filter { it.text("transaction_pk") !in used && it.text("note").any { char -> char in "→←" } }
+        left.forEachIndexed { i, line ->
+            val time = line.seconds("date_created") ?: 0
+            // In the order of time, so only the next few can be close enough.
+            left.drop(i + 1).takeWhile { (it.seconds("date_created") ?: 0) <= time + 1 }.firstOrNull { it.text("note") == line.text("note") }?.let { pair(line, it) }
+        }
+        return found
+    }
+
+    // ---------- Categories ----------
+
+    /** A subcategory becomes a category that names both, because this app has only one level. */
+    private inner class Categories {
+        private val byKey = rows("categories").associateBy { it.text("category_pk") }
+        private val ids = mutableMapOf<String, Long>()
+        val names = mutableMapOf<Long, String>()
+
+        private fun id(key: String): Long? {
+            val row = byKey[key]?.takeIf { key != BALANCE } ?: return null
+            return ids.getOrPut(key) {
+                val parent = byKey[row.textOrNull("main_category_pk")]
+                if (parent != null) remark(CashewRemark.SUBCATEGORIES, row.text("name"))
+                (names.size + 1L).also { names[it] = listOfNotNull(parent?.text("name"), row.text("name")).joinToString(" · ") }
+            }
+        }
+
+        fun idOf(transaction: Row): Long? = transaction.textOrNull("sub_category_fk")?.let(::id) ?: id(transaction.text("category_fk"))
+        fun nameOf(transaction: Row): String = idOf(transaction)?.let(names::get) ?: "?"
+        fun addUnused() = byKey.keys.forEach { id(it) }
+
+        /** With everything below them. */
+        fun idsOf(keys: List<String>): Set<Long> =
+            byKey.values.filter { it.text("category_pk") in keys || it.textOrNull("main_category_pk") in keys }.mapNotNull { id(it.text("category_pk")) }.toSet()
+    }
+
+    // ---------- Budgets ----------
+
+    private fun budgets(): List<Row> {
+        rows("category_budget_limits").forEach { _ -> remark(CashewRemark.CATEGORY_LIMITS, "") }
+        return rows("budgets").sortedBy { it.number("order") ?: 0 }.filter { row ->
+            val problem = when {
+                row.flag("archived") -> CashewRemark.ARCHIVED_BUDGETS
+                row.flag("income") -> CashewRemark.INCOME_BUDGETS
+                row.amount("amount").signum() == 0 -> CashewRemark.WITHOUT_AMOUNT
+                cycle(row) == null || (cycle(row) == BudgetCycle.ONCE && row.date("end_date")!! < row.date("start_date")!!) -> CashewRemark.BUDGET_PERIODS
+                else -> null
+            }
+            if (problem != null) remark(problem, row.text("name"))
+            else if (row.keys("wallet_fks").isNotEmpty()) remark(CashewRemark.BUDGET_ACCOUNTS, row.text("name"))
+            problem == null
+        }
+    }
+
+    private fun cycle(row: Row): BudgetCycle? {
+        if (row.date("start_date") == null) return null
+        val length = row.number("period_length") ?: 1
+        return when (row.number("reoccurrence")) {
+            0, null -> BudgetCycle.ONCE.takeIf { row.date("end_date") != null }
+            MONTHLY -> if (length == 1) BudgetCycle.MONTHLY else BudgetCycle.YEARLY.takeIf { length == 12 }
+            YEARLY -> BudgetCycle.YEARLY.takeIf { length == 1 }
+            else -> null
+        }
+    }
+
+    private fun post(row: Row, id: Long, limit: Long, categories: Categories): BudgetPost {
+        val cycle = cycle(row)!!
+        val only = categories.idsOf(row.keys("category_fks"))
+        val except = categories.idsOf(row.keys("category_fks_exclude"))
+        val rule = when {
+            row.flag("added_transactions_only") -> CategoryRule.Chosen
+            only.isNotEmpty() -> CategoryRule.Only(only - except)
+            except.isNotEmpty() -> CategoryRule.Except(except)
+            else -> CategoryRule.Every
+        }
+        return BudgetPost(id, limit.coerceAtLeast(1), row.date("start_date")!!, row.date("end_date").takeIf { cycle == BudgetCycle.ONCE }, cycle, rule)
+    }
+
+    /** Null for what this app can't repeat, such as every 3 months. */
+    private fun interval(row: Row): RepeatEvery? = if ((row.number("period_length") ?: 1) != 1) null else when (row.number("reoccurrence")) {
+        1 -> RepeatEvery.DAY
+        2 -> RepeatEvery.WEEK
+        MONTHLY -> RepeatEvery.MONTH
+        YEARLY -> RepeatEvery.YEAR
+        else -> null
+    }
+
+    companion object {
+        /** The rest, such as a log of everything ever deleted, is never read. */
+        val TABLES = setOf("wallets", "transactions", "categories", "budgets", "category_budget_limits", "objectives", "app_settings")
+
+        fun isOne(tables: Map<String, *>): Boolean = tables.keys.containsAll(listOf("wallets", "transactions", "categories"))
+
+        /** The category of everything that is about a balance. */
+        private const val BALANCE = "0"
+
+        // The numbers of transaction types and of periods.
+        private const val UPCOMING = 0
+        private const val SUBSCRIPTION = 1
+        private const val REPEATING = 2
+        private const val LENT = 3
+        private const val BORROWED = 4
+        private const val MONTHLY = 3
+        private const val YEARLY = 4
+
+        private fun json(text: String) = try {
+            if (text.isEmpty()) null else Json.parseToJsonElement(text)
+        } catch (_: SerializationException) {
+            null
+        }
+    }
+}

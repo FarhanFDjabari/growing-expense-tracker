@@ -7,6 +7,9 @@ import calculation.Kind
 import calculation.Ledger
 import calculation.Source
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.Details
+import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.sumOrNull
@@ -44,7 +47,7 @@ class FiltersTest {
                 ),
             ) as Change.Accepted
             ).ledger
-        fun ids(filter: TransactionFilter) = filter.apply(ledger, today).map { it.id }
+        fun ids(filter: TransactionFilter) = filter.apply(Book(ledger), today).map { it.id }
         assertEquals(listOf<Long>(4, 3, 1, 2), ids(TransactionFilter()))
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(limit = 2)))
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(sourceId = 2)))
@@ -69,12 +72,67 @@ class FiltersTest {
                 ),
             ) as Change.Accepted
             ).ledger
-        fun totals(filter: TransactionFilter) = filter.days(ledger, today).map { it.date.dayOfMonth to it.total }
+        fun totals(filter: TransactionFilter) = filter.days(Book(ledger), today).map { it.date.dayOfMonth to it.total }
         assertEquals(listOf(2 to 3_225L, 1 to null, 31 to -200L), totals(TransactionFilter()))
         assertEquals(listOf(2 to -1_775L, 31 to -200L), totals(TransactionFilter(direction = Direction.EXPENSE)))
         // A list that ends in the middle of a day can't say what the day added up to.
-        assertEquals(listOf(2 to null), totals(TransactionFilter(limit = 4)))
-        assertEquals(listOf(2 to 3_225L), totals(TransactionFilter(limit = 5)))
+        assertEquals(listOf(2 to null), totals(TransactionFilter(limit = 3)))
+        // The bill isn't one of them.
+        assertEquals(listOf(2 to 3_225L), totals(TransactionFilter(limit = 4)))
+    }
+
+    @Test
+    fun `unpaid bills come in the order they are due`() {
+        val today = date("2027-01-03")
+        fun bill(id: Long, due: String, paid: Boolean = false) =
+            Transaction(id, 100, Direction.EXPENSE, 1, date("2027-01-01"), Kind.UPCOMING, dueDate = date(due), paid = paid)
+        val ledger = (
+            Ledger.load(
+                listOf(Source(1, 0)), emptyList(), emptyList(),
+                listOf(bill(1, "2027-02-01"), bill(2, "2027-01-02"), bill(3, "2027-01-10", paid = true), bill(4, "2027-02-01"), Transaction(5, 7, Direction.INCOME, 1, today)),
+            ) as Change.Accepted
+            ).ledger
+        val days = TransactionFilter(unpaid = true).days(Book(ledger), today)
+        assertEquals(listOf("2027-01-02" to listOf(2L), "2027-02-01" to listOf(1L, 4L)), days.map { "${it.date}" to it.transactions.map { t -> t.id } })
+        assertEquals(listOf(null, null), days.map { it.total })
+        // In any other list, they are apart from what has happened, whatever its limit.
+        val listing = TransactionFilter(limit = 1).listing(Book(ledger), today)
+        assertEquals(listOf(2L, 1L, 4L), listing.upcoming.map { it.id })
+        assertEquals(listOf(listOf(5L)), listing.days.map { day -> day.transactions.map { it.id } })
+        assertEquals(setOf(5L, 3L), TransactionFilter().listing(Book(ledger), today).days.flatMap { it.transactions }.map { it.id }.toSet())
+        assertEquals(emptyList(), TransactionFilter(direction = Direction.INCOME).listing(Book(ledger), today).upcoming)
+        // This month is about when they are due, not when they were written down.
+        val month = TransactionFilter(unpaid = true, period = Period.THIS_MONTH).apply(Book(ledger), today)
+        assertEquals(listOf(2L), month.map { it.id })
+    }
+
+    @Test
+    fun `a search finds notes, names and amounts, and every word has to fit`() {
+        val today = date("2027-01-03")
+        val ledger = (
+            Ledger.load(
+                listOf(Source(1, 0), Source(2, 0)), listOf(1), emptyList(),
+                listOf(
+                    Transaction(1, 4_500_050, Direction.EXPENSE, 1, date("2027-01-01"), categoryId = 1),
+                    Transaction(2, 1_200, Direction.TRANSFER, 1, date("2027-01-02"), toSourceId = 2),
+                    Transaction(3, 45_000, Direction.EXPENSE, 2, date("2027-01-03"), Kind.LENT),
+                ),
+            ) as Change.Accepted
+            ).ledger
+        val book = Book(
+            ledger, mapOf(1L to "Bank", 2L to "E-wallet"), mapOf(1L to "Eating out"), details = mapOf(1L to Details("Lunch with Rani"), 3L to Details(person = "Rani")),
+            settings = Settings("IDR", 2),
+        )
+        fun found(text: String) = TransactionFilter(search = text).apply(book, today).map { it.id }
+        assertEquals(listOf(3L, 2L, 1L), found("  "))
+        assertEquals(listOf(3L, 1L), found("rani"))
+        assertEquals(listOf(1L), found("rani  LUNCH"))
+        assertEquals(listOf(3L, 2L), found("wallet"))
+        // 45,000.50 and 450.00
+        assertEquals(listOf(3L, 1L), found("45"))
+        listOf("45000", "45.000", "45,000", "45.000,50").forEach { assertEquals(listOf(1L), found(it), it) }
+        assertEquals(emptyList(), found("46"))
+        assertEquals(listOf(1L), TransactionFilter(search = "rani", sourceId = 1).apply(book, today).map { it.id })
     }
 
     /** Whatever total is tapped, the list that opens adds up to exactly that. */
@@ -98,7 +156,7 @@ class FiltersTest {
             )
         }
         val ledger = (Ledger.load(listOf(Source(1, 0), Source(2, 0)), listOf(1, 2, 3), emptyList(), transactions) as Change.Accepted).ledger
-        fun sum(filter: TransactionFilter) = abs(filter.apply(ledger, today).sumOrNull() ?: 0)
+        fun sum(filter: TransactionFilter) = abs(filter.apply(Book(ledger), today).sumOrNull() ?: 0)
         for (loans in listOf(false, true)) for (period in Period.entries) for (direction in listOf(Direction.INCOME, Direction.EXPENSE)) {
             val counted = TransactionFilter(period, direction, onlyCounted = true, countLoans = loans)
             assertEquals(ledger.total(direction, period.range(today), loans), sum(counted), "$loans $period $direction")
@@ -108,7 +166,7 @@ class FiltersTest {
             }
         }
         // Dates of its own, both included.
-        val days = TransactionFilter(from = date("2026-12-01"), until = date("2026-12-31")).apply(ledger, today).map { it.date }
+        val days = TransactionFilter(from = date("2026-12-01"), until = date("2026-12-31")).apply(Book(ledger), today).map { it.date }
         assertEquals(date("2026-12-31") to date("2026-12-01"), days.first() to days.last())
     }
 

@@ -16,11 +16,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,29 +33,33 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
+import dev.djabari.growingexpensetracker.ui.design.IconTile
+import dev.djabari.growingexpensetracker.ui.design.ItemRow
+import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
 
 /** Chooses a ready-made layout. [onCancel] is null while there is nothing to go back to. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LayoutPicker(assets: AssetManager, onChoose: (ReadyLayout) -> Unit, onCancel: (() -> Unit)?) {
+fun LayoutPicker(assets: AssetManager, onChoose: (ReadyLayout) -> Unit, onPick: () -> Unit, onCancel: (() -> Unit)?) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.choose_layout), style = MaterialTheme.typography.headlineMedium) },
-                navigationIcon = { if (onCancel != null) IconAction(R.drawable.ic_back, R.string.back, onCancel) },
-            )
+            AppBar(stringResource(R.string.choose_layout), onCancel)
         },
     ) { insets ->
         Column(
             Modifier.padding(insets).verticalScroll(rememberScrollState()).padding(horizontal = Space.edge, vertical = 8.dp),
             Arrangement.spacedBy(Space.gap),
         ) {
+            // Exactly what is needed fits better than any of the others.
+            Panel(null) {
+                ItemRow(stringResource(R.string.pick_title), details = stringResource(R.string.pick_about), onClick = onPick) { IconTile(R.drawable.ic_check) }
+            }
             ReadyLayout.entries.forEach { layout ->
                 val (name, text) = when (layout) {
                     ReadyLayout.BASIC -> R.string.layout_basic to R.string.layout_basic_text
+                    ReadyLayout.BILLS -> R.string.layout_bills to R.string.layout_bills_text
                     ReadyLayout.BUDGETS -> R.string.layout_budgets to R.string.layout_budgets_text
                     ReadyLayout.FULL -> R.string.layout_full to R.string.layout_full_text
                 }

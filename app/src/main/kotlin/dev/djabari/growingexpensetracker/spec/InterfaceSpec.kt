@@ -43,7 +43,43 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
     }
 
     /** What was saved by an earlier version, without parts that make no sense anymore. */
-    fun tidied(): InterfaceSpec = withoutBudgetLists().withoutEmptyHeadings()
+    fun tidied(): InterfaceSpec = withoutBudgetLists().withoutRepeats().withoutEmptyHeadings().withoutChosenLinks()
+
+    /** A new layout from the AI, with only what makes sense. [before] is the one it changes. */
+    fun corrected(before: InterfaceSpec?): InterfaceSpec =
+        withoutRepeats(before?.screens?.flatMap { it.components }?.map { it.id }?.toSet().orEmpty()).withoutEmptyHeadings().withFittingNames(before)
+
+    /**
+     * Without links that a layout gave to components other than buttons, because the app decides where those lead. A
+     * screen that only such a link opened gets a button, unless it has nothing that isn't on another screen as well.
+     */
+    private fun withoutChosenLinks(): InterfaceSpec {
+        fun isChosen(component: ComponentSpec) = component.opens != null && component.type != ComponentType.ACTION_BUTTON
+        if (screens.none { screen -> screen.components.any(::isChosen) }) return this
+        var result = mapComponents { if (isChosen(it)) it.copy(opens = null) else it }
+        // In the order of the screens. A screen that is kept can lead to further ones.
+        val links = screens.flatMap { screen -> screen.components.filter(::isChosen).map { it.id to screen(it.opens!!) } }
+        repeat(links.size) {
+            val reached = result.reachableScreens()
+            val (from, target) = links.firstOrNull { (from, target) ->
+                target != null && target.id !in reached && result.isWorthKeeping(target, reached) &&
+                    result.screens.any { screen -> screen.id in reached && screen.components.size < 20 && screen.components.any { it.id == from } }
+            } ?: return@repeat
+            val button = ComponentSpec("open_${target!!.id}", ComponentType.ACTION_BUTTON, label = target.title, opens = target.id)
+            result = result.copy(
+                screens = result.screens.map { screen -> screen.copy(components = screen.components.flatMap { if (it.id == from) listOf(it, button) else listOf(it) }) },
+            )
+        }
+        val reached = result.reachableScreens()
+        return result.copy(screens = result.screens.filter { it.id in reached })
+    }
+
+    /** Whether [target] has something that the [reached] screens don't. The app itself has forms for all but transactions. */
+    private fun isWorthKeeping(target: ScreenSpec, reached: Set<String>): Boolean {
+        if (target.form != null) return target.form.entity == Entity.TRANSACTION
+        val shown = screens.filter { it.id in reached }.flatMap { it.components }.map { it.type }.toSet()
+        return target.components.any { it.type !in shown && it.type != ComponentType.SECTION_HEADER && it.type != ComponentType.FILTER_BAR }
+    }
 
     /**
      * Without lists of the transactions of a budget, because tapping the budget shows them. On a screen without budgets

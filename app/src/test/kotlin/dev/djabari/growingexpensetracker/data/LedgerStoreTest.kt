@@ -244,6 +244,15 @@ class LedgerStoreTest {
         return LedgerStore(updated).run { load(); this.book.value!! }.also { updated.close() }
     }
 
+    @Test
+    fun `a conversation from version 7 is kept`() = runBlocking {
+        updatedFrom(7) { it.execSQL("INSERT INTO chat_messages (id, fromUser, text) VALUES (1, 1, 'Hello')") }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val updated = Room.databaseBuilder<AppDatabase>(context, "old.db").setDriver(AndroidSQLiteDriver()).build()
+        assertEquals(listOf("Hello" to false), updated.chatDao().messages().map { it.text to it.overview })
+        updated.close()
+    }
+
     private fun SQLiteDatabase.addLunch() {
         execSQL("INSERT INTO sources (id, name, openingBalance) VALUES (3, 'Bank', 500)")
         execSQL(

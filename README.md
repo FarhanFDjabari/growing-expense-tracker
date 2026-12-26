@@ -1,14 +1,14 @@
 # Growing Expense Tracker
 
-An Android expense tracker whose interface starts small and grows with its user. After choosing a currency, the user gets one question: what do you want to use this app for? An AI answers with an interface, put together from components the app already has. When the user needs more, they ask, and the interface grows.
+An Android expense tracker whose interface starts small and grows with its user. After choosing a currency, the user gets one question: what do you want to use this app for? They pick what they need, or describe it to an AI, and get an interface put together from components the app already has. When the user needs more, they ask, and the interface grows.
 
-It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works without AI too, with three ready-made layouts.
+It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works without AI too, with four ready-made layouts.
 
 | Basic | Budgets | Full |
 |---|---|---|
 | ![One screen with this month's spending](docs/images/basic.png) | ![Budgets with their progress](docs/images/budgets.png) | ![Five tabs](docs/images/full.png) |
 
-The same app with the same data. Only the interface is different.
+The same app with the same data. Only the interface is different. A fourth layout, Bills, is for someone who only wants to keep track of those.
 
 ## The growing concept
 
@@ -116,7 +116,7 @@ flowchart LR
         ai["ai: chat, prompt, providers"]
         spec["spec: catalog, validator, saved interface"]
         data["data: Room, LedgerStore"]
-        other["transfer: CSV, backup<br/>payments: notifications<br/>widget: budget widget"]
+        other["transfer: files and backup<br/>payments: notifications<br/>widget: budget widget"]
     end
     calc[":calculation, plain Kotlin"]
     dafny["verification: Dafny proofs"]

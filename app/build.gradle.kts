@@ -1,3 +1,6 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -72,4 +75,18 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     testLogging { events("passed", "failed"); showStandardStreams = true }
+}
+
+// What the release contains, so a test can check that the app names all of it in its licenses.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { release ->
+        val groups = release.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+            fun ResolvedComponentResult.all(seen: MutableSet<ResolvedComponentResult>): Set<ResolvedComponentResult> {
+                if (seen.add(this)) dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { it.selected.all(seen) }
+                return seen
+            }
+            root.all(mutableSetOf()).map { it.id }.filterIsInstance<ModuleComponentIdentifier>().map { it.group }.distinct().sorted().joinToString(",")
+        }
+        tasks.withType<Test>().configureEach { jvmArgumentProviders.add { listOf("-DreleaseGroups=${groups.get()}") } }
+    }
 }

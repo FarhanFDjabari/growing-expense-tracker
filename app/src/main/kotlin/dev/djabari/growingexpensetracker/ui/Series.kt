@@ -51,7 +51,7 @@ fun BudgetPost.periodsUntil(last: DateRange, count: Int): List<DateRange> = gene
 /** What [filter] adds up to in each of the last [count] months, whatever dates it has itself. */
 fun Book.monthTotals(filter: TransactionFilter, today: LocalDate, count: Int = 6): List<Pair<YearMonth, Long>> {
     val byMonth = filter.copy(period = Period.ALL_TIME, from = null, until = null, limit = null)
-        .apply(ledger, today).groupBy { YearMonth.from(it.date) }
+        .apply(this, today).groupBy { YearMonth.from(it.date) }
     val now = YearMonth.from(today)
     return (count - 1L downTo 0L).map { back -> now.minusMonths(back).let { month -> month to abs(byMonth[month].orEmpty().sumOrNull() ?: 0) } }
 }

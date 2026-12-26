@@ -6,13 +6,19 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
+import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
 import kotlin.math.abs
@@ -58,11 +65,13 @@ internal fun TypedAmount(
     onOpen: (() -> Unit)? = null,
 ) {
     val result = money.typedAmount(typed, negative)
+    // The text lines up with other labels, and the key at the end with the last column of the keypad.
     Row(
         Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.change_amount), onClick = onOpen) else Modifier)
-            .padding(start = 20.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+            .padding(horizontal = Space.edge),
+        Arrangement.spacedBy(KEY_GAP), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(3f).padding(start = 4.dp)) {
             val shown = when {
                 typed.isNotEmpty() -> money.withSymbol(money.display(typed))
                 placeholder != null -> money.format(placeholder)
@@ -81,12 +90,12 @@ internal fun TypedAmount(
             Text(below, color = if (wrong) palette.danger.content else palette.mutedInk, style = MaterialTheme.typography.bodyLarge)
         }
         if (onOpen != null) {
-            Box(Modifier.size(56.dp), Alignment.Center) { Icon(painterResource(R.drawable.ic_edit), null, tint = palette.mutedInk) }
+            Box(Modifier.weight(1f).height(KEY_HEIGHT), Alignment.Center) { Icon(painterResource(R.drawable.ic_edit), null, tint = palette.mutedInk) }
             return@Row
         }
         val clear = stringResource(R.string.clear)
         Box(
-            Modifier.size(56.dp).clip(CircleShape).combinedClickable(
+            Modifier.weight(1f).height(KEY_HEIGHT).clip(MaterialTheme.shapes.small).combinedClickable(
                 role = Role.Button, onLongClickLabel = clear, onLongClick = { repeat(typed.length) { onKey(Calculator.BACK) } },
             ) { onKey(Calculator.BACK) },
             Alignment.Center,
@@ -94,10 +103,28 @@ internal fun TypedAmount(
     }
 }
 
+/** The height of a key, and the space between keys and around what belongs to them. */
+private val KEY_HEIGHT = 52.dp
+private val KEY_GAP = 8.dp
+
+/**
+ * The bottom of a form: its keypad, if it is open, and the button that saves. A panel of its own, so what scrolls above it
+ * isn't cut off by the keys. It reaches the edge of the screen and keeps its content clear of the system's buttons and
+ * the phone's keyboard.
+ */
+@Composable
+internal fun FormBottom(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = Radius.panel, topEnd = Radius.panel)).background(palette.panel)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(horizontal = Space.edge, vertical = 12.dp),
+        content = content,
+    )
+}
+
 /** The key that turns an amount below zero and back. */
 private const val SIGN = "±"
 
-/** [signed] is for amounts that may be below zero. */
+/** On a panel, without space around it. [signed] is for amounts that may be below zero. */
 @Composable
 internal fun Keypad(money: Money, signed: Boolean = false, onPress: (keys: String) -> Unit) {
     // Whole currencies have no use for a point.
@@ -106,14 +133,14 @@ internal fun Keypad(money: Money, signed: Boolean = false, onPress: (keys: Strin
         "÷" to stringResource(R.string.key_divide), "×" to stringResource(R.string.key_multiply),
         "−" to stringResource(R.string.key_subtract), "+" to stringResource(R.string.key_add), "." to stringResource(R.string.key_point), SIGN to stringResource(R.string.key_sign),
     )
-    Column(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(KEY_GAP)) {
         listOf(listOf("7", "8", "9", "÷"), listOf("4", "5", "6", "×"), listOf("1", "2", "3", "−"), last).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
                 row.forEach { key ->
                     val operator = key in listOf("÷", "×", "−", "+")
                     Box(
-                        Modifier.weight(1f).height(48.dp).clip(MaterialTheme.shapes.small)
-                            .background(if (operator) palette.quiet else palette.panel)
+                        Modifier.weight(1f).height(KEY_HEIGHT).clip(MaterialTheme.shapes.small)
+                            .background(if (operator) palette.quiet else palette.background)
                             .combinedClickable(role = Role.Button) { onPress(key) }
                             .semantics { names[key]?.let { contentDescription = it } },
                         Alignment.Center,
@@ -127,23 +154,28 @@ internal fun Keypad(money: Money, signed: Boolean = false, onPress: (keys: Strin
     }
 }
 
-/** An amount and the keypad below it, where both are always there. */
+/** What a sheet for an amount consists of: the amount, the keypad, and the button that ends it. */
 @Composable
 internal fun AmountKeys(
     typed: String, negative: Boolean, money: Money, onType: (String) -> Unit, onNegative: ((Boolean) -> Unit)?, placeholder: Long? = null,
+    button: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     TypedAmount(typed, money, wrong = false, { onType(money.press(typed, it)) }, negative, placeholder)
-    Keypad(money, signed = onNegative != null) { keys ->
-        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
-        if (keys == SIGN) onNegative?.invoke(!negative) else onType(keys.fold(typed, money::press))
+    Column(Modifier.padding(horizontal = Space.edge, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+        Keypad(money, signed = onNegative != null) { keys ->
+            haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            if (keys == SIGN) onNegative?.invoke(!negative) else onType(keys.fold(typed, money::press))
+        }
+        button()
     }
 }
 
+/** As wide as what it is in. */
 @Composable
-internal fun SheetButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun MainButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
-        onClick, Modifier.fillMaxWidth().padding(horizontal = Space.edge, vertical = 12.dp).heightIn(min = 56.dp), enabled, MaterialTheme.shapes.medium,
+        onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled, MaterialTheme.shapes.medium,
     ) { Text(text, style = MaterialTheme.typography.titleMedium) }
 }
 
@@ -181,9 +213,10 @@ internal fun AmountInput(label: String, money: Money, text: String, onChange: (S
         negative = newNegative
         onChange(money.typedAmount(newTyped, newNegative)?.let(money::toInput).orEmpty())
     }
-    ModalBottomSheet({ open = false }, sheetState = sheet, containerColor = palette.background) {
-        Text(label, Modifier.padding(horizontal = 20.dp), palette.mutedInk, style = MaterialTheme.typography.titleSmall)
-        AmountKeys(typed, negative, money, { change(it, negative) }, if (signed) ({ change(typed, it) }) else null)
-        SheetButton(stringResource(R.string.done)) { scope.launch { sheet.hide() }.invokeOnCompletion { open = false } }
+    ModalBottomSheet({ open = false }, sheetState = sheet, containerColor = palette.panel) {
+        Text(label, Modifier.padding(horizontal = Space.edge + 4.dp), palette.mutedInk, style = MaterialTheme.typography.titleSmall)
+        AmountKeys(typed, negative, money, { change(it, negative) }, if (signed) ({ change(typed, it) }) else null) {
+            MainButton(stringResource(R.string.done)) { scope.launch { sheet.hide() }.invokeOnCompletion { open = false } }
+        }
     }
 }

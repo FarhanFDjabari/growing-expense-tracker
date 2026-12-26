@@ -4,6 +4,7 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Parameter
+import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import java.io.File
 import java.time.LocalDate
@@ -30,6 +31,24 @@ class DesignerTest {
         assertEquals(Design.Done("Done", basic), design(FakeProvider(answer("Done", basic))))
         assertEquals(Design.Done("Which one?", null), design(FakeProvider(answer("Which one?"))))
         assertEquals(Design.Done("No camera", null), design(FakeProvider(answer("No camera", result = "not_possible"))))
+    }
+
+    @Test
+    fun `a tab that only repeats another one is taken out without asking again`() = runTest {
+        val full = layout(ReadyLayout.FULL)
+        val filled = full.copy(
+            screens = full.screens.map { screen ->
+                when (screen.id) {
+                    "home" -> screen.copy(components = screen.components + full.screen("budgets")!!.components)
+                    "budgets" -> screen.copy(components = listOf(ComponentSpec("filler", ComponentType.TRANSACTION_LIST)))
+                    else -> screen
+                }
+            },
+        )
+        val provider = FakeProvider(answer("Done", filled))
+        val spec = (design(provider) as Design.Done).spec!!
+        assertEquals(1, provider.requests.size)
+        assertEquals(listOf("home", "history", "accounts", "charts"), spec.tabs.map { it.screen })
     }
 
     @Test

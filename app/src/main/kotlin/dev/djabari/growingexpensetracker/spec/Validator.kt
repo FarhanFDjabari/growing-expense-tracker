@@ -47,7 +47,7 @@ fun InterfaceSpec.validate(book: Book): List<String> = buildList {
     }
 }
 
-private fun InterfaceSpec.reachableScreens(): Set<String> {
+internal fun InterfaceSpec.reachableScreens(): Set<String> {
     val reached = mutableSetOf<String>()
     val next = ArrayDeque(tabs.map { it.screen })
     while (next.isNotEmpty()) {

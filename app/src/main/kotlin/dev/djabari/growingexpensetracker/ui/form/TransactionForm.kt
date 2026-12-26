@@ -112,7 +112,13 @@ fun TransactionForm(
         )
     }
     var showsAll by rememberSaveable { mutableStateOf(false) }
-    val listed = if (direction == null) items else items.filter { (it as? FormItem.Input)?.field != Field.DIRECTION }
+    // What is fixed isn't asked. A repayment gets the rest from its loan.
+    val fixed = when {
+        kind == Kind.REPAYMENT -> setOf(Field.DIRECTION, Field.KIND, Field.CATEGORY)
+        direction != null -> setOf(Field.DIRECTION)
+        else -> emptySet()
+    }
+    val listed = items.filter { (it as? FormItem.Input)?.field !in fixed }
     val shown = if (showsAll) items.withEverything(direction) else listed
     val finished = draft.copy(amount = money.calculated(draft.amount))
     val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }, onSaved)
@@ -140,22 +146,26 @@ fun TransactionForm(
                 }
             }
             if (!showsAll && kind == null && listed.hidesSomething(direction)) {
-                TextButton({ showsAll = true }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.show_all_fields)) }
+                TextButton({ showsAll = true }, Modifier.padding(horizontal = Space.edge - 8.dp)) { Text(stringResource(R.string.show_all_fields)) }
             }
         }
         saver.refused?.let {
-            Text(refusalText(it), Modifier.padding(horizontal = 20.dp, vertical = 4.dp), palette.danger.content)
+            Text(refusalText(it), Modifier.padding(horizontal = Space.edge + 4.dp, vertical = 4.dp), palette.danger.content)
         }
-        // The phone's keyboard takes its place while a note is written.
-        AnimatedVisibility(typing && !WindowInsets.isImeVisible) {
-            Keypad(money) { keys ->
-                haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                draft = draft.copy(amount = keys.fold(draft.amount, money::press))
+        FormBottom {
+            // The phone's keyboard takes its place while a note is written.
+            AnimatedVisibility(typing && !WindowInsets.isImeVisible) {
+                Box(Modifier.padding(bottom = 12.dp)) {
+                    Keypad(money) { keys ->
+                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        draft = draft.copy(amount = keys.fold(draft.amount, money::press))
+                    }
+                }
             }
-        }
-        SheetButton(stringResource(R.string.save), enabled = !saver.saving) {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            saver.submit()
+            MainButton(stringResource(R.string.save), enabled = !saver.saving) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                saver.submit()
+            }
         }
     }
 }
@@ -248,7 +258,7 @@ private fun TransactionField(
                     (fixedDirection == null || book.ledger.repaymentDirection(it.id) == fixedDirection) &&
                     (it.id == draft.loanId || book.ledger.outstanding(it.id) > 0)
             }
-            if (loans.isEmpty()) Text(stringResource(R.string.no_loans), Modifier.padding(horizontal = 20.dp))
+            if (loans.isEmpty()) Text(stringResource(R.string.no_loans), Modifier.padding(horizontal = Space.edge + 4.dp))
             ChipRow {
                 loans.forEach { loan ->
                     val person = book.details[loan.id]?.person.orEmpty()
@@ -267,7 +277,7 @@ private fun Repeats(draft: TransactionDraft, book: Book, onChange: (RepeatEvery?
     val hasSchedule = book.details[draft.id]?.repeat != null
     // The schedule is with a newer one. An unpaid subscription without a schedule can still get one.
     if (saved != null && !hasSchedule && saved.paid) {
-        Text(stringResource(R.string.not_newest), Modifier.padding(horizontal = 20.dp))
+        Text(stringResource(R.string.not_newest), Modifier.padding(horizontal = Space.edge + 4.dp))
         return
     }
     ChipRow {
@@ -280,7 +290,7 @@ private fun Repeats(draft: TransactionDraft, book: Book, onChange: (RepeatEvery?
 private fun Labelled(label: String, error: String? = null, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            error ?: label, Modifier.padding(horizontal = 20.dp),
+            error ?: label, Modifier.padding(horizontal = Space.edge + 4.dp),
             color = if (error != null) palette.danger.content else palette.mutedInk, style = MaterialTheme.typography.labelLarge,
         )
         content()

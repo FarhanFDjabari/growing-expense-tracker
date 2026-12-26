@@ -1,4 +1,4 @@
-# CSV files
+# Export and import
 
 Status: built, 2026-12-25. How export and import work. The code is in `transfer/`, the screens in `ui/ImportScreen.kt`. Rule 25 in [PLAN.md](PLAN.md) says what an import may do.
 
@@ -19,9 +19,30 @@ Everything goes through `calculation.Ledger` before it replaces anything. A file
 
 If the file has no usable layout, the current one stays, but asks again for every source, category and budget post it points to. The old IDs could belong to other items now.
 
-## Files from other apps
+### As a SQLite database
 
-The first line has to name the columns. The user matches them to what the app knows. Only date and amount are required. The app proposes a column for each from its name, and for some also from what is in it. The columns of a Cashew export are found without help.
+The same content with one table for each kind of row: `settings`, `layout`, `sources`, `categories`, `budgets` and `transactions`, with the same columns. It is for asking questions with SQL, and can be imported like the CSV. Every value is text, so an amount stays exact, and there are no apostrophes. The app's own database file isn't used for this, because its tables change between versions.
+
+## A backup from Cashew
+
+Cashew can save its data as a file that ends in `.sql`, which is a SQLite database. It says more than Cashew's CSV, so the app has nothing to ask. The code is in `transfer/CashewFile.kt`, written from the tables of Cashew's version 46 and not from its code.
+
+| In Cashew | Here |
+|---|---|
+| Account | Source. A balance correction before anything else in it is its starting balance |
+| Subcategory | A category that names both, such as "Food · Coffee" |
+| Two lines of a transfer | One transfer. If the amounts differ, such as between currencies, a correction has the rest |
+| Lent and borrowed, also in parts | Loans and their repayments, the oldest loan first |
+| Upcoming, subscription, repeating and not paid | Bills with their due date and schedule |
+| Budget by month, year or own dates | The same, with its categories, or with the expenses picked for it |
+| Goal | A note on its transactions |
+| Other currencies | Converted to that of the selected account, with the rates in the file |
+
+Before anything changes, the app shows the balance of every account and says whether each is the same as in Cashew. It also lists what is left out or different: skipped payments, archived budgets, budgets for income or for periods such as a week, limits for single categories, and intervals such as every 3 months.
+
+## Tables from other apps
+
+The first line has to name the columns. The user matches them to what the app knows. Only date and amount are required. The app proposes a column for each from its name, and for some also from what is in it. The columns of a Cashew CSV are found without help, but its backup says more (see above).
 
 - **For every transaction:** date, amount, income or expense, category, source, second account for transfers, title and notes. The title comes first in the notes.
 - **For budgets, bills and loans:** budget post, kind, paid or unpaid, due date, how often it repeats, and the person of a loan.
@@ -63,4 +84,5 @@ All of it runs in the background, and the screen only shows the results. Choosin
 - The amounts of accounts in different currencies. All are read as the app's currency
 - Transfers that other apps than Cashew write as two lines, an expense and an income
 - Separate columns for money in and money out, as some banks have
-- A sample from a real other app. The tests use files written for them.
+- Writing a file that Cashew can open
+- A sample from a real other app. The tests use files written for them, for Cashew with its real table and column names.

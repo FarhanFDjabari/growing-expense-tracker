@@ -25,14 +25,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -66,6 +64,8 @@ import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
+import dev.djabari.growingexpensetracker.ui.design.IconTile
+import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
@@ -117,11 +117,11 @@ fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
 
 /** Asks for an API key. The app works without one, so it can always be skipped. */
 @Composable
-fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?) {
+fun ConnectAi(vault: KeyVault, onSaved: () -> Unit, onSkip: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?) {
     BuiltInScreen(stringResource(R.string.connect_title), onBack, onSettings) {
         Text(stringResource(R.string.connect_intro), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
         var service by rememberSaveable { mutableStateOf(AiService.GEMINI) }
-        KeyForm(vault, service, { service = it }, onSaved = {})
+        KeyForm(vault, service, { service = it }, onSaved)
         WhatIsSent(service)
         TextButton(onSkip, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.use_without_ai)) }
     }
@@ -132,6 +132,8 @@ fun ConnectAi(vault: KeyVault, onSkip: () -> Unit, onSettings: () -> Unit, onBac
 fun SettingsScreen(
     vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, data: DataActions,
     store: LedgerStore,
+    onOverview: () -> Unit,
+    onAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -143,9 +145,14 @@ fun SettingsScreen(
     var deleting by rememberSaveable { mutableStateOf(false) }
 
     BuiltInScreen(stringResource(R.string.settings), onBack) {
+        Panel(null) {
+            ItemRow(stringResource(R.string.example_what), details = stringResource(R.string.about_overview), onClick = onOverview) { IconTile(R.drawable.ic_help) }
+        }
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
         DecimalsPanel(store)
+        val book by store.book.collectAsState()
+        book?.takeIf { it.settings != null }?.let { CountLoansSwitch(it) { count -> scope.launch { store.setCountLoansInTotals(count) } } }
         Panel(stringResource(R.string.payments_title)) {
             Text(stringResource(R.string.payments_row), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
             TextButton(onPayments, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.set_up)) }
@@ -185,6 +192,7 @@ fun SettingsScreen(
                 Text(stringResource(R.string.delete_conversation), color = palette.danger.content)
             }
         }
+        Panel(null) { ItemRow(stringResource(R.string.about), details = stringResource(R.string.about_about), onClick = onAbout) }
     }
     if (removing) {
         Confirm(R.string.remove_key, R.string.remove_key_text, { removing = false }) { scope.launch { vault.remove() } }
@@ -196,7 +204,7 @@ fun SettingsScreen(
 
 /** Export, import, and what became of the last export. */
 class DataActions(
-    val export: () -> Unit, val import: () -> Unit, val settings: () -> Unit,
+    val export: () -> Unit, val exportDatabase: () -> Unit, val import: () -> Unit, val settings: () -> Unit,
     /** Whether the last export was saved. Null if there was none. */
     val exported: Boolean?, val onExportShown: () -> Unit,
 )
@@ -210,6 +218,7 @@ internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? =
         Text(stringResource(R.string.your_data_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
         Column(Modifier.padding(horizontal = 4.dp)) {
             TextButton(data.export) { Text(stringResource(R.string.export_button)) }
+            TextButton(data.exportDatabase) { Text(stringResource(R.string.export_database)) }
             TextButton(data.import) { Text(stringResource(R.string.import_file)) }
             if (onMore != null) TextButton(onMore) { Text(stringResource(R.string.more_settings)) }
         }
@@ -418,16 +427,14 @@ private fun Confirm(title: Int, text: Int, onDismiss: () -> Unit, onConfirm: () 
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BuiltInScreen(
     title: String, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.headlineMedium) },
-                navigationIcon = { if (onBack != null) IconAction(R.drawable.ic_back, R.string.back, onBack) },
+            AppBar(
+                title, onBack,
                 actions = { if (onSettings != null) IconAction(R.drawable.ic_settings, R.string.settings, onSettings) },
             )
         },
