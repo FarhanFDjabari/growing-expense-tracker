@@ -45,7 +45,8 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 |---|---|---|
 | `displayMedium` | 44 | Net worth |
 | `displaySmall` | 34 | A single total, the amount in a form |
-| `headlineMedium` | 28 | Screen titles, chart amount |
+| `headlineMedium` | 28 | The title of a tab or a first screen, chart amount |
+| `titleLarge` | 20 | The title of a screen that was opened, next to the arrow back. `AppBar` decides this, not the screen |
 | `headlineSmall` | 22 | Budget and summary amounts |
 | `titleMedium` | 16 | Panel labels, buttons |
 | `bodyLarge` | 16 | Rows |

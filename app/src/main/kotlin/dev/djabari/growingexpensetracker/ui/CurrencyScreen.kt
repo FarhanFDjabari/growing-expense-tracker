@@ -10,12 +10,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +47,6 @@ private fun currencies(): List<Currency> {
 }
 
 /** The first screen. The choice is final, so it is confirmed. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CurrencyScreen(onChoose: (code: String, decimals: Int) -> Unit) {
     val all = remember { currencies() }
@@ -60,7 +56,7 @@ fun CurrencyScreen(onChoose: (code: String, decimals: Int) -> Unit) {
         it.displayName.contains(search.trim(), ignoreCase = true) || it.currencyCode.contains(search.trim(), ignoreCase = true)
     }
 
-    Scaffold(topBar = { TopAppBar({ Text(stringResource(R.string.choose_currency), style = MaterialTheme.typography.headlineMedium) }) }) { insets ->
+    Scaffold(topBar = { AppBar(stringResource(R.string.choose_currency), null) }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).imePadding().padding(horizontal = Space.edge)) {
             TextInput(stringResource(R.string.search), search, { search = it })
             LazyColumn(Modifier.padding(top = Space.gap).clip(RoundedCornerShape(topStart = Radius.panel, topEnd = Radius.panel))) {

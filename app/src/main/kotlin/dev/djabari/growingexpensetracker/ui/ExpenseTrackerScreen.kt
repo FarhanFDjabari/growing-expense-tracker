@@ -34,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +54,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
@@ -513,21 +511,18 @@ private fun PersonalInterface(
         Scaffold(
             topBar = {
                 Column {
-                    TopAppBar(
-                        title = {
-                            val title = screen?.title ?: when (place) {
-                                is Place.History -> historyTitle(place.filter, place.about, book)
-                                is Place.Whole -> titles.getValue(place.feature)
-                                else -> title(place)
-                            }
-                            AnimatedContent(title, transitionSpec = { Motion.fade() }, label = "title") {
-                                Text(
-                                    it, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = if (stops.size == 1) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                                )
+                    val title = screen?.title ?: when (place) {
+                        is Place.History -> historyTitle(place.filter, place.about, book)
+                        is Place.Whole -> titles.getValue(place.feature)
+                        else -> title(place)
+                    }
+                    AppBar(
+                        title, if (stops.size > 1) ::back else null,
+                        content = {
+                            AnimatedContent(title to (stops.size > 1), transitionSpec = { Motion.fade() }, label = "title") { (text, isOpened) ->
+                                ScreenTitle(text, isOpened)
                             }
                         },
-                        navigationIcon = { if (stops.size > 1) IconAction(R.drawable.ic_back, R.string.back, ::back) },
                         actions = {
                             if (place is Place.Edit && place.id != null) {
                                 IconAction(R.drawable.ic_delete, R.string.delete) { deleting = true }

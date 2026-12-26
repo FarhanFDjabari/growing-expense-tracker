@@ -17,13 +17,11 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -168,18 +166,12 @@ private fun Opens() = Icon(painterResource(R.drawable.ic_open), null, Modifier.p
  * The user says what the app is for, and gets a layout with exactly that: at the first start, or later instead of the
  * layout they have. [onDescribe] is only there at the first start, and [onBack] only later.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PickScreen(start: Set<Feature>, onDone: (Set<Feature>) -> Unit, onDescribe: (() -> Unit)?, onBack: (() -> Unit)?) {
     var picked by rememberSaveable { mutableStateOf<List<Feature>>(ArrayList(start)) }
     Scaffold(
         topBar = {
-            if (onBack != null) {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.pick_title), style = MaterialTheme.typography.titleLarge) },
-                    navigationIcon = { IconAction(R.drawable.ic_back, R.string.back, onBack) },
-                )
-            }
+            if (onBack != null) AppBar(stringResource(R.string.pick_title), onBack)
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth().background(palette.background).navigationBarsPadding().padding(horizontal = Space.edge, vertical = 8.dp)) {
