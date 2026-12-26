@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -39,8 +40,6 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -289,11 +288,11 @@ fun BillList(
     limit: Int? = null,
     onOpen: (Long) -> Unit,
     onPay: (Long) -> Unit,
+    onRemind: (() -> Unit)?,
 ) {
     val bills = book.ledger.transactions
         .filter { !it.paid && (status == BillStatus.ALL || it.isOverdue(today) == (status == BillStatus.OVERDUE)) }
         .sortedBy { it.dueDate }
-    val haptics = LocalHapticFeedback.current
     Panel(label, link = link) {
         if (bills.isEmpty()) EmptyText(stringResource(R.string.no_bills))
         bills.take(limit ?: bills.size).forEach { bill ->
@@ -310,11 +309,10 @@ fun BillList(
                 detailsColor = if (overdue) palette.danger.content else palette.mutedInk,
                 onClick = { onOpen(bill.id) },
             ) { DateTile(due, if (overdue) palette.danger else palette.tints[0]) }
-            RowButton(stringResource(R.string.mark_paid), R.drawable.ic_check, 72.dp) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                onPay(bill.id)
-            }
+            RowButton(stringResource(R.string.mark_paid), R.drawable.ic_check, 72.dp) { onPay(bill.id) }
         }
+        // Found here, because this is where someone thinks of it.
+        if (onRemind != null && bills.isNotEmpty()) TextButton(onRemind, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.remind_me)) }
         val yearly = yearlySubscriptions(book)
         if (yearly > 0 && status != BillStatus.OVERDUE) {
             Text(
@@ -498,7 +496,6 @@ private fun TransactionRow(transaction: Transaction, book: Book, money: Money, t
         stringResource(if (transaction.isOverdue(today)) R.string.overdue_since else R.string.due_on, it.formatted())
     }
     val details = listOfNotNull(due, source, notes).joinToString(" · ")
-    val haptics = LocalHapticFeedback.current
     val amount = when (transaction.direction) {
         Direction.INCOME -> "+" + money.format(transaction.amount)
         Direction.EXPENSE -> money.format(-transaction.amount)
@@ -523,10 +520,7 @@ private fun TransactionRow(transaction: Transaction, book: Book, money: Money, t
         // A bill is paid where it is seen, without opening it.
         if (!transaction.paid) {
             Box(
-                Modifier.padding(end = Space.edge).size(44.dp).clip(CircleShape).background(palette.warning.container).clickable(role = Role.Button) {
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onPay()
-                },
+                Modifier.padding(end = Space.edge).size(44.dp).clip(CircleShape).background(palette.warning.container).clickable(role = Role.Button, onClick = onPay),
                 Alignment.Center,
             ) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.mark_paid), Modifier.size(20.dp), palette.warning.content) }
         }

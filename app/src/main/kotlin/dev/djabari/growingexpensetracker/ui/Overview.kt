@@ -48,7 +48,9 @@ import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Motion
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 
 /** What a feature is called, on its own screen as well as wherever it is listed. */
 @Composable
@@ -115,7 +117,7 @@ private fun Feature.state(book: Book): String? {
  */
 @Composable
 internal fun Overview(
-    spec: InterfaceSpec?, book: Book, onOpen: (Feature) -> Unit, onPayments: () -> Unit, onData: () -> Unit,
+    spec: InterfaceSpec?, book: Book, onOpen: (Feature) -> Unit, onPayments: () -> Unit, onReminders: () -> Unit, onData: () -> Unit,
     /** Asks the AI to show a hidden one, by its name. Null if that isn't possible now. */
     onAdd: ((String) -> Unit)?,
 ) {
@@ -150,6 +152,12 @@ internal fun Overview(
                 Opens()
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                ItemRow(stringResource(R.string.reminders), Modifier.weight(1f), details = stringResource(R.string.reminders_about), onClick = onReminders) {
+                    IconTile(R.drawable.ic_calendar)
+                }
+                Opens()
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 ItemRow(stringResource(R.string.your_data), Modifier.weight(1f), details = stringResource(R.string.about_data), onClick = onData) {
                     IconTile(R.drawable.ic_settings)
                 }
@@ -168,6 +176,7 @@ private fun Opens() = Icon(painterResource(R.drawable.ic_open), null, Modifier.p
  */
 @Composable
 internal fun PickScreen(start: Set<Feature>, onDone: (Set<Feature>) -> Unit, onDescribe: (() -> Unit)?, onBack: (() -> Unit)?) {
+    val touch = rememberTouch()
     var picked by rememberSaveable { mutableStateOf<List<Feature>>(ArrayList(start)) }
     Scaffold(
         topBar = {
@@ -195,7 +204,10 @@ internal fun PickScreen(start: Set<Feature>, onDone: (Set<Feature>) -> Unit, onD
                 val color by animateColorAsState(if (isPicked) palette.selected.container else palette.panel, Motion.screen(), label = "picked")
                 Row(
                     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(color)
-                        .toggleable(isPicked, role = Role.Checkbox) { picked = ArrayList(if (it) picked + feature else picked - feature) }
+                        .toggleable(isPicked, role = Role.Checkbox) {
+                            touch(if (it) Touch.ON else Touch.OFF)
+                            picked = ArrayList(if (it) picked + feature else picked - feature)
+                        }
                         .padding(start = Space.edge, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                 ) {

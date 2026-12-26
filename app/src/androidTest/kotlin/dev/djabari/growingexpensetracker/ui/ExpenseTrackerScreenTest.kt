@@ -4,12 +4,17 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.view.KeyEvent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.SemanticsMatcher
@@ -60,6 +65,7 @@ import dev.djabari.growingexpensetracker.ai.AiService
 import dev.djabari.growingexpensetracker.ai.AiSetup
 import dev.djabari.growingexpensetracker.ai.InterfaceDesigner
 import dev.djabari.growingexpensetracker.ai.KeyVault
+import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
@@ -69,6 +75,9 @@ import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.payments.InstalledApp
 import dev.djabari.growingexpensetracker.payments.PaymentAccess
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.reminders.BillNotifier
+import dev.djabari.growingexpensetracker.reminders.BillReminders
+import dev.djabari.growingexpensetracker.reminders.ReminderSettings
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Entity
@@ -89,6 +98,7 @@ import dev.djabari.growingexpensetracker.transfer.Csv
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +108,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -130,6 +141,17 @@ class ExpenseTrackerScreenTest {
         database, ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_payments", Context.MODE_PRIVATE),
     ) { book.settings }
     private val access = FakeAccess()
+    private var alarm: LocalDateTime? = null
+    private val reminders = BillReminders(
+        ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_reminders", Context.MODE_PRIVATE), { alarm = it },
+        object : BillNotifier {
+            override fun show(bills: List<Transaction>, book: Book, today: LocalDate) = Unit
+            override fun keepOnly(unpaid: Set<Long>) = Unit
+        },
+    )
+    private val reminderAccess = FakeReminderAccess()
+    /** What the phone's vibration would have said. */
+    private val felt = mutableListOf<HapticFeedbackType>()
     private val answers = ArrayDeque<AiResult>()
     private val provider = object : AiProvider {
         override suspend fun generate(request: AiRequest) = answers.removeFirst()
@@ -144,6 +166,7 @@ class ExpenseTrackerScreenTest {
         chatScope.cancel()
         database.close()
         runBlocking { backup.turnOff() }
+        reminders.change(ReminderSettings(), null, LocalDateTime.now())
         payments.apps.value.forEach { payments.choose(it, false) }
     }
 
@@ -161,7 +184,10 @@ class ExpenseTrackerScreenTest {
         screen.setContent {
             val book by store.book.collectAsState()
             val saved by interfaces.saved.collectAsState()
-            ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, backup, payments, today, documents = documents, access = access) } }
+            val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
+            CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, vault, backup, payments, reminders, today, documents = documents, access = access, reminderAccess = reminderAccess) } }
+            }
         }
     }
 
@@ -356,13 +382,17 @@ class ExpenseTrackerScreenTest {
         save()
         screen.onNodeWithText("Enter an amount above zero", substring = true).assertIsDisplayed()
         screen.onNodeWithText("Choose a source").assertIsDisplayed()
+        // Nothing was saved, so it must not feel like it.
+        assertEquals(listOf(HapticFeedbackType.Reject), felt)
 
         press("12.50")
         addNewChip("New category", "Food")
         addNewChip("New source", "Bank")
+        assertFalse(HapticFeedbackType.Confirm in felt)
         save()
 
         waitFor("Spent this month")
+        assertEquals(HapticFeedbackType.Confirm, felt.last())
         screen.onNodeWithText("$12.50").assertIsDisplayed()
         // The source with its balance, and the transaction.
         screen.onAllNodes(hasText("Bank") and hasText("−$12.50")).assertCountEquals(2)
@@ -1080,6 +1110,34 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithContentDescription("Settings").performClick()
     }
 
+    /** Found next to the bills, and only on once Android allows it. */
+    @Test
+    fun remindersAreTurnedOnNextToTheBills() {
+        start(ReadyLayout.BILLS) {
+            val bank = store.addSource("Bank", 100_000).id()
+            store.addTransaction(Transaction(0, 900, Direction.EXPENSE, bank, today, Kind.UPCOMING, dueDate = LocalDate.now().plusDays(20), paid = false))
+        }
+        open("Remind me of bills")
+        waitFor("Nothing leaves the phone for this.", substring = true)
+        reminderAccess.answer = false
+        screen.onNode(isToggleable()).performClick()
+        waitFor("Android blocks the notifications")
+        assertEquals(false, reminders.settings.value.on)
+        reminderAccess.answer = true
+        screen.onNode(isToggleable()).performClick()
+        waitFor("9:00 AM")
+        screen.onNodeWithText("Android blocks the notifications").assertDoesNotExist()
+        assertEquals(LocalDate.now().plusDays(19).atTime(9, 0), alarm)
+        screen.onNodeWithText("3 days before").performClick()
+        screen.onNodeWithText("6:00 PM").performScrollTo().performClick()
+        screen.waitForIdle()
+        assertEquals(LocalDate.now().plusDays(17).atTime(18, 0), alarm)
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("To pay")
+        // There is nothing to offer any more.
+        screen.onNodeWithText("Remind me of bills").assertDoesNotExist()
+    }
+
     @Test
     fun theLegalTextsAreInTheSettings() {
         start(ReadyLayout.BASIC)
@@ -1299,4 +1357,18 @@ private class FakeVault : KeyVault {
         key = null
         hasKey.value = false
     }
+}
+
+private class FakeReminderAccess : ReminderAccess {
+    /** What the user answers when Android asks. */
+    var answer = true
+    private var allowed = false
+    override fun isAllowed(context: Context) = allowed
+
+    @Composable
+    override fun asker(onAnswer: (Boolean) -> Unit) = {
+        allowed = answer
+        onAnswer(answer)
+    }
+    override fun openSettings(context: Context) = Unit
 }

@@ -20,17 +20,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.ui.design.Motion
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.filling
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -54,7 +54,7 @@ internal fun List<Long>.sliceAt(angle: Float): Int {
  */
 @Composable
 internal fun Donut(slices: List<Slice>, chosen: Int?, onChoose: (Int) -> Unit, onCenter: (() -> Unit)?, title: String, amount: String, description: String, modifier: Modifier = Modifier) {
-    val haptics = LocalHapticFeedback.current
+    val touch = rememberTouch()
     val choose by rememberUpdatedState(onChoose)
     val center by rememberUpdatedState(onCenter)
     val drawn = filling(1f)
@@ -67,7 +67,7 @@ internal fun Donut(slices: List<Slice>, chosen: Int?, onChoose: (Int) -> Unit, o
                     val from = at - Offset(size.width / 2f, size.height / 2f)
                     if (from.getDistance() < size.width / 2f - RING.toPx() - GROWTH.toPx() * 2) center?.invoke()
                     else {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        touch(Touch.CHOOSE)
                         choose(amounts.sliceAt(((atan2(from.y, from.x) * 180 / PI).toFloat() + 450) % 360))
                     }
                 }

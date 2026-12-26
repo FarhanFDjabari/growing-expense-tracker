@@ -24,6 +24,7 @@ import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.ExpenseTracker
@@ -40,10 +41,13 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var vault: KeyVault
     @Inject lateinit var backup: AutoBackup
     @Inject lateinit var payments: PaymentInbox
+    @Inject lateinit var reminders: BillReminders
 
     private var today by mutableStateOf(LocalDate.now())
     /** The widget or the shortcut asked to add a transaction. */
     private var adding by mutableStateOf(false)
+    /** A reminder was tapped. */
+    private var showingBills by mutableStateOf(false)
 
     /** Whether the first screen is there. Until then the splash screen stays. */
     private var ready = false
@@ -60,7 +64,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
         )
         // Not after turning the phone: that request was already followed.
-        if (savedInstanceState == null) adding = intent.action == ADD
+        if (savedInstanceState == null) follow(intent)
         lifecycleScope.launch {
             interfaces.load()
             chat.load()
@@ -81,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, vault, backup, payments, today, adding, { adding = false })
+                    ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, vault, backup, payments, reminders, today, adding, { adding = false }, showingBills, { showingBills = false })
                     SideEffect { ready = true }
                 }
             }
@@ -106,10 +110,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
         if (intent.action == ADD) adding = true
+        if (intent.action == BILLS) showingBills = true
     }
 
     companion object {
         const val ADD = "dev.djabari.growingexpensetracker.ADD"
+        const val BILLS = "dev.djabari.growingexpensetracker.BILLS"
     }
 }

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,8 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,7 +46,9 @@ import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -160,11 +159,11 @@ internal fun AmountKeys(
     typed: String, negative: Boolean, money: Money, onType: (String) -> Unit, onNegative: ((Boolean) -> Unit)?, placeholder: Long? = null,
     button: @Composable () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val touch = rememberTouch()
     TypedAmount(typed, money, wrong = false, { onType(money.press(typed, it)) }, negative, placeholder)
     Column(Modifier.padding(horizontal = Space.edge, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
         Keypad(money, signed = onNegative != null) { keys ->
-            haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            touch(Touch.KEY)
             if (keys == SIGN) onNegative?.invoke(!negative) else onType(keys.fold(typed, money::press))
         }
         button()

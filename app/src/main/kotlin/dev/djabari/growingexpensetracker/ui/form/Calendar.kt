@@ -46,10 +46,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,7 +61,9 @@ import androidx.compose.ui.window.DialogProperties
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ui.IconAction
 import dev.djabari.growingexpensetracker.ui.design.Radius
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.formatted
 import dev.djabari.growingexpensetracker.ui.formattedRange
 import dev.djabari.growingexpensetracker.ui.monthAndYear
@@ -205,7 +205,7 @@ private fun Month(month: YearMonth, locale: Locale, first: LocalDate?, last: Loc
     val weeks = remember(month, locale) { weeksOf(month, locale) }
     // Read out with the day of the week.
     val spoken = remember(locale) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEMMMMdy"), locale) }
-    val haptics = LocalHapticFeedback.current
+    val touch = rememberTouch()
     Column(Modifier.fillMaxWidth()) {
         weeks.forEach { week ->
             Row(Modifier.fillMaxWidth()) {
@@ -222,7 +222,7 @@ private fun Month(month: YearMonth, locale: Locale, first: LocalDate?, last: Loc
                                 Modifier.size(CELL - 4.dp).clip(CircleShape).background(if (isEnd) palette.primary else Color.Transparent)
                                     .then(if (day == today && !isEnd) Modifier.border(1.5.dp, palette.primary, CircleShape) else Modifier)
                                     .selectable(isEnd || isBetween, role = Role.Button) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        touch(Touch.CHOOSE)
                                         onTap(day)
                                     }.semantics { contentDescription = day.format(spoken) },
                                 Alignment.Center,
@@ -253,12 +253,16 @@ private fun Modifier.band(color: Color, starts: Boolean, ends: Boolean) = drawBe
 @Composable
 private fun Years(current: Int, onChoose: (Int) -> Unit) {
     val years = remember { (EARLIEST.year until EARLIEST.year + MONTHS / 12).toList() }
+    val touch = rememberTouch()
     val grid = rememberLazyGridState((years.indexOf(current) - 7).coerceAtLeast(0))
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxWidth().height(36.dp + CELL * 6), grid, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(years) { year ->
             val isCurrent = year == current
             Box(
-                Modifier.height(CELL).clip(CircleShape).background(if (isCurrent) palette.primary else Color.Transparent).selectable(isCurrent, role = Role.Button) { onChoose(year) },
+                Modifier.height(CELL).clip(CircleShape).background(if (isCurrent) palette.primary else Color.Transparent).selectable(isCurrent, role = Role.Button) {
+                    touch(Touch.CHOOSE)
+                    onChoose(year)
+                },
                 Alignment.Center,
             ) { Text("$year", color = if (isCurrent) palette.onPrimary else palette.ink, style = MaterialTheme.typography.bodyMedium) }
         }

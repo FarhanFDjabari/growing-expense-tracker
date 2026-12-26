@@ -32,8 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import calculation.BudgetCycle
@@ -49,7 +47,9 @@ import dev.djabari.growingexpensetracker.ui.SectionHeader
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Motion
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
 import java.time.LocalDate
@@ -283,18 +283,26 @@ internal class Saver(val saving: Boolean, val refused: Refusal?, val wrong: (Fie
 @Composable
 internal fun <T> rememberSaver(built: Built<T>, save: suspend (T) -> SaveResult, onSaved: () -> Unit): Saver {
     val scope = rememberCoroutineScope()
+    val touch = rememberTouch()
     var tried by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // Belongs to what was tried, so it disappears as soon as the user changes something.
     var refused by remember(built) { mutableStateOf<Refusal?>(null) }
     return Saver(saving, refused, { tried && built is Built.Incomplete && it in built.fields }) {
         tried = true
-        if (built is Built.Ready && !saving) {
+        if (built !is Built.Ready) touch(Touch.REFUSED)
+        else if (!saving) {
             saving = true
             scope.launch {
                 when (val result = save(built.item)) {
-                    is SaveResult.Saved -> onSaved()
-                    is SaveResult.Refused -> refused = result.reason
+                    is SaveResult.Saved -> {
+                        touch(Touch.DONE)
+                        onSaved()
+                    }
+                    is SaveResult.Refused -> {
+                        touch(Touch.REFUSED)
+                        refused = result.reason
+                    }
                 }
                 saving = false
             }
@@ -312,7 +320,6 @@ private fun <T> Form(
     fields: @Composable (wrong: (Field) -> Boolean) -> Unit,
 ) {
     val saver = rememberSaver(built, save, onSaved)
-    val haptics = LocalHapticFeedback.current
     Column(modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.edge, vertical = 8.dp),
@@ -324,7 +331,6 @@ private fun <T> Form(
         }
         FormBottom {
             MainButton(stringResource(R.string.save), enabled = !saver.saving) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 saver.submit()
             }
         }

@@ -82,6 +82,8 @@ class ScreenActions(
     val payBill: (id: Long) -> Unit,
     /** Records that [loan] was paid back, with what is left of it filled in. */
     val repay: (loan: Transaction, left: Long) -> Unit,
+    /** To the reminders of bills. Null if there are some already. */
+    val remind: (() -> Unit)?,
     val setCountLoans: (Boolean) -> Unit,
     /** The answer to an `ask_user` parameter. */
     val pick: (ComponentSpec, Parameter, ItemRef) -> Unit,
@@ -286,7 +288,7 @@ private fun Component(
         }
         ComponentType.BILL_LIST -> BillList(
             book, money, label(R.string.bills), today, link, component.status ?: BillStatus.ALL, component.limit,
-            edit(Entity.TRANSACTION), actions.payBill,
+            edit(Entity.TRANSACTION), actions.payBill, actions.remind,
         )
         ComponentType.LOAN_SUMMARY ->
             LoanSummary(book, money, label(R.string.loans), link, edit(Entity.TRANSACTION), actions.repay)

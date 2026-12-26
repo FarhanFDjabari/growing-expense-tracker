@@ -37,9 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -51,7 +49,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.ui.design.Motion
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.design.softEdge
 
 class Tab(val title: String, val icon: Int)
@@ -67,7 +67,7 @@ class Tab(val title: String, val icon: Int)
 @Composable
 fun TabBar(tabs: List<Tab>, selected: Int, softEdge: () -> Float, onSelect: (Int) -> Unit) {
     val named = tabs.distinctBy { it.icon }.size < tabs.size
-    val haptics = LocalHapticFeedback.current
+    val touch = rememberTouch()
     val now by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -83,7 +83,7 @@ fun TabBar(tabs: List<Tab>, selected: Int, softEdge: () -> Float, onSelect: (Int
                     val along = (change.position.x / size.width).let { if (mirrored) 1 - it else it }
                     val under = (along * tabs.size).toInt().coerceIn(tabs.indices)
                     if (under != now) {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        touch(Touch.CHOOSE)
                         select(under)
                     }
                 }
@@ -109,7 +109,10 @@ fun TabBar(tabs: List<Tab>, selected: Int, softEdge: () -> Float, onSelect: (Int
                             // The pill already answers the touch.
                             .selectable(
                                 index == selected, remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
-                            ) { onSelect(index) }
+                            ) {
+                                if (index != selected) touch(Touch.CHOOSE)
+                                onSelect(index)
+                            }
                             .semantics { contentDescription = tab.title },
                         Arrangement.Center, Alignment.CenterHorizontally,
                     ) {

@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,9 +72,11 @@ import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.filling
 import dev.djabari.growingexpensetracker.ui.design.opens
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
@@ -149,13 +152,17 @@ internal fun LineChart(
     val grid = palette.line
     val panel = palette.panel
     val drawn = filling(1f)
-    fun PointerInputScope.choose(at: Offset) =
+    val touched = rememberTouch()
+    val last by rememberUpdatedState(chosen)
+    fun PointerInputScope.choose(at: Offset, how: Touch) =
         CHART_MARGIN.toPx().let { margin ->
-            onChoose(((at.x - margin) / (size.width - 2 * margin) * (slots - 1)).roundToInt().coerceIn(amounts.indices))
+            val index = ((at.x - margin) / (size.width - 2 * margin) * (slots - 1)).roundToInt().coerceIn(amounts.indices)
+            if (index != last) touched(how)
+            onChoose(index)
         }
     val touch = Modifier
-        .pointerInput(amounts, slots) { detectTapGestures(onTap = { choose(it) }) }
-        .pointerInput(amounts, slots) { detectHorizontalDragGestures { change, _ -> choose(change.position) } }
+        .pointerInput(amounts, slots) { detectTapGestures(onTap = { choose(it, Touch.CHOOSE) }) }
+        .pointerInput(amounts, slots) { detectHorizontalDragGestures { change, _ -> choose(change.position, Touch.ALONG) } }
     Canvas(modifier.then(touch)) {
         val margin = CHART_MARGIN.toPx()
         val all = amounts + before + listOfNotNull(level) + if (fromZero) listOf(0L) else emptyList()
@@ -287,15 +294,19 @@ internal fun CategoryDonut(
 internal fun CategoryBars(
     book: Book, money: Money, totals: List<Pair<Long?, Long>>, onOpen: (categoryId: Long?) -> Unit, selected: Set<Long?>? = null,
 ) {
+    val touch = rememberTouch()
     val sum = totals.sumOf { it.second.toDouble() }
     totals.forEach { (categoryId, amount) ->
         val name = categoryId?.let { book.categoryNames[it] } ?: stringResource(R.string.uncategorized)
         // The bar belongs to the row, so both open it.
         key(categoryId) {
             val chosen = selected?.contains(categoryId) == true
-            val touch = if (selected == null) Modifier.opens(RectangleShape) { onOpen(categoryId) }
-            else Modifier.selectable(chosen) { onOpen(categoryId) }.background(if (chosen) palette.quiet.copy(alpha = 0.6f) else Color.Transparent)
-            Column(touch) {
+            val react = if (selected == null) Modifier.opens(RectangleShape) { onOpen(categoryId) }
+            else Modifier.selectable(chosen) {
+                touch(Touch.CHOOSE)
+                onOpen(categoryId)
+            }.background(if (chosen) palette.quiet.copy(alpha = 0.6f) else Color.Transparent)
+            Column(react) {
                 ItemRow(
                     name, value = money.format(amount),
                     details = stringResource(R.string.share, (amount / sum * 100).roundToInt()), isPart = true,
@@ -334,6 +345,7 @@ private fun Columns(bars: List<ChartColumn>, chosen: Int?, onChoose: (Int) -> Un
     val quiet = palette.mutedInk
     val grid = palette.line
     val drawn = filling(1f)
+    val touch = rememberTouch()
     val height = 120.dp
     Row(
         modifier.fillMaxWidth().drawBehind {
@@ -348,7 +360,10 @@ private fun Columns(bars: List<ChartColumn>, chosen: Int?, onChoose: (Int) -> Un
             val selected = index == chosen
             val color = if (level != null && bar.amount > level) palette.danger.content else palette.primary
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(Radius.tile)).selectable(selected) { onChoose(index) }
+                Modifier.weight(1f).clip(RoundedCornerShape(Radius.tile)).selectable(selected) {
+                    touch(Touch.CHOOSE)
+                    onChoose(index)
+                }
                     .clearAndSetSemantics {
                         contentDescription = bar.description
                         this.selected = selected

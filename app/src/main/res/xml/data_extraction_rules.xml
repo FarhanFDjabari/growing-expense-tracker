@@ -5,6 +5,8 @@
         <exclude domain="sharedpref" path="backup.xml" />
         <exclude domain="sharedpref" path="widgets.xml" />
         <exclude domain="sharedpref" path="payments.xml" />
+        <!-- The permission doesn't come along, so they would be on without ever coming. -->
+        <exclude domain="sharedpref" path="reminders.xml" />
     </cloud-backup>
     <device-transfer>
         <!-- The key only works on this phone, and the folder, widgets and other apps only exist on it. -->
@@ -12,5 +14,7 @@
         <exclude domain="sharedpref" path="backup.xml" />
         <exclude domain="sharedpref" path="widgets.xml" />
         <exclude domain="sharedpref" path="payments.xml" />
+        <!-- The permission doesn't come along, so they would be on without ever coming. -->
+        <exclude domain="sharedpref" path="reminders.xml" />
     </device-transfer>
 </data-extraction-rules>

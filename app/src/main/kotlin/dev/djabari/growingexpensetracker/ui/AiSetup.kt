@@ -134,6 +134,7 @@ fun SettingsScreen(
     store: LedgerStore,
     onOverview: () -> Unit,
     onAbout: () -> Unit,
+    onReminders: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -150,6 +151,7 @@ fun SettingsScreen(
         }
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
+        Panel(null) { ItemRow(stringResource(R.string.reminders), details = stringResource(R.string.reminders_about), onClick = onReminders) { IconTile(R.drawable.ic_bill) } }
         DecimalsPanel(store)
         val book by store.book.collectAsState()
         book?.takeIf { it.settings != null }?.let { CountLoansSwitch(it) { count -> scope.launch { store.setCountLoansInTotals(count) } } }

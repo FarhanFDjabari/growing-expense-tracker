@@ -20,6 +20,9 @@ import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.reminders.BillReminders
+import dev.djabari.growingexpensetracker.reminders.PhoneAlarm
+import dev.djabari.growingexpensetracker.reminders.PhoneNotifier
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
@@ -83,6 +86,11 @@ object AppModule {
     @Singleton
     fun backup(@ApplicationContext context: Context): AutoBackup =
         AutoBackup(context.getSharedPreferences(AutoBackup.STORE, Context.MODE_PRIVATE), ChosenFolder(context))
+
+    @Provides
+    @Singleton
+    fun reminders(@ApplicationContext context: Context): BillReminders =
+        BillReminders(context.getSharedPreferences(BillReminders.STORE, Context.MODE_PRIVATE), PhoneAlarm(context), PhoneNotifier(context))
 
     @Provides
     @Singleton

@@ -44,8 +44,10 @@ import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.opens
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.form.SwitchRow
 
 // The structure components of the catalog in SPEC_FORMAT.md.
@@ -100,6 +102,7 @@ private fun <T : Any> FilterMenu(
     onSelect: (T?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val touch = rememberTouch()
     val selectedText = options.find { it.first == selected }?.second
     Box {
         Chip(
@@ -108,11 +111,13 @@ private fun <T : Any> FilterMenu(
         ) { open = true }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.all)) }, {
+                touch(Touch.CHOOSE)
                 onSelect(null)
                 open = false
             })
             options.forEach { (value, name) ->
                 DropdownMenuItem({ Text(name) }, {
+                    touch(Touch.CHOOSE)
                     onSelect(value)
                     open = false
                 })

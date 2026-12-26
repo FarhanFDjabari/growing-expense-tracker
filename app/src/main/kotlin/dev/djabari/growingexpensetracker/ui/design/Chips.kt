@@ -36,9 +36,14 @@ fun Chip(
     name: String, selected: Boolean, leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
     role: Role = Role.RadioButton, onClick: () -> Unit,
 ) {
+    val touch = rememberTouch()
     Row(
         Modifier.height(44.dp).clip(CircleShape).background(if (selected) palette.selected.container else palette.panel)
-            .selectable(selected, role = role, onClick = onClick)
+            .selectable(selected, role = role) {
+                // One that opens a menu hasn't chosen anything yet.
+                if (role != Role.DropdownList) touch(Touch.CHOOSE)
+                onClick()
+            }
             .padding(start = if (leading == null) 16.dp else 8.dp, end = if (trailing == null) 16.dp else 10.dp),
         Arrangement.spacedBy(if (trailing == null) 8.dp else 4.dp), Alignment.CenterVertically,
     ) {

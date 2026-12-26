@@ -59,7 +59,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.formatted
 import java.time.LocalDate
 import kotlinx.coroutines.FlowPreview
@@ -158,11 +160,15 @@ private fun inputColors() = TextFieldDefaults.colors(
 /** Two or three options that are all worth seeing at once. */
 @Composable
 internal fun <T> Segments(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    val touch = rememberTouch()
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().semantics { contentDescription = label }) {
         options.forEachIndexed { index, (value, name) ->
             SegmentedButton(
                 selected = value == selected,
-                onClick = { onSelect(value) },
+                onClick = {
+                    touch(Touch.CHOOSE)
+                    onSelect(value)
+                },
                 shape = SegmentedButtonDefaults.itemShape(index, options.size),
                 colors = SegmentedButtonDefaults.colors(
                     activeContainerColor = palette.selected.container,
@@ -210,9 +216,11 @@ internal fun <T> Choice(
             shape = MaterialTheme.shapes.medium,
             colors = inputColors(),
         )
+        val touch = rememberTouch()
         ExposedDropdownMenu(open, { open = false }) {
             options.forEach { (value, name) ->
                 DropdownMenuItem({ Text(name) }, {
+                    touch(Touch.CHOOSE)
                     onSelect(value)
                     open = false
                 }, leadingIcon = icon?.let { { it(value, name) } })
@@ -295,8 +303,12 @@ internal fun DateInput(
 
 @Composable
 internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val touch = rememberTouch()
     Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(checked, role = Role.Switch) {
+            touch(if (it) Touch.ON else Touch.OFF)
+            onChange(it)
+        },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

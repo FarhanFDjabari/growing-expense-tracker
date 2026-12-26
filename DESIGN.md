@@ -85,9 +85,20 @@ Movement says where something came from. It is never decoration, and it never ma
 | An amount that changed | It counts to the new value. After adding an expense, Home shows the totals move |
 | Bars and lines | They fill once when first seen, then move from where they were |
 | Rows that come, go or move | They slide to their place |
-| Saving, paying a bill, the keypad | A short vibration |
 
 Durations and curves are in `Motion.kt`. Screens take 350 ms, amounts 700 ms. All of it stops when the user turns on "Remove animations" in Android. A screen reader always gets the final amount.
+
+## Touch
+
+The phone vibrates shortly for a few kinds of action, each always the same way. `Touch.kt` is the only place that does it, and it follows the phone's own setting.
+
+| What happened | Feels like |
+|---|---|
+| Something was chosen: a chip, a tab, a day, a slice, an entry of a menu | A tick, and a lighter one while a finger moves along a chart |
+| A key of the keypad, a switch | A key, on or off |
+| Something was really saved, paid, removed or replaced | Done. Not for the tap, because that can still fail |
+| It wasn't, because something is missing or not possible | Refused |
+| A screen was opened | Nothing |
 
 ## Adding a transaction
 

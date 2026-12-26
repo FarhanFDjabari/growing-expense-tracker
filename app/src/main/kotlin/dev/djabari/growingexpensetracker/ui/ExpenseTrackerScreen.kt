@@ -67,6 +67,7 @@ import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.payments.InstalledApps
 import dev.djabari.growingexpensetracker.payments.PaymentAccess
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.Feature
@@ -95,10 +96,12 @@ import dev.djabari.growingexpensetracker.ui.design.Motion
 import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.Tint
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.blurredUnder
 import dev.djabari.growingexpensetracker.ui.design.grownFrom
 import dev.djabari.growingexpensetracker.ui.design.ignoreTouches
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.form.BudgetForm
 import dev.djabari.growingexpensetracker.ui.form.CategoryForm
 import dev.djabari.growingexpensetracker.ui.form.CorrectBalanceSheet
@@ -110,11 +113,11 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What covers the personal interface. */
-private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, ABOUT, PAYMENT_SETTINGS, PAYMENTS }
+private enum class Cover { CHAT, CONNECT, SETTINGS, LAYOUTS, PICK, ABOUT, REMINDERS, PAYMENT_SETTINGS, PAYMENTS }
 
 /** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
 private data class Stage(val name: Name, val depth: Int) {
-    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
+    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, REMINDERS, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
 }
 
 /**
@@ -124,12 +127,15 @@ private data class Stage(val name: Name, val depth: Int) {
 @Composable
 fun ExpenseTracker(
     book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, vault: KeyVault,
-    backup: AutoBackup, payments: PaymentInbox, today: LocalDate,
+    backup: AutoBackup, payments: PaymentInbox, reminders: BillReminders, today: LocalDate,
     /** Something outside the app, such as the widget, asked to add a transaction. */
     adding: Boolean = false, onAddingShown: () -> Unit = {},
-    documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps,
+    /** A reminder was tapped. */
+    showingBills: Boolean = false, onBillsShown: () -> Unit = {},
+    documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps, reminderAccess: ReminderAccess = PhoneReminderAccess,
 ) {
     val scope = rememberCoroutineScope()
+    val touch = rememberTouch()
     val assets = LocalContext.current.assets
     var welcomed by rememberSaveable { mutableStateOf(false) }
     var covers by rememberSaveable { mutableStateOf<List<Cover>>(arrayListOf()) }
@@ -150,6 +156,7 @@ fun ExpenseTracker(
         scope.launch {
             val errors = interfaces.save(layout, book)
             check(errors.isEmpty()) { "The layout is invalid: $errors" }
+            touch(Touch.DONE)
             covers = arrayListOf()
         }
     }
@@ -174,6 +181,7 @@ fun ExpenseTracker(
 
     val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
     val backupState by backup.state.collectAsState()
+    val reminderSettings by reminders.settings.collectAsState()
     // A form to open in the interface, asked for from somewhere else.
     var asked by rememberSaveable { mutableStateOf<Place?>(null) }
     LaunchedEffect(adding) {
@@ -181,6 +189,13 @@ fun ExpenseTracker(
             covers = arrayListOf()
             asked = Place.Edit(Entity.TRANSACTION, null)
             onAddingShown()
+        }
+    }
+    LaunchedEffect(showingBills) {
+        if (showingBills) {
+            covers = arrayListOf()
+            asked = Place.Whole(Feature.BILLS)
+            onBillsShown()
         }
     }
 
@@ -213,6 +228,7 @@ fun ExpenseTracker(
                 Cover.LAYOUTS -> Stage.Name.LAYOUTS
                 Cover.PICK -> Stage.Name.PICK
                 Cover.ABOUT -> Stage.Name.ABOUT
+                Cover.REMINDERS -> Stage.Name.REMINDERS
                 Cover.SETTINGS -> Stage.Name.SETTINGS
                 Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
                 Cover.PAYMENTS -> Stage.Name.PAYMENTS
@@ -247,6 +263,7 @@ fun ExpenseTracker(
                                 scope.launch {
                                     interfaces.replaceWith(it, store)
                                     store.addDueRepeats(today)
+                                    touch(Touch.DONE)
                                     importing = null
                                     exported = null
                                     covers = arrayListOf()
@@ -280,17 +297,18 @@ fun ExpenseTracker(
                         chat.showOverview(whatQuestion, whatAnswer)
                         covers = arrayListOf(Cover.CHAT)
                     },
-                    onAbout = { open(Cover.ABOUT) },
+                    onAbout = { open(Cover.ABOUT) }, onReminders = { open(Cover.REMINDERS) },
                     ::back,
                 )
                 Stage.Name.ABOUT -> AboutScreen(::back)
+                Stage.Name.REMINDERS -> ReminderScreen(reminders, book, reminderAccess, ::back)
                 Stage.Name.CHAT -> ChatScreen(
                     chat, spec, saved, book, store, today, hasKey,
                     onOpen = {
                         covers = arrayListOf()
                         asked = Place.Whole(it)
                     },
-                    onPayments = { open(Cover.PAYMENT_SETTINGS) }, onConnect = { open(Cover.CONNECT) },
+                    onPayments = { open(Cover.PAYMENT_SETTINGS) }, onReminders = { open(Cover.REMINDERS) }, onConnect = { open(Cover.CONNECT) },
                     onEdit = editEntry,
                     onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                     onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
@@ -309,6 +327,7 @@ fun ExpenseTracker(
                             onChat = { open(Cover.CHAT) },
                             foundPayments = found.size, onPayments = { open(Cover.PAYMENTS) },
                             onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.failed },
+                            onRemind = { open(Cover.REMINDERS) }.takeIf { !reminderSettings.on },
                             data, asked, onAskedShown = { asked = null },
                             onMerged = { from, into -> interfaces.replaceItem(ItemRef.Item(Entity.SOURCE, from), ItemRef.Item(Entity.SOURCE, into)) },
                             onEntered = { origin, source ->
@@ -376,6 +395,8 @@ private fun PersonalInterface(
     foundPayments: Int, onPayments: () -> Unit,
     /** Set while the automatic backup fails. */
     onBackupSettings: (() -> Unit)?,
+    /** Set while there are no reminders of bills. */
+    onRemind: (() -> Unit)?,
     data: DataActions,
     /** A form to open now. */
     asked: Place?, onAskedShown: () -> Unit,
@@ -385,6 +406,7 @@ private fun PersonalInterface(
     onMerged: suspend (from: Long, into: Long) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val touch = rememberTouch()
     val add = stringResource(R.string.add)
     val start = Stop(Place.Screen(spec.tabs.first().screen))
     // The first stop is a tab. The interface may have changed since the stops were remembered.
@@ -423,6 +445,7 @@ private fun PersonalInterface(
     fun merge(from: Long, into: Long) {
         scope.launch {
             if (store.mergeSource(from, into) is SaveResult.Saved) {
+                touch(Touch.DONE)
                 onMerged(from, into)
                 leaveDeleted(Subject(Entity.SOURCE, from))
             }
@@ -483,11 +506,12 @@ private fun PersonalInterface(
         edit = { entity, id -> open(Place.Edit(entity, id)) },
         form = { spec.screen(it)?.form },
         history = { filter, about -> open(Place.History(filter, about)) },
-        payBill = { scope.launch { store.payBill(it, today) } },
+        payBill = { scope.launch { touch(if (store.payBill(it, today) is SaveResult.Saved) Touch.DONE else Touch.REFUSED) } },
         repay = { loan, left ->
             val draft = TransactionDraft.startingWith(book, today).withLoan(loan.id, book).copy(sourceId = loan.sourceId, amount = money.toInput(left))
             open(Place.Edit(Entity.TRANSACTION, null, draft = draft, kind = Kind.REPAYMENT))
         },
+        remind = onRemind,
         setCountLoans = { scope.launch { store.setCountLoansInTotals(it) } },
         pick = onPick,
         data = data,
@@ -648,7 +672,7 @@ private fun PersonalInterface(
     correcting?.takeIf { it in book.sourceNames }?.let { source ->
         CorrectBalanceSheet(source, book, money, { correcting = null }) { actual ->
             correcting = null
-            scope.launch { store.correctBalance(source, actual, today) }
+            scope.launch { touch(if (store.correctBalance(source, actual, today) is SaveResult.Saved) Touch.DONE else Touch.REFUSED) }
         }
     }
     if (deleting && place is Place.Edit && place.id != null) {

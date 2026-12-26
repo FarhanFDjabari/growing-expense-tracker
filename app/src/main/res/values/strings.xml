@@ -324,6 +324,24 @@
     <string name="structure_setting">Setting</string>
     <string name="category_comparison">Chart by category</string>
     <string name="settings">Settings</string>
+    <string name="reminders">Bill reminders</string>
+    <string name="reminders_about">A notification before a bill is due</string>
+    <string name="reminders_text">The phone tells you when an unpaid bill or subscription is due. Nothing leaves the phone for this.</string>
+    <string name="reminders_on">Remind me of bills</string>
+    <string name="reminders_when">When</string>
+    <string name="reminders_when_text">Always on the day it is due, and before that:</string>
+    <string name="reminders_only_then">Only that day</string>
+    <string name="reminders_time">Time</string>
+    <string name="reminders_blocked">Android blocks the notifications</string>
+    <string name="reminders_blocked_text">Allow them for this app in Android\'s settings. Then the reminders can come.</string>
+    <string name="reminders_open_settings">Open settings</string>
+    <string name="remind_me">Remind me of bills</string>
+    <string name="a_bill">A bill</string>
+    <string name="reminder_overdue">%1$s is overdue</string>
+    <string name="reminder_today">%1$s is due today</string>
+    <string name="reminder_tomorrow">%1$s is due tomorrow</string>
+    <string name="reminder_amount">%1$s from %2$s</string>
+    <string name="reminder_hidden">A bill is due</string>
     <string name="about">About and legal</string>
     <string name="about_about">Privacy, terms and open source licenses</string>
     <string name="about_version">Version %1$s</string>
@@ -331,7 +349,7 @@
     <string name="privacy">Privacy</string>
     <string name="privacy_records">Your records stay on this phone. There is no account, no server of this app, no ads and no tracking.</string>
     <string name="privacy_ai">The app only uses the internet for the AI service that you connect with your own key. That service gets your chat messages, the list of parts the app has, your current layout, today\'s date and your currency. It never gets your balances, your transactions, or the names of your accounts, categories and budgets, unless you write them in the chat. What it does with your messages depends on its own terms. Without a key, the app sends nothing. The key is encrypted on this phone and only sent to that service.</string>
-    <string name="privacy_notifications">Notifications are only read if you turn that on, only from the apps you choose, and only on this phone. A payment found in one is deleted when you save or dismiss it, or after 3 days.</string>
+    <string name="privacy_notifications">Notifications are only read if you turn that on, only from the apps you choose, and only on this phone. A payment found in one is deleted when you save or dismiss it, or after 3 days. Bill reminders are made on this phone, too.</string>
     <string name="privacy_copies">Exports and automatic backups go where you save them, and aren\'t encrypted. If backup is on in Android\'s own settings, Google keeps a copy in your account, without the key.</string>
     <string name="privacy_delete">To delete everything on this phone, clear the storage of the app or uninstall it. Copies that you made stay where they are.</string>
     <string name="terms">Terms</string>
@@ -498,6 +516,18 @@
     <plurals name="expense_count">
         <item quantity="one">%1$d expense</item>
         <item quantity="other">%1$d expenses</item>
+    </plurals>
+    <plurals name="days_before">
+        <item quantity="one">%1$d day before</item>
+        <item quantity="other">%1$d days before</item>
+    </plurals>
+    <plurals name="reminder_in_days">
+        <item quantity="one">%1$s is due in %2$d day</item>
+        <item quantity="other">%1$s is due in %2$d days</item>
+    </plurals>
+    <plurals name="reminder_bills">
+        <item quantity="one">%1$d bill to pay</item>
+        <item quantity="other">%1$d bills to pay</item>
     </plurals>
     <plurals name="count_open">
         <item quantity="one">%1$d open</item>

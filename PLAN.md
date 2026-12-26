@@ -35,6 +35,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Transfers from a source, balance corrections, and merging two sources
 - Export of everything as CSV or SQLite, and import of those files, of a backup from Cashew, or of a table from another app
 - Automatic backup of that CSV to a folder of the user's choice
+- Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
 - A screen with privacy, terms and the licenses of what others made. A test fails if one is missing
 - A home screen widget with one budget, and a shortcut to add a transaction
 
@@ -102,6 +103,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 28. Notifications are only read from apps the user chose, on the phone and with fixed rules. A payment found there is a suggestion like in rule 27. Its text is deleted once it is saved or dismissed, or after 3 days, because the text of a bank is private.
 29. A balance correction makes the balance of a source right, up or down. It changes that balance and net worth, but it is neither income nor spending and has no category or budget post, because nobody knows what the money was.
 30. Merging a source into another moves all its transactions and its starting balance, so the other one then has what was in both, and net worth stays the same. Transfers between the two are deleted, because they would go from a source to itself.
+31. An unpaid bill is reminded of on the day it is due and, if the user wants, 1, 3 or 7 days before. Each reminder comes once, also if the phone was off then. Bills that were already due when the reminders were turned on are not announced. Paying a bill takes its reminder away.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -200,8 +202,8 @@ In this order. What is done is described in the documents above.
 
 1. **Seeing the money:** a pie chart, a spending summary, any period for every card, and dates of the user's own. Built.
 2. **Dependency injection,** before the parts that add the most to wire together. With Hilt, because the app stays on Android. What the app does stays the same. Built.
-3. **Touch:** a short vibration for the same kind of action everywhere.
-4. **Reminders** for bills, from the phone itself.
+3. **Touch:** a short vibration for the same kind of action everywhere. Built.
+4. **Reminders** for bills, from the phone itself. Built.
 5. **Currencies.** Accounts and budgets have one each. The limit of a budget is converted when its currency changes, and expenses count in it with an exchange rate. The user picks the currency in which balances and net worth are shown, and what was recorded stays as it is.
    - The rates are one public table without an account or key, from the project that Cashew uses, too. The last one is kept for when there is no connection, and shown with its date. A rate of the user's own wins.
    - A missing rate is said, never counted as 1.

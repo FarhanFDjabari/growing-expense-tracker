@@ -32,8 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -54,7 +52,9 @@ import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.formatted
 import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
@@ -122,7 +122,7 @@ fun TransactionForm(
     val shown = if (showsAll) items.withEverything(direction) else listed
     val finished = draft.copy(amount = money.calculated(draft.amount))
     val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }, onSaved)
-    val haptics = LocalHapticFeedback.current
+    val touch = rememberTouch()
     // With an amount already there, the rest is what someone comes for.
     var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty()) }
     val scroll = rememberScrollState()
@@ -157,13 +157,12 @@ fun TransactionForm(
             AnimatedVisibility(typing && !WindowInsets.isImeVisible) {
                 Box(Modifier.padding(bottom = 12.dp)) {
                     Keypad(money) { keys ->
-                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        touch(Touch.KEY)
                         draft = draft.copy(amount = keys.fold(draft.amount, money::press))
                     }
                 }
             }
             MainButton(stringResource(R.string.save), enabled = !saver.saving) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 saver.submit()
             }
         }

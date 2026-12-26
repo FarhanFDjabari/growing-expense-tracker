@@ -10,8 +10,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,7 +52,6 @@ fun EntryCard(
     /** The text it was read from, for something the user didn't write themselves. */
     from: String? = null,
 ) {
-    val haptics = LocalHapticFeedback.current
     val built = draft.build(book, money)
     val saver = rememberSaver(built, save, onSaved = {})
     val categoryId = draft.categoryId
@@ -108,10 +105,7 @@ fun EntryCard(
                 EntryState.DISMISSED -> StatusChip(stringResource(R.string.entry_dismissed), palette.warning)
                 EntryState.OPEN -> {
                     if (built is Built.Ready) {
-                        Button({
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            saver.submit()
-                        }, enabled = !saver.saving) { Text(stringResource(R.string.save)) }
+                        Button({ saver.submit() }, enabled = !saver.saving) { Text(stringResource(R.string.save)) }
                     }
                     TextButton(onEdit) { Text(stringResource(R.string.entry_edit)) }
                     TextButton(onDismiss) { Text(stringResource(R.string.entry_dismiss), color = palette.mutedInk) }

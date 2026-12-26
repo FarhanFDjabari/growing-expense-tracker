@@ -32,7 +32,9 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.ui.design.Chip
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.form.DateRangeDialog
 
 @Composable
@@ -41,12 +43,14 @@ fun Span.text(): String = if (from != null && until != null) formattedRange(from
 /** The one list of periods, wherever one can be chosen: all time first, then the usual ones, then dates of the user's own. */
 @Composable
 private fun PeriodMenu(open: Boolean, span: Span, onChange: (Span) -> Unit, onDismiss: () -> Unit) {
+    val touch = rememberTouch()
     var choosing by rememberSaveable { mutableStateOf(false) }
     DropdownMenu(open, onDismiss) {
         (listOf(Period.ALL_TIME) + (Period.entries - Period.ALL_TIME)).forEach { period ->
             DropdownMenuItem(
                 { Text(period.text()) },
                 {
+                    touch(Touch.CHOOSE)
                     onChange(Span(period))
                     onDismiss()
                 },

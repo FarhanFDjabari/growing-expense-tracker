@@ -81,7 +81,9 @@ import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.StatusChip
 import dev.djabari.growingexpensetracker.ui.design.Tint
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.of
 import dev.djabari.growingexpensetracker.ui.form.saveDraft
@@ -94,7 +96,7 @@ fun ChatScreen(
     chat: AiChat, spec: InterfaceSpec?, saved: SavedInterface, book: Book, store: LedgerStore, today: LocalDate,
     /** Without a key there is nobody to answer, but the chat still says what the app can do. */
     hasKey: Boolean,
-    onOpen: (Feature) -> Unit, onPayments: () -> Unit, onConnect: () -> Unit,
+    onOpen: (Feature) -> Unit, onPayments: () -> Unit, onReminders: () -> Unit, onConnect: () -> Unit,
     onEdit: (TransactionDraft, EntryOrigin) -> Unit,
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onLayout: (ReadyLayout) -> Unit,
     onLayouts: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?,
@@ -107,6 +109,14 @@ fun ChatScreen(
     val lastChange = state.messages.lastOrNull { it.outcome == ChangeOutcome.APPLIED }
 
     // What just happened is at the end.
+    val touch = rememberTouch()
+    // Only while the user looks at it: an answer that changed the layout, or none at all.
+    var known by remember { mutableStateOf(state.messages.lastOrNull()?.id) }
+    LaunchedEffect(state.messages.lastOrNull()?.id, state.failure) {
+        if (state.failure != null) touch(Touch.REFUSED)
+        else if (lastChange != null && lastChange.id != known && lastChange.id == state.messages.last().id) touch(Touch.DONE)
+        known = state.messages.lastOrNull()?.id
+    }
     LaunchedEffect(state.messages.size, state.working, state.proposal, state.failure) {
         val count = list.layoutInfo.totalItemsCount
         // What is there before the first message, and the overview, are read from their start.
@@ -120,7 +130,7 @@ fun ChatScreen(
     val isBusy = state.working || state.proposal != null
     val overview = @Composable {
         Overview(
-            spec, book, onOpen, onPayments, onData = onSettings,
+            spec, book, onOpen, onPayments, onReminders, onData = onSettings,
             onAdd = if (hasKey && !isBusy) ({ name -> chat.send(addToLayout.format(name)) }) else null,
         )
     }
