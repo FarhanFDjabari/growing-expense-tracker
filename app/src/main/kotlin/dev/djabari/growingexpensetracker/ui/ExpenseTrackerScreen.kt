@@ -229,6 +229,10 @@ fun ExpenseTracker(
     ) { shown ->
         // While one screen replaces another, both are here, and only the new one may react.
         val current = shown.name == stage.name
+        // On its way out, a screen keeps its arrow. Otherwise the title would jump.
+        val lastOnBack = remember { arrayOfNulls<() -> Unit>(1) }
+        if (current) lastOnBack[0] = onBack
+        val shownOnBack = lastOnBack[0]
         Box(Modifier.fillMaxSize().ignoreTouches(!current)) {
             when (shown.name) {
                 Stage.Name.WELCOME -> WelcomeScreen(onStart = { welcomed = true }, onRestore = openFile)
@@ -260,7 +264,7 @@ fun ExpenseTracker(
                     },
                     onDescribe = ::describe,
                 )
-                Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, onBack)
+                Stage.Name.LAYOUTS -> LayoutPicker(assets, ::choose, shownOnBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
                     vault, chat, backup, chooseFolder, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
                     onOverview = {
@@ -279,7 +283,7 @@ fun ExpenseTracker(
                     onEdit = editEntry,
                     onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                     onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
-                    onBack = onBack,
+                    onBack = shownOnBack,
                 )
                 Stage.Name.CONNECT ->
                     ConnectAi(vault, onSaved = ::back, onSkip = ::leaveConnecting, onSettings = { open(Cover.SETTINGS) }, onBack = ::leaveConnecting)
