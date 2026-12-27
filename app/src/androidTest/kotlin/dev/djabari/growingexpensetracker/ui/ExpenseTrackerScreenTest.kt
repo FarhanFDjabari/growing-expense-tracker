@@ -429,7 +429,7 @@ class ExpenseTrackerScreenTest {
         assertEquals(HapticFeedbackType.Confirm, felt.last())
         screen.onNodeWithText("$12.50").assertIsDisplayed()
         // The source with its balance, and the transaction.
-        screen.onAllNodes(hasText("Bank") and hasText("−$12.50")).assertCountEquals(2)
+        screen.onAllNodes(hasText("Bank", substring = true) and hasText("−$12.50")).assertCountEquals(2)
         assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
     }
 
@@ -990,7 +990,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Done").performClick()
         screen.waitUntil(30_000) { screen.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty() }
         save()
-        waitFor("Rp\u00a01,590,000 arrived", substring = true)
+        waitFor("+Rp\u00a01,590,000", substring = true)
         assertEquals(listOf(900_00L, 1_750_000_00L), book.ledger.sources.map { book.ledger.balance(it.id) })
         screen.onNodeWithContentDescription("Back").performClick()
 

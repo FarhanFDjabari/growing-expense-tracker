@@ -116,7 +116,7 @@ flowchart LR
         ai["ai: chat, prompts, providers"]
         spec["spec: catalog, validator, saved interface"]
         data["data: Room, LedgerStore"]
-        other["entry: reads a line about a payment<br/>quick: tile, widget and sheet over other apps<br/>transfer: files and backup<br/>payments: notifications<br/>reminders: bills<br/>widget: budget widget"]
+        other["entry: reads a line about a payment<br/>quick: tile, widget and chat box over other apps<br/>nano: Gemini Nano on the phone<br/>settings: what the chat may change<br/>transfer: files and backup<br/>payments: notifications<br/>reminders: bills<br/>widget: budget widget"]
     end
     calc[":calculation, plain Kotlin"]
     dafny["verification: Dafny proofs"]
@@ -143,6 +143,10 @@ flowchart LR
 A request contains the chat messages, the catalog, the current spec, the date and the currency. A line about a payment is read on the phone, and only sent, with the date and the currency, if the user taps for the AI to read it. Balances, transactions and the names of sources, categories and budgets are never added to it. What the user types themselves is sent, including names and amounts.
 
 A line such as "lunch 45k from cash" fills in the form for a transaction. The phone reads it by itself. If the user lets the AI read it instead, that returns guesses for the names, and the phone matches them to the real ones. The user checks the result and saves it. The AI can't save, change or read any transaction.
+
+On phones that have it, Gemini Nano can read such lines instead. It runs on the phone, needs no key, and is off until the user turns it on. An amount it gives only counts if the app can work it out again from the numbers in the line.
+
+The chat can change settings too, such as how often a backup starts. The AI picks from a fixed list and isn't told what is set. What needs an account, a permission or an explanation, such as the backup to Google Drive, is left to the user, with the real switch below the message.
 
 The user brings their own API key, for Gemini, OpenRouter or another gateway that is compatible with OpenAI's API. It is encrypted with a key from the Android Keystore. Each service is one [`AiProvider`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/AiProvider.kt), which knows nothing about interfaces. See [AI_FLOW.md](AI_FLOW.md).
 
