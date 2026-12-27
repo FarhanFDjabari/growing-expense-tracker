@@ -1,81 +1,57 @@
-<!-- For a single row. The amount gets the height that the rest leaves, so it is as large as it can be.
-     BudgetWidget sets the space above and below, and the size of the small texts. -->
+<!-- For a single row. It has no button, because the texts need the room. BudgetWidget sets the space around them, so the
+     amount gets the height it needs, and the size of the small texts. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="18dp"
-    android:paddingEnd="12dp">
+    android:orientation="vertical">
 
     <LinearLayout
-        android:id="@+id/widget_texts"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:orientation="vertical">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/widget_name"
-                style="@style/WidgetName"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:includeFontPadding="false" />
-
-            <TextView
-                android:id="@+id/widget_dates"
-                style="@style/WidgetDates"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:includeFontPadding="false" />
-        </LinearLayout>
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/widget_amount"
-            style="@style/WidgetAmount"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
+            android:id="@+id/widget_name"
+            style="@style/WidgetName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:autoSizeMaxTextSize="20sp"
             android:includeFontPadding="false" />
 
-        <ImageView
-            android:id="@+id/widget_bar"
-            android:layout_width="match_parent"
-            android:layout_height="14dp"
-            android:layout_marginBottom="3dp"
-            android:contentDescription="@null"
-            android:importantForAccessibility="no"
-            android:scaleType="fitXY" />
-
         <TextView
-            android:id="@+id/widget_details"
-            style="@style/WidgetDetails"
-            android:layout_width="match_parent"
+            android:id="@+id/widget_dates"
+            style="@style/WidgetDates"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:maxLines="1" />
+            android:layout_marginStart="8dp"
+            android:includeFontPadding="false" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/widget_amount"
+        style="@style/WidgetAmount"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:autoSizeMaxTextSize="20sp"
+        android:includeFontPadding="false" />
+
     <ImageView
-        android:id="@+id/widget_add"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginStart="14dp"
-        android:background="@drawable/widget_button"
-        android:contentDescription="@string/add_transaction"
-        android:scaleType="center"
-        android:src="@drawable/ic_add"
-        android:tint="@color/widget_on_accent"
-        tools:ignore="UseAppTint" />
+        android:id="@+id/widget_bar"
+        android:layout_width="match_parent"
+        android:layout_height="14dp"
+        android:layout_marginBottom="3dp"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <TextView
+        android:id="@+id/widget_details"
+        style="@style/WidgetDetails"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:maxLines="1" />
 </LinearLayout>

@@ -58,10 +58,10 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
     val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 50 + 28 * fontScale
 
     /** In a row, for the name. The dates and details are 1 sp smaller, and the amount is up to 20 sp. */
-    val nameSize: Float get() = if (height < 88 || width < 300) 13f else 14f
+    val nameSize: Float get() = if (height < 88 || width < 250) 13f else 14f
 
     /** Above and below the texts of a row. It leaves them what they need, so the distances between them are always the same. */
-    fun space(withBar: Boolean): Int = ((height - if (withBar) 72 else 54) / 2).coerceAtLeast(2)
+    fun space(withBar: Boolean): Int = ((height - (if (withBar) 73 else 56) - (if (nameSize > 13) 5 else 0)) / 2).coerceAtLeast(2)
 
     companion object {
         /** Some launchers report nothing at first. */
@@ -74,7 +74,7 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
 }
 
 /**
- * One budget post, or this month's spending, on the home screen, with a button to add a transaction.
+ * One budget post, or this month's spending, on the home screen. If it is large, with a button to add a transaction.
  *
  * Android's plain widget classes are enough for this. Its library for widgets in Compose would bring several more
  * permissions and a background job system.
@@ -134,7 +134,7 @@ class BudgetWidget : AppWidgetProvider() {
             // To what the widget is about. A single cell shows no budget, only the button.
             val budget = content.budget.takeIf { size.shape != WidgetShape.ADD }
             views.setOnClickPendingIntent(android.R.id.background, if (budget == null) open(context, Intent.ACTION_MAIN) else open(context, MainActivity.BUDGET, budget))
-            views.setOnClickPendingIntent(R.id.widget_add, open(context, MainActivity.ADD))
+            if (size.shape != WidgetShape.ROW) views.setOnClickPendingIntent(R.id.widget_add, open(context, MainActivity.ADD))
             if (size.shape != WidgetShape.ADD) views.show(context, content, size)
             return views
         }
@@ -190,8 +190,10 @@ class BudgetWidget : AppWidgetProvider() {
             if (size.shape == WidgetShape.ROW) {
                 setTextViewTextSize(R.id.widget_name, TypedValue.COMPLEX_UNIT_SP, size.nameSize)
                 listOf(R.id.widget_dates, R.id.widget_details).forEach { setTextViewTextSize(it, TypedValue.COMPLEX_UNIT_SP, size.nameSize - 1) }
-                val space = (size.space(withBar = pace != null && size.hasRoomForBar) * context.resources.displayMetrics.density).toInt()
-                setViewPadding(R.id.widget_texts, 0, space, 0, space)
+                val density = context.resources.displayMetrics.density
+                val space = (size.space(withBar = pace != null && size.hasRoomForBar) * density).toInt()
+                val side = (18 * density).toInt()
+                setViewPadding(android.R.id.background, side, space, side, space)
             }
             if (size.shape == WidgetShape.FULL) {
                 setTextViewText(R.id.widget_percent, pace?.let { context.getString(R.string.widget_percent, it.percent) }.orEmpty())

@@ -24,6 +24,7 @@ import dev.djabari.growingexpensetracker.ui.short
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -95,8 +96,9 @@ class BudgetWidgetTest {
         assertEquals(listOf("Life", "Jun 1 – 30", "$100.00 left"), shown(book, 1, WidgetSize(270, 60, fontScale = 1.5f)))
         val small = WidgetSize(65, 105)
         assertEquals(emptyList(), shown(book, 1, small))
-        // The button is always there.
-        listOf(full, WidgetSize(270, 60), small).forEach { assertTrue(view(book, 1, it).findViewById<View>(R.id.widget_add).hasOnClickListeners()) }
+        // The button has room in a large one, and is all there is in a single cell. A row needs the room for its texts.
+        listOf(full, small).forEach { assertTrue(view(book, 1, it).findViewById<View>(R.id.widget_add).hasOnClickListeners()) }
+        assertNull(view(book, 1, WidgetSize(270, 105)).findViewById<View>(R.id.widget_add))
         assertEquals(View.GONE, view(book, 1, WidgetSize(270, 60)).findViewById<View>(R.id.widget_bar).visibility)
         assertEquals(View.VISIBLE, view(book, 1, WidgetSize(270, 78)).findViewById<View>(R.id.widget_bar).visibility)
         // A bar only where there is a limit.
