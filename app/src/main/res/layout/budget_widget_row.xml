@@ -53,6 +53,7 @@
             android:id="@+id/widget_bar"
             android:layout_width="match_parent"
             android:layout_height="14dp"
+            android:layout_marginBottom="3dp"
             android:contentDescription="@null"
             android:importantForAccessibility="no"
             android:scaleType="fitXY" />

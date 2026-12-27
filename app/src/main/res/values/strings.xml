@@ -624,7 +624,7 @@
     <string name="widget_sample_name">Groceries</string>
     <string name="widget_sample_dates">Jun 1 – 30</string>
     <string name="widget_sample_percent" formatted="false">60%</string>
-    <string name="widget_sample_amount"><b>$240</b><small> left</small></string>
+    <string name="widget_sample_amount">$240<small> left</small></string>
     <string name="widget_sample_details">$26 a day for 9 days</string>
     <string name="widget_income">Income %1$s</string>
     <string name="widget_empty">Open the app to start</string>

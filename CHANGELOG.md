@@ -4,7 +4,7 @@ What is new for people who use the app. The section of a version is also the tex
 
 ## 2.1
 
-- **The small widget says more.** Also when it is only one row high, it shows what you can spend per day until the period ends, and when the period starts and ends. The large one shows the dates, too. The amount is bold, and the rest steps back.
+- **The small widget says more.** Also when it is only one row high, it shows what you can spend per day until the period ends, and when the period starts and ends. The large one shows the dates, too. Sizes and distances are clearer.
 - **Tapping the widget** opens the budget it shows, not the start of the app.
 - **Fixed:** the microphone in the quick entry was black in dark mode, and so were the arrows of the calendar that opens from there.
 - **Fixed:** the keyboard covered part of that calendar.
