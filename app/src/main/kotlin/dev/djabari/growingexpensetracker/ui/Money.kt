@@ -138,11 +138,16 @@ class Money(
 
         /**
          * The symbol people use. Many languages only know the code of a foreign currency, such as IDR. Then the symbol from its
-         * own country is used, Rp, unless another currency in use has the same one, such as $.
+         * own country is used, Rp, unless another currency in use has the same one.
+         *
+         * Only one currency is $: the dollar of the phone's own country, and everywhere else that of the US. Next to other
+         * currencies, every other dollar has its code, such as SGD and AUD.
          */
         private fun symbolOf(code: String, locale: Locale, used: List<String>): String {
             val symbol = symbolOf(code, locale)
-            // Next to other currencies, everyone takes $ for a US dollar, also where that is called US$ and only a Singapore dollar would be $.
+            if (code == theDollar(locale)) return "$"
+            if ('$' in symbol && code.endsWith('D') && used.any { it != code }) return code
+            // People take ¥ for a yen, also while they have no yen themselves.
             val isShared = used.any { it != code && symbolOf(it, locale) == symbol } ||
                 (used.any { it != code } && KNOWN_EVERYWHERE.any { it != code && atHome(it) == symbol })
             // What the phone's language calls it is never the one that has to give way.
@@ -157,10 +162,16 @@ class Money(
             return atHome(code).takeIf { symbol -> symbol.isNotEmpty() && symbol.all { it < '\u0590' || it in '\u2000'..'\u20cf' } } ?: code
         }
 
+        /** The one that is just $ on this phone. */
+        private fun theDollar(locale: Locale): String {
+            val own = android.icu.util.Currency.getInstance(locale)
+            return if (own != null && own.getSymbol(locale) == "$") own.currencyCode else "USD"
+        }
+
         /** The first two letters of a currency code are its country. */
         private fun atHome(code: String): String =
             android.icu.util.Currency.getInstance(code).getSymbol(ULocale.addLikelySubtags(ULocale("und_${code.take(2)}")))
 
-        private val KNOWN_EVERYWHERE = listOf("USD", "GBP", "JPY")
+        private val KNOWN_EVERYWHERE = listOf("GBP", "JPY")
     }
 }

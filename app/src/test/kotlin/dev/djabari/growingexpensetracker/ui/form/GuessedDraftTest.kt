@@ -19,7 +19,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class GuessedDraftTest {
     private val today = LocalDate.parse("2026-12-25")
     private val money = Money(Settings("IDR", 2), Locale.US)
@@ -103,6 +106,15 @@ class GuessedDraftTest {
         assertEquals(2, source("USD"))
         assertNull(source("USD", "bca"))
         assertNull(source("SGD"))
+    }
+
+    /** Whatever order the sources are in. */
+    @Test
+    fun `a dollar sign means the currency the app shows it for`() {
+        val some = book.copy(ledger = (Ledger.load(listOf(Source(1, 0, "IDR"), Source(2, 0, "SGD"), Source(3, 0, "USD")), listOf(1, 2, 3), emptyList(), emptyList()) as Change.Accepted).ledger)
+        fun currency(line: String, tag: String, of: Book = some) = LineReader.of(of, today, Locale.forLanguageTag(tag)).read(line).single().currency
+        for (tag in listOf("en-US", "en-ID", "id-ID")) assertEquals(listOf("USD", "USD", "SGD"), listOf("hotel $120", "hotel US$120", "hotel 120 sgd").map { currency(it, tag) }, tag)
+        assertEquals(listOf("SGD", "USD"), listOf("hotel $120", "hotel 120 usd").map { currency(it, "en-SG") })
     }
 
     @Test

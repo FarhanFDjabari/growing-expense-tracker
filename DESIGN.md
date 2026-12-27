@@ -57,7 +57,7 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 `Money` writes every amount, so they look the same everywhere.
 
 - **The number stands out.** The symbol is smaller and apart from it: "Rp 61,193,000", not "IDR61,193,000".
-- **The symbol people use.** If the phone's language only knows a code, the symbol from the currency's own country is used. If two currencies in use would share a symbol such as $, one of them shows its code.
+- **The symbol people use.** If the phone's language only knows a code, the symbol from the currency's own country is used. If two currencies in use would share a symbol such as $, one of them shows its code. Only one dollar is $: that of the phone's own country, or else the US dollar. Next to other currencies, every other dollar has its code, such as SGD and AUD. A sign the user types means the currency it is shown for.
 - **Each amount in its own currency,** wherever a single account, transaction or budget is shown. Only what is added up is converted, and an account in another currency has its worth in small below its name, with "≈".
 - **No empty decimals** where nobody uses them, such as in IDR. Real cents are always shown.
 - **A day adds up.** Each day in a transaction list has its sum next to it: what came in minus what went out, in the rows below. Transfers aren't in it. If a list ends in the middle of a day, that day has no sum.

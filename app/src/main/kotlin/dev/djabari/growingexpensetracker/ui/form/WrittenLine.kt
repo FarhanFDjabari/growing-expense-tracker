@@ -38,6 +38,7 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.entry.LineReader
 import dev.djabari.growingexpensetracker.payments.Currencies
 import dev.djabari.growingexpensetracker.ui.LocalSpeech
+import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
 import java.time.LocalDate
@@ -52,8 +53,11 @@ val LocalLineAssistant = staticCompositionLocalOf<LineAssistant?> { null }
 /** For the names and currencies of this [book], and the way the phone's language writes a date. */
 internal fun LineReader.Companion.of(book: Book, today: LocalDate, locale: Locale = Locale.getDefault()): LineReader {
     val pattern = DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.SHORT, null, IsoChronology.INSTANCE, locale)
+    // What the app shows for one currency never means another one, whatever people call that at home.
+    val shown = if (book.settings == null) emptyMap() else Money.of(book, locale).let { money -> book.currencies.associateWith { money.of(it).symbol } }
+    val marks = book.currencies.associateWith { code -> Currencies.marksOf(code).filter { mark -> shown.none { (other, symbol) -> other != code && symbol == mark } } + listOfNotNull(shown[code]) }
     return LineReader(
-        book.sourceNames.values, book.currencies.associateWith { Currencies.marksOf(it) }, today,
+        book.sourceNames.values, marks, today,
         monthFirst = pattern.indexOf('M') < pattern.indexOf('d'),
     )
 }
