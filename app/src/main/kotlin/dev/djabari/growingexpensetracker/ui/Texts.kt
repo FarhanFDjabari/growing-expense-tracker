@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
+import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
@@ -7,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import calculation.DateRange
 import calculation.Direction
 import calculation.Kind
 import calculation.Refusal
@@ -38,11 +40,24 @@ fun LocalTime.formatted(): String {
 @Composable
 fun formattedRange(first: LocalDate, last: LocalDate): String {
     val context = LocalContext.current
-    return remember(first, last, context) {
-        fun LocalDate.noon() = atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
-        val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR
-        DateUtils.formatDateRange(context, Formatter(), first.noon(), last.noon(), flags, "UTC").toString()
-    }
+    return remember(first, last, context) { context.formattedRange(first, last, DateUtils.FORMAT_SHOW_YEAR) }
+}
+
+/** Such as "Dec 1 – 31" or "Dec 20 – Jan 5". With years only if it could be mistaken for another time. */
+fun DateRange.short(context: Context, today: LocalDate): String {
+    val last = endExclusive.minusDays(1)
+    val isClear = last < start.plusYears(1) && today.year in start.year..last.year
+    if (!isClear) return context.formattedRange(start, last, DateUtils.FORMAT_SHOW_YEAR)
+    if (start.year == last.year) return context.formattedRange(start, last, DateUtils.FORMAT_NO_YEAR)
+    // Android always adds the years here, and they take the room of the name.
+    val locale = context.resources.configuration.locales[0]
+    val day = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMd"), locale)
+    return "${start.format(day)} – ${last.format(day)}"
+}
+
+private fun Context.formattedRange(first: LocalDate, last: LocalDate, year: Int): String {
+    fun LocalDate.noon() = atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+    return DateUtils.formatDateRange(this, Formatter(), first.noon(), last.noon(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or year, "UTC").toString()
 }
 
 fun LocalDate.shortMonth(): String = month.getDisplayName(TextStyle.SHORT_STANDALONE, Locale.getDefault())

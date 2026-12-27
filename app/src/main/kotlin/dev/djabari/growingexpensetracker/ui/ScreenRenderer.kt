@@ -328,6 +328,12 @@ private fun InPeriod(
 /** The transactions that a total from this [filter] is made of. */
 private fun Book.counted(filter: TransactionFilter) = filter.copy(onlyCounted = true, countLoans = settings?.countLoansInTotals == true)
 
+/** What counts in a budget post, in the period of [today]. */
+internal fun Book.transactionsOf(budgetPostId: Long, today: LocalDate): TransactionFilter {
+    val period = budgetPace(budgetPostId, today)?.period
+    return counted(TransactionFilter(budgetPostId = budgetPostId, from = period?.start, until = period?.endExclusive?.minusDays(1)))
+}
+
 /** Adds an item, or a transaction of the first of [kinds]. Null if a button on the same screen already does. */
 private fun ScreenActions.add(entity: Entity, offered: Set<String>, vararg kinds: Kind): Link? =
     addLink(entity, kinds.firstOrNull()).takeIf { offered.none { id -> form(id)?.let { it.entity == entity && (kinds.isEmpty() || it.kind in kinds) } == true } }
@@ -341,11 +347,7 @@ private fun budgetCards(
     component: ComponentSpec, book: Book, money: Money, today: LocalDate, actions: ScreenActions, offered: Set<String>,
     part: (key: String, content: @Composable () -> Unit) -> Unit,
 ) {
-    val open: (Long) -> Unit = { id ->
-        val period = book.budgetPace(id, today)?.period
-        val filter = TransactionFilter(budgetPostId = id, from = period?.start, until = period?.endExclusive?.minusDays(1))
-        actions.history(book.counted(filter), Subject(Entity.BUDGET, id))
-    }
+    val open: (Long) -> Unit = { id -> actions.history(book.transactionsOf(id, today), Subject(Entity.BUDGET, id)) }
     val chosen = component.budget as? ItemRef.Item
     if (chosen != null) {
         part(component.id) {

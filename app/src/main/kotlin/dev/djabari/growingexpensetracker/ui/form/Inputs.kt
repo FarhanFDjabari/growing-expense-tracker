@@ -49,6 +49,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -282,7 +283,11 @@ internal fun DateInput(
         modifier = modifier.fillMaxWidth(),
         label = { Text(label) },
         trailingIcon = {
-            IconButton({ open = true }) {
+            val focus = LocalFocusManager.current
+            IconButton({
+                focus.clearFocus()
+                open = true
+            }) {
                 Icon(painterResource(R.drawable.ic_calendar), stringResource(R.string.change_of, label), Modifier.size(20.dp))
             }
         },

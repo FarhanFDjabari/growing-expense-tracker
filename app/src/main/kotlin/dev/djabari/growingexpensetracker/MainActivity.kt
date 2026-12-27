@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
     private var addingWith by mutableStateOf<Filled?>(null)
     /** A reminder was tapped. */
     private var showingBills by mutableStateOf(false)
+    /** The budget of the widget that was tapped. */
+    private var showingBudget by mutableStateOf<Long?>(null)
 
     /** Whether the first screen is there. Until then the splash screen stays. */
     private var ready = false
@@ -111,7 +113,7 @@ class MainActivity : ComponentActivity() {
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
                     CompositionLocalProvider(LocalRateKeeper provides rates) {
-                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false })
+                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false }, showingBudget, { showingBudget = null })
                     }
                     SideEffect { ready = true }
                 }
@@ -146,10 +148,13 @@ class MainActivity : ComponentActivity() {
             adding = true
         }
         if (intent.action == BILLS) showingBills = true
+        if (intent.action == BUDGET) showingBudget = intent.getLongExtra(BUDGET_ID, 0)
     }
 
     companion object {
         const val ADD = "dev.djabari.growingexpensetracker.ADD"
         const val BILLS = "dev.djabari.growingexpensetracker.BILLS"
+        const val BUDGET = "dev.djabari.growingexpensetracker.BUDGET"
+        const val BUDGET_ID = "budget"
     }
 }

@@ -162,7 +162,7 @@ A line such as "lunch 45k from cash" fills in the form for a transaction. The ph
 
 On phones that have it, Gemini Nano can read such lines instead. It runs on the phone, needs no key, and is off until the user turns it on. An amount it gives only counts if the app can work it out again from the numbers in the line.
 
-The chat can change settings too, such as how often a backup starts. The AI picks from a fixed list and isn't told what is set. What needs an account, a permission or an explanation, such as the backup to Google Drive, is left to the user, with the real switch below the message.
+The chat can change settings too, such as how often a backup starts. The AI picks from a fixed list. It is only told what became of the changes asked for in the chat, not what else is set. What needs an account, a permission or an explanation, such as the backup to Google Drive, is left to the user, with the real switch below the message.
 
 The user brings their own API key, for Gemini, OpenRouter or another gateway that is compatible with OpenAI's API. It is encrypted with a key from the Android Keystore. Each service is one [`AiProvider`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/AiProvider.kt), which knows nothing about interfaces. See [AI_FLOW.md](AI_FLOW.md).
 

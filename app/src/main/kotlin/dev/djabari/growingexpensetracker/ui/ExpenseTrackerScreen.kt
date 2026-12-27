@@ -151,6 +151,8 @@ fun ExpenseTracker(
     adding: Boolean = false, addingWith: Filled? = null, onAddingShown: () -> Unit = {},
     /** A reminder was tapped. */
     showingBills: Boolean = false, onBillsShown: () -> Unit = {},
+    /** A widget with this budget was tapped. */
+    showingBudget: Long? = null, onBudgetShown: () -> Unit = {},
     documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps, reminderAccess: ReminderAccess = PhoneReminderAccess,
     cloudAccess: CloudAccess = PlayCloudAccess,
 ) {
@@ -240,6 +242,16 @@ fun ExpenseTracker(
             covers = arrayListOf()
             asked = Place.Whole(Feature.BILLS)
             onBillsShown()
+        }
+    }
+    LaunchedEffect(showingBudget) {
+        if (showingBudget != null) {
+            // It may have been deleted since, and other apps can send any number.
+            if (showingBudget in book.budgetPostNames) {
+                covers = arrayListOf()
+                asked = Place.History(book.transactionsOf(showingBudget, today), Subject(Entity.BUDGET, showingBudget))
+            }
+            onBudgetShown()
         }
     }
 

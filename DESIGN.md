@@ -171,8 +171,12 @@ What is left of one budget, as large as it fits. It has three layouts, chosen by
 | Size | Shows |
 |---|---|
 | One cell wide | Only the add button |
-| A row | Name, amount and an add button. From 80 dp high also the bar, from 95 dp also what can be spent per day |
+| A row | Name, dates of the period, amount, what can be spent per day and the percentage, without a button. From 78 dp high also the bar. With large letters both need more room |
 | 200 dp high and more | All of it, with the percentage and a wide add button |
+
+The sizes are those of a budget in Cashew, with a smaller name: 18 sp for the name and for the amount, whose number is bold, 13 sp for what is around it and for what can be spent per day, and 12 sp for the dates. In a low row only the name gets smaller. The name is as bright as the amount, and everything else is muted. The bar has the same distance to the digits above it as to the text below it, about 8 dp in a row and 11 dp in a large widget. That counts from the digits, not from their line, which is higher.
+
+A tap opens the budget it shows. With this month's spending, it opens the app.
 
 The bar is drawn as a picture, because no widget view can show today on it. Android 12 and newer show the real layout in the widget list, with example texts. Older versions show a picture of it, which `WidgetPreviewTest` draws from the same layout. Draw it again after changing the layout.
 

@@ -2,6 +2,7 @@ package dev.djabari.growingexpensetracker.ui.design
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -70,7 +71,8 @@ val palette: Palette
 @Composable
 fun ExpenseTrackerTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val colors = if (dark) DarkPalette else LightPalette
-    CompositionLocalProvider(LocalPalette provides colors) {
+    // Without a Scaffold or Surface around it, such as in the quick entry over another app, everything would be black, in dark mode too.
+    CompositionLocalProvider(LocalPalette provides colors, LocalContentColor provides colors.ink) {
         MaterialTheme(
             colorScheme = colors.toMaterial(dark),
             shapes = Shapes(

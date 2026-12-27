@@ -2,6 +2,14 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 2.1
+
+- **The small widget says more.** Also when it is only one row high, it shows what you can spend per day until the period ends, when the period starts and ends, and the percentage. The large one shows the dates, too. The add button is only on the large one and on one of a single cell. Sizes and distances are clearer.
+- **Tapping the widget** opens the budget it shows, not the start of the app.
+- **Fixed:** the microphone in the quick entry was black in dark mode, and so were the arrows of the calendar that opens from there.
+- **Fixed:** the keyboard covered part of that calendar.
+- The privacy text in the app says more exactly what a connected AI service gets when you change settings by chat.
+
 ## 2
 
 Version 2 makes entering money much quicker, keeps your data safe in your own Google Drive, and can be changed almost entirely by chat. Updating from version 1 keeps everything you recorded.
