@@ -9,10 +9,13 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.edit
@@ -54,7 +57,13 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
 
     /** A row can be as low as 60 dp. What can be spent matters more than the bar, so that comes first. Larger letters need more room. */
     val hasRoomForDetails: Boolean get() = shape == WidgetShape.FULL || height >= 30 + 28 * fontScale
-    val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 50 + 28 * fontScale
+    val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 54 + 28 * fontScale
+
+    /** In a row, for the name. The dates and details are 1 sp smaller, and the amount is about twice as large. */
+    val nameSize: Float get() = if (height < 88 || width < 300) 13f else 14f
+
+    /** Above and below the texts of a row. In a high one they stay together. */
+    fun space(withBar: Boolean): Int = ((height - if (withBar) 88 else 74) / 2).coerceAtLeast(if (height < 72) 3 else 5)
 
     companion object {
         /** Some launchers report nothing at first. */
@@ -174,11 +183,21 @@ class BudgetWidget : AppWidgetProvider() {
             setTextViewText(R.id.widget_dates, content.dates.orEmpty())
             showIf(R.id.widget_dates, content.dates != null)
             setTextViewText(R.id.widget_amount, SpannableString(content.amount).apply {
-                content.amount.aroundNumber().forEach { setSpan(RelativeSizeSpan(0.62f), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                // The number is what is read, so only that is bold, and the rest is smaller.
+                val rest = content.amount.aroundNumber()
+                rest.forEach { setSpan(RelativeSizeSpan(0.6f), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                content.amount.indices.filter { at -> rest.none { at in it } }.takeIf { content.amount.any(Char::isDigit) && it.isNotEmpty() }
+                    ?.let { setSpan(StyleSpan(Typeface.BOLD), it.first(), it.last() + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
             })
             setTextColor(R.id.widget_amount, context.getColor(if (problem) R.color.widget_danger else R.color.widget_ink))
             setTextViewText(R.id.widget_details, content.details.orEmpty())
             showIf(R.id.widget_details, content.details != null && size.hasRoomForDetails)
+            if (size.shape == WidgetShape.ROW) {
+                setTextViewTextSize(R.id.widget_name, TypedValue.COMPLEX_UNIT_SP, size.nameSize)
+                listOf(R.id.widget_dates, R.id.widget_details).forEach { setTextViewTextSize(it, TypedValue.COMPLEX_UNIT_SP, size.nameSize - 1) }
+                val space = (size.space(withBar = pace != null && size.hasRoomForBar) * context.resources.displayMetrics.density).toInt()
+                setViewPadding(R.id.widget_texts, 0, space, 0, space)
+            }
             if (size.shape == WidgetShape.FULL) {
                 setTextViewText(R.id.widget_percent, pace?.let { context.getString(R.string.widget_percent, it.percent) }.orEmpty())
                 setTextColor(R.id.widget_percent, context.getColor(if (problem) R.color.widget_danger else R.color.widget_accent))

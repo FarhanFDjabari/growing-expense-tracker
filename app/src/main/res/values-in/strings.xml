@@ -616,7 +616,7 @@
     <string name="widget_sample_name">Belanja</string>
     <string name="widget_sample_dates">1–30 Jun</string>
     <string name="widget_sample_percent" formatted="false">60%</string>
-    <string name="widget_sample_amount"><small>Sisa </small>Rp800.000</string>
+    <string name="widget_sample_amount"><small>Sisa </small><b>Rp800.000</b></string>
     <string name="widget_sample_details">Rp88.000 per hari selama 9 hari</string>
     <string name="widget_income">Pemasukan %1$s</string>
     <string name="widget_empty">Buka aplikasi untuk mulai</string>

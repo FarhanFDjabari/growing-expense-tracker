@@ -1,4 +1,5 @@
-<!-- For a single row. -->
+<!-- For a single row. The amount gets the height that the rest leaves, so it is as large as it can be.
+     BudgetWidget sets the space above and below, and the size of the small texts. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -8,13 +9,12 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="18dp"
-    android:paddingTop="2dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="2dp">
+    android:paddingEnd="12dp">
 
     <LinearLayout
+        android:id="@+id/widget_texts"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -29,8 +29,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:includeFontPadding="false"
-                android:textSize="13sp" />
+                android:includeFontPadding="false" />
 
             <TextView
                 android:id="@+id/widget_dates"
@@ -45,8 +44,10 @@
             android:id="@+id/widget_amount"
             style="@style/WidgetAmount"
             android:layout_width="match_parent"
-            android:layout_height="26dp"
-            android:autoSizeMaxTextSize="22sp" />
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:autoSizeMaxTextSize="28sp"
+            android:includeFontPadding="false" />
 
         <ImageView
             android:id="@+id/widget_bar"
@@ -62,8 +63,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textSize="12sp" />
+            android:maxLines="1" />
     </LinearLayout>
 
     <ImageView
