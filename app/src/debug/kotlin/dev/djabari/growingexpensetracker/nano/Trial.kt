@@ -48,6 +48,30 @@ internal object Trial {
         TrialLine("Rani belum balikin 80rb yang aku pinjamkan kemarin", Expected(80_000, kind = Kind.LENT, daysAgo = 1)),
     )
 
+    /** Written after the instructions were, and nothing was changed to suit them. Some look like sums but aren't. */
+    val fresh = listOf(
+        TrialLine("kemarin lusa beli pulsa 25rb", Expected(25_000, daysAgo = 2)),
+        TrialLine("groceries 230k two days ago with bca", Expected(230_000, daysAgo = 2)),
+        TrialLine("dua hari lalu servis motor 275rb", Expected(275_000, daysAgo = 2)),
+        TrialLine("wingi tuku bakso 15ewu", Expected(15_000, daysAgo = 1)),
+        TrialLine("minjem duit Andre 150rb buat bensin", Expected(150_000, Direction.INCOME, Kind.BORROWED)),
+        TrialLine("ngasih pinjaman ke Sinta 75rb", Expected(75_000, kind = Kind.LENT)),
+        TrialLine("borrowed 60k from Maya for movie tickets", Expected(60_000, Direction.INCOME, Kind.BORROWED)),
+        TrialLine("pindahin 500rb dari bca ke gopay", Expected(500_000, Direction.TRANSFER)),
+        TrialLine("moved 2jt from savings to cash", Expected(2_000_000, Direction.TRANSFER)),
+        TrialLine("jual sepeda lama 850rb", Expected(850_000, Direction.INCOME)),
+        TrialLine("refund tiket pesawat 1,2jt masuk ke bca", Expected(1_200_000, Direction.INCOME)),
+        TrialLine("3 porsi sate masing-masing 28rb", Expected(84_000)),
+        TrialLine("6 egg tarts at 15k each", Expected(90_000)),
+        TrialLine("patungan kado 250rb dibagi 5, catat punyaku", Expected(50_000)),
+        TrialLine("beli jaket 400rb diskon 25%", Expected(300_000)),
+        TrialLine("makan bakso dua mangkok 40rb", Expected(40_000)),
+        TrialLine("paket data 3 bulan 150rb", Expected(150_000)),
+        TrialLine("nonton 100rb, popcorn 45rb, parkir 5rb", Expected(100_000), Expected(45_000), Expected(5_000)),
+        TrialLine("iuran gym 350rb tiap bulan", Expected(350_000, kind = Kind.SUBSCRIPTION)),
+        TrialLine("tip driver sepuluh ribu", Expected(10_000)),
+    )
+
     fun rules(today: LocalDate) = LineReader(
         listOf("Bank BCA", "GoPay", "Dompet"), mapOf("IDR" to setOf("Rp", "IDR")), today, monthFirst = false,
     )

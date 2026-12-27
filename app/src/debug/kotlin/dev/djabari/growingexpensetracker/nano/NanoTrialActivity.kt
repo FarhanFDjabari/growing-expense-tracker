@@ -30,7 +30,9 @@ import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
+import com.google.mlkit.genai.prompt.Feature
 import com.google.mlkit.genai.prompt.Generation
+import dev.djabari.growingexpensetracker.entry.LineReader
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import dev.djabari.growingexpensetracker.ui.design.palette
 import java.time.LocalDate
@@ -44,6 +46,7 @@ class NanoTrialActivity : ComponentActivity() {
     private var canRun by mutableStateOf(false)
     private var canDownload by mutableStateOf(false)
     private var running by mutableStateOf(false)
+    private var progress by mutableStateOf("")
     private var report by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,13 +62,14 @@ class NanoTrialActivity : ComponentActivity() {
                 ) {
                     Text("Gemini Nano or our own rules?", color = palette.ink, style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "Reads ${Trial.everyday.size + Trial.hard.size} example lines with both and compares them. It stays on this phone, except that Google's " +
+                        "Takes a few minutes. Reads ${Trial.everyday.size + Trial.hard.size + Trial.fresh.size} example lines with both, and in different ways, to compare them. It stays on this phone, except that Google's " +
                             "library reports how it was used: the phone's model, identifiers, times and errors, but not the text.",
                         color = palette.mutedInk,
                     )
                     Text(status, color = palette.ink)
                     if (canDownload) Button(::download) { Text("Download Gemini Nano") }
                     if (canRun) Button(::run, enabled = !running) { Text(if (running) "Running…" else "Compare") }
+                    if (progress.isNotEmpty()) Text(progress, color = palette.mutedInk)
                     if (report.isNotEmpty() && !running) OutlinedButton(::share) { Text("Share the result") }
                     SelectionContainer { Text(report, color = palette.ink, style = MaterialTheme.typography.bodySmall) }
                 }
@@ -123,29 +127,47 @@ class NanoTrialActivity : ComponentActivity() {
         lifecycleScope.launch {
             val today = LocalDate.now()
             val rules = Trial.rules(today)
-            val nano = NanoLineReader(model)
-            report = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n$status\n$today\n"
-            // The first request also loads the model, which would be counted for the first line.
-            timed { nano.read("roti 5rb", today) }.let { report += "First request: ${it.second} ms\n" }
-            val times = mutableListOf<Long>()
-            listOf("Everyday lines" to Trial.everyday, "Hard lines" to Trial.hard).forEach { (title, lines) ->
-                report += "\n== $title ==\n"
-                var rulesRight = 0
-                var nanoRight = 0
-                lines.forEach { line ->
-                    val byRules = line.isRight(rules.read(line.text), today)
-                    val (answer, time) = timed { nano.read(line.text, today) }
-                    val byNano = line.isRight(NanoLineReader.parse(answer), today)
-                    times += time
-                    if (byRules) rulesRight++
-                    if (byNano) nanoRight++
-                    report += "rules ${mark(byRules)} nano ${mark(byNano)} ${time}ms  ${line.text}\n" + if (byNano) "" else "    ${answer.replace(Regex("\\s+"), " ").take(400)}\n"
-                }
-                report += "Right: rules $rulesRight, nano $nanoRight of ${lines.size}\n"
+            report = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n$status\n$today\nTrial 2\n"
+            // One way after the other, so the phone can keep the instructions it is using.
+            compare("New instructions", NanoLineReader(model, BetterInstructions), BetterInstructions, rules, today, "Everyday" to Trial.everyday, "Hard" to Trial.hard, "Fresh" to Trial.fresh)
+            compare("First instructions", NanoLineReader(model, FirstInstructions), FirstInstructions, rules, today, "Fresh" to Trial.fresh)
+            if (Feature.THINKING_MODE in model.getAvailableFeatures()) {
+                compare("New instructions, thinking", NanoLineReader(model, BetterInstructions, thinks = true), BetterInstructions, rules, today, "Hard" to Trial.hard, "Fresh" to Trial.fresh)
+            } else {
+                report += "\nThinking isn't available.\n"
             }
-            report += "\nTypical time: ${times.sorted()[times.size / 2]} ms, longest ${times.max()} ms\n"
+            progress = ""
             running = false
         }
+    }
+
+    private suspend fun compare(name: String, nano: NanoLineReader, instructions: Instructions, rules: LineReader, today: LocalDate, vararg groups: Pair<String, List<TrialLine>>) {
+        progress = name
+        report += "\n=== $name ===\n"
+        // The first request also loads the model, which would be counted for the first line.
+        timed { nano.read("roti 5rb", today) }.let { report += "First request: ${it.second} ms\n" }
+        val times = mutableListOf<Long>()
+        groups.forEach { (title, lines) ->
+            var rulesRight = 0
+            var nanoRight = 0
+            var bothRight = 0
+            lines.forEachIndexed { index, line ->
+                progress = "$name: $title ${index + 1} of ${lines.size}"
+                val byRules = rules.read(line.text)
+                val (answer, time) = timed { nano.read(line.text, today) }
+                val byNano = instructions.parse(answer, today)
+                times += time
+                val right = line.isRight(byNano, today)
+                val bothAreRight = line.isRight(together(byRules, byNano), today)
+                if (line.isRight(byRules, today)) rulesRight++
+                if (right) nanoRight++
+                if (bothAreRight) bothRight++
+                // Only what went wrong, or the result would be too long to share.
+                if (!right || !bothAreRight) report += "nano ${mark(right)} together ${mark(bothAreRight)} ${time}ms  ${line.text}\n" + if (right) "" else "    ${answer.replace(Regex("\\s+"), " ").take(400)}\n"
+            }
+            report += "$title: rules $rulesRight, nano $nanoRight, together $bothRight of ${lines.size}\n"
+        }
+        report += "Typical time: ${times.sorted()[times.size / 2]} ms, longest ${times.max()} ms\n"
     }
 
     /** The answer, or what went wrong. Too many requests in a row are refused, so it waits and tries again. */
@@ -157,6 +179,8 @@ class NanoTrialActivity : ComponentActivity() {
             } catch (problem: GenAiException) {
                 if (problem.errorCode != GenAiException.ErrorCode.BUSY || attempt == 3) return "ERROR ${problem.describe()}" to SystemClock.elapsedRealtime() - start
                 delay(maxOf(problem.retryDelay.toMillis(), 2_000L shl attempt))
+            } catch (problem: IllegalArgumentException) { // A setting this phone's model doesn't have.
+                return "ERROR ${problem.message}" to SystemClock.elapsedRealtime() - start
             }
         }
         error("Not reached")
