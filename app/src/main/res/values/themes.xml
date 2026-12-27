@@ -17,13 +17,13 @@
         <item name="android:windowIsTranslucent">true</item>
     </style>
 
-    <!-- A widget can't use the app's own font. The sizes are those of a budget in Cashew. -->
+    <!-- A widget can't use the app's own font. The sizes are those of a budget in Cashew, with a smaller name. -->
     <style name="WidgetName">
         <item name="android:ellipsize">end</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/widget_ink</item>
-        <item name="android:textSize">24sp</item>
+        <item name="android:textSize">20sp</item>
     </style>
 
     <!-- It gets smaller instead of being cut off, because a cut amount is a wrong amount. -->

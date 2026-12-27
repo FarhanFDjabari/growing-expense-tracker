@@ -57,7 +57,7 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
     val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 50 + 28 * fontScale
 
     /** Above and below the texts of a row. It leaves them what they need, so the distances between them are always the same. */
-    fun space(withBar: Boolean): Int = ((height - if (withBar) 82 else 66) / 2).coerceAtLeast(2)
+    fun space(withBar: Boolean): Int = ((height - if (withBar) 77 else 61) / 2).coerceAtLeast(2)
 
     companion object {
         /** Some launchers report nothing at first. */
