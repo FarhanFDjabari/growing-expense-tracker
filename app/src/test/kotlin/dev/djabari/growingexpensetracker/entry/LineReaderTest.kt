@@ -52,6 +52,35 @@ class LineReaderTest {
     )
 
     @Test
+    fun `amounts as people say them`() = check(
+        "makan siang empat puluh lima ribu pakai gopay" to "45000 from GoPay 'makan siang'",
+        "parkir lima ribu" to "5000 'parkir'",
+        "kopi dua belas ribu lima ratus" to "12500 'kopi'",
+        "sewa satu juta dua ratus lima puluh ribu" to "1250000 'sewa'",
+        "sewa 1 juta 200 ribu" to "1200000 'sewa'",
+        "laptop dua setengah juta" to "2500000 'laptop'",
+        "arisan setengah juta" to "500000 'arisan'",
+        "parkir seribu" to "1000 'parkir'",
+        "es teh goceng" to "5000 'es teh'",
+        "lunch forty-five thousand from cash" to "45000 from Dompet 'lunch'",
+        "a hundred thousand for shoes" to "100000 'shoes'",
+        "two hundred and fifty thousand for shoes" to "250000 'shoes'",
+        "half a million for rent" to "500000 'rent'",
+        "lunch twelve fifty from cash" to "12.5 from Dompet 'lunch'",
+        "bus three twenty-five" to "3.25 'bus'",
+        "lunch twenty for me" to "20 'lunch for me'",
+        "bensin lima puluh ribu dua liter" to "50000 'bensin dua liter'",
+        "lunch fifty thousand and coffee twenty thousand" to "50000 'lunch' | 20000 'coffee'",
+        "makan tiga puluh ribu dan parkir dua ribu" to "30000 'makan' | 2000 'parkir'",
+        // These count something.
+        "two coffees 30k" to "30000 'two coffees'",
+        "dua kopi 30rb" to "30000 'dua kopi'",
+        "ten eggs 30k" to "30000 'ten eggs'",
+        "dua kopi" to "? 'dua kopi'",
+        "one lunch and a coffee" to "? 'one lunch and a coffee'",
+    )
+
+    @Test
     fun `money in another currency`() = check(
         "hotel 120 usd" to "120 USD 'hotel'",
         "hotel US$120" to "120 USD 'hotel'",

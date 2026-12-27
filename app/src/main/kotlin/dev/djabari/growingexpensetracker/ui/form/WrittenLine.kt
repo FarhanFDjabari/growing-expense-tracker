@@ -1,11 +1,11 @@
 package dev.djabari.growingexpensetracker.ui.form
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -13,22 +13,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.entry.LineReader
 import dev.djabari.growingexpensetracker.payments.Currencies
+import dev.djabari.growingexpensetracker.ui.LocalSpeech
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
 import java.time.LocalDate
@@ -55,16 +64,30 @@ internal fun WrittenLine(
     line: String, onChange: (String) -> Unit,
     /** How many come after this one. */
     more: Int,
+    onHeard: (String) -> Unit,
     /** Null without an AI. */
     onAsk: (() -> Unit)?,
     asking: Boolean,
     /** Why the AI couldn't help. */
     problem: String?,
+    focused: FocusRequester? = null,
+    /** Shown while nothing is written. */
+    hint: String? = null,
 ) {
+    val listen = LocalSpeech.current.listener(onHeard)
+    // Writing goes on behind what was heard, not in front of it.
+    var typed by remember { mutableStateOf(TextFieldValue(line, TextRange(line.length))) }
+    if (typed.text != line) typed = TextFieldValue(line, TextRange(line.length))
     val focus = LocalFocusManager.current
     Column(Modifier.padding(horizontal = Space.edge)) {
         TextField(
-            line, onChange, Modifier.fillMaxWidth(),
+            typed,
+            {
+                val changed = it.text != typed.text
+                typed = it
+                if (changed) onChange(it.text)
+            },
+            Modifier.fillMaxWidth().then(if (focused == null) Modifier else Modifier.focusRequester(focused)),
             placeholder = { Text(stringResource(R.string.line_hint), color = palette.mutedInk) },
             trailingIcon = when {
                 asking -> {
@@ -73,7 +96,10 @@ internal fun WrittenLine(
                         CircularProgressIndicator(Modifier.size(22.dp).semantics { contentDescription = working }, strokeWidth = 2.dp)
                     }
                 }
-                line.isBlank() || onAsk == null -> null
+                line.isBlank() -> listen?.let {
+                    { IconButton(it) { Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.speak)) } }
+                }
+                onAsk == null -> null
                 else -> {
                     {
                         IconButton({
@@ -89,6 +115,9 @@ internal fun WrittenLine(
                 }
                 more > 0 -> {
                     { Text(pluralStringResource(R.plurals.line_more, more, more), color = palette.mutedInk) }
+                }
+                hint != null && line.isBlank() -> {
+                    { Text(hint, color = palette.mutedInk) }
                 }
                 else -> null
             },

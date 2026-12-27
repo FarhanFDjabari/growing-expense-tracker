@@ -27,6 +27,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Transaction history with a search, filtered by direction, kind, date, category and source
 - Chat onboarding, and chat to change the interface later
 - A line in the user's own words that fills in the form for a transaction, which the user checks and saves
+- A quick entry over any screen, by holding an add button or shaking the phone, to write or say such a line
 - Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)
 - User brings their own AI API key, for Gemini, OpenRouter or another gateway
 - A single currency at first. On request, one for each source and budget, and one in which everything is added up. Exchange rates come from a public table, or from the user
@@ -113,6 +114,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 37. The app is in English or Indonesian. Titles and labels that the app itself wrote into a layout follow the language. What the user or the AI wrote stays as it is.
 38. With the backup in Google Drive on, the same files go into the app's hidden folder there, uploaded once there is a connection. Every installation writes and deletes only its own files. A backup from any phone can be restored, after the app has shown what is in it.
 39. What the user writes in the line of a form fills in its fields, but is only saved with Save. Words the app doesn't understand stay in the notes. A field changed by hand is kept until the line says something new about it. With several payments, the next one comes after the first is saved.
+40. Holding an add button opens the quick entry, and tapping it the complete form. Shaking the phone opens it too, if the user turned that on, and only while the app is on the screen. It never covers a form.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 

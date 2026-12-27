@@ -35,7 +35,7 @@ class LineReader(
 
     /** One for each amount in the line. Without an amount there is one that has none yet, and for an empty line there is nothing. */
     fun read(line: String): List<SpokenTransaction> {
-        val parts = split(line)
+        val parts = split(NumberWords.toDigits(line))
         val dates = parts.map { Rest(it).date(future = false) }
         // "Yesterday lunch 20 and coffee 5": said once, it goes for all of them.
         val shared = dates.filterNotNull().singleOrNull()

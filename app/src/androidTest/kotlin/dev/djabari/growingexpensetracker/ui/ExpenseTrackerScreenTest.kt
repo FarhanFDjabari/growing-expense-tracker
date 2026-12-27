@@ -45,6 +45,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.core.content.edit
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -73,6 +74,7 @@ import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.payments.InstalledApp
 import dev.djabari.growingexpensetracker.payments.PaymentAccess
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
@@ -146,6 +148,10 @@ class ExpenseTrackerScreenTest {
     private val backup = AutoBackup(
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_backup", Context.MODE_PRIVATE), NoFolder,
     )
+    private val quickStore = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_quick", Context.MODE_PRIVATE).apply { edit(commit = true) { clear() } }
+    private val quickEntry = QuickEntrySettings(quickStore)
+    /** What the user says next. */
+    private var spoken = ""
     private val drive = FakeDrive()
     private val cloud = CloudBackup(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_cloud", Context.MODE_PRIVATE), drive)
     private val cloudAccess = FakeCloudAccess(drive)
@@ -198,8 +204,8 @@ class ExpenseTrackerScreenTest {
             val book by store.book.collectAsState()
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
-            CompositionLocalProvider(LocalHapticFeedback provides haptics) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), vault, backup, cloud, payments, reminders, today, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
+            CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalSpeech provides Speech { onHeard -> { onHeard(spoken) } }) {
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), vault, backup, cloud, payments, reminders, quickEntry, today, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
             }
         }
     }
@@ -1201,6 +1207,52 @@ class ExpenseTrackerScreenTest {
         assertEquals(listOf("Bank", "Cash"), book.ledger.transactions.map { book.sourceNames[it.sourceId] })
     }
 
+    /** Over the screen the user is on, by holding what adds something. */
+    @Test
+    fun holdingTheAddButtonOpensTheQuickEntry() {
+        start {
+            store.addSource("Bank")
+            store.addSource("Cash")
+            store.addCategory("Food")
+        }
+        // Home has a button of its own, which can be held as well.
+        screen.onNodeWithText("Add transaction").performTouchInput { longClick() }
+        waitFor("All fields")
+        spoken = "lunch twelve fifty"
+        screen.onNodeWithContentDescription("Say it").performClick()
+        // What was heard can be corrected.
+        waitFor("lunch twelve fifty")
+        screen.onNodeWithText("lunch twelve fifty").performTextReplacement("lunch 12.50")
+        waitFor("$12.50")
+        // Nothing says where it was paid from, so it asks.
+        screen.onNodeWithText("Bank").performClick()
+        save()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 1 }
+        assertEquals("Bank", book.sourceNames[book.ledger.transactions.single().sourceId])
+        assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("All fields").fetchSemanticsNodes().isEmpty() }
+
+        // The app's own button, from a list. The rest goes on in the form, with a change by hand.
+        screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
+        screen.onNodeWithContentDescription("Add transaction").performTouchInput { longClick() }
+        waitFor("All fields")
+        spoken = "coffee 3 yesterday, bus 2"
+        screen.onNodeWithContentDescription("Say it").performClick()
+        waitFor("1 more comes after you save this one.")
+        screen.onAllNodesWithText("Bank").onLast().performClick()
+        screen.onNodeWithText("Cash").performClick()
+        screen.onNodeWithText("All fields").performClick()
+        waitFor("Yesterday")
+        screen.onNodeWithText("Cash").assertIsSelected()
+        save()
+        waitFor("$2")
+        save()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 3 }
+        assertEquals(listOf("Bank", "Cash", "Bank"), book.ledger.transactions.map { book.sourceNames[it.sourceId] })
+        assertEquals(today.minusDays(1), book.ledger.transactions[1].date)
+        assertTrue(quickEntry.state.value.knowsHold)
+    }
+
     /** The chat is for the layout. A payment goes to the form, where the AI can read it as well. */
     @Test
     fun aPaymentToldInTheChatOpensTheForm() {
@@ -1310,6 +1362,10 @@ class ExpenseTrackerScreenTest {
         waitFor("In the Google Drive of rani@example.com")
         waitFor("Last saved", substring = true)
         assertEquals(1, drive.contents.size)
+        chip("Every month")
+        waitFor("each from a month in which something changed", substring = true)
+        assertEquals(RepeatEvery.MONTH, cloud.state.value.every)
+        assertEquals(RepeatEvery.DAY, backup.state.value.every)
         drive.problem = BackupProblem.FULL
         runBlocking { store.addSource("Cash", 5) }
         screen.onNodeWithText("Back up now").performScrollTo().performClick()

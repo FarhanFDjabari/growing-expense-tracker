@@ -39,15 +39,11 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
-import dev.djabari.growingexpensetracker.ai.AiFailure
-import dev.djabari.growingexpensetracker.ai.Described
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
-import dev.djabari.growingexpensetracker.entry.LineReader
-import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.RateLine
@@ -109,35 +105,22 @@ fun TransactionForm(
     start: TransactionDraft? = null,
     /** What the user wrote about it already. */
     startLine: String = "",
+    /** What they already have from the quick entry. */
+    filled: Filled? = null,
+    /** Says something about the line, while nothing is written. */
+    lineHint: String? = null,
 ) {
-    // Here the amount of the draft is what was typed, which may be a calculation.
     val empty = rememberSaveable {
-        if (id != null) TransactionDraft.of(id, book, money)
+        if (filled != null) filled.empty else if (id != null) TransactionDraft.of(id, book, money)
         else start ?: TransactionDraft.startingWith(book, today)
             .withDirection(direction ?: Direction.EXPENSE).withKind(kind ?: startKind ?: Kind.DEFAULT, book)
     }
     // A repayment starts from its loan, and a payment from a notification is described already.
     val canWrite = id == null && kind == null && empty.kind != Kind.REPAYMENT && empty.amount.isEmpty()
-    val reader = remember(book.sourceNames, book.currencies, today) { LineReader.of(book, today) }
-    /** What the user wrote, as forms. A form for an expense stays one, whatever they write. */
-    fun formsOf(spoken: List<SpokenTransaction>) = spoken.map { one ->
-        TransactionDraft.of(one, book, money, today, empty).let { if (direction == null) it else it.withDirection(direction) }
-    }
-    var line by rememberSaveable { mutableStateOf(startLine) }
-    // What the words say, one for each payment. The first is in the form, and the others come after it is saved.
-    var written by rememberSaveable { mutableStateOf<List<TransactionDraft>>(if (canWrite) ArrayList(formsOf(reader.read(startLine))) else arrayListOf()) }
-    var draft by rememberSaveable { mutableStateOf(written.firstOrNull() ?: empty) }
-    var problem by rememberSaveable { mutableStateOf<AiFailure?>(null) }
-    var nothingFound by rememberSaveable { mutableStateOf(false) }
-    var asking by remember { mutableStateOf(false) }
+    val entry = rememberEntry(book, money, today, direction) { filled ?: Filled(empty, "", emptyList(), empty) }
+    // Here the amount of the draft is what was typed, which may be a calculation.
+    var draft by entry::draft
     val scope = rememberCoroutineScope()
-    fun fillIn(spoken: List<SpokenTransaction>) {
-        val new = formsOf(spoken)
-        draft = draft.following(written.firstOrNull() ?: empty, new.firstOrNull() ?: empty)
-        written = ArrayList(new)
-        problem = null
-        nothingFound = false
-    }
     var showsAll by rememberSaveable { mutableStateOf(false) }
     // What is fixed isn't asked. A repayment gets the rest from its loan.
     val fixed = when {
@@ -147,7 +130,7 @@ fun TransactionForm(
     }
     val listed = items.filter { (it as? FormItem.Input)?.field !in fixed }
     // What the words filled in can always be seen, also in a form that leaves it out.
-    val fromWords = written.firstOrNull()?.let { words ->
+    val fromWords = entry.written.firstOrNull()?.let { words ->
         setOfNotNull(
             Field.DIRECTION.takeIf { words.direction != empty.direction }, Field.CATEGORY.takeIf { words.categoryId != null }, Field.SOURCE.takeIf { words.sourceId != empty.sourceId },
             Field.DATE.takeIf { words.date != empty.date }, Field.KIND.takeIf { words.kind != empty.kind }, Field.NOTES.takeIf { words.notes.isNotEmpty() },
@@ -158,18 +141,17 @@ fun TransactionForm(
     }
     val finished = draft.copy(amount = money.calculated(draft.amount))
     val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }) {
-        val next = written.drop(1)
-        if (next.isEmpty()) onSaved()
-        else {
-            line = ""
-            written = ArrayList(next)
-            draft = next.first()
-        }
+        if (!entry.next()) onSaved()
     }
     val touch = rememberTouch()
     val own = money.of(book.currencyOf(draft.sourceId))
     // With an amount already there, the rest is what someone comes for.
     var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty()) }
+    LaunchedEffect(Unit) {
+        if (startLine.isEmpty() || entry.line.isNotEmpty() || !canWrite) return@LaunchedEffect
+        entry.write(startLine)
+        typing = draft.amount.isEmpty()
+    }
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress) typing = false }
 
@@ -181,30 +163,29 @@ fun TransactionForm(
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp), Arrangement.spacedBy(Space.gap)) {
             if (canWrite) {
                 val assistant = LocalLineAssistant.current
+                // Once there is an amount, the keypad has nothing to add.
+                fun written() {
+                    typing = draft.amount.isEmpty()
+                }
                 WrittenLine(
-                    line, { new ->
-                        line = new
-                        // Once there is an amount, the keypad has nothing to add.
-                        fillIn(reader.read(new))
-                        typing = draft.amount.isEmpty()
+                    entry.line, {
+                        entry.write(it)
+                        written()
                     },
-                    more = (written.size - 1).coerceAtLeast(0),
+                    entry.more,
+                    onHeard = {
+                        entry.hear(it)
+                        written()
+                    },
                     onAsk = assistant?.let {
                         {
                             scope.launch {
-                                asking = true
-                                when (val answer = it.describe(line, book.settings?.currency)) {
-                                    is Described.Failed -> problem = answer.reason
-                                    is Described.Done -> if (answer.transactions.isEmpty()) nothingFound = true else {
-                                        fillIn(answer.transactions)
-                                        typing = false
-                                    }
-                                }
-                                asking = false
+                                entry.ask(it, book.settings?.currency)
+                                written()
                             }
                         }
                     },
-                    asking, problem?.text() ?: if (nothingFound) stringResource(R.string.line_nothing) else null,
+                    entry.asking, entry.problem?.text() ?: if (entry.nothingFound) stringResource(R.string.line_nothing) else null, hint = lineHint,
                 )
             }
             draft.visible(shown, book).forEach { item ->
@@ -389,7 +370,7 @@ private fun Labelled(label: String, error: String? = null, content: @Composable 
 
 /** Categories used most often first, in two rows, so most are visible at once. */
 @Composable
-private fun Categories(book: Book, direction: Direction, selected: Long?, store: LedgerStore, onSelect: (Long?) -> Unit) {
+internal fun Categories(book: Book, direction: Direction, selected: Long?, store: LedgerStore, onSelect: (Long?) -> Unit) {
     // Not sorted again while the form is open: a chip must not move under the finger. What was chosen before is in view.
     val order = remember(direction) { (listOfNotNull(selected) + book.categoriesByUse(direction)).distinct() }
     val categories = (order + (book.categoryNames.keys - order.toSet())).filter { it in book.categoryNames }
@@ -410,7 +391,7 @@ private fun Categories(book: Book, direction: Direction, selected: Long?, store:
 }
 
 @Composable
-private fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerStore, onSelect: (Long) -> Unit) {
+internal fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerStore, onSelect: (Long) -> Unit) {
     val first = remember { selected }
     ChipRow {
         names.toList().sortedBy { it.first != first }.forEach { (id, name) -> Chip(name, id == selected, { LetterTile(name, id, 28.dp) }) { onSelect(id) } }
@@ -420,7 +401,7 @@ private fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerStor
 
 /** The [usual] dates, and a calendar for any other. */
 @Composable
-private fun Dates(date: LocalDate, usual: List<Pair<LocalDate, Int>>, onChange: (LocalDate) -> Unit) {
+internal fun Dates(date: LocalDate, usual: List<Pair<LocalDate, Int>>, onChange: (LocalDate) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     ChipRow {
         val other = usual.none { it.first == date }

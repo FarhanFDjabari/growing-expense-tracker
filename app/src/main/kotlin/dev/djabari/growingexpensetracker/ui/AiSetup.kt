@@ -63,6 +63,7 @@ import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
@@ -74,6 +75,7 @@ import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.form.Choice
 import dev.djabari.growingexpensetracker.ui.form.SecretInput
+import dev.djabari.growingexpensetracker.ui.form.SwitchRow
 import dev.djabari.growingexpensetracker.ui.form.TextInput
 import kotlinx.coroutines.launch
 
@@ -142,7 +144,7 @@ fun ConnectAi(vault: KeyVault, onSaved: () -> Unit, onSkip: () -> Unit, onSettin
 /** The user's data, and the AI. */
 @Composable
 fun SettingsScreen(
-    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, cloud: @Composable () -> Unit, onPayments: () -> Unit, data: DataActions,
+    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, cloud: @Composable () -> Unit, quickEntry: QuickEntrySettings, onPayments: () -> Unit, data: DataActions,
     store: LedgerStore,
     onOverview: () -> Unit,
     onAbout: () -> Unit,
@@ -163,6 +165,12 @@ fun SettingsScreen(
             ItemRow(stringResource(R.string.example_what), details = stringResource(R.string.about_overview), onClick = onOverview) { IconTile(R.drawable.ic_help) }
         }
         LanguagePanel()
+        Panel(stringResource(R.string.quick_entry)) {
+            val quick by quickEntry.state.collectAsState()
+            Text(stringResource(R.string.quick_entry_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
+            SwitchRow(stringResource(R.string.quick_entry_shake), quick.shake, quickEntry::openByShaking, Modifier.padding(horizontal = Space.edge))
+            Text(stringResource(R.string.quick_entry_shake_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+        }
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
         cloud()
@@ -495,7 +503,6 @@ internal fun BackupFrequency(every: RepeatEvery, onChange: (RepeatEvery) -> Unit
                     RepeatEvery.MONTH -> R.string.backup_months
                     RepeatEvery.YEAR -> R.string.backup_years
                 },
-                AutoBackup.KEEP,
             ),
             Modifier.padding(horizontal = Space.edge), palette.mutedInk, style = MaterialTheme.typography.bodySmall,
         )

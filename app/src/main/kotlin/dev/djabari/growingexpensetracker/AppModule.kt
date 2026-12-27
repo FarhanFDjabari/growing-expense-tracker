@@ -25,6 +25,7 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.PublicRates
 import dev.djabari.growingexpensetracker.data.RateKeeper
+import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.reminders.PhoneAlarm
@@ -110,6 +111,10 @@ object AppModule {
         val device = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL
         return CloudBackup(context.getSharedPreferences(CloudBackup.STORE, Context.MODE_PRIVATE), GoogleDrive(PlayDriveKey(context), device))
     }
+
+    @Provides
+    @Singleton
+    fun quickEntry(@ApplicationContext context: Context) = QuickEntrySettings(context.getSharedPreferences(QuickEntrySettings.STORE, Context.MODE_PRIVATE))
 
     @Provides
     @Singleton

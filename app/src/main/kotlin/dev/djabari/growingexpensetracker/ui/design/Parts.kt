@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.ui.design.Hold
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -67,7 +68,7 @@ class Link(
     @param:DrawableRes val icon: Int,
     /** What the screen is for, shown when the link is a button of its own. */
     @param:DrawableRes val actionIcon: Int,
-    val open: () -> Unit,
+    val onHold: Hold? = null, val open: () -> Unit,
 )
 
 /** The usual container. Its content brings its own side padding, so rows can react across the full width. */

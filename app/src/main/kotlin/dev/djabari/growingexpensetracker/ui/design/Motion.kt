@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,14 +71,19 @@ class Growth(
 /** Null where nothing grows, such as in a preview or on the import screen. */
 val LocalGrowth = compositionLocalOf<Growth?> { null }
 
+/** What holding something does. [label] is for a screen reader. */
+class Hold(val label: String, val action: () -> Unit)
+
 /** Clickable, and what [onClick] opens grows out of this item. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.opens(shape: Shape = RoundedCornerShape(Radius.panel), role: Role? = null, onClick: () -> Unit): Modifier {
-    val growth = LocalGrowth.current ?: return clip(shape).clickable(role = role, onClick = onClick)
+fun Modifier.opens(shape: Shape = RoundedCornerShape(Radius.panel), role: Role? = null, /** What holding it does instead. */ onHold: Hold? = null, onClick: () -> Unit): Modifier {
+    fun Modifier.reacts(click: () -> Unit) = if (onHold == null) clickable(role = role, onClick = click)
+    else combinedClickable(role = role, onLongClickLabel = onHold.label, onLongClick = onHold.action, onClick = click)
+    val growth = LocalGrowth.current ?: return clip(shape).reacts(onClick)
     // Saved with the screen, so the same item is found again on the way back.
     val id = rememberSaveable { UUID.randomUUID().toString() }
-    return grown(growth, id, shape).clip(shape).clickable(role = role) {
+    return grown(growth, id, shape).clip(shape).reacts {
         growth.onOpen(id)
         onClick()
     }

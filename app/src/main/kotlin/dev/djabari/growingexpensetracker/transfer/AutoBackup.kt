@@ -160,6 +160,7 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
     )
 
     companion object {
+        /** Also written in the texts. */
         const val KEEP = 3
         /** Different from the name of an export, so the user can tell them apart. */
         const val PREFIX = "expense-tracker-backup-"

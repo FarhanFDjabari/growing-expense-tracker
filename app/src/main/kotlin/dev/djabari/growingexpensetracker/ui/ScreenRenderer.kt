@@ -193,7 +193,7 @@ fun ScreenContent(
             when {
                 asked != null -> part(component.id) { AskUser(component, asked, book, actions) }
                 group.size > 1 -> part(component.id) {
-                    ActionTiles(group.map { action -> actions.link(action.opens!!).let { Action(action.label!!, it.actionIcon, it.open) } })
+                    ActionTiles(group.map { action -> actions.link(action.opens!!).let { Action(action.label!!, it.actionIcon, it.onHold, it.open) } })
                 }
                 component.type == ComponentType.TRANSACTION_LIST -> {
                     if (addsFilterBar && component.showsEverything) filterBar("${component.id}-filters", Feature.FILTERS)
@@ -298,7 +298,7 @@ private fun Component(
             actions.history(TransactionFilter(categoryId = it), Subject(Entity.CATEGORY, it))
         }
         ComponentType.SECTION_HEADER -> SectionHeader(component.label!!)
-        ComponentType.ACTION_BUTTON -> ActionButton(component.label!!, link!!.actionIcon, link.open)
+        ComponentType.ACTION_BUTTON -> ActionButton(component.label!!, link!!.actionIcon, link.onHold, link.open)
         // The only setting there is.
         ComponentType.SETTING_SWITCH -> CountLoansSwitch(book, actions.setCountLoans)
         ComponentType.DATA_TOOLS -> DataPanel(label(R.string.your_data), actions.data, actions.data.settings)

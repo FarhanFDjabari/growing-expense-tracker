@@ -394,7 +394,7 @@
     <string name="privacy">Privasi</string>
     <string name="privacy_records">Catatanmu tetap di HP ini. Tidak ada akun, tidak ada server dari aplikasi ini, tidak ada iklan, dan tidak ada pelacakan.</string>
     <string name="privacy_ai">Aplikasi ini hanya memakai internet untuk tiga hal. Yang pertama adalah layanan AI yang kamu hubungkan dengan key milikmu sendiri. Layanan itu menerima pesan chat kamu, baris tentang pembayaran jika kamu meminta AI membacanya, daftar bagian yang dimiliki aplikasi, tata letakmu saat ini, tanggal hari ini, dan mata uangmu. Layanan itu tidak pernah menerima saldo, transaksi, atau nama akun, kategori, dan anggaranmu, kecuali kamu menulisnya sendiri. Apa yang dilakukannya dengan pesanmu tergantung pada ketentuannya sendiri. Yang kedua adalah tabel kurs publik, yang hanya diunduh jika kamu memakai lebih dari satu mata uang. Seperti situs web mana pun, situs penyedia tabel itu melihat alamat internetmu, tetapi tidak melihat apa pun tentang catatanmu. Yang ketiga adalah cadangan di Google Drive milikmu sendiri, jika kamu mengaktifkannya. Cadangan itu dikirim langsung dari HP ini ke Google, ke folder yang hanya bisa dipakai aplikasi ini, bersama nama HP ini, dan Google menyimpannya menurut ketentuannya sendiri. Aplikasi ini membaca alamat email akun Google itu untuk menunjukkan Drive mana yang terhubung, dan menyimpannya hanya di HP ini. Tanpa key, dengan satu mata uang, dan tanpa cadangan itu, aplikasi ini tidak mengirim apa pun. Key dienkripsi di HP ini dan hanya dikirim ke layanan tersebut.</string>
-    <string name="privacy_notifications">Notifikasi hanya dibaca jika kamu mengaktifkannya, hanya dari aplikasi yang kamu pilih, dan hanya di HP ini. Pembayaran yang ditemukan di dalamnya dihapus saat kamu menyimpan atau mengabaikannya, atau setelah 3 hari. Pengingat tagihan juga dibuat di HP ini.</string>
+    <string name="privacy_notifications">Notifikasi hanya dibaca jika kamu mengaktifkannya, hanya dari aplikasi yang kamu pilih, dan hanya di HP ini. Pembayaran yang ditemukan di dalamnya dihapus saat kamu menyimpan atau mengabaikannya, atau setelah 3 hari. Pengingat tagihan juga dibuat di HP ini. Saat kamu mengucapkan transaksi, yang mendengarkan adalah layanan ucapan dari HP, bukan aplikasi ini. Layanan itu bisa memakai internet menurut ketentuannya sendiri, dan aplikasi ini hanya menerima teksnya.</string>
     <string name="privacy_copies">Ekspor dan cadangan otomatis, termasuk yang di Google Drive, disimpan di tempat yang kamu pilih, dan tidak dienkripsi oleh aplikasi ini. Jika pencadangan aktif di pengaturan Android, Google menyimpan salinannya di akunmu, tanpa key.</string>
     <string name="privacy_delete">Untuk menghapus semuanya di HP ini, hapus penyimpanan aplikasi atau copot aplikasinya. Salinan yang kamu buat tetap ada di tempatnya. Untuk menghapus salinan di Google Drive, putuskan aplikasi ini di pengaturan Drive.</string>
     <string name="terms">Ketentuan</string>
@@ -501,6 +501,14 @@
     <plurals name="payments_waiting">
         <item quantity="other">%1$d pembayaran perlu diperiksa</item>
     </plurals>
+    <string name="speak">Ucapkan</string>
+    <string name="speech_example">Misalnya: makan siang empat puluh lima ribu dari dompet</string>
+    <string name="quick_entry">Catat cepat</string>
+    <string name="quick_entry_text">Tahan tombol tambah untuk menulis atau mengucapkan transaksi, di mana pun kamu berada di aplikasi.</string>
+    <string name="quick_entry_shake">Goyangkan HP untuk membukanya</string>
+    <string name="quick_entry_shake_text">Hanya saat aplikasi terbuka di layar.</string>
+    <string name="hold_hint">Lain kali, tahan tombol tambah untuk langsung menulis.</string>
+    <string name="all_fields">Semua isian</string>
     <string name="line_hint">Atau tulis: makan siang 45rb dari dompet</string>
     <string name="line_ask">Biarkan AI membacanya</string>
     <string name="line_nothing">AI tidak menemukan jumlahnya.</string>
@@ -528,10 +536,10 @@
     <string name="cloud_choose">Pilih cadangan. Kamu bisa melihat isinya sebelum ada yang diganti.</string>
     <string name="restore_from_cloud">Pulihkan dari Google Drive</string>
     <string name="backup_new">Mulai cadangan baru</string>
-    <string name="backup_days">Yang terbaru diperbarui setiap ada perubahan. %1$d cadangan terakhir disimpan, masing-masing dari hari yang ada perubahannya.</string>
-    <string name="backup_weeks">Yang terbaru diperbarui setiap ada perubahan. %1$d cadangan terakhir disimpan, masing-masing dari minggu yang ada perubahannya.</string>
-    <string name="backup_months">Yang terbaru diperbarui setiap ada perubahan. %1$d cadangan terakhir disimpan, masing-masing dari bulan yang ada perubahannya.</string>
-    <string name="backup_years">Yang terbaru diperbarui setiap ada perubahan. %1$d cadangan terakhir disimpan, masing-masing dari tahun yang ada perubahannya.</string>
+    <string name="backup_days">Yang terbaru diperbarui setiap ada perubahan. 3 cadangan terakhir disimpan, masing-masing dari hari yang ada perubahannya.</string>
+    <string name="backup_weeks">Yang terbaru diperbarui setiap ada perubahan. 3 cadangan terakhir disimpan, masing-masing dari minggu yang ada perubahannya.</string>
+    <string name="backup_months">Yang terbaru diperbarui setiap ada perubahan. 3 cadangan terakhir disimpan, masing-masing dari bulan yang ada perubahannya.</string>
+    <string name="backup_years">Yang terbaru diperbarui setiap ada perubahan. 3 cadangan terakhir disimpan, masing-masing dari tahun yang ada perubahannya.</string>
     <string name="auto_backup">Cadangan otomatis</string>
     <string name="auto_backup_off">Pilih folder, dan aplikasi menyimpan salinan semuanya di sana: 3 cadangan terakhir, dengan yang baru setiap hari, minggu, bulan, atau tahun. Jika foldernya tersinkron ke cloud, datamu aman meskipun HP hilang.</string>
     <string name="auto_backup_on">Di folder %1$s</string>

@@ -17,6 +17,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- The phone's own window for speaking. It uses the microphone, not this app. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <!-- The languages are for Android 13 and up. Indonesian is "id" there and "in" in the name of a folder, which lint takes for two languages. -->

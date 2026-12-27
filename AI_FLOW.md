@@ -71,6 +71,10 @@ Removing a component never deletes data. It only hides that part of the interfac
 
 The form for a new transaction starts with a line, such as "lunch 45k from cash". What the user writes there fills in the fields below it, and only Save records anything.
 
+The same line is in the **quick entry** (`ui/form/QuickEntry.kt`), a sheet over whatever the user looks at. It opens by holding an add button or, if the user turns that on, by shaking the phone while the app is on the screen. It shows what was understood, lets the user change what is most often wrong, and goes on in the complete form if they want. Both share `ui/form/Entry.kt`.
+
+The user can also **say it.** The phone's own window for speaking listens, so the app needs no permission for the microphone. The rules read numbers written as words too, such as "empat puluh lima ribu" (`entry/NumberWords.kt`). The app has no wake word: it would have to listen all the time.
+
 1. **The phone reads it first,** with every letter, by fixed rules (`entry/LineReader.kt`). That works without a key and without a connection, and nothing leaves the phone. It knows amounts such as "45k", "12,5jt" and "Rp28.500", days such as "yesterday", "hari senin" and "tgl 5", transfers, loans, bills, income, and the user's own sources. The words are English and Indonesian. What it doesn't understand stays in the notes.
 2. **It finds the category:** the one used before with the same notes, then one with such a name, then what everyday words are usually about (`entry/Topics.kt`), then the one used before with a similar note. If nothing fits, it stays empty.
 3. **A source that was said but not found stays empty,** so the user has to choose. If none was said, it is the one used last.

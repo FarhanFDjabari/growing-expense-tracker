@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,13 +26,14 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
@@ -65,6 +68,7 @@ import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.payments.Currencies
 import dev.djabari.growingexpensetracker.payments.InstalledApps
 import dev.djabari.growingexpensetracker.payments.PaymentAccess
@@ -94,6 +98,7 @@ import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.Csv
 import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.ui.design.Growth
+import dev.djabari.growingexpensetracker.ui.design.Hold
 import dev.djabari.growingexpensetracker.ui.design.Link
 import dev.djabari.growingexpensetracker.ui.design.LocalGrowth
 import dev.djabari.growingexpensetracker.ui.design.Motion
@@ -109,7 +114,9 @@ import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.form.BudgetForm
 import dev.djabari.growingexpensetracker.ui.form.CategoryForm
 import dev.djabari.growingexpensetracker.ui.form.CorrectBalanceSheet
+import dev.djabari.growingexpensetracker.ui.form.Filled
 import dev.djabari.growingexpensetracker.ui.form.LocalLineAssistant
+import dev.djabari.growingexpensetracker.ui.form.QuickEntry
 import dev.djabari.growingexpensetracker.ui.form.SourceForm
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.TransactionForm
@@ -134,7 +141,7 @@ private data class Stage(val name: Name, val depth: Int) {
 @Composable
 fun ExpenseTracker(
     book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, assistant: LineAssistant, vault: KeyVault,
-    backup: AutoBackup, cloud: CloudBackup, payments: PaymentInbox, reminders: BillReminders, today: LocalDate,
+    backup: AutoBackup, cloud: CloudBackup, payments: PaymentInbox, reminders: BillReminders, quickEntry: QuickEntrySettings, today: LocalDate,
     /** Something outside the app, such as the widget, asked to add a transaction. */
     adding: Boolean = false, onAddingShown: () -> Unit = {},
     /** A reminder was tapped. */
@@ -196,6 +203,10 @@ fun ExpenseTracker(
     val backupState by backup.state.collectAsState()
     val cloudState by cloud.state.collectAsState()
     val reminderSettings by reminders.settings.collectAsState()
+    val quickSettings by quickEntry.state.collectAsState()
+    // The quick entry, with what it starts with.
+    var quick by rememberSaveable { mutableStateOf<TransactionDraft?>(null) }
+    var inForm by remember { mutableStateOf(false) }
     // A form to open in the interface, asked for from somewhere else.
     var asked by rememberSaveable { mutableStateOf<Place?>(null) }
     LaunchedEffect(adding) {
@@ -324,7 +335,7 @@ fun ExpenseTracker(
                             cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec), today) } },
                             onRestore = { open(Cover.CLOUD) },
                         )
-                    }, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
+                    }, quickEntry, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
                     onOverview = {
                         chat.showOverview(whatQuestion, whatAnswer)
                         covers = arrayListOf(Cover.CHAT)
@@ -373,6 +384,11 @@ fun ExpenseTracker(
                                 onRemind = { open(Cover.REMINDERS) }.takeIf { !reminderSettings.on },
                                 data, asked, onAskedShown = { asked = null },
                                 onMerged = { from, into -> interfaces.replaceItem(ItemRef.Item(Entity.SOURCE, from), ItemRef.Item(Entity.SOURCE, into)) },
+                                onQuick = {
+                                    quickEntry.held()
+                                    quick = it
+                                },
+                                knowsHold = quickSettings.knowsHold, onForm = { inForm = it },
                                 onEntered = { origin, source ->
                                     scope.launch {
                                         payments.rememberSource(origin.app, source)
@@ -384,6 +400,24 @@ fun ExpenseTracker(
                     }
                 }
             }
+        }
+    }
+    // Over any screen but a form, where the same can be written at the top.
+    OnShake(quickSettings.shake && spec != null && book.settings != null && importing == null && cover != Cover.CONNECT && quick == null && (cover != null || !inForm)) {
+        touch(Touch.DONE)
+        quick = TransactionDraft.startingWith(book, today)
+    }
+    quick?.takeIf { book.settings != null }?.let { start ->
+        CompositionLocalProvider(LocalLineAssistant provides assistant.takeIf { hasKey }) {
+            QuickEntry(
+                book, remember(book.settings, book.currencies) { Money.of(book) }, store, today, start,
+                onAll = {
+                    quick = null
+                    covers = arrayListOf()
+                    asked = Place.Edit(Entity.TRANSACTION, null, filled = it)
+                },
+                onDismiss = { quick = null },
+            )
         }
     }
     BackHandler(covers.isNotEmpty()) { if (cover == Cover.CONNECT) leaveConnecting() else back() }
@@ -406,6 +440,8 @@ private sealed interface Place : Serializable {
         val origin: FoundOrigin? = null,
         /** What the user wrote about it already. */
         val line: String = "",
+        /** What they already have from the quick entry. */
+        val filled: Filled? = null,
         /** Set if the transaction can only be this, because that is what was tapped. */
         val direction: Direction? = null,
         val kind: Kind? = null,
@@ -448,6 +484,12 @@ private fun PersonalInterface(
     onEntered: (FoundOrigin, source: Long) -> Unit,
     /** Two sources became one. */
     onMerged: suspend (from: Long, into: Long) -> Unit,
+    /** Opens the quick entry, with what the screen is about. */
+    onQuick: (TransactionDraft) -> Unit,
+    /** Whether the user found out that the add button can be held. */
+    knowsHold: Boolean,
+    /** Whether a form is open, which the quick entry must not cover. */
+    onForm: (Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val touch = rememberTouch()
@@ -534,11 +576,15 @@ private fun PersonalInterface(
 
     val titles = Feature.entries.associateWith { it.title() }
     val seeAll = stringResource(R.string.see_all)
+    val quickName = stringResource(R.string.quick_entry)
     val actions = ScreenActions(
         link = { id ->
             val target = spec.screen(id)!!
             val icon = if (target.form == null) R.drawable.ic_open else R.drawable.ic_add
-            Link(target.title, icon, target.icon()) { open(Place.Screen(id)) }
+            // The add button of the app hides while this one is in view, so it can be held as well.
+            val hold = target.form?.takeIf { it.entity == Entity.TRANSACTION && it.kind == null }
+                ?.let { form -> Hold(quickName) { onQuick(TransactionDraft.startingWith(book, today).let { if (form.direction == null) it else it.withDirection(form.direction) }) } }
+            Link(target.title, icon, target.icon(), hold) { open(Place.Screen(id)) }
         },
         addLink = { entity, startKind -> Link(add, R.drawable.ic_add, R.drawable.ic_add) { open(Place.Edit(entity, null, startKind)) } },
         whole = { feature, from, filter ->
@@ -563,6 +609,7 @@ private fun PersonalInterface(
     )
     val shown = Shown(key(stops.lastIndex), stops.last(), stops.size)
     val isForm = if (place is Place.Screen) screen?.form != null else place is Place.Edit
+    LaunchedEffect(isForm) { onForm(isForm) }
     // Only where transactions are looked at, and filled in with what they are about.
     val newHere = when (place) {
         // On the first tab, unless the layout is about something else, such as only bills.
@@ -648,14 +695,14 @@ private fun PersonalInterface(
                     exit = scaleOut(Motion.screen()) + fadeOut(Motion.screen()),
                 ) {
                     CompositionLocalProvider(LocalGrowth provides Growth(transitions, this) {}) {
-                        FloatingActionButton(
+                        AddButton(
+                            Modifier.grownFrom(ADD_BUTTON),
                             onClick = {
                                 tapped[0] = ADD_BUTTON
                                 open(Place.Edit(Entity.TRANSACTION, null, draft = newHere))
                             },
-                            Modifier.grownFrom(ADD_BUTTON), shape = MaterialTheme.shapes.medium,
-                            containerColor = palette.primary, contentColor = palette.onPrimary,
-                        ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_transaction)) }
+                            onHold = { newHere?.let(onQuick) },
+                        )
                     }
                 }
             },
@@ -684,7 +731,7 @@ private fun PersonalInterface(
                             // With no tabs below it, a form goes to the edge of the screen, and its keypad keeps clear of the system's buttons.
                             val form = if (hasTabs && visible.depth == 1) aboveTabs else Modifier
                             when (val there = visible.stop.place) {
-                                is Place.Edit -> BuiltInForm(there, book, money, store, today, ::formDone, form, ::merge)
+                                is Place.Edit -> BuiltInForm(there, book, money, store, today, ::formDone, form, ::merge, knowsHold)
                                 is Place.History -> HistoryContent(
                                     there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
                                     covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
@@ -768,10 +815,10 @@ private fun Entity.editText(): Int = when (this) {
 @Composable
 private fun BuiltInForm(
     place: Place.Edit, book: Book, money: Money, store: LedgerStore, today: LocalDate, onDone: () -> Unit, modifier: Modifier,
-    onMerge: (from: Long, into: Long) -> Unit,
+    onMerge: (from: Long, into: Long) -> Unit, knowsHold: Boolean,
 ) {
     when (place.entity) {
-        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, direction = place.direction, kind = place.kind, startKind = place.startKind, start = place.draft, startLine = place.line)
+        Entity.TRANSACTION -> TransactionForm(book, money, store, today, onDone, modifier, place.id, direction = place.direction, kind = place.kind, startKind = place.startKind, start = place.draft, startLine = place.line, filled = place.filled, lineHint = if (knowsHold) null else stringResource(R.string.hold_hint))
         Entity.SOURCE -> SourceForm(book, money, store, onDone, modifier, place.id, onMerge = place.id?.let { id -> { into -> onMerge(id, into) } })
         Entity.CATEGORY -> CategoryForm(book, store, onDone, modifier, place.id)
         Entity.BUDGET -> BudgetForm(book, money, store, today, onDone, modifier, place.id)
@@ -816,4 +863,15 @@ internal fun ReadyLayout.read(assets: AssetManager): InterfaceSpec =
 @Composable
 internal fun IconAction(@DrawableRes icon: Int, @StringRes text: Int, onClick: () -> Unit) {
     IconButton(onClick) { Icon(painterResource(icon), stringResource(text)) }
+}
+
+/** Tapped, it opens the complete form. Held, the quick entry. */
+@Composable
+private fun AddButton(modifier: Modifier, onClick: () -> Unit, onHold: () -> Unit) {
+    Surface(modifier, MaterialTheme.shapes.medium, palette.primary, palette.onPrimary, shadowElevation = 6.dp) {
+        Box(
+            Modifier.combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.quick_entry), onLongClick = onHold, onClick = onClick).size(56.dp),
+            Alignment.Center,
+        ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_transaction)) }
+    }
 }

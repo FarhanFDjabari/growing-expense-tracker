@@ -42,6 +42,7 @@ import dev.djabari.growingexpensetracker.spec.span
 import dev.djabari.growingexpensetracker.spec.within
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
+import dev.djabari.growingexpensetracker.ui.design.Hold
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.Touch
@@ -128,9 +129,9 @@ private fun <T : Any> FilterMenu(
 
 /** One action: a full-width button. */
 @Composable
-fun ActionButton(label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
+fun ActionButton(label: String, @DrawableRes icon: Int, onHold: Hold? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().opens(MaterialTheme.shapes.medium, Role.Button, onClick).background(palette.primary)
+        Modifier.fillMaxWidth().opens(MaterialTheme.shapes.medium, Role.Button, onHold, onClick).background(palette.primary)
             .heightIn(min = 56.dp).padding(horizontal = Space.edge),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
@@ -139,7 +140,7 @@ fun ActionButton(label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
     }
 }
 
-class Action(val label: String, @param:DrawableRes val icon: Int, val onClick: () -> Unit)
+class Action(val label: String, @param:DrawableRes val icon: Int, val onHold: Hold? = null, val onClick: () -> Unit)
 
 /** Several actions below each other in the spec: tiles next to each other, so none shouts over the others. */
 @Composable
@@ -152,7 +153,7 @@ fun ActionTiles(actions: List<Action>) {
                 row.forEach { action ->
                     val tint = palette.tints[0]
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().opens(MaterialTheme.shapes.medium, Role.Button, action.onClick)
+                        Modifier.weight(1f).fillMaxHeight().opens(MaterialTheme.shapes.medium, Role.Button, action.onHold, action.onClick)
                             .background(tint.container).padding(12.dp),
                         Arrangement.spacedBy(8.dp),
                     ) {
