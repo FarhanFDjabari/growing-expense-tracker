@@ -1288,6 +1288,44 @@ class ExpenseTrackerScreenTest {
     }
 
     @Test
+    fun severalTransactionsArePickedExportedAndDeleted() {
+        start {
+            val bank = store.addSource("Bank").id()
+            listOf("Tea", "Rent", "Taxi").forEachIndexed { i, note -> store.addTransaction(Transaction(0, 100L * (i + 1), Direction.EXPENSE, bank, today), Details(note)) }
+        }
+        screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
+        waitFor("Tea", substring = true)
+        fun row(note: String) = screen.onNode(hasText(note, substring = true) and (hasClickAction() or isToggleable()))
+        row("Tea").performTouchInput { longClick() }
+        waitFor("1 selected")
+        // A tap picks another one instead of opening it.
+        row("Taxi").performClick()
+        waitFor("2 selected")
+        screen.onNodeWithText("−$4.00").assertExists()
+        screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
+
+        screen.onNodeWithContentDescription("Export the selected ones").performClick()
+        screen.waitUntil(30_000) { documents.saved != null }
+        val saved = documents.saved!!.second
+        assertEquals(listOf(true, true, false), listOf("Tea", "Taxi", "Rent").map { it in saved })
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("2 selected").fetchSemanticsNodes().isEmpty() }
+
+        row("Tea").performTouchInput { longClick() }
+        waitFor("1 selected")
+        screen.onNodeWithContentDescription("Select all").performClick()
+        waitFor("3 selected")
+        row("Rent").performClick()
+        waitFor("2 selected")
+        screen.onNodeWithContentDescription("Delete").performClick()
+        waitFor("Delete 2 transactions?")
+        assertEquals(3, book.ledger.transactions.size)
+        screen.onNodeWithText("Delete").performClick()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 1 }
+        assertEquals("Rent", book.details.values.single().notes)
+        waitFor("History")
+    }
+
+    @Test
     fun settingsAreChangedInTheChat() {
         vault.hasKey.value = true
         start(ReadyLayout.BASIC)

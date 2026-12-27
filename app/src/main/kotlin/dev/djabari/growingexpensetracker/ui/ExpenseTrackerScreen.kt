@@ -1,6 +1,7 @@
 package dev.djabari.growingexpensetracker.ui
 
 import android.content.res.AssetManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -98,6 +99,7 @@ import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.Backup
 import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.Csv
+import dev.djabari.growingexpensetracker.transfer.SelectionCsv
 import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.ui.design.Growth
 import dev.djabari.growingexpensetracker.ui.design.Hold
@@ -200,6 +202,13 @@ fun ExpenseTracker(
     val cache = LocalContext.current.cacheDir
     // Android has no type for it, and would add the ending of another one.
     val saveDatabase = documents.saver("application/octet-stream", { SqliteFile(cache).write(Backup.tables(book, spec)) }) { exported = it }
+    // Only some transactions. Android may close the app while the user chooses a place.
+    var exportedIds by rememberSaveable { mutableStateOf(longArrayOf()) }
+    var onSelectionSaved by remember { mutableStateOf({}) }
+    val saveSelection = documents.saver("text/csv", { Csv.encode(SelectionCsv.write(book, exportedIds.toSet())) }) { saved ->
+        Toast.makeText(context, if (saved) R.string.export_done else R.string.export_failed, Toast.LENGTH_SHORT).show()
+        if (saved) onSelectionSaved()
+    }
     val export = { saveFile("expense-tracker-$today.csv") }
     val data = DataActions(export, { saveDatabase("expense-tracker-$today.sqlite") }, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
 
@@ -399,7 +408,12 @@ fun ExpenseTracker(
                                 onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.needsUser || cloudState.needsUser },
                                 onCurrencies = { open(Cover.CURRENCIES) },
                                 onRemind = { open(Cover.REMINDERS) }.takeIf { !reminderSettings.on },
-                                data, asked, onAskedShown = { asked = null },
+                                data, { ids, done ->
+                                    exportedIds = ids.toLongArray()
+                                    onSelectionSaved = done
+                                    saveSelection("transactions-$today.csv")
+                                },
+                                asked, onAskedShown = { asked = null },
                                 onMerged = { from, into -> interfaces.replaceItem(ItemRef.Item(Entity.SOURCE, from), ItemRef.Item(Entity.SOURCE, into)) },
                                 onQuick = {
                                     quickEntry.held()
@@ -495,6 +509,8 @@ private fun PersonalInterface(
     /** Set while there are no reminders of bills. */
     onRemind: (() -> Unit)?,
     data: DataActions,
+    /** Saves some transactions as a file. [done] is called once it is there. */
+    onExport: (ids: Set<Long>, done: () -> Unit) -> Unit,
     /** A form to open now. */
     asked: Place?, onAskedShown: () -> Unit,
     /** A filled-in transaction was saved in its form. */
@@ -580,8 +596,18 @@ private fun PersonalInterface(
             else -> open(target)
         }
     }
+    // Picked in a list, and only as long as that screen is there.
+    val selection = rememberSelection()
+    var deletingSelected by rememberSaveable { mutableStateOf(false) }
+    var pickedOn by rememberSaveable { mutableStateOf<Place?>(null) }
+    LaunchedEffect(place) {
+        if (pickedOn != place) selection.leave()
+        pickedOn = place
+    }
+    LaunchedEffect(book.ledger) { selection.keepOnly(book.ledger.transactions.map { it.id }.toSet()) }
     // Back closes what was opened, then returns to the first tab, and only then leaves the app.
     BackHandler(current && (stops.size > 1 || stops.first().place != start.place)) { if (stops.size > 1) back() else showTab(0) }
+    BackHandler(current && selection.isActive) { selection.clear() }
     LaunchedEffect(asked, current) {
         if (asked != null && current) {
             // A feature is wherever the layout has it.
@@ -652,7 +678,9 @@ private fun PersonalInterface(
                         is Place.Whole -> titles.getValue(place.feature)
                         else -> title(place)
                     }
-                    AppBar(
+                    if (selection.isActive) SelectionBar(
+                        selection, book, money, onExport = { onExport(selection.ids, selection::clear) }, onDelete = { deletingSelected = true },
+                    ) else AppBar(
                         title, if (stops.size > 1) ::back else null,
                         content = {
                             AnimatedContent(title to (stops.size > 1), transitionSpec = { Motion.fade() }, label = "title") { (text, isOpened) ->
@@ -708,7 +736,7 @@ private fun PersonalInterface(
             },
             floatingActionButton = {
                 AnimatedVisibility(
-                    newHere != null && !ownAddButton, enter = scaleIn(Motion.screen()) + fadeIn(Motion.screen()),
+                    newHere != null && !ownAddButton && !selection.isActive, enter = scaleIn(Motion.screen()) + fadeIn(Motion.screen()),
                     exit = scaleOut(Motion.screen()) + fadeOut(Motion.screen()),
                 ) {
                     CompositionLocalProvider(LocalGrowth provides Growth(transitions, this) {}) {
@@ -738,7 +766,7 @@ private fun PersonalInterface(
                 },
             ) { visible ->
                 val visibility = this
-                CompositionLocalProvider(LocalGrowth provides Growth(transitions, visibility) { tapped[0] = it }) {
+                CompositionLocalProvider(LocalGrowth provides Growth(transitions, visibility) { tapped[0] = it }, LocalSelection provides selection) {
                     Box(
                         Modifier.fillMaxSize().grownFrom(visible.stop.origin).background(palette.background)
                             .ignoreTouches(visible.key != shown.key),
@@ -787,9 +815,33 @@ private fun PersonalInterface(
             scope.launch { touch(if (store.correctBalance(source, actual, today) is SaveResult.Saved) Touch.DONE else Touch.REFUSED) }
         }
     }
+    if (deletingSelected && selection.isActive) {
+        DeleteSelectedDialog(
+            selection.ids, book, store,
+            onDeleted = {
+                deletingSelected = false
+                selection.clear()
+            },
+            onDismiss = { deletingSelected = false },
+        )
+    }
     if (deleting && place is Place.Edit && place.id != null) {
         DeleteDialog(place.entity, place.id, book, store, onDeleted = { leaveDeleted(Subject(place.entity, place.id)) }, onDismiss = { deleting = false })
     }
+}
+
+/** In place of the title while transactions are picked. */
+@Composable
+private fun SelectionBar(selection: Selection, book: Book, money: Money, onExport: () -> Unit, onDelete: () -> Unit) {
+    AppBar(
+        "", null, navigation = { IconAction(R.drawable.ic_close, R.string.cancel_selection, selection::clear) },
+        content = { SelectionTitle(selection.ids, book, money) },
+        actions = {
+            IconAction(R.drawable.ic_select_all, R.string.select_all, selection::selectAll)
+            IconAction(R.drawable.ic_download, R.string.export_selected, onExport)
+            IconAction(R.drawable.ic_delete, R.string.delete, onDelete)
+        },
+    )
 }
 
 /** Something that waits for the user, above every screen that isn't a form. */

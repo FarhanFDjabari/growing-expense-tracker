@@ -117,6 +117,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 40. Holding an add button opens the quick entry, and tapping it the complete form. The quick entry shows what it understood, and saves nothing before the user adds it. Shaking the phone opens it too, if the user turned that on, and only while the app is on the screen. It never covers a form. A tile, a widget and the app icon open it over other apps, but not on a locked phone.
 41. The time of a transaction is optional and changes no number. A new one from today gets the time at which it is saved. For another day the app makes none up. Within a day, the latest is first, and those without a time come last.
 42. Settings can be changed in the chat, from a fixed list. What needs a folder, an account, a permission or an explanation is turned on by the user, with the real switch. Nothing is deleted, imported or replaced from the chat, and API keys aren't changed there.
+43. Holding a transaction in a list picks it, and then a tap picks more. All that are picked can be deleted, together or not at all, or exported as a table. That table isn't a backup, because it is only a part.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 

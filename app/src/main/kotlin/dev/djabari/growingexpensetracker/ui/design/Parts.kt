@@ -125,6 +125,7 @@ fun ItemRow(
     valueColor: Color = Color.Unspecified,
     detailsColor: Color = palette.mutedInk,
     onClick: (() -> Unit)? = null,
+    onHold: Hold? = null,
     /** Whether what is around it is read together with it, because that is what can be tapped. */
     isPart: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
@@ -134,7 +135,7 @@ fun ItemRow(
             // Merged, so a screen reader reads the item and its amount together.
             .then(
                 when {
-                    onClick != null -> Modifier.opens(RectangleShape, onClick = onClick)
+                    onClick != null -> Modifier.opens(RectangleShape, onHold = onHold, onClick = onClick)
                     isPart -> Modifier
                     else -> Modifier.semantics(true) {}
                 },

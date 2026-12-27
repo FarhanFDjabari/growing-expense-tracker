@@ -25,6 +25,10 @@ If the file has no usable layout, the current one stays, but asks again for ever
 
 The same content with one table for each kind of row: `settings`, `layout`, `sources`, `categories`, `budgets`, `transactions` and `rates`, with the same columns. It is for asking questions with SQL, and can be imported like the CSV. Every value is text, so an amount stays exact, and there are no apostrophes. The app's own database file isn't used for this, because its tables change between versions.
 
+### Some transactions
+
+Transactions that are picked in a list can be exported alone (`transfer/SelectionCsv.kt`). That is a table for people and spreadsheets, with names instead of IDs and expenses below zero. It has no settings, layout or balances, so the app doesn't take it for a backup.
+
 ## A backup from Cashew
 
 Cashew can save its data as a file that ends in `.sql`, which is a SQLite database. It says more than Cashew's CSV, so the app has nothing to ask. The code is in `transfer/CashewFile.kt`, written from the tables of Cashew's version 46 and not from its code.

@@ -116,6 +116,7 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 
 - There is one form for a transaction, for adding, editing, bills and loans alike. What only some transactions have, such as a person or a due date, appears below the kind.
 - If a form of the interface leaves fields out, **Show all fields** adds the rest in the same place. Nothing that was entered is lost, and nothing moves to another screen.
+- A transfer has a line for each account, with what left and what arrived there, because it is neither spent nor earned. The idea is from Cashew. A picked row has a check and the color for what is selected.
 - The keypad and the save button share one panel at the bottom, with 16 around it and 8 between the keys. The same panel ends every form, and every sheet that asks for an amount.
 - The keypad makes room as soon as someone scrolls, and comes back with a tap on the amount. When editing, it starts hidden.
 - Every amount in the app is typed on this keypad, never on the phone's keyboard, so calculating and the decimal mark work the same everywhere. The phone's keyboard is only for words.

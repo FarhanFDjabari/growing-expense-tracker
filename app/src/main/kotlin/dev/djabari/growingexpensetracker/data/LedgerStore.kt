@@ -355,6 +355,17 @@ class LedgerStore(private val database: AppDatabase) {
         id
     }
 
+    /** All of them or, if one is refused, none. A loan can go together with its repayments. A series that loses its newest one ends. */
+    suspend fun deleteTransactions(ids: Set<Long>): SaveResult = change {
+        val (repayments, others) = ledger.transactions.filter { it.id in ids }.partition { it.loanId != null }
+        (repayments + others).forEach {
+            apply(ledger.delete(it.id))
+            dao.deleteTransaction(it.id)
+            book = book.copy(details = book.details - it.id)
+        }
+        0
+    }
+
     /**
      * Adds every repeating transaction that has come due by [today], including ones missed while the
      * app was closed. Each copies the newest one of its series, so a changed amount or category carries

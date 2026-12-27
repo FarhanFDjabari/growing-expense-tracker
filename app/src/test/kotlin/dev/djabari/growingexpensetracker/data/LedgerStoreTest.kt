@@ -20,6 +20,7 @@ import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -445,6 +446,26 @@ class LedgerStoreTest {
         val again = LedgerStore(database).apply { load() }.book.value!!
         assertEquals(listOf(evening, LocalTime.of(8, 5), null), again.ledger.transactions.map { again.details[it.id]?.time })
         assertEquals(evening, again.details.getValue(lunch).time)
+    }
+
+    @Test
+    fun `several are deleted together or not at all`() = runBlocking {
+        val bank = store.addSource("Bank", 1_000).id()
+        val lunch = store.addTransaction(expense(bank, 100)).id()
+        val loan = store.addTransaction(Transaction(0, 300, Direction.EXPENSE, bank, day, Kind.LENT), Details(person = "Sam")).id()
+        val repaid = store.addTransaction(Transaction(0, 50, Direction.INCOME, bank, day, Kind.REPAYMENT, loanId = loan)).id()
+        val other = store.addTransaction(expense(bank, 7)).id()
+        val before = book
+        // Without its repayment, the loan can't go, and then the lunch stays as well.
+        assertEquals(SaveResult.Refused(Refusal.LOAN_HAS_REPAYMENTS), store.deleteTransactions(setOf(lunch, loan)))
+        assertEquals(before, book)
+        assertEquals(4, LedgerStore(database).run { load(); this.book.value!!.ledger.transactions.size })
+
+        assertIs<SaveResult.Saved>(store.deleteTransactions(setOf(lunch, loan, repaid)))
+        assertEquals(listOf(other), book.ledger.transactions.map { it.id })
+        assertEquals(setOf(other), book.details.keys)
+        assertEquals(993, book.ledger.balance(bank))
+        assertSame(book, LedgerStore(database).run { load(); this.book.value!! })
     }
 
     @Test

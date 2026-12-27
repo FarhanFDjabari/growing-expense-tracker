@@ -193,6 +193,20 @@
     <string name="ok">OK</string>
     <string name="back">Back</string>
     <string name="delete">Delete</string>
+    <string name="select">Select</string>
+    <string name="cancel_selection">Cancel the selection</string>
+    <string name="select_all">Select all</string>
+    <string name="export_selected">Export the selected ones</string>
+    <string name="delete_selected_series">Those that repeat won\'t come back. This can\'t be undone.</string>
+    <string name="delete_selected_loan">A selected loan has repayments. Select those too, or leave the loan out. Nothing was deleted.</string>
+    <plurals name="selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="delete_selected">
+        <item quantity="one">Delete this transaction?</item>
+        <item quantity="other">Delete %1$d transactions?</item>
+    </plurals>
     <string name="delete_title">Delete this?</string>
     <string name="delete_text">This can\'t be undone.</string>
     <string name="delete_ends_series">This also ends the repeating series. This can\'t be undone.</string>

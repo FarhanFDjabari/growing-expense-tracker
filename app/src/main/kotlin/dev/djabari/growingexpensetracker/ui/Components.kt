@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +41,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -47,7 +56,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import calculation.Direction
@@ -65,6 +76,7 @@ import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.ui.design.Bar
 import dev.djabari.growingexpensetracker.ui.design.DateTile
 import dev.djabari.growingexpensetracker.ui.design.EmptyText
+import dev.djabari.growingexpensetracker.ui.design.Hold
 import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
@@ -75,9 +87,12 @@ import dev.djabari.growingexpensetracker.ui.design.PanelHeader
 import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.RollingAmount
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Tint
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.groupedShape
 import dev.djabari.growingexpensetracker.ui.design.opens
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.design.rolling
 import java.time.LocalDate
 
@@ -414,6 +429,7 @@ fun LazyListScope.transactionList(
     onOpen: (Long) -> Unit,
 ) {
     item(key = id) {
+        LocalSelection.current?.let { selection -> SideEffect { selection.list(id, (listing.upcoming + listing.days.flatMap { it.transactions }).map { it.id }.toSet()) } }
         Column(Modifier.padding(horizontal = Space.edge)) {
             if (label != NO_LABEL) PanelHeader(label ?: stringResource(R.string.transactions), link, Modifier.padding(horizontal = 4.dp))
             if (listing.upcoming.isNotEmpty()) {
@@ -523,7 +539,27 @@ private fun TransactionRow(
     val arrived = transaction.arrived?.let { stringResource(R.string.arrived, main.of(book.currencyOf(transaction.toSourceId)).format(it)) }
     val time = book.details[transaction.id]?.time?.formatted()
     val details = listOfNotNull(due, time, shown.original, source, arrived, notes).joinToString(" · ")
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val selection = LocalSelection.current
+    val isPicked = selection != null && transaction.id in selection.ids
+    val touch = rememberTouch()
+    fun pick() {
+        touch(Touch.CHOOSE)
+        selection?.toggle(transaction.id)
+    }
+    // While some are picked, a tap picks more instead of opening one.
+    val picks = selection?.isActive == true
+    val mark = palette.selected.container
+    Row(
+        // A little smaller than the row, so it stays clear of the rounded corners around the day.
+        Modifier.drawBehind { if (isPicked) drawRoundRect(mark, Offset(6.dp.toPx(), 1.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(16.dp.toPx())) }
+            .then(if (picks) Modifier.toggleable(isPicked, role = Role.Checkbox) { pick() } else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val hold = selection?.let { Hold(stringResource(R.string.select)) { pick() } }
+        if (transaction.direction == Direction.TRANSFER && transaction.paid) {
+            TransferRow(transaction, book, main, listOfNotNull(time, notes).joinToString(" · "), isPicked, onClick.takeIf { !picks }, hold)
+            return@Row
+        }
         ItemRow(
             title(transaction, book), Modifier.weight(1f), shown.text, details,
             valueColor = when {
@@ -533,18 +569,68 @@ private fun TransactionRow(
                 else -> palette.ink
             },
             detailsColor = if (transaction.isOverdue(today)) palette.danger.content else palette.mutedInk,
-            onClick = onClick,
+            onClick = onClick.takeIf { !picks }, onHold = hold, isPart = picks,
         ) {
+            if (isPicked) {
+                IconTile(R.drawable.ic_check, Tint(palette.primary, palette.onPrimary))
+                return@ItemRow
+            }
             // A page of a calendar for what is still to come, so it can't be taken for something that has happened.
             if (transaction.paid) TransactionTile(transaction, book)
             else DateTile(transaction.dueDate!!, if (transaction.isOverdue(today)) palette.danger else palette.tints[0])
         }
         // A bill is paid where it is seen, without opening it.
-        if (!transaction.paid) {
+        if (!transaction.paid && !picks) {
             Box(
                 Modifier.padding(end = Space.edge).size(44.dp).clip(CircleShape).background(palette.warning.container).clickable(role = Role.Button, onClick = onPay),
                 Alignment.Center,
             ) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.mark_paid), Modifier.size(20.dp), palette.warning.content) }
+        }
+    }
+}
+
+/** Money that only moves is neither spent nor earned, so it looks different: a line for each account, with what left and what arrived there. */
+@Composable
+private fun TransferRow(transfer: Transaction, book: Book, main: Money, about: String, isPicked: Boolean, onClick: (() -> Unit)?, onHold: Hold?) {
+    Row(
+        (if (onClick == null) Modifier else Modifier.opens(RectangleShape, onHold = onHold, onClick = onClick)).fillMaxWidth().padding(horizontal = Space.edge, vertical = 10.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        if (isPicked) IconTile(R.drawable.ic_check, Tint(palette.primary, palette.onPrimary)) else IconTile(R.drawable.ic_loan)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.transfer), Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge)
+                Text(about, Modifier.weight(1f).alignByBaseline(), palette.mutedInk, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val from = main.of(book.currencyOf(transfer.sourceId))
+            val to = main.of(book.currencyOf(transfer.toSourceId))
+            Lane(book.sourceNames[transfer.sourceId].orEmpty(), from.format(-transfer.amount), palette.ink)
+            Lane(book.sourceNames[transfer.toSourceId].orEmpty(), "+" + to.format(transfer.arrived ?: transfer.amount), palette.income.content)
+        }
+    }
+}
+
+/** An account and, at the end of a line, what happened to it. The line only gets what the two leave, and a name is cut before an amount is. */
+@Composable
+private fun Lane(account: String, amount: String, color: Color) {
+    Layout({
+        Text(
+            account, Modifier.clip(RoundedCornerShape(8.dp)).background(palette.quiet).padding(horizontal = 8.dp, vertical = 2.dp),
+            palette.ink, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Box(Modifier.background(palette.line))
+        Text(amount, color = color, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), maxLines = 1)
+    }, Modifier.fillMaxWidth()) { (name, line, end), constraints ->
+        val gap = 8.dp.roundToPx()
+        val free = constraints.copy(minWidth = 0, minHeight = 0)
+        val amountPlaced = end.measure(free)
+        val namePlaced = name.measure(free.copy(maxWidth = (constraints.maxWidth - amountPlaced.width - 2 * gap - 12.dp.roundToPx()).coerceAtLeast(0)))
+        val linePlaced = line.measure(Constraints.fixed((constraints.maxWidth - amountPlaced.width - namePlaced.width - 2 * gap).coerceAtLeast(0), 1.dp.roundToPx()))
+        val height = maxOf(amountPlaced.height, namePlaced.height)
+        layout(constraints.maxWidth, height) {
+            namePlaced.placeRelative(0, (height - namePlaced.height) / 2)
+            linePlaced.placeRelative(namePlaced.width + gap, height / 2)
+            amountPlaced.placeRelative(constraints.maxWidth - amountPlaced.width, (height - amountPlaced.height) / 2)
         }
     }
 }
