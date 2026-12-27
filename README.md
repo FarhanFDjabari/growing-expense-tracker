@@ -174,6 +174,10 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | Payments found in notifications |
 | [CLOUD_BACKUP.md](CLOUD_BACKUP.md) | The backup in the user's Google Drive, and what a build needs for it |
 
+## How it was made
+
+Designed and directed by Farhan Djabari, and written mostly with AI coding agents. What the app does, how it should feel and what was wrong on a real phone was decided by a person. The commits show which ones an agent wrote.
+
 ## License
 
 Copyright 2026 Farhan Djabari. Under the [Apache License 2.0](LICENSE).
