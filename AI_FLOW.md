@@ -73,6 +73,8 @@ The form for a new transaction starts with a line, such as "lunch 45k from cash"
 
 The same line is in the **quick entry** (`ui/form/QuickEntry.kt`), a sheet over whatever the user looks at. It opens by holding an add button or, if the user turns that on, by shaking the phone while the app is on the screen. It shows what was understood, lets the user change what is most often wrong, and goes on in the complete form if they want. Both share `ui/form/Entry.kt`.
 
+From outside, a tile in Android's quick settings, a widget and the app icon open the same sheet over any other app (`quick/`). Only the sheet can be seen, and the app itself stays closed. On a locked phone, the tile asks to unlock it first, because the sheet shows the user's sources.
+
 The user can also **say it.** The phone's own window for speaking listens, so the app needs no permission for the microphone. The rules read numbers written as words too, such as "empat puluh lima ribu" (`entry/NumberWords.kt`). The app has no wake word: it would have to listen all the time.
 
 1. **The phone reads it first,** with every letter, by fixed rules (`entry/LineReader.kt`). That works without a key and without a connection, and nothing leaves the phone. It knows amounts such as "45k", "12,5jt" and "Rp28.500", days such as "yesterday", "hari senin" and "tgl 5", transfers, loans, bills, income, and the user's own sources. The words are English and Indonesian. What it doesn't understand stays in the notes.

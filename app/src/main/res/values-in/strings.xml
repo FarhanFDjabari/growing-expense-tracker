@@ -509,6 +509,12 @@
     <string name="quick_entry_shake_text">Hanya saat aplikasi terbuka di layar.</string>
     <string name="hold_hint">Lain kali, tahan tombol tambah untuk langsung menulis.</string>
     <string name="all_fields">Semua isian</string>
+    <string name="quick_saved">Tersimpan: %1$s</string>
+    <string name="quick_widget_text">Tulis atau ucapkan transaksi</string>
+    <string name="quick_widget_description">Baris untuk menulis atau mengucapkan transaksi, di atas aplikasi apa pun</string>
+    <string name="quick_entry_outside">Kamu juga bisa membukanya dari aplikasi lain, tanpa membuka aplikasi ini.</string>
+    <string name="add_tile">Tambahkan ke pengaturan cepat</string>
+    <string name="add_widget">Tambahkan ke layar utama</string>
     <string name="line_hint">Atau tulis: makan siang 45rb dari dompet</string>
     <string name="line_ask">Biarkan AI membacanya</string>
     <string name="line_nothing">AI tidak menemukan jumlahnya.</string>

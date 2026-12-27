@@ -142,7 +142,9 @@ class Money(
          */
         private fun symbolOf(code: String, locale: Locale, used: List<String>): String {
             val symbol = symbolOf(code, locale)
-            val isShared = used.any { it != code && symbolOf(it, locale) == symbol }
+            // Next to other currencies, everyone takes $ for a US dollar, also where that is called US$ and only a Singapore dollar would be $.
+            val isShared = used.any { it != code && symbolOf(it, locale) == symbol } ||
+                (used.any { it != code } && KNOWN_EVERYWHERE.any { it != code && atHome(it) == symbol })
             // What the phone's language calls it is never the one that has to give way.
             return if (isShared && android.icu.util.Currency.getInstance(code).getSymbol(locale) == code) code else symbol
         }
@@ -151,10 +153,14 @@ class Money(
             val currency = android.icu.util.Currency.getInstance(code)
             val here = currency.getSymbol(locale)
             if (here != code) return here
-            // The first two letters of a currency code are its country.
-            val home = ULocale.addLikelySubtags(ULocale("und_${code.take(2)}"))
             // A symbol written from right to left would mix up the order next to a number written from left to right.
-            return currency.getSymbol(home).takeIf { symbol -> symbol.isNotEmpty() && symbol.all { it < '\u0590' || it in '\u2000'..'\u20cf' } } ?: code
+            return atHome(code).takeIf { symbol -> symbol.isNotEmpty() && symbol.all { it < '\u0590' || it in '\u2000'..'\u20cf' } } ?: code
         }
+
+        /** The first two letters of a currency code are its country. */
+        private fun atHome(code: String): String =
+            android.icu.util.Currency.getInstance(code).getSymbol(ULocale.addLikelySubtags(ULocale("und_${code.take(2)}")))
+
+        private val KNOWN_EVERYWHERE = listOf("USD", "GBP", "JPY")
     }
 }

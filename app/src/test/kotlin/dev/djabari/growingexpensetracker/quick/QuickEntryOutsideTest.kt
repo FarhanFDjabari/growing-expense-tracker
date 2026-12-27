@@ -1,0 +1,41 @@
+package dev.djabari.growingexpensetracker.quick
+
+import android.content.Context
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import dev.djabari.growingexpensetracker.R
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** Opening the quick entry from outside the app. */
+@RunWith(RobolectricTestRunner::class)
+class QuickEntryOutsideTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test
+    fun `the widget opens it, and its microphone listens right away`() {
+        val widget = QuickEntryWidget.views(context).apply(context, FrameLayout(context))
+        assertEquals("Write or say a transaction", widget.findViewById<TextView>(R.id.quick_text).text)
+        fun opens(view: View): String? {
+            view.performClick()
+            return shadowOf(context as android.app.Application).nextStartedActivity?.let { "${it.component?.shortClassName} ${it.action}" }
+        }
+        assertEquals(".quick.QuickEntryActivity ${QuickEntryActivity.WRITE}", opens(widget.findViewById(android.R.id.background))?.replace("dev.djabari.growingexpensetracker.quick", ".quick"))
+        assertEquals(QuickEntryActivity.LISTEN, opens(widget.findViewById(R.id.quick_speak))?.substringAfter(' '))
+    }
+
+    @Test
+    fun `an entry is handed over once`() {
+        assertNull(HandedOver.take())
+        val draft = dev.djabari.growingexpensetracker.ui.form.TransactionDraft(java.time.LocalDate.parse("2026-12-27"))
+        HandedOver.entry = dev.djabari.growingexpensetracker.ui.form.Filled(draft, "lunch", listOf(draft), draft)
+        assertEquals("lunch", HandedOver.take()?.line)
+        assertNull(HandedOver.take())
+    }
+}

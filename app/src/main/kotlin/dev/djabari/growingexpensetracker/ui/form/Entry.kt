@@ -1,6 +1,7 @@
 package dev.djabari.growingexpensetracker.ui.form
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,8 @@ import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.ui.Money
 import java.io.Serializable
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Everything about an entry, to go on with it somewhere else. */
 data class Filled(
@@ -102,5 +105,7 @@ internal fun rememberEntry(book: Book, money: Money, today: LocalDate, direction
     val entry = rememberSaveable(saver = Saver<Entry, Filled>({ it.filled }, ::Entry)) { Entry(start()) }
     entry.reader = remember(book.sourceNames, book.currencies, today) { LineReader.of(book, today) }
     entry.toDraft = { spoken -> TransactionDraft.of(spoken, book, money, today, entry.empty).let { if (direction == null) it else it.withDirection(direction) } }
+    // Ready before the first letter.
+    LaunchedEffect(book) { withContext(Dispatchers.Default) { book.pastNotes } }
     return entry
 }

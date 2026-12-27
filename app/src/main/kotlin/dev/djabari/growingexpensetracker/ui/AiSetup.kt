@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
+import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -64,6 +66,8 @@ import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.quick.QuickEntryTile
+import dev.djabari.growingexpensetracker.quick.QuickEntryWidget
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
@@ -170,6 +174,12 @@ fun SettingsScreen(
             Text(stringResource(R.string.quick_entry_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
             SwitchRow(stringResource(R.string.quick_entry_shake), quick.shake, quickEntry::openByShaking, Modifier.padding(horizontal = Space.edge))
             Text(stringResource(R.string.quick_entry_shake_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+            val context = LocalContext.current
+            Text(stringResource(R.string.quick_entry_outside), Modifier.padding(horizontal = Space.edge).padding(top = 12.dp), palette.mutedInk)
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) TextButton({ QuickEntryTile.offer(context) }) { Text(stringResource(R.string.add_tile)) }
+                if (remember(context) { QuickEntryWidget.canOffer(context) }) TextButton({ QuickEntryWidget.offer(context) }) { Text(stringResource(R.string.add_widget)) }
+            }
         }
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)

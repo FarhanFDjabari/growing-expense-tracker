@@ -3,6 +3,7 @@ package dev.djabari.growingexpensetracker
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.quick.QuickEntryWidget
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
@@ -34,6 +35,7 @@ class Upkeep @Inject constructor(
 ) {
     /** After the language changed. */
     fun redraw() {
+        QuickEntryWidget.drawAll(context)
         store.book.value?.let { BudgetWidget.drawAll(context, it) }
     }
 

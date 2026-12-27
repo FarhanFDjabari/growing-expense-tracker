@@ -10,6 +10,13 @@
         <item name="android:windowBackground">@drawable/splash_window</item>
     </style>
 
+    <!-- Only the sheet can be seen, over what was there before. -->
+    <style name="Theme.ExpenseTracker.Quick">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
+
     <!-- A widget can't use the app's own font. -->
     <style name="WidgetName">
         <item name="android:ellipsize">end</item>

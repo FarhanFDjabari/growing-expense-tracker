@@ -50,6 +50,16 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Over other apps, and in a task of its own. Otherwise the whole app would come along behind it. -->
+        <activity
+            android:name=".quick.QuickEntryActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/quick_entry"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.quick"
+            android:theme="@style/Theme.ExpenseTracker.Quick"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".widget.WidgetSetupActivity"
             android:exported="true"
@@ -58,6 +68,16 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".quick.QuickEntryTile"
+            android:exported="true"
+            android:icon="@drawable/ic_add"
+            android:label="@string/quick_entry"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Does nothing until the user allows it in Android's settings and chooses apps. -->
         <service
             android:name=".payments.PaymentListener"
@@ -92,6 +112,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/budget_widget" />
+        </receiver>
+        <receiver
+            android:name=".quick.QuickEntryWidget"
+            android:exported="false"
+            android:label="@string/quick_entry">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_widget" />
         </receiver>
     </application>
 </manifest>

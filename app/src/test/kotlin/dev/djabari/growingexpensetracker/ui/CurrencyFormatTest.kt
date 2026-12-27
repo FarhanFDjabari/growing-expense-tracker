@@ -99,6 +99,13 @@ class CurrencyFormatTest {
         assertEquals(listOf("$5.00"), shown(Locale.US, "SGD"))
         assertEquals(listOf("Rp 5", "$5.00", "SGD 5.00"), shown(Locale.US, "IDR", "USD", "SGD"))
         assertEquals(listOf("$5.00", "A$5.00"), shown(Locale.US, "USD", "AUD"))
+        // On a phone from Indonesia, a US dollar is US$. Then $ would be free, but it would still be misread.
+        for (tag in listOf("en-ID", "id-ID")) assertEquals(listOf("Rp 5", "SGD 5.00"), shown(Locale.forLanguageTag(tag), "IDR", "SGD").map { it.replace(',', '.') })
+        assertEquals(listOf("Rp 5", "US$5.00", "SGD 5.00"), shown(Locale.forLanguageTag("en-ID"), "IDR", "USD", "SGD"))
+        // The space is what the standard for each language says, not ours: letters keep apart from the number, and signs don't.
+        assertEquals(listOf("Rp 5.00", "US$5.00"), listOf("IDR", "USD").map { code ->
+            (android.icu.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-ID"))).apply { currency = android.icu.util.Currency.getInstance(code); minimumFractionDigits = 2 }.format(5).replace(Money.SPACE, ' ').replace(',', '.')
+        })
         for (locale in listOf(Locale.US, Locale.GERMANY, Locale.forLanguageTag("id-ID"), Locale.JAPAN)) {
             val codes = arrayOf("USD", "SGD", "AUD", "IDR", "JPY", "CNY", "EUR", "GBP", "HKD")
             assertEquals(codes.size, shown(locale, *codes).toSet().size, "$locale: ${shown(locale, *codes)}")

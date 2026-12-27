@@ -513,6 +513,12 @@
     <string name="quick_entry_shake_text">Only while the app is open on the screen.</string>
     <string name="hold_hint">Next time, hold the add button to start right here.</string>
     <string name="all_fields">All fields</string>
+    <string name="quick_saved">Saved: %1$s</string>
+    <string name="quick_widget_text">Write or say a transaction</string>
+    <string name="quick_widget_description">A line to write or say a transaction, over any app</string>
+    <string name="quick_entry_outside">You can also open it from any other app, without opening this one.</string>
+    <string name="add_tile">Add to the quick settings</string>
+    <string name="add_widget">Add to the home screen</string>
     <string name="line_hint">Or write it: lunch 45k from cash</string>
     <string name="line_ask">Let the AI read it</string>
     <string name="line_nothing">The AI found no amount in it.</string>

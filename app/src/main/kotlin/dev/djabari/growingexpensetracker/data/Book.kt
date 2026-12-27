@@ -32,6 +32,9 @@ data class Book(
     fun currencyOf(source: Long?): String = currencyOf[source] ?: main
     fun currencyOf(transaction: Transaction): String = currencyOf(transaction.sourceId)
 
+    /** What the user did before with the same words. */
+    internal val pastNotes by lazy { PastNotes(ledger.transactions, details) }
+
     /** All that are in use, [main] first. */
     val currencies: List<String> by lazy { (listOf(main) + ledger.sources.map { it.currency } + ledger.budgets.map { it.currency }).filter { it.isNotEmpty() }.distinct() }
 

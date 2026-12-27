@@ -143,7 +143,7 @@ fun ExpenseTracker(
     book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, assistant: LineAssistant, vault: KeyVault,
     backup: AutoBackup, cloud: CloudBackup, payments: PaymentInbox, reminders: BillReminders, quickEntry: QuickEntrySettings, today: LocalDate,
     /** Something outside the app, such as the widget, asked to add a transaction. */
-    adding: Boolean = false, onAddingShown: () -> Unit = {},
+    adding: Boolean = false, addingWith: Filled? = null, onAddingShown: () -> Unit = {},
     /** A reminder was tapped. */
     showingBills: Boolean = false, onBillsShown: () -> Unit = {},
     documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps, reminderAccess: ReminderAccess = PhoneReminderAccess,
@@ -212,7 +212,7 @@ fun ExpenseTracker(
     LaunchedEffect(adding) {
         if (adding) {
             covers = arrayListOf()
-            asked = Place.Edit(Entity.TRANSACTION, null)
+            asked = Place.Edit(Entity.TRANSACTION, null, filled = addingWith)
             onAddingShown()
         }
     }

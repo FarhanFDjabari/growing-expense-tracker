@@ -29,6 +29,7 @@ import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.quick.HandedOver
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
@@ -36,6 +37,7 @@ import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.ui.ExpenseTracker
 import dev.djabari.growingexpensetracker.ui.LocalRateKeeper
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
+import dev.djabari.growingexpensetracker.ui.form.Filled
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -57,6 +59,8 @@ class MainActivity : ComponentActivity() {
     private var today by mutableStateOf(LocalDate.now())
     /** The widget or the shortcut asked to add a transaction. */
     private var adding by mutableStateOf(false)
+    /** What was entered already, if [adding] goes on with something. */
+    private var addingWith by mutableStateOf<Filled?>(null)
     /** A reminder was tapped. */
     private var showingBills by mutableStateOf(false)
 
@@ -105,7 +109,7 @@ class MainActivity : ComponentActivity() {
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
                     CompositionLocalProvider(LocalRateKeeper provides rates) {
-                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, vault, backup, cloud, payments, reminders, quickEntry, today, adding, { adding = false }, showingBills, { showingBills = false })
+                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, vault, backup, cloud, payments, reminders, quickEntry, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false })
                     }
                     SideEffect { ready = true }
                 }
@@ -135,7 +139,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun follow(intent: Intent) {
-        if (intent.action == ADD) adding = true
+        if (intent.action == ADD) {
+            addingWith = HandedOver.take()
+            adding = true
+        }
         if (intent.action == BILLS) showingBills = true
     }
 

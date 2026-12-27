@@ -116,7 +116,7 @@ flowchart LR
         ai["ai: chat, prompts, providers"]
         spec["spec: catalog, validator, saved interface"]
         data["data: Room, LedgerStore"]
-        other["entry: reads a line about a payment<br/>transfer: files and backup<br/>payments: notifications<br/>reminders: bills<br/>widget: budget widget"]
+        other["entry: reads a line about a payment<br/>quick: tile, widget and sheet over other apps<br/>transfer: files and backup<br/>payments: notifications<br/>reminders: bills<br/>widget: budget widget"]
     end
     calc[":calculation, plain Kotlin"]
     dafny["verification: Dafny proofs"]

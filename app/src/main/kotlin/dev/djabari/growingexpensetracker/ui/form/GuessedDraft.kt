@@ -2,12 +2,13 @@ package dev.djabari.growingexpensetracker.ui.form
 
 import calculation.Direction
 import calculation.Kind
-import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.FoundPaymentRow
+import dev.djabari.growingexpensetracker.data.MEANINGLESS
+import dev.djabari.growingexpensetracker.data.simplified
+import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.ui.Money
 import java.math.RoundingMode
-import java.text.Normalizer
 import java.time.LocalDate
 
 /** Turns [spoken] into a form the user can check, using the items on this phone. The rest stays as in [start]. */
@@ -69,25 +70,10 @@ private fun categoryFor(spoken: SpokenTransaction, book: Book): Long? =
         ?: if (spoken.categoryGuesses.isEmpty()) null else book.categoryOfSimilar(spoken.notes, spoken.direction)
 
 /** The category of the newest transaction with the same notes. */
-internal fun Book.usualCategory(notes: String, direction: Direction): Long? {
-    val wanted = notes.simplified()
-    if (wanted.isEmpty()) return null
-    return ledger.transactions.filter { it.direction == direction && it.categoryId != null }.sortedByDescending { it.id }
-        .find { details[it.id]?.notes?.simplified() == wanted }?.categoryId
-}
+internal fun Book.usualCategory(notes: String, direction: Direction): Long? = pastNotes.sameAs(notes, direction)
 
 /** The category of the newest transaction whose notes share a word that says something. */
-private fun Book.categoryOfSimilar(notes: String, direction: Direction): Long? {
-    val wanted = notes.words()
-    if (wanted.isEmpty()) return null
-    return ledger.transactions.filter { it.direction == direction && it.categoryId != null }.sortedByDescending { it.id }
-        .find { details[it.id]?.notes.orEmpty().words().any(wanted::contains) }?.categoryId
-}
-
-private fun String.words(): Set<String> = simplified().split(' ').filter { it.length > 3 && it !in MEANINGLESS && !it.first().isDigit() }.toSet()
-
-/** In too many names to say anything. Other short words stay, because many banks are called BCA or DBS. */
-private val MEANINGLESS = setOf("a", "an", "and", "at", "dan", "di", "for", "from", "in", "my", "of", "on", "or", "out", "the", "to", "untuk", "with", "dengan", "sama")
+private fun Book.categoryOfSimilar(notes: String, direction: Direction): Long? = pastNotes.similarTo(notes, direction)
 
 /**
  * The item that fits one of the [guesses], the first guess first. The same name wins over a name that only shares a
@@ -103,7 +89,3 @@ internal fun bestMatch(guesses: List<String>, names: Map<Long, String>): Long? {
     }
     return null
 }
-
-/** Lowercase words without accents and punctuation. */
-private fun String.simplified(): String = Normalizer.normalize(this, Normalizer.Form.NFD).lowercase()
-    .filter { it.isLetterOrDigit() || it.isWhitespace() || it in "-/&" }.split(Regex("[\\s\\-/&]+")).filter { it.isNotEmpty() }.joinToString(" ")

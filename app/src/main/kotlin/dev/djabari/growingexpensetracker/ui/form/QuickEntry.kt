@@ -20,6 +20,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,9 +34,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
+import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.ui.LocalSpeech
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Chip
@@ -57,6 +61,9 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun QuickEntry(
     book: Book, money: Money, store: LedgerStore, today: LocalDate, start: TransactionDraft, onAll: (Filled) -> Unit, onDismiss: () -> Unit,
+    /** Starts listening each time it grows. */
+    listening: Int = 0,
+    onSaved: (Transaction) -> Unit = {},
 ) {
     val entry = rememberEntry(book, money, today) { Filled(start, "", emptyList(), start) }
     val draft = entry.draft
@@ -66,13 +73,22 @@ internal fun QuickEntry(
     var changing by rememberSaveable { mutableStateOf<Field?>(null) }
     val sheet = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
-    val saver = rememberSaver(draft.build(book, money), { store.saveDraft(it, today) }) {
+    val saver = rememberSaver(draft.build(book, money), { built -> store.saveDraft(built, today).also { if (it is SaveResult.Saved) onSaved(built.first) } }) {
         changing = null
         if (!entry.next()) close()
     }
 
     ModalBottomSheet(onDismiss, sheetState = sheet, containerColor = palette.background) {
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        val listen = LocalSpeech.current.listener(entry::hear)
+        // Not again after the phone was turned.
+        var heard by rememberSaveable { mutableIntStateOf(0) }
+        LaunchedEffect(listening) {
+            focus.requestFocus()
+            if (listening > heard) {
+                heard = listening
+                listen?.invoke()
+            }
+        }
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
             WrittenLine(
                 entry.line, entry::write, entry.more, onHeard = entry::hear, onAsk = assistant?.let { { scope.launch { entry.ask(it, book.settings?.currency) } } },
