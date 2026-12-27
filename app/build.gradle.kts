@@ -37,8 +37,22 @@ android {
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
+    // Leaves out what the app doesn't use of its libraries, which is most of them.
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
+
     // A build for testing is an app of its own, so it can be next to the released one, which has another key.
     buildTypes.getByName("debug") { applicationIdSuffix = ".dev" }
+    // What a release will be, to try on a phone before there is one: as small, but next to the released app.
+    buildTypes.create("preview") {
+        initWith(buildTypes.getByName("release"))
+        applicationIdSuffix = ".dev"
+        signingConfig = signingConfigs.getByName("debug")
+    }
+    sourceSets.getByName("preview") { res.directories += "src/debug/res" }
 
     buildFeatures { compose = true }
 
