@@ -88,7 +88,7 @@ class BudgetWidgetTest {
     @Test
     fun `fits its size`() {
         // Also the lowest row says what can be spent, and when the period starts and ends.
-        listOf(105, 82, 60).forEach {
+        listOf(105, 78, 60).forEach {
             assertEquals(listOf("Life", "Jun 1 – 30", "$100.00 left", "$14.00 a day for 7 days"), shown(book, 1, WidgetSize(270, it)), "$it")
         }
         // Unless the user has chosen large letters.
@@ -98,7 +98,7 @@ class BudgetWidgetTest {
         // The button is always there.
         listOf(full, WidgetSize(270, 60), small).forEach { assertTrue(view(book, 1, it).findViewById<View>(R.id.widget_add).hasOnClickListeners()) }
         assertEquals(View.GONE, view(book, 1, WidgetSize(270, 60)).findViewById<View>(R.id.widget_bar).visibility)
-        assertEquals(View.VISIBLE, view(book, 1, WidgetSize(270, 82)).findViewById<View>(R.id.widget_bar).visibility)
+        assertEquals(View.VISIBLE, view(book, 1, WidgetSize(270, 78)).findViewById<View>(R.id.widget_bar).visibility)
         // A bar only where there is a limit.
         fun bar(chosen: Long) = view(book, chosen, full).findViewById<View>(R.id.widget_bar).visibility
         assertEquals(View.VISIBLE, bar(1))

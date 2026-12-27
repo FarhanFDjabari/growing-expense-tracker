@@ -55,13 +55,13 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
 
     /** A row can be as low as 60 dp. What can be spent matters more than the bar, so that comes first. Larger letters need more room. */
     val hasRoomForDetails: Boolean get() = shape == WidgetShape.FULL || height >= 30 + 28 * fontScale
-    val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 54 + 28 * fontScale
+    val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 50 + 28 * fontScale
 
-    /** In a row, for the name. The dates and details are 1 sp smaller, and the amount is up to 24 sp. */
+    /** In a row, for the name. The dates and details are 1 sp smaller, and the amount is up to 20 sp. */
     val nameSize: Float get() = if (height < 88 || width < 300) 13f else 14f
 
     /** Above and below the texts of a row. It leaves them what they need, so the distances between them are always the same. */
-    fun space(withBar: Boolean): Int = ((height - if (withBar) 77 else 59) / 2).coerceAtLeast(2)
+    fun space(withBar: Boolean): Int = ((height - if (withBar) 72 else 54) / 2).coerceAtLeast(2)
 
     companion object {
         /** Some launchers report nothing at first. */
