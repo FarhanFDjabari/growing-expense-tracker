@@ -9,7 +9,10 @@ import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.PromptPrefix
 import com.google.mlkit.genai.prompt.TextPart
 import dev.djabari.growingexpensetracker.entry.ExactNumber
+import dev.djabari.growingexpensetracker.entry.NumberWords
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -176,14 +179,60 @@ JSON: [{"amount":65000,"type":"subscription","notes":"netflix"}]
 }
 
 /**
- * Nano knows what is meant and works out sums, the app's own rules are sure of days, transfers and loans. If they don't
- * even agree on how many payments there are, the rules didn't understand the line.
+ * Nano knows what is meant, but now and then it writes an amount that isn't in the line at all. So it only counts what
+ * can be worked out again from the numbers there. The app's own rules are sure of the words they know, so those stay.
  */
-internal fun together(rules: List<SpokenTransaction>, nano: List<SpokenTransaction>?): List<SpokenTransaction> {
-    if (nano.isNullOrEmpty()) return rules
-    if (rules.size != nano.size) return nano.map { it.copy(date = it.date ?: rules.mapNotNull { one -> one.date }.distinct().singleOrNull()) }
-    return rules.zip(nano) { rule, one ->
-        if (rule.direction == Direction.TRANSFER || rule.kind != Kind.DEFAULT) rule.copy(amount = one.amount, date = rule.date ?: one.date)
-        else one.copy(date = rule.date ?: one.date)
+internal fun together(line: String, rules: List<SpokenTransaction>, nano: List<SpokenTransaction>?): List<SpokenTransaction> {
+    if (nano.isNullOrEmpty() || !Sums(line).explain(rules, nano)) return rules
+    val day = rules.mapNotNull { it.date }.distinct().singleOrNull()
+    return nano.mapIndexed { index, one ->
+        val rule = rules.getOrNull(index)?.takeIf { rules.size == nano.size }
+        val moved = one.direction == Direction.TRANSFER && one.sourceGuesses.isNotEmpty() && one.toSourceGuesses.isNotEmpty()
+        when {
+            rule != null && (rule.direction != Direction.EXPENSE || rule.kind != Kind.DEFAULT) -> rule.copy(amount = one.amount, date = rule.date ?: one.date)
+            one.direction == Direction.TRANSFER && !moved -> one.copy(direction = Direction.EXPENSE, date = rule?.date ?: one.date ?: day)
+            // What repeats or is still to be paid has words for it, which the rules know. A wrong one would come back every month.
+            one.kind == Kind.SUBSCRIPTION || one.kind == Kind.UPCOMING -> one.copy(kind = Kind.DEFAULT, date = rule?.date ?: one.date ?: day)
+            else -> one.copy(date = rule?.date ?: one.date ?: day)
+        }
+    }
+}
+
+/** Whether amounts follow from the numbers in a line: as they are, or times, shared by or less another one. */
+private class Sums(line: String) {
+    private val numbers = NUMBER.findAll(NumberWords.toDigits(line)).map { it.value.toBigDecimal() }.filter { it.signum() > 0 }.toSet() +
+        WORD.findAll(line.lowercase()).mapNotNull { word -> COUNTS.indexOfFirst { word.value in it }.takeIf { it >= 0 }?.let { BigDecimal(it + 2) } }
+
+    fun explain(rules: List<SpokenTransaction>, nano: List<SpokenTransaction>): Boolean {
+        val written = rules.mapNotNull { it.amountOrNull() }
+        // One for several is only right if the others are a part of the sum, such as a discount.
+        if (nano.size < rules.size && nano.size > 1) return false
+        return nano.withIndex().all { (index, one) ->
+            val amount = one.amountOrNull() ?: return false
+            // The rules don't know every word for a thousand.
+            if (written.isEmpty() && numbers.any { number -> SIZES.any { (number * it).compareTo(amount) == 0 } }) return@all true
+            val from = if (rules.size == nano.size) listOfNotNull(rules[index].amountOrNull()) else written
+            from.any { it.compareTo(amount) == 0 && nano.size >= rules.size } || from.any { whole -> follows(amount, whole, written) }
+        }
+    }
+
+    private fun follows(amount: BigDecimal, whole: BigDecimal, written: List<BigDecimal>): Boolean {
+        fun BigDecimal.isAmount() = (this - amount).abs() < BigDecimal.ONE
+        val less = (numbers + written).flatMap { listOf(it, it * THOUSAND) }.filter { it < whole }
+        return numbers.filter { it <= MOST_PARTS }.any { (whole * it).isAmount() || whole.divide(it, 2, RoundingMode.HALF_UP).isAmount() || (whole - whole * it.movePointLeft(2)).isAmount() } ||
+            less.any { (whole - it).isAmount() }
+    }
+
+    private companion object {
+        val NUMBER = Regex("[0-9]+")
+        val WORD = Regex("\\p{L}+")
+        /** From two on, in the languages of the app. */
+        val COUNTS = listOf(
+            setOf("two", "half", "dua", "berdua", "setengah", "separuh"), setOf("three", "tiga", "bertiga"), setOf("four", "empat", "berempat"), setOf("five", "lima", "berlima"),
+            setOf("six", "enam", "berenam"), setOf("seven", "tujuh"), setOf("eight", "delapan"), setOf("nine", "sembilan"), setOf("ten", "sepuluh"),
+        )
+        val SIZES = listOf(1L, 1_000L, 1_000_000L).map(::BigDecimal)
+        val THOUSAND = BigDecimal(1000)
+        val MOST_PARTS = BigDecimal(100)
     }
 }

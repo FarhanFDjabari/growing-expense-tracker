@@ -158,7 +158,7 @@ class NanoTrialActivity : ComponentActivity() {
                 val byNano = instructions.parse(answer, today)
                 times += time
                 val right = line.isRight(byNano, today)
-                val bothAreRight = line.isRight(together(byRules, byNano), today)
+                val bothAreRight = line.isRight(together(line.text, byRules, byNano), today)
                 if (line.isRight(byRules, today)) rulesRight++
                 if (right) nanoRight++
                 if (bothAreRight) bothRight++

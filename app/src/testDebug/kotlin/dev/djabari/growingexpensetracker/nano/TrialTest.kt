@@ -58,9 +58,37 @@ class TrialTest {
         val rules = Trial.rules(today)
         val spoiled = (Trial.everyday + Trial.hard + Trial.fresh).filterNot { line ->
             val right = line.expected.map { SpokenTransaction(it.amount.toString(), it.direction, it.kind, date = today.minusDays(it.daysAgo).toString().takeIf { _ -> it.daysAgo > 0 }) }
-            line.isRight(together(rules.read(line.text), right), today)
+            line.isRight(together(line.text, rules.read(line.text), right), today)
         }
         assertEquals(emptyList(), spoiled.map { it.text })
         println("Fresh lines the rules read: " + Trial.fresh.filter { it.isRight(rules.read(it.text), today) }.map { it.text })
+    }
+
+    /** What Nano got wrong on a Galaxy S26. Everything else was right. */
+    private val wrong = mapOf(
+        "gaji 15jt ke bca" to """[{"amount":15000000,"type":"transfer","from":"gaji","to":"bca"}]""",
+        "pinjam 100rb dari Rani" to """[{"amount":100000,"type":"lent","person":"Rani"}]""",
+        "isi bensin full 75rb, parkirnya 2rb" to """[{"amount":77000,"type":"expense","notes":"isi bensin"},{"amount":20000,"type":"expense","notes":"parkir"}]""",
+        "uang tiket kereta 135.500 udah balik ke rekening" to """[{"amount":135500,"type":"transfer","notes":"uang tiket kereta"}]""",
+        "Rani belum balikin 80rb yang aku pinjamkan kemarin" to """[{"amount":80000,"type":"lent","person":"Rani"}]""",
+        "wingi tuku bakso 15ewu" to """[{"amount":150000,"type":"expense","notes":"bakso"}]""",
+        "makan bakso dua mangkok 40rb" to """[{"amount":8000,"type":"expense","notes":"makan bakso"}]""",
+        "paket data 3 bulan 150rb" to """[{"amount":150000,"type":"subscription","notes":"paket data 3 bulan"}]""",
+        "nonton 100rb, popcorn 45rb, parkir 5rb" to """[{"amount":14500,"type":"expense","notes":"nonton popcorn parkir"}]""",
+    )
+
+    @Test
+    fun `what the phone answered never spoils what the rules had right`() {
+        val rules = Trial.rules(today)
+        for ((name, lines) in listOf("everyday" to Trial.everyday, "hard" to Trial.hard, "fresh" to Trial.fresh)) {
+            val byRules = lines.filter { it.isRight(rules.read(it.text), today) }.toSet()
+            val both = lines.filter { line ->
+                val nano = wrong[line.text]?.let { BetterInstructions.parse(it, today)!! }
+                    ?: line.expected.map { SpokenTransaction(it.amount.toString(), it.direction, it.kind, date = today.minusDays(it.daysAgo).toString().takeIf { _ -> it.daysAgo > 0 }) }
+                line.isRight(together(line.text, rules.read(line.text), nano), today)
+            }.toSet()
+            println("TOGETHER $name: rules ${byRules.size}, together ${both.size} of ${lines.size}; still wrong: ${(lines - both).map { it.text }}")
+            assertEquals(emptyList(), (byRules - both).map { it.text })
+        }
     }
 }
