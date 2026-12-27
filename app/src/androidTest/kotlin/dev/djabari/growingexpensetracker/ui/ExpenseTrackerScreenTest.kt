@@ -868,7 +868,7 @@ class ExpenseTrackerScreenTest {
         waitFor("Spent this month")
         screen.onNode(hasContentDescription("Settings") and isSelectable()).performClick()
         waitFor("Data Management")
-        screen.onNodeWithText("Export everything as CSV").performClick()
+        screen.onNodeWithText("Export everything as CSV").performScrollTo().performClick()
         waitFor("Saved")
         screen.onNodeWithText("Backup and more settings").performClick()
         waitFor("Automatic backup")
@@ -1487,7 +1487,7 @@ class ExpenseTrackerScreenTest {
         documents.toOpen = "Date,Amount,Account,Category,Budget,Paid\n03/04/2026,-5.00,Wallet,Food,Life,yes\n" +
             "05/06/2026,20.00,Wallet,Salary,,yes\nsomeday,1.00,Wallet,Food,,yes\n07/08/2026,-7.00,Wallet,Food,Life,no"
         openSettings()
-        screen.onNodeWithText("Import a file").performClick()
+        screen.onNodeWithText("Import a file").performScrollTo().performClick()
         waitFor("Which date is right?")
         screen.onNodeWithText("Next").performScrollTo().assertIsNotEnabled()
         choose("Which date is right?", "03/04/2026 → Apr 3, 2026")
