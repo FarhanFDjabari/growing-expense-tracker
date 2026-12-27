@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -413,13 +414,18 @@ internal fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerSto
 @Composable
 internal fun Dates(date: LocalDate, usual: List<Pair<LocalDate, Int>>, onChange: (LocalDate) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     ChipRow {
         val other = usual.none { it.first == date }
         usual.forEach { (day, name) -> Chip(stringResource(name), date == day) { onChange(day) } }
         Chip(
             if (other) date.formatted() else stringResource(R.string.other_date), other,
             { Icon(painterResource(R.drawable.ic_calendar), null, Modifier.size(20.dp)) },
-        ) { choosing = true }
+        ) {
+            // The keyboard would cover half of the calendar.
+            focus.clearFocus()
+            choosing = true
+        }
     }
     if (choosing) CalendarDialog(date, onChange, { choosing = false })
 }
@@ -428,9 +434,13 @@ internal fun Dates(date: LocalDate, usual: List<Pair<LocalDate, Int>>, onChange:
 @Composable
 internal fun Time(draft: TransactionDraft, today: LocalDate, onChange: (LocalTime?) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     ChipRow {
         val name = draft.time?.formatted() ?: stringResource(if (draft.id == 0L && draft.date == today) R.string.time_now else R.string.add_time)
-        Chip(name, draft.time != null, { Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.time), Modifier.size(20.dp)) }) { choosing = true }
+        Chip(name, draft.time != null, { Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.time), Modifier.size(20.dp)) }) {
+            focus.clearFocus()
+            choosing = true
+        }
     }
     if (choosing) ClockDialog(draft.time, onChange) { choosing = false }
 }
