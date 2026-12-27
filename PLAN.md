@@ -226,6 +226,7 @@ In this order. What is done is described in the documents above.
 
 ## Version 3, ideas
 
+- **A lock for the app,** with the fingerprint, the face or the phone's own PIN. A setting, off by default. Until it is unlocked, nothing shows amounts: not the app, not the quick entry over other apps, and not the preview in the list of recent apps. To be decided: how long it stays unlocked, whether the widgets hide their amounts too, and whether the quick entry may still record without showing anything. It protects from someone holding the unlocked phone and doesn't encrypt anything.
 - **One description for the whole app.** The layout is JSON already. Settings, and later what is fixed now, such as the complete screens of the app itself, could become parts of the same description, with one catalog, one check, one list of changes and one undo. What needs the user, such as a permission or an account, stays outside: a description can only ask for it. To be decided before building it.
 
 ## Build order
