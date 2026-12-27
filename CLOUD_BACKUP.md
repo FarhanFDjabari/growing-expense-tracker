@@ -6,7 +6,7 @@ Status: built, 2026-12-26. Tested against a server that answers as Google docume
 
 - **The data stays in the user's account.** The files go from the phone straight into the user's own Google Drive. This app has no server, so whoever publishes it never sees them.
 - **The app sees only its own folder.** It asks for one right, `drive.appdata`: a hidden folder for the data of this app. It can't list or open anything else in the Drive.
-- **The same files as the backup on the phone:** one CSV per day, for the last 3 days with changes. The fourth deletes the earliest. See [CSV_FORMAT.md](CSV_FORMAT.md) and rules 26 and 38 in [PLAN.md](PLAN.md). The app doesn't encrypt them.
+- **The same files as the backup on the phone:** CSV files, one for each day, week, month or year with changes, as the user chooses. The newest is updated with every change. The last 3 are kept, and the fourth deletes the earliest. See [CSV_FORMAT.md](CSV_FORMAT.md) and rules 26 and 38 in [PLAN.md](PLAN.md). The app doesn't encrypt them.
 - **It isn't a sync.** Two phones write files of their own, and nothing is merged. Restoring replaces what is on the phone.
 - **Uploads wait for a connection.** After a change, the app asks Android to run a job once there is one, also if the app was closed by then.
 - Phones without Google Play services don't see any of it. The backup in a folder works there.

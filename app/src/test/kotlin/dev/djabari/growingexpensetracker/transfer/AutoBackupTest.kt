@@ -2,6 +2,7 @@ package dev.djabari.growingexpensetracker.transfer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.djabari.growingexpensetracker.data.RepeatEvery
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -82,7 +83,33 @@ class AutoBackupTest {
         assertEquals(mapOf(name(monday) to "b"), texts())
     }
 
-    /** Earlier versions kept seven. */
+    @Test
+    fun `a week, a month or a year has one file, with its last content`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        backup.startNew(RepeatEvery.WEEK)
+        assertEquals(RepeatEvery.WEEK, backup().state.value.every)
+        // Up to Sunday, and across the end of the year.
+        val sunday = LocalDate.parse("2027-01-03")
+        listOf(LocalDate.parse("2026-12-28"), sunday, sunday.plusDays(1)).forEach { backup.save("$it", it) }
+        assertEquals(mapOf("expense-tracker-backup-2026-W53.csv" to "$sunday", "expense-tracker-backup-2027-W01.csv" to "2027-01-04"), texts())
+
+        // The files so far still count, so nothing is lost by choosing.
+        backup.startNew(RepeatEvery.MONTH)
+        assertEquals(2, folder.files.size)
+        backup.save("a", LocalDate.parse("2027-01-05"))
+        backup.save("b", LocalDate.parse("2027-01-31"))
+        backup.startNew(RepeatEvery.YEAR)
+        backup.save("c", LocalDate.parse("2027-02-01"))
+        assertEquals(
+            mapOf("expense-tracker-backup-2027-W01.csv" to "2027-01-04", "expense-tracker-backup-2027-01.csv" to "b", "expense-tracker-backup-2027.csv" to "c"), texts(),
+        )
+        // Another folder keeps the choice.
+        backup.useFolder("other")
+        assertEquals(RepeatEvery.YEAR, backup.state.value.every)
+    }
+
+    /** Earlier versions kept seven, and only knew days. */
     @Test
     fun `what is too many goes with the next backup`() = runBlocking {
         val backup = backup()

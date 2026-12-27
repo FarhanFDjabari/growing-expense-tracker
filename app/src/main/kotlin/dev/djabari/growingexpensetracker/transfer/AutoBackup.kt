@@ -9,9 +9,13 @@ import android.provider.DocumentsContract
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.RepeatEvery
 import java.io.IOException
 import java.security.MessageDigest
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.IsoFields
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,9 +64,11 @@ interface BackupFolder {
 }
 
 /**
- * Keeps one file per day in a folder of the user's choice, for the last [KEEP] days on which something changed.
+ * Keeps the last [KEEP] backups in a folder of the user's choice: one for each day, week, month or year in which something
+ * changed.
  *
- * There is no timer: data only changes while the app runs, so each change updates the file of that day. The app
+ * There is no timer: data only changes while the app runs, so each change updates the newest file. How often a new one
+ * starts decides how far back the older ones go, never how much could be lost. The app
  * only ever overwrites or deletes files it created itself since it was installed. So choosing the same folder again
  * after reinstalling can't replace an old backup with an empty one.
  */
@@ -72,11 +78,14 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
         val last: LocalDate? = null,
         /** Why the last try failed. */
         val problem: BackupProblem? = null,
+        /** How often a new file starts. */
+        val every: RepeatEvery = RepeatEvery.DAY,
     ) {
         val needsUser: Boolean get() = problem?.needsUser == true
     }
 
-    private data class DayFile(val day: LocalDate, val id: String)
+    /** [period] is the day, week, month or year it is for, as in its name. [day] is when it was last saved. */
+    private data class SavedFile(val day: LocalDate, val id: String, val period: String)
 
     private val oneAtATime = Mutex()
     private val current = MutableStateFlow(read())
@@ -85,7 +94,14 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
     suspend fun useFolder(id: String) = oneAtATime.withLock {
         stored.getString(FOLDER, null)?.takeIf { it != id }?.let(folder::release)
         // The files in another folder stay there, but are no longer looked after.
-        stored.edit(commit = true) { clear().putString(FOLDER, id) }
+        val every = current.value.every
+        stored.edit(commit = true) { clear().putString(FOLDER, id).putString(EVERY, every.name) }
+        current.value = read()
+    }
+
+    /** The files that are there already count as well, until newer ones take their place. */
+    suspend fun startNew(every: RepeatEvery) = oneAtATime.withLock {
+        stored.edit(commit = true) { putString(EVERY, every.name) }
         current.value = read()
     }
 
@@ -96,7 +112,7 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
         current.value = read()
     }
 
-    /** Saves [csv] as the file of [today], unless the same content was saved before. Returns what went wrong. */
+    /** Saves [csv] in the file for [today], unless the same content was saved before. Returns what went wrong. */
     suspend fun save(csv: String, today: LocalDate): BackupProblem? = oneAtATime.withLock {
         val into = stored.getString(FOLDER, null) ?: return@withLock null
         val content = MessageDigest.getInstance("SHA-256").digest(csv.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -109,35 +125,38 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
     private suspend fun replaceFile(into: String, csv: String, content: String, today: LocalDate): BackupProblem? {
         val bytes = Csv.encode(csv)
         var files = files()
-        val existing = files.find { it.day == today }
+        val period = periodOf(today, current.value.every)
+        val existing = files.find { it.period == period }
         var written = existing?.let { folder.write(it.id, bytes) }
-        // The user may have deleted today's file.
-        if (written == null || (written as? Written.Failed)?.why == BackupProblem.GONE) written = folder.create(into, "$PREFIX$today.csv", bytes)
+        // The user may have deleted it.
+        if (written == null || (written as? Written.Failed)?.why == BackupProblem.GONE) written = folder.create(into, "$PREFIX$period.csv", bytes)
         when (written) {
             is Written.Failed -> {
                 stored.edit(commit = true) { putString(PROBLEM, written.why.name) }
                 current.value = read()
                 return written.why
             }
-            is Written.Done -> files = files - setOfNotNull(existing) + DayFile(today, written.file)
+            is Written.Done -> files = files - setOfNotNull(existing) + SavedFile(today, written.file, period)
         }
         val old = files.sortedBy { it.day }.dropLast(KEEP)
         old.forEach { folder.delete(it.id) }
         stored.edit(commit = true) {
-            putString(FILES, (files - old.toSet()).joinToString("\n") { "${it.day} ${it.id}" })
+            putString(FILES, (files - old.toSet()).joinToString("\n") { "${it.day} ${it.id} ${it.period}" })
             putString(LAST, today.toString()).putString(CONTENT, content).remove(PROBLEM)
         }
         current.value = read()
         return null
     }
 
-    private fun files(): List<DayFile> = stored.getString(FILES, null).orEmpty().lines().filter { it.isNotEmpty() }
-        .map { DayFile(LocalDate.parse(it.substringBefore(' ')), it.substringAfter(' ')) }
+    private fun files(): List<SavedFile> = stored.getString(FILES, null).orEmpty().lines().filter { it.isNotEmpty() }.map { it.split(' ') }
+        // Until there was a choice, a file was for one day.
+        .map { SavedFile(LocalDate.parse(it[0]), it[1], it.getOrElse(2) { _ -> it[0] }) }
 
     private fun read() = State(
         stored.getString(FOLDER, null)?.let(folder::nameOf),
         stored.getString(LAST, null)?.let(LocalDate::parse),
         stored.getString(PROBLEM, null)?.let { name -> BackupProblem.entries.find { it.name == name } },
+        stored.getString(EVERY, null)?.let { name -> RepeatEvery.entries.find { it.name == name } } ?: RepeatEvery.DAY,
     )
 
     companion object {
@@ -150,6 +169,15 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
         private const val LAST = "last"
         private const val CONTENT = "content"
         private const val PROBLEM = "problem"
+        private const val EVERY = "every"
+
+        /** Such as 2026-12-27, 2026-W52, 2026-12 or 2026. A week starts on Monday. */
+        private fun periodOf(day: LocalDate, every: RepeatEvery): String = when (every) {
+            RepeatEvery.DAY -> day.toString()
+            RepeatEvery.WEEK -> "%d-W%02d".format(Locale.ROOT, day.get(IsoFields.WEEK_BASED_YEAR), day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
+            RepeatEvery.MONTH -> YearMonth.from(day).toString()
+            RepeatEvery.YEAR -> day.year.toString()
+        }
 
         /** Nothing recorded yet, so there is nothing to lose. */
         fun isWorthSaving(book: Book): Boolean = book.settings != null && book.ledger.sources.isNotEmpty()

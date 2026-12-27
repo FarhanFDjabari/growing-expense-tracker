@@ -518,7 +518,7 @@
     <string name="entry_incomplete">Something is missing: %1$s</string>
     <string name="entry_due">due %1$s</string>
     <string name="cloud">Google Drive</string>
-    <string name="cloud_text">Keeps a copy of everything in your own Google Drive, one file per day for the last 3 days with changes. It goes into a hidden folder that only this app can use, and the app sees nothing else in your Drive.</string>
+    <string name="cloud_text">Keeps a copy of everything in your own Google Drive: the last 3 backups, with a new one each day, week, month or year. It goes into a hidden folder that only this app can use, and the app sees nothing else in your Drive.</string>
     <string name="cloud_on">In the Google Drive of %1$s</string>
     <string name="cloud_connect">Connect Google Drive</string>
     <string name="cloud_allow">Allow Google Drive</string>
@@ -532,8 +532,13 @@
     <string name="cloud_empty">There is no backup of this app in your Google Drive yet.</string>
     <string name="cloud_choose">Choose a backup. You see what is in it before anything is replaced.</string>
     <string name="restore_from_cloud">Restore from Google Drive</string>
+    <string name="backup_new">Start a new backup</string>
+    <string name="backup_days">The newest is updated with every change. The last %1$d are kept, each from a day on which something changed.</string>
+    <string name="backup_weeks">The newest is updated with every change. The last %1$d are kept, each from a week in which something changed.</string>
+    <string name="backup_months">The newest is updated with every change. The last %1$d are kept, each from a month in which something changed.</string>
+    <string name="backup_years">The newest is updated with every change. The last %1$d are kept, each from a year in which something changed.</string>
     <string name="auto_backup">Automatic backup</string>
-    <string name="auto_backup_off">Choose a folder, and the app keeps a copy of everything there, one file per day for the last 3 days with changes. In a folder that is synced to the cloud, a lost phone doesn\'t lose your data.</string>
+    <string name="auto_backup_off">Choose a folder, and the app keeps a copy of everything there: the last 3 backups, with a new one each day, week, month or year. In a folder that is synced to the cloud, a lost phone doesn\'t lose your data.</string>
     <string name="auto_backup_on">In the folder %1$s</string>
     <string name="auto_backup_last">Last saved: %1$s</string>
     <string name="auto_backup_waiting">The first file is saved after you record something.</string>

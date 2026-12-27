@@ -125,6 +125,7 @@ internal fun CloudPanel(cloud: CloudBackup, access: CloudAccess, onSave: suspend
         if (status != null) {
             Text(status, inside.padding(vertical = 4.dp), if (!busy && failed?.needsUser == true) palette.danger.content else palette.mutedInk)
         }
+        if (account != null) BackupFrequency(state.every) { scope.launch { cloud.startNew(it) } }
         Column(Modifier.padding(horizontal = 4.dp)) {
             when {
                 account == null || state.problem == BackupProblem.NOT_ALLOWED ->

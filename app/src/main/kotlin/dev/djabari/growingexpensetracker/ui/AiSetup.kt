@@ -61,6 +61,7 @@ import dev.djabari.growingexpensetracker.ai.Gateway
 import dev.djabari.growingexpensetracker.ai.Gemini
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.design.Chip
@@ -313,6 +314,7 @@ private fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
                 Modifier.padding(horizontal = Space.edge, vertical = 4.dp),
                 if (state.problem != null) palette.danger.content else palette.mutedInk,
             )
+            BackupFrequency(state.every) { scope.launch { backup.startNew(it) } }
         }
         Column(Modifier.padding(horizontal = 4.dp)) {
             TextButton(onFolder) { Text(stringResource(if (folder == null) R.string.choose_folder else R.string.change_folder)) }
@@ -475,6 +477,27 @@ internal fun BuiltInScreen(
             Modifier.padding(insets).consumeWindowInsets(insets).imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.edge, vertical = 8.dp),
             Arrangement.spacedBy(Space.gap), content = content,
+        )
+    }
+}
+
+/** How often a new backup starts, and so how far back the older ones go. */
+@Composable
+internal fun BackupFrequency(every: RepeatEvery, onChange: (RepeatEvery) -> Unit) {
+    Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.backup_new), Modifier.padding(horizontal = Space.edge), palette.ink)
+        ChipRow { RepeatEvery.entries.forEach { Chip(it.text(), it == every) { onChange(it) } } }
+        Text(
+            stringResource(
+                when (every) {
+                    RepeatEvery.DAY -> R.string.backup_days
+                    RepeatEvery.WEEK -> R.string.backup_weeks
+                    RepeatEvery.MONTH -> R.string.backup_months
+                    RepeatEvery.YEAR -> R.string.backup_years
+                },
+                AutoBackup.KEEP,
+            ),
+            Modifier.padding(horizontal = Space.edge), palette.mutedInk, style = MaterialTheme.typography.bodySmall,
         )
     }
 }

@@ -513,7 +513,7 @@
     <string name="entry_incomplete">Ada yang kurang: %1$s</string>
     <string name="entry_due">jatuh tempo %1$s</string>
     <string name="cloud">Google Drive</string>
-    <string name="cloud_text">Menyimpan salinan semuanya di Google Drive milikmu sendiri, satu file per hari untuk 3 hari terakhir yang ada perubahannya. Salinannya masuk ke folder tersembunyi yang hanya bisa dipakai aplikasi ini, dan aplikasi ini tidak melihat isi Drive kamu yang lain.</string>
+    <string name="cloud_text">Menyimpan salinan semuanya di Google Drive milikmu sendiri: 3 cadangan terakhir, dengan yang baru setiap hari, minggu, bulan, atau tahun. Salinannya masuk ke folder tersembunyi yang hanya bisa dipakai aplikasi ini, dan aplikasi ini tidak melihat isi Drive kamu yang lain.</string>
     <string name="cloud_on">Di Google Drive milik %1$s</string>
     <string name="cloud_connect">Hubungkan Google Drive</string>
     <string name="cloud_allow">Izinkan Google Drive</string>
@@ -527,8 +527,13 @@
     <string name="cloud_empty">Belum ada cadangan aplikasi ini di Google Drive kamu.</string>
     <string name="cloud_choose">Pilih cadangan. Kamu bisa melihat isinya sebelum ada yang diganti.</string>
     <string name="restore_from_cloud">Pulihkan dari Google Drive</string>
+    <string name="backup_new">Mulai cadangan baru</string>
+    <string name="backup_days">Yang terbaru diperbarui setiap ada perubahan. %1$d cadangan terakhir disimpan, masing-masing dari hari yang ada perubahannya.</string>
+    <string name="backup_weeks">Yang terbaru diperbarui setiap ada perubahan. %1$d cadangan terakhir disimpan, masing-masing dari minggu yang ada perubahannya.</string>
+    <string name="backup_months">Yang terbaru diperbarui setiap ada perubahan. %1$d cadangan terakhir disimpan, masing-masing dari bulan yang ada perubahannya.</string>
+    <string name="backup_years">Yang terbaru diperbarui setiap ada perubahan. %1$d cadangan terakhir disimpan, masing-masing dari tahun yang ada perubahannya.</string>
     <string name="auto_backup">Cadangan otomatis</string>
-    <string name="auto_backup_off">Pilih folder, dan aplikasi menyimpan salinan semuanya di sana, satu file per hari untuk 3 hari terakhir yang ada perubahannya. Jika foldernya tersinkron ke cloud, datamu aman meskipun HP hilang.</string>
+    <string name="auto_backup_off">Pilih folder, dan aplikasi menyimpan salinan semuanya di sana: 3 cadangan terakhir, dengan yang baru setiap hari, minggu, bulan, atau tahun. Jika foldernya tersinkron ke cloud, datamu aman meskipun HP hilang.</string>
     <string name="auto_backup_on">Di folder %1$s</string>
     <string name="auto_backup_last">Terakhir disimpan: %1$s</string>
     <string name="auto_backup_waiting">File pertama disimpan setelah kamu mencatat sesuatu.</string>

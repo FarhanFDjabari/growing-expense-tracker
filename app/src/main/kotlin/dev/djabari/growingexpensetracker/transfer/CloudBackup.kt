@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.AppScope
 import dev.djabari.growingexpensetracker.Upkeep
+import dev.djabari.growingexpensetracker.data.RepeatEvery
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -33,6 +34,8 @@ class CloudBackup(stored: SharedPreferences, private val drive: Drive) {
         is Answer.Good -> null.also { files.useFolder(account.value) }
         is Answer.Bad -> account.why
     }
+
+    suspend fun startNew(every: RepeatEvery) = files.startNew(every)
 
     /** What is in the Drive stays there. */
     suspend fun turnOff() = files.turnOff()
