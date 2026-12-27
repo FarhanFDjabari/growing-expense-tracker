@@ -176,8 +176,6 @@ There is no server and no account, so the risk is on the phone and in what comes
 - **Exports aren't encrypted,** so they are as safe as the place they are saved in. Text that a spreadsheet would run as a formula is made harmless.
 - There is no lock of its own yet, so whoever can use the unlocked phone can open the app.
 
-Found a weakness? Please write to farhanf@djabari-dev.my.id instead of opening an issue.
-
 ## Adding a component
 
 1. Add it to `ComponentType` in `Catalog.kt`. The description is what the AI reads, so say what it shows and when to use it. The prompt, schema and parameter checks follow from the entry.
@@ -201,6 +199,12 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [CSV_FORMAT.md](CSV_FORMAT.md) | Export, import and backup |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | Payments found in notifications |
 | [CLOUD_BACKUP.md](CLOUD_BACKUP.md) | The backup in the user's Google Drive, and what a build needs for it |
+
+## Bugs, ideas and security
+
+**Found a bug or have an idea?** Please [open an issue](https://github.com/FarhanFDjabari/growing-expense-tracker/issues).
+
+**Found a security weakness?** Please report it privately with "Report a vulnerability" under the Security tab, or write to farhanf@djabari-dev.my.id. Then it can be fixed before others learn about it.
 
 ## How it was made
 
