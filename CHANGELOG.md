@@ -25,6 +25,7 @@ Version 2 makes entering money much quicker, keeps your data safe in your own Go
 - **Backup to your own Google Drive,** and restoring it on another phone.
 - Automatic backups keep the last 3 files, and you choose how often a new one starts.
 - **Bill reminders,** made on the phone itself.
+- A prepared file or a broken server can no longer freeze the app with absurd numbers or endless answers.
 
 ### Changing the app
 

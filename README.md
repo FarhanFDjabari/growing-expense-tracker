@@ -10,6 +10,22 @@ It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works with
 
 The same app with the same data. Only the interface is different. A fourth layout, Bills, is for someone who only wants to keep track of those.
 
+## What it can do
+
+| Quick entry | History | Charts |
+|---|---|---|
+| ![A chat box with what was understood](docs/images/quick.png) | ![Transactions by day, with a transfer](docs/images/history.png) | ![A pie chart of the spending](docs/images/charts.png) |
+
+- **Record in one line.** Hold the add button and write or say "lunch 45k from cash" or "makan malam jam 7 45rb pakai gopay". The app shows what it understood, and saves it after a tap. It also opens from a widget, a tile in the quick settings or, if turned on, by shaking the phone.
+- **Accounts, categories, budgets, bills, subscriptions and loans,** in several currencies with exchange rates.
+- **Charts** of spending, balances and budgets, for any period.
+- **Payments from notifications** of the apps you choose, such as a bank. They are read only on the phone, and saved only after a tap.
+- **Reminders** for unpaid bills.
+- **Backups** into a folder or the user's own Google Drive, and import from Cashew and from the CSV files of other apps.
+- **An AI chat** that changes the interface and the settings, with the user's own API key. On phones that have it, Gemini Nano reads payments without a key.
+
+[CHANGELOG.md](CHANGELOG.md) says what is new. The APK is on the [releases page](https://github.com/FarhanFDjabari/growing-expense-tracker/releases).
+
 ## The growing concept
 
 Most apps show every feature to everyone, or hide them behind settings. Here every feature is always in the app, and a small JSON document decides which of them are visible, where, and how they are connected. That document is the **interface spec**. Growing means replacing it with a larger one.
@@ -149,6 +165,18 @@ On phones that have it, Gemini Nano can read such lines instead. It runs on the 
 The chat can change settings too, such as how often a backup starts. The AI picks from a fixed list and isn't told what is set. What needs an account, a permission or an explanation, such as the backup to Google Drive, is left to the user, with the real switch below the message.
 
 The user brings their own API key, for Gemini, OpenRouter or another gateway that is compatible with OpenAI's API. It is encrypted with a key from the Android Keystore. Each service is one [`AiProvider`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/AiProvider.kt), which knows nothing about interfaces. See [AI_FLOW.md](AI_FLOW.md).
+
+### Security
+
+There is no server and no account, so the risk is on the phone and in what comes from outside.
+
+- **Nothing from outside is trusted.** Files, exchange rates and answers of an AI are limited in size and checked before they change anything. The AI can only name what is in the catalog and the list of settings.
+- **Keys stay where they belong.** The API key is encrypted, only sent to the address it was entered for, only over HTTPS, and never part of a backup. The app never stores Google's access token.
+- **Other apps can't reach the data.** They can only open the app and the screen for setting up a widget. The quick settings tile asks to unlock the phone first, and reminders hide their details on the lock screen.
+- **Exports aren't encrypted,** so they are as safe as the place they are saved in. Text that a spreadsheet would run as a formula is made harmless.
+- There is no lock of its own yet, so whoever can use the unlocked phone can open the app.
+
+Found a weakness? Please write to farhanf@djabari-dev.my.id instead of opening an issue.
 
 ## Adding a component
 
