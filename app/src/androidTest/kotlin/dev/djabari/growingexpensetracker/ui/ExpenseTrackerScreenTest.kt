@@ -201,6 +201,9 @@ class ExpenseTrackerScreenTest {
         payments.apps.value.forEach { payments.choose(it, false) }
     }
 
+    /** The budget of a widget that was tapped. */
+    private val tappedBudget = mutableStateOf<Long?>(null)
+
     /** Opens the app with [layout], after [prepare] has added data. */
     private fun start(layout: ReadyLayout? = ReadyLayout.FULL, prepare: suspend () -> Unit = {}) {
         runBlocking {
@@ -217,7 +220,7 @@ class ExpenseTrackerScreenTest {
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
             CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalSpeech provides Speech { onHeard -> { onHeard(spoken) } }) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, today, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, today, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
             }
         }
     }
@@ -834,6 +837,27 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Ended Dec 31, 2026").assertExists()
         screen.onNodeWithContentDescription("Next period").performClick()
         waitFor("$66.00 left")
+    }
+
+    @Test
+    fun theWidgetOpensItsBudget() {
+        var life = 0L
+        start(ReadyLayout.BASIC) {
+            store.addSource("Bank")
+            store.addBudgetPost("Fun", BudgetPost(0, 5_000, today.withDayOfMonth(1)))
+            life = store.addBudgetPost("Life", BudgetPost(0, 10_000, today.withDayOfMonth(1))).id()
+        }
+        // Even if something covers the interface, and the layout has no budgets.
+        openSettings()
+        tappedBudget.value = life
+        waitFor("$100.00 left")
+        screen.onNodeWithText("Life").assertIsDisplayed()
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Spent this month")
+        // One that was deleted since.
+        tappedBudget.value = 99
+        screen.waitUntil(30_000) { tappedBudget.value == null }
+        screen.onNodeWithText("Spent this month").assertIsDisplayed()
     }
 
     @Test

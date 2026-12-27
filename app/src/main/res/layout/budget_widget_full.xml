@@ -24,9 +24,18 @@
             android:text="@string/widget_sample_name" />
 
         <TextView
+            android:id="@+id/widget_dates"
+            style="@style/WidgetDates"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/widget_sample_dates" />
+
+        <TextView
             android:id="@+id/widget_percent"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
             android:fontFamily="sans-serif-medium"
             android:text="@string/widget_sample_percent"
             android:textColor="@color/widget_accent"

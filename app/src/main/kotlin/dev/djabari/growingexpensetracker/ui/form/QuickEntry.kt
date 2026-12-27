@@ -386,7 +386,7 @@ private fun MessageBox(line: String, onChange: (String) -> Unit, hint: String, t
                     val working = stringResource(R.string.working)
                     Box(Modifier.size(48.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = working }, strokeWidth = 2.dp) }
                 }
-                line.isBlank() -> if (listen != null) IconButton(listen) { Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.speak)) }
+                line.isBlank() -> if (listen != null) IconButton(listen) { Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.speak), tint = palette.mutedInk) }
                 else -> IconButton(onSend) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(palette.primary), Alignment.Center) {
                         Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send), Modifier.size(20.dp), palette.onPrimary)

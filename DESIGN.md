@@ -171,8 +171,10 @@ What is left of one budget, as large as it fits. It has three layouts, chosen by
 | Size | Shows |
 |---|---|
 | One cell wide | Only the add button |
-| A row | Name, amount and an add button. From 80 dp high also the bar, from 95 dp also what can be spent per day |
+| A row | Name, dates of the period, amount, what can be spent per day, and an add button. From 78 dp high also the bar. With large letters both need more room |
 | 200 dp high and more | All of it, with the percentage and a wide add button |
+
+A tap opens the budget it shows. With this month's spending, it opens the app.
 
 The bar is drawn as a picture, because no widget view can show today on it. Android 12 and newer show the real layout in the widget list, with example texts. Older versions show a picture of it, which `WidgetPreviewTest` draws from the same layout. Draw it again after changing the layout.
 
