@@ -21,7 +21,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:autoSizeMaxTextSize="20sp"
+            android:autoSizeMaxTextSize="18sp"
             android:autoSizeMinTextSize="13sp"
             android:autoSizeTextType="uniform"
             android:gravity="bottom"

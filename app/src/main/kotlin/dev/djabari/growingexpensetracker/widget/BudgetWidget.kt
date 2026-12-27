@@ -9,10 +9,12 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.edit
@@ -57,7 +59,7 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
     val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 50 + 28 * fontScale
 
     /** Above and below the texts of a row. It leaves them what they need, so the distances between them are always the same. */
-    fun space(withBar: Boolean): Int = ((height - if (withBar) 77 else 61) / 2).coerceAtLeast(2)
+    fun space(withBar: Boolean): Int = ((height - if (withBar) 75 else 59) / 2).coerceAtLeast(2)
 
     companion object {
         /** Some launchers report nothing at first. */
@@ -177,8 +179,11 @@ class BudgetWidget : AppWidgetProvider() {
             setTextViewText(R.id.widget_dates, content.dates.orEmpty())
             showIf(R.id.widget_dates, content.dates != null)
             setTextViewText(R.id.widget_amount, SpannableString(content.amount).apply {
-                // The number is what is read, so the rest is smaller.
-                content.amount.aroundNumber().forEach { setSpan(RelativeSizeSpan(0.72f), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                // The number is what is read, so that is bold, and the rest is smaller.
+                val rest = content.amount.aroundNumber()
+                rest.forEach { setSpan(RelativeSizeSpan(0.72f), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                val number = content.amount.indices.filter { at -> rest.none { at in it } }
+                if (content.amount.any(Char::isDigit)) setSpan(StyleSpan(Typeface.BOLD), number.first(), number.last() + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             })
             setTextColor(R.id.widget_amount, context.getColor(if (problem) R.color.widget_danger else R.color.widget_ink))
             setTextViewText(R.id.widget_details, content.details.orEmpty())

@@ -23,14 +23,14 @@
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/widget_ink</item>
-        <item name="android:textSize">20sp</item>
+        <item name="android:textSize">18sp</item>
     </style>
 
     <!-- It gets smaller instead of being cut off, because a cut amount is a wrong amount. -->
     <style name="WidgetAmount">
         <item name="android:autoSizeMinTextSize">10sp</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:gravity">bottom</item>
         <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/widget_ink</item>
