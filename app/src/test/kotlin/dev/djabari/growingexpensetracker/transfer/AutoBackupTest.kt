@@ -51,8 +51,11 @@ class AutoBackupTest {
         folder.files["mine"] = "expense-tracker-backup-2020-01-01.csv" to Csv.encode("old phone")
         val backup = backup()
         backup.useFolder("money")
-        repeat(10) { backup.save("$it", monday.plusDays(it.toLong())) }
-        val own = (3L..9).map { name(monday.plusDays(it)) }
+        repeat(3) { backup.save("$it", monday.plusDays(it.toLong())) }
+        assertEquals(4, folder.files.size)
+        // The fourth takes the place of the earliest.
+        backup.save("3", monday.plusDays(3))
+        val own = (1L..3).map { name(monday.plusDays(it)) }
         assertEquals(listOf("expense-tracker-backup-2020-01-01.csv") + own, texts().keys.toList())
     }
 
@@ -77,6 +80,20 @@ class AutoBackupTest {
         backup.save("b", monday)
         assertNull(backup.state.value.problem)
         assertEquals(mapOf(name(monday) to "b"), texts())
+    }
+
+    /** Earlier versions kept seven. */
+    @Test
+    fun `what is too many goes with the next backup`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        repeat(3) { backup.save("$it", monday.plusDays(it.toLong())) }
+        val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("backup", Context.MODE_PRIVATE)
+        val more = (1L..4).map { "${monday.minusDays(it)} older$it" }
+        (1L..4).forEach { folder.files["older$it"] = name(monday.minusDays(it)) to Csv.encode("old") }
+        stored.edit().putString("files", (more + stored.getString("files", "")!!.lines()).joinToString("\n")).commit()
+        backup.save("3", monday.plusDays(3))
+        assertEquals((1L..3).map { name(monday.plusDays(it)) }, texts().keys.toList())
     }
 
     @Test

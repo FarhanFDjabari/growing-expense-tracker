@@ -128,9 +128,9 @@ class DriveTest {
         val list = assertIs<Answer.Good<List<DriveFile>>>(new.list()).value
         assertEquals(listOf("S26", "Old phone"), list.map { it.device })
         assertEquals("second", Csv.decode(assertIs<Answer.Good<ByteArray>>(new.read(list.last())).value))
-        // Seven days each.
+        // Three days each.
         repeat(9) { new.save("$it", today.plusDays(it + 1L)) }
-        assertEquals(7, files.values.count { it.device == "S26" })
+        assertEquals(3, files.values.count { it.device == "S26" })
         assertEquals(1, files.values.count { it.device == "Old phone" })
     }
 
