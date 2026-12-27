@@ -260,7 +260,7 @@
     <string name="key_stored">The key is encrypted, stays on this phone, and is only sent to this service.</string>
     <string name="ai_settings">AI settings</string>
     <string name="nano_title">Gemini Nano, on this phone</string>
-    <string name="nano_text">An AI that Android runs on the phone itself, without a key. It reads a line about a payment when you tap the button next to it, and helps with sums such as “dinner 300k shared by 4”. While it\'s on, those lines aren\'t sent to a connected AI service.</string>
+    <string name="nano_text">An AI that Android runs on the phone itself, without a key. It reads what you say about a payment right away, and what you write when you tap the button next to it. It helps with sums such as “dinner 300k shared by 4”. While it\'s on, those lines aren\'t sent to a connected AI service.</string>
     <string name="nano_use">Read lines on this phone</string>
     <string name="nano_checking">Checking this phone…</string>
     <string name="nano_ready">Ready.</string>
@@ -539,6 +539,7 @@
     <string name="line_hint">Or write it: lunch 45k from cash</string>
     <string name="line_ask">Let the AI read it</string>
     <string name="line_nothing">The AI found no amount in it.</string>
+    <string name="heard_nothing">I heard no amount. Correct it here, or clear it and say it again.</string>
     <string name="line_open">Open the form</string>
     <plurals name="line_more">
         <item quantity="one">%1$d more comes after you save this one.</item>

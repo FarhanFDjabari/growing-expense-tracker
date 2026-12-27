@@ -176,6 +176,10 @@ fun TransactionForm(
                     onHeard = {
                         entry.hear(it)
                         written()
+                        scope.launch {
+                            entry.readHeard(assistant, book.settings?.currency)
+                            written()
+                        }
                     },
                     onAsk = assistant?.let {
                         {
@@ -185,7 +189,7 @@ fun TransactionForm(
                             }
                         }
                     },
-                    entry.asking, entry.problem?.text() ?: if (entry.nothingFound) stringResource(R.string.line_nothing) else null, hint = lineHint,
+                    entry.asking, entry.trouble(), hint = lineHint,
                 )
             }
             draft.visible(shown, book).forEach { item ->

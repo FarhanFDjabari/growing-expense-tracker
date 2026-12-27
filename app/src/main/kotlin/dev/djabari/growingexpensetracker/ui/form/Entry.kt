@@ -9,14 +9,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import calculation.Direction
+import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiFailure
 import dev.djabari.growingexpensetracker.ai.Described
 import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.entry.LineReader
+import dev.djabari.growingexpensetracker.entry.NumberWords
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.text
 import java.io.Serializable
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +54,9 @@ internal class Entry(filled: Filled) {
         private set
     var asking by mutableStateOf(false)
         private set
+    /** What was said has no amount, such as noise, or words that were heard wrong. */
+    var noAmountHeard by mutableStateOf(false)
+        private set
 
     /** How many come after the one that is shown. */
     val more get() = (written.size - 1).coerceAtLeast(0)
@@ -61,11 +68,26 @@ internal class Entry(filled: Filled) {
 
     fun write(new: String) {
         line = new
+        asking = false
         fillIn(reader.read(new))
     }
 
     /** Adds what was spoken to what is there. */
-    fun hear(words: String) = write(if (line.isBlank()) words else "${line.trimEnd()} $words")
+    fun hear(words: String) {
+        write(if (line.isBlank()) words else "${line.trimEnd()} $words")
+        noAmountHeard = !hasNumber()
+    }
+
+    /** Also written as a word. */
+    private fun hasNumber() = NumberWords.toDigits(line).any { it.isDigit() }
+
+    /**
+     * After [hear]. People speak less orderly than they write, so an AI on the phone reads it right away. One the user
+     * connected only gets what they send it themselves. Without a number there is nothing to work out, only to make up.
+     */
+    suspend fun readHeard(assistant: LineAssistant?, currency: String?) {
+        if (assistant?.isOnPhone == true && hasNumber()) ask(assistant, currency, byItself = true)
+    }
 
     private fun fillIn(spoken: List<SpokenTransaction>) {
         val new = spoken.map(toDraft)
@@ -73,18 +95,23 @@ internal class Entry(filled: Filled) {
         written = new
         problem = null
         nothingFound = false
+        noAmountHeard = false
     }
 
-    /** Lets the AI read the line. */
-    suspend fun ask(assistant: LineAssistant, currency: String?) {
+    /** Lets the AI read the line. If the user didn't ask for that, they aren't told why it couldn't, only that amounts are uncertain. */
+    suspend fun ask(assistant: LineAssistant, currency: String?, byItself: Boolean = false) {
+        val asked = line
         asking = true
         try {
-            when (val answer = assistant.describe(line, currency, reader.read(line))) {
-                is Described.Failed -> problem = answer.reason
-                is Described.Done -> if (answer.transactions.isEmpty()) nothingFound = true else fillIn(answer.transactions)
+            val answer = assistant.describe(asked, currency, reader.read(asked))
+            // The user went on, or saved it already.
+            if (line != asked) return
+            when (answer) {
+                is Described.Failed -> if (!byItself || answer.reason == AiFailure.UNSURE) problem = answer.reason
+                is Described.Done -> if (answer.transactions.isNotEmpty()) fillIn(answer.transactions) else if (!byItself) nothingFound = true
             }
         } finally {
-            asking = false
+            if (line == asked) asking = false
         }
     }
 
@@ -93,10 +120,19 @@ internal class Entry(filled: Filled) {
         val next = written.drop(1)
         if (next.isEmpty()) return false
         line = ""
+        asking = false
         written = next
         draft = next.first()
         return true
     }
+}
+
+/** Why there is nothing to save yet, below the line. */
+@Composable
+internal fun Entry.trouble(): String? = problem?.text() ?: when {
+    nothingFound -> stringResource(R.string.line_nothing)
+    noAmountHeard -> stringResource(R.string.heard_nothing)
+    else -> null
 }
 
 /** [start] is only for the first time. With a fixed [direction], every payment has it, whatever the words say. */

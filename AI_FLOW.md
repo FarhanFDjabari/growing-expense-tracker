@@ -92,6 +92,8 @@ The chat is only for the layout and for questions about the app. If the user tel
 
 Some phones have an AI that Android runs on the phone itself. With it, the same button works without a key, and the line stays on the phone (`nano/`). While it is on, lines never go to the connected AI, also not if Nano fails.
 
+What the user says is read by Nano right away, because people speak less orderly than they write. The phone hands over the words only once they stopped talking, so there is nothing to wait for. If there is no number in them, such as with noise, Nano isn't asked, and the app says that it heard no amount. What they write only when they tap the button. A connected AI always waits for the tap, because the line leaves the phone. Speaking itself needs no AI: it works for everyone, and the rules read it first.
+
 **It only helps the rules.** On a Galaxy S26, the rules read 25 of 42 example lines, Nano 33, and both together 40. The last number is somewhat flattering, because what follows was built after seeing the answers. Nano understands sums and meaning, but it once read "40rb" as 8000. So:
 
 - An amount only counts if the app can work it out again from the numbers in the line: as it is, times, shared by, less or plus another one. Otherwise nothing changes, and the user is told.

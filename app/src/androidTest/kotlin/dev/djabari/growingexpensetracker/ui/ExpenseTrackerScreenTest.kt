@@ -1390,6 +1390,17 @@ class ExpenseTrackerScreenTest {
         waitFor("Spent this month")
         assertEquals(3000L, book.ledger.transactions.single().amount)
 
+        // What is said is read without a tap.
+        screen.onNodeWithText("Add expense").performClick()
+        waitFor(LINE)
+        spoken = "two coffees at 4 each"
+        nanoModel.answer = NanoAnswer.Text("""[{"amount":8,"type":"expense","notes":"coffees"}]""")
+        screen.onNodeWithContentDescription("Say it").performClick()
+        waitFor("$8")
+        save()
+        waitFor("Spent this month")
+        assertEquals(listOf(3000L, 800L), book.ledger.transactions.map { it.amount })
+
         openSettings()
         waitFor("Gemini Nano, on this phone")
         screen.onNodeWithText("Read lines on this phone").performScrollTo().performClick()

@@ -19,6 +19,8 @@ import kotlinx.serialization.json.Json
 
 /** Asks Gemini Nano, which runs on the phone, and only takes from its answer what the line supports. */
 class NanoLineAssistant(private val nano: Nano, private val today: () -> LocalDate = LocalDate::now) : LineAssistant {
+    override val isOnPhone get() = true
+
     override suspend fun describe(line: String, currency: String?, rules: List<SpokenTransaction>): Described =
         when (val answer = nano.ask(NanoInstructions.prompt(line))) {
             is NanoAnswer.Failed -> Described.Failed(answer.reason)

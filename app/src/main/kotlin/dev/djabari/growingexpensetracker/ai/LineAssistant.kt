@@ -20,6 +20,9 @@ sealed interface Described {
 
 /** Understands a line about payments that the phone's own rules don't: an AI the user connected, or the one on the phone. */
 interface LineAssistant {
+    /** Whether the line stays on the phone. Then it may be read without asking the user each time. */
+    val isOnPhone: Boolean get() = false
+
     /** [currency] is the main one, to read "45.000", and [rules] is what the phone's own rules read. */
     suspend fun describe(line: String, currency: String?, rules: List<SpokenTransaction> = emptyList()): Described
 }

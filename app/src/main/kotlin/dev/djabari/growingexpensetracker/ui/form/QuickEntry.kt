@@ -79,7 +79,11 @@ internal fun QuickEntry(
     }
 
     ModalBottomSheet(onDismiss, sheetState = sheet, containerColor = palette.background) {
-        val listen = LocalSpeech.current.listener(entry::hear)
+        val hear: (String) -> Unit = {
+            entry.hear(it)
+            scope.launch { entry.readHeard(assistant, book.settings?.currency) }
+        }
+        val listen = LocalSpeech.current.listener(hear)
         // Not again after the phone was turned.
         var heard by rememberSaveable { mutableIntStateOf(0) }
         LaunchedEffect(listening) {
@@ -91,8 +95,8 @@ internal fun QuickEntry(
         }
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
             WrittenLine(
-                entry.line, entry::write, entry.more, onHeard = entry::hear, onAsk = assistant?.let { { scope.launch { entry.ask(it, book.settings?.currency) } } },
-                entry.asking, entry.problem?.text() ?: if (entry.nothingFound) stringResource(R.string.line_nothing) else null, focus,
+                entry.line, entry::write, entry.more, onHeard = hear, onAsk = assistant?.let { { scope.launch { entry.ask(it, book.settings?.currency) } } },
+                entry.asking, entry.trouble(), focus,
             )
             val own = money.of(book.currencyOf(draft.sourceId))
             val amount = money.parse(draft.amount)
