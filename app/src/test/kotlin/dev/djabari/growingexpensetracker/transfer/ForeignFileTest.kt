@@ -5,6 +5,7 @@ import calculation.Direction
 import calculation.Kind
 import dev.djabari.growingexpensetracker.data.Settings
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -34,6 +35,14 @@ class ForeignFileTest {
         assertEquals(listOf("Bank", "Cash"), result.book.sourceNames.values.toList())
         assertEquals("Cash", result.book.sourceNames[transfer.toSourceId])
         assertEquals(listOf("Food", "Salary"), result.book.categoryNames.values.toList())
+    }
+
+    @Test
+    fun `a time after the date is kept`() {
+        assertEquals(
+            listOf(LocalTime.of(14, 30), LocalTime.of(14, 30), LocalTime.of(9, 5), null, null),
+            listOf("2026-12-25 14:30:59", "12/25/2026, 2:30 PM", "2026-12-25T09:05:00.000Z", "2026-12-25 00:00:00", "2026-12-25").map { clockTime(it)?.unlessMidnight() },
+        )
     }
 
     @Test

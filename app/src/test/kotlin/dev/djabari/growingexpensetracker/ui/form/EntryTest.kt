@@ -66,6 +66,10 @@ class EntryTest {
         assertEquals(listOf("makan malam 300rb dibagi 4"), nano.asked)
         assertEquals(7_500_000L, amount())
         assertFalse(entry.asking)
+        // It says who did that, until the user goes on.
+        assertEquals(nano, entry.readBy)
+        entry.write("makan malam 300rb")
+        assertNull(entry.readBy)
     }
 
     @Test

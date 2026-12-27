@@ -12,8 +12,10 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Refusal
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.ui.form.saveDraft
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -427,6 +429,48 @@ class LedgerStoreTest {
     }
 
     @Test
+    fun `a time is kept, and is about when something was paid`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val evening = LocalTime.of(19, 30)
+        val lunch = store.addTransaction(expense(bank), Details("Lunch", time = evening)).id()
+        val bill = store.addTransaction(
+            Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH), time = evening),
+        ).id()
+        // It isn't paid yet.
+        assertNull(book.details.getValue(bill).time)
+        store.payBill(bill, day, LocalTime.of(8, 5))
+        assertEquals(LocalTime.of(8, 5), book.details.getValue(bill).time)
+        assertNull(book.details.getValue(book.ledger.transactions.maxOf { it.id }).time)
+        val again = LedgerStore(database).apply { load() }.book.value!!
+        assertEquals(listOf(evening, LocalTime.of(8, 5), null), again.ledger.transactions.map { again.details[it.id]?.time })
+        assertEquals(evening, again.details.getValue(lunch).time)
+    }
+
+    @Test
+    fun `only something new from today gets the time by itself`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val now = LocalTime.of(14, 5)
+        suspend fun save(transaction: Transaction, details: Details = Details()): LocalTime? {
+            val id = store.saveDraft(transaction to details, day, now).id()
+            return book.details.getValue(id).time
+        }
+        assertEquals(now, save(expense(bank)))
+        assertEquals(LocalTime.of(9, 0), save(expense(bank), Details(time = LocalTime.of(9, 0))))
+        assertNull(save(expense(bank).copy(date = day.minusDays(1))))
+        assertNull(save(Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.UPCOMING, dueDate = day, paid = false)))
+        // Changing an old one says nothing about when it was.
+        val old = store.addTransaction(expense(bank)).id()
+        assertNull(save(book.ledger.transactions.first { it.id == old }.copy(amount = 5)))
+    }
+
+    @Test
+    fun `data of version 10 is kept and has no times`() = runBlocking {
+        val migrated = updatedFrom(10) { it.addLunch() }
+        assertEquals(Details("Lunch"), migrated.details[7])
+    }
+
+    @Test
     fun `paying a subscription adds the next bill, once`() = runBlocking {
         val bank = store.addSource("Bank").id()
         val january = store.addTransaction(
@@ -516,7 +560,7 @@ class LedgerStoreTest {
                 paid = !bill || random.nextBoolean(),
             )
         }
-        fun details() = Details("n${random.nextInt()}", "p", Repeat.startingOn(day, RepeatEvery.entries.random(random)))
+        fun details() = Details("n${random.nextInt()}", "p", time = LocalTime.of(random.nextInt(24), random.nextInt(60)).takeIf { random.nextBoolean() }, repeat = Repeat.startingOn(day, RepeatEvery.entries.random(random)))
 
         repeat(1_500) { step ->
             val result = when (random.nextInt(14)) {

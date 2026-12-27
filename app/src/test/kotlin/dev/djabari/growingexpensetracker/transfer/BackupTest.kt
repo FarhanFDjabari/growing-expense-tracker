@@ -25,6 +25,7 @@ import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ItemRef
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -69,7 +70,7 @@ class BackupTest {
         store.addBudgetPost("-Life-", BudgetPost(0, 50_000, day, day.plusYears(1), BudgetCycle.YEARLY, CategoryRule.Except(setOf(other))))
         val picked = store.addBudgetPost("Trip", BudgetPost(0, 9, day, day.plusDays(5), BudgetCycle.ONCE, CategoryRule.Chosen)).id()
         store.addBudgetPost("Only", BudgetPost(0, 5, day, rule = CategoryRule.Only(setOf(food, other))))
-        store.addTransaction(Transaction(0, 1_299, Direction.EXPENSE, bank, day, categoryId = food, budgetPostId = picked), Details(notes = "+1; \"a\", b\r\nc"))
+        store.addTransaction(Transaction(0, 1_299, Direction.EXPENSE, bank, day, categoryId = food, budgetPostId = picked), Details(notes = "+1; \"a\", b\r\nc", time = LocalTime.of(9, 5)))
         store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, day, toSourceId = cash))
         val loan = store.addTransaction(Transaction(0, 300, Direction.EXPENSE, cash, day, Kind.LENT), Details(person = "@Sam")).id()
         store.addTransaction(Transaction(0, 100, Direction.INCOME, cash, day, Kind.REPAYMENT, loanId = loan))
@@ -116,6 +117,17 @@ class BackupTest {
         // The app goes on normally, with new IDs.
         val before = store.book.value!!.sourceNames.keys
         assertFalse(store.addSource("New").id() in before)
+    }
+
+    @Test
+    fun `a time can come from a spreadsheet or be missing`() {
+        fun time(text: String) = read(
+            "record,id,name,date,amount,direction,kind,source_id,paid,decimals,count_loans,time\nsettings,1,USD,,,,,,,2,false,\nsource,1,Bank,2026-12-01,0,,,,,,,\n" +
+                "transaction,1,,2026-12-24,5,expense,default,1,true,,,$text",
+        )
+        fun read(text: String) = assertIs<BackupResult.Ready>(time(text)).import.book.details.values.singleOrNull()?.time
+        assertEquals(listOf(LocalTime.of(9, 5), LocalTime.of(9, 5), LocalTime.of(21, 5), LocalTime.of(0, 5), null), listOf("09:05", "9:05:00", "9:05 PM", "12:05 AM", "").map(::read))
+        listOf("soon", "25:00", "13:05 PM").forEach { assertIs<BackupResult.Broken>(time(it), it) }
     }
 
     @Test

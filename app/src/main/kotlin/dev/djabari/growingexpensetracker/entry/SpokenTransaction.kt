@@ -6,7 +6,9 @@ import dev.djabari.growingexpensetracker.spec.DirectionSerializer
 import dev.djabari.growingexpensetracker.spec.KindSerializer
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -39,6 +41,8 @@ data class SpokenTransaction(
     val notes: String = "",
     /** Null for today. For a bill, the day it has to be paid. */
     val date: String? = null,
+    /** Such as 19:30, if it was said. */
+    val time: String? = null,
     /** The code of the currency, if it was said. */
     val currency: String? = null,
 ) {
@@ -51,12 +55,19 @@ data class SpokenTransaction(
         null
     }
 
+    fun timeOrNull(): LocalTime? = try {
+        time?.let(LocalTime::parse)?.truncatedTo(ChronoUnit.MINUTES)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
     /** What is wrong with it, in words for the AI. */
     fun problems(position: Int): List<String> {
         val name = "transactions[$position]"
         return listOfNotNull(
             "$name: amount '$amount' is not a plain number above zero, such as 45000 or 12.50".takeIf { amountOrNull() == null },
             "$name: date '$date' is not written like 2026-12-31".takeIf { date != null && dateOrNull() == null },
+            "$name: time '$time' is not written like 19:30".takeIf { time != null && timeOrNull() == null },
             "$name: kind must be one of ${KINDS.joinToString { it.name.lowercase() }}".takeIf { kind !in KINDS },
             "$name: lent goes with direction expense and borrowed with income".takeIf {
                 (kind == Kind.LENT && direction != Direction.EXPENSE) || (kind == Kind.BORROWED && direction != Direction.INCOME)

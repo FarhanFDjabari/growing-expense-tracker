@@ -7,6 +7,7 @@ import java.math.BigDecimal
 import java.time.DateTimeException
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
@@ -36,14 +37,15 @@ class LineReader(
     /** One for each amount in the line. Without an amount there is one that has none yet, and for an empty line there is nothing. */
     fun read(line: String): List<SpokenTransaction> {
         val parts = split(NumberWords.toDigits(line))
-        val dates = parts.map { Rest(it).date(future = false) }
         // "Yesterday lunch 20 and coffee 5": said once, it goes for all of them.
-        val shared = dates.filterNotNull().singleOrNull()
-        return parts.map { read(it, shared) }
+        val time = parts.mapNotNull { Rest(it).time() }.singleOrNull()
+        val date = parts.mapNotNull { Rest(it).run { time(); date(future = false) } }.singleOrNull()
+        return parts.map { read(it, date, time) }
     }
 
-    private fun read(part: String, sharedDate: LocalDate?): SpokenTransaction {
+    private fun read(part: String, sharedDate: LocalDate?, sharedTime: LocalTime?): SpokenTransaction {
         val rest = Rest(part)
+        val time = (rest.time() ?: sharedTime)?.toString()
         val repays = REPAYS.containsMatchIn(part)
         val monthly = rest.take(MONTHLY) != null || SUBSCRIPTION.containsMatchIn(part)
         val due = rest.take(DUE) != null
@@ -53,7 +55,7 @@ class LineReader(
         val transfer = rest.transfer()
         if (transfer != null) return SpokenTransaction(
             amount?.text.orEmpty(), Direction.TRANSFER, sourceGuesses = transfer.first, toSourceGuesses = transfer.second,
-            notes = rest.notes(), date = date?.toString(), currency = amount?.currency,
+            notes = rest.notes(), date = date?.toString(), time = time, currency = amount?.currency,
         )
 
         val source = rest.source()
@@ -72,7 +74,7 @@ class LineReader(
                 else -> Kind.DEFAULT
             },
             categoryGuesses = Topics.guesses(notes), sourceGuesses = source, person = person, notes = notes,
-            date = date?.toString(), currency = amount?.currency,
+            date = date?.toString(), time = time, currency = amount?.currency,
         )
     }
 
@@ -102,6 +104,32 @@ class LineReader(
             val currency = currencyOf[before.ifEmpty { after }.lowercase()]
             val counts = unit.isEmpty() && currency == null && number.length <= 2 && COUNTED.matchesAt(text, found.range.last + 1)
             return Amount(whole, found.range, sure = unit.isNotEmpty() || currency != null, counts, sign == "+", currency?.takeIf { it != main })
+        }
+
+        /** "Jam 7 malam", "19:30" or "7pm". */
+        fun time(): LocalTime? {
+            CLOCK.findAll(text).forEach { found ->
+                val (word, hourText, separator, minutes, part) = found.destructured
+                val isSure = word.lowercase() in SURE_CLOCK || separator == ":" || part.lowercase().startsWith("a") || (part.lowercase().startsWith("p") && !part.equals("pagi", ignoreCase = true))
+                // "Coffee at 7" and "coffee 3.50" are prices, and "roti 2 pagi ini" is about two.
+                if (!isSure) return@forEach
+                val hour = hourText.toInt()
+                val inDay = when (part.lowercase().filter { it.isLetter() }) {
+                    "am", "pagi" -> if (hour == 12) 0 else hour
+                    "pm" -> if (hour in 1..11) hour + 12 else hour
+                    "siang", "sore" -> if (hour in 1..7) hour + 12 else hour
+                    // Midnight, and the hours after it.
+                    "malam" -> if (hour == 12) 0 else if (hour in 5..11) hour + 12 else hour
+                    // Written as on a clock with 24 hours.
+                    else -> if (hourText.length == 2 && hourText[0] == '0') hour
+                    // "Dinner at 7:30" is said in the evening, and few people pay for something at 3 in the morning.
+                    else if (hour in 1..11 && EVENING.containsMatchIn(text) || hour in 1..6 && !MORNING.containsMatchIn(text)) hour + 12 else hour
+                }
+                if (inDay > 24 || (inDay == 24 && minutes.any { it != '0' })) return@forEach
+                remove(found.range)
+                return LocalTime.of(inDay % 24, minutes.ifEmpty { "0" }.toInt())
+            }
+            return null
         }
 
         /** The newest day that fits, or with [future] the next one. */
@@ -213,8 +241,8 @@ class LineReader(
             }
             add(start until line.length)
         }.filter { line.substring(it).isNotBlank() }
-        // Without its date, "3 May" has no amount.
-        val found = pieces.map { range -> Rest(line.substring(range)).run { date(future = false); amount() } }
+        // Without its date and time, "3 May" and "jam 7" have no amount.
+        val found = pieces.map { range -> Rest(line.substring(range)).run { time(); date(future = false); amount() } }
         val sure = found.any { it?.sure == true }
         val groups = mutableListOf<IntRange>()
         var complete = false
@@ -298,6 +326,14 @@ class LineReader(
             words("tomorrow", "besok") to 1L,
             words("lusa") to 2L,
         )
+        /** Not "2 jam", which is how long it was, and not "jam 50rb", which is a watch. */
+        private val CLOCK = regex(
+            "(?<![\\p{L}\\p{N}.,:/])(?:(?<![0-9] )(jam|pukul|at|around)\\s+)?([01]?[0-9]|2[0-4])(?:([:.])([0-5][0-9]))?(?:\\s?(am|pm|a\\.m\\.|p\\.m\\.|pagi|siang|sore|malam)$END)?" +
+                "(?![\\p{L}\\p{N}:%/]|[.,][0-9]|\\s?(?:$THOUSAND|$MILLION)$END)",
+        )
+        private val SURE_CLOCK = setOf("jam", "pukul")
+        private val MORNING = words("breakfast", "this morning", "sarapan", "pagi", "subuh")
+        private val EVENING = words("malam", "tadi malam", "semalam", "tonight", "last night", "evening", "dinner")
         private val AGO = regex("$START([0-9]{1,3}) (days?|weeks?|hari|minggu) (?:ago|(?:yang |yg )?lalu)$END")
         private val WEEKDAYS = listOf(
             setOf("monday", "senin"), setOf("tuesday", "selasa"), setOf("wednesday", "rabu"), setOf("thursday", "kamis"),

@@ -10,6 +10,7 @@ import dev.djabari.growingexpensetracker.data.Book
 import java.io.Serializable
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** The periods a component can show, as in SPEC_FORMAT.md. */
 enum class Period {
@@ -100,7 +101,9 @@ data class TransactionFilter(
                     (words.isEmpty() || book.matches(it, words))
             }
             // What has to be paid first is what matters about a bill.
-            .sortedWith(if (unpaid) compareBy({ it.listedOn }, { it.id }) else compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
+            .sortedWith(if (unpaid) compareBy({ it.listedOn }, { it.id }) else compareByDescending<Transaction> { it.date }
+                // Without a time it could have been any, so it goes below those of the same day that have one.
+                .thenByDescending { book.details[it.id]?.time ?: LocalTime.MIN }.thenByDescending { it.id })
             .let { if (limit == null) it else it.take(limit) }
     }
 

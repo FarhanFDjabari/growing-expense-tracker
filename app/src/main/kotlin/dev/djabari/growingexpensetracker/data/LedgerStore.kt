@@ -12,6 +12,7 @@ import calculation.Source
 import calculation.Transaction
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -326,9 +327,9 @@ class LedgerStore(private val database: AppDatabase) {
      * Marks a bill as paid. Its date becomes [today], so it counts in the month and budget period it was paid in.
      * Paying a subscription also adds its next bill.
      */
-    suspend fun payBill(id: Long, today: LocalDate): SaveResult = change {
+    suspend fun payBill(id: Long, today: LocalDate, time: LocalTime = timeNow()): SaveResult = change {
         val bill = ledger.transactions.find { it.id == id } ?: throw RefusedException(Refusal.NOT_FOUND)
-        save(bill.copy(paid = true, date = today))
+        save(bill.copy(paid = true, date = today), (book.details[id] ?: Details()).copy(time = time))
         renewIfPaid(id)
         id
     }
@@ -390,7 +391,7 @@ class LedgerStore(private val database: AppDatabase) {
         save(previous, details.copy(repeat = null))
         val next = if (previous.kind == Kind.SUBSCRIPTION) previous.copy(dueDate = repeat.next, paid = false)
         else previous.copy(date = repeat.next)
-        return add(next, details.copy(repeat = repeat.afterNext(), series = details.series ?: id))
+        return add(next, details.copy(repeat = repeat.afterNext(), series = details.series ?: id, time = null))
     }
 
     // ---------- Saving ----------

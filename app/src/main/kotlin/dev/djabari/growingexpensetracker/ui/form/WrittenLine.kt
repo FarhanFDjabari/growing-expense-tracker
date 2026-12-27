@@ -90,6 +90,8 @@ internal fun WrittenLine(
     focused: FocusRequester? = null,
     /** Shown while nothing is written. */
     hint: String? = null,
+    /** Who filled in the form, if it was an AI. */
+    readBy: String? = null,
 ) {
     val listen = LocalSpeech.current.listener(onHeard)
     // Writing goes on behind what was heard, not in front of it.
@@ -130,8 +132,8 @@ internal fun WrittenLine(
                 problem != null -> {
                     { Text(problem, color = palette.danger.content) }
                 }
-                more > 0 -> {
-                    { Text(pluralStringResource(R.plurals.line_more, more, more), color = palette.mutedInk) }
+                more > 0 || readBy != null -> {
+                    { Text(listOfNotNull(readBy, if (more > 0) pluralStringResource(R.plurals.line_more, more, more) else null).joinToString(" "), color = palette.mutedInk) }
                 }
                 hint != null && line.isBlank() -> {
                     { Text(hint, color = palette.mutedInk) }

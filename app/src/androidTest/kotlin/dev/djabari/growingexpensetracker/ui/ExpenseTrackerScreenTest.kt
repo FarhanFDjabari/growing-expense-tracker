@@ -115,6 +115,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1385,6 +1386,7 @@ class ExpenseTrackerScreenTest {
         nanoModel.answer = NanoAnswer.Text("""```json [{"amount":30,"type":"expense","notes":"dinner"}] ```""")
         screen.onNodeWithContentDescription("Let the AI read it").performClick()
         waitFor("$30")
+        screen.onNodeWithText("Read by Gemini Nano. Check the amount.").assertExists()
         screen.onNodeWithText("Food").assertIsSelected()
         save()
         waitFor("Spent this month")
@@ -1405,6 +1407,44 @@ class ExpenseTrackerScreenTest {
         waitFor("Gemini Nano, on this phone")
         screen.onNodeWithText("Read lines on this phone").performScrollTo().performClick()
         screen.waitUntil(5_000) { !nano.state.value.on }
+    }
+
+    @Test
+    fun aTimeIsFilledInOrChosen() {
+        start(ReadyLayout.FULL) { store.addSource("Cash") }
+        open("Add transaction")
+        waitFor(LINE)
+        screen.onNodeWithText("Now").assertExists()
+        screen.onNodeWithText(LINE).performTextInput("lunch 12 cash")
+        waitFor("$12")
+        save()
+        waitFor("Add transaction")
+        val first = book.ledger.transactions.single()
+        assertTrue(book.details.getValue(first.id).time != null)
+
+        open("Add transaction")
+        waitFor(LINE)
+        screen.onNodeWithText(LINE).performTextInput("dinner 19:30 yesterday 20 cash")
+        waitFor("7:30", substring = true)
+        save()
+        waitFor("Add transaction")
+        val second = book.ledger.transactions.last()
+        assertEquals(LocalTime.of(19, 30), book.details.getValue(second.id).time)
+
+        // In the list, and it can be taken away again.
+        screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
+        waitFor("7:30", substring = true)
+        screen.onNode(hasText("7:30", substring = true) and hasClickAction()).performClick()
+        waitFor("Save")
+        screen.onNode(hasText("7:30", substring = true) and hasClickAction()).performScrollTo().performClick()
+        waitFor("Clear")
+        screen.onNodeWithText("Clear").performClick()
+        waitFor("Add time")
+        screen.onNodeWithText("Add time").performScrollTo().performClick()
+        waitFor("OK")
+        screen.onNodeWithText("Cancel").performClick()
+        save()
+        screen.waitUntil(5_000) { book.details.getValue(second.id).time == null }
     }
 
     /** On one phone, then on a new one where nothing was set up yet. */

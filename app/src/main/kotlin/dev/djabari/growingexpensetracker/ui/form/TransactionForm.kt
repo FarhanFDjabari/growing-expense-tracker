@@ -44,6 +44,7 @@ import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.data.timeNow
 import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.RateLine
@@ -60,6 +61,7 @@ import dev.djabari.growingexpensetracker.ui.formatted
 import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.launch
 
 private fun inputs(vararg fields: Field) = fields.map { FormItem.Input(it) }
@@ -189,7 +191,7 @@ fun TransactionForm(
                             }
                         }
                     },
-                    entry.asking, entry.trouble(), hint = lineHint,
+                    entry.asking, entry.trouble(), hint = lineHint, readBy = entry.reader(),
                 )
             }
             draft.visible(shown, book).forEach { item ->
@@ -228,8 +230,11 @@ fun TransactionForm(
 }
 
 /** Adds a transaction without an ID, and updates one with an ID. */
-internal suspend fun LedgerStore.saveDraft(built: Pair<Transaction, Details>, today: LocalDate): SaveResult {
-    val (transaction, details) = built
+internal suspend fun LedgerStore.saveDraft(built: Pair<Transaction, Details>, today: LocalDate, time: LocalTime = timeNow()): SaveResult {
+    val (transaction, entered) = built
+    // Only what is entered on the same day happened just now, or not long ago.
+    val isNow = transaction.id == 0L && entered.time == null && transaction.date == today && transaction.paid
+    val details = if (isNow) entered.copy(time = time) else entered
     val result = if (transaction.id == 0L) addTransaction(transaction, details) else updateTransaction(transaction, details)
     // A series that starts in the past is due already.
     if (result is SaveResult.Saved) addDueRepeats(today)
@@ -313,6 +318,7 @@ private fun TransactionField(
             Dates(draft.date, listOf(today to R.string.today, today.minusDays(1) to R.string.yesterday)) {
                 onChange(draft.copy(date = it, dueDate = if (draft.isBill) draft.dueDate else it))
             }
+            if (!draft.isBill || draft.paid) Time(draft, today) { onChange(draft.copy(time = it)) }
         }
         Field.DUE_DATE -> Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
             Labelled(label) {
@@ -416,6 +422,17 @@ internal fun Dates(date: LocalDate, usual: List<Pair<LocalDate, Int>>, onChange:
         ) { choosing = true }
     }
     if (choosing) CalendarDialog(date, onChange, { choosing = false })
+}
+
+/** Says "Now" while the app will fill in the time itself. */
+@Composable
+internal fun Time(draft: TransactionDraft, today: LocalDate, onChange: (LocalTime?) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    ChipRow {
+        val name = draft.time?.formatted() ?: stringResource(if (draft.id == 0L && draft.date == today) R.string.time_now else R.string.add_time)
+        Chip(name, draft.time != null, { Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.time), Modifier.size(20.dp)) }) { choosing = true }
+    }
+    if (choosing) ClockDialog(draft.time, onChange) { choosing = false }
 }
 
 /** Creates an item by name, which is then chosen. */

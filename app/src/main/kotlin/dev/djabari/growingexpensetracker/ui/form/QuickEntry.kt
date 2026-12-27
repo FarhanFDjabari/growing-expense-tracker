@@ -96,7 +96,7 @@ internal fun QuickEntry(
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
             WrittenLine(
                 entry.line, entry::write, entry.more, onHeard = hear, onAsk = assistant?.let { { scope.launch { entry.ask(it, book.settings?.currency) } } },
-                entry.asking, entry.trouble(), focus,
+                entry.asking, entry.trouble(), focus, readBy = entry.reader(),
             )
             val own = money.of(book.currencyOf(draft.sourceId))
             val amount = money.parse(draft.amount)
@@ -130,7 +130,7 @@ internal fun QuickEntry(
                     today.plusDays(1) -> R.string.tomorrow
                     else -> null
                 }
-                Chip(near?.let { stringResource(it) } ?: day.formatted(), open == Field.DATE, role = Role.DropdownList, onClick = toggle(Field.DATE))
+                Chip(listOfNotNull(near?.let { stringResource(it) } ?: day.formatted(), draft.time?.takeIf { !draft.isBill }?.formatted()).joinToString(), open == Field.DATE, role = Role.DropdownList, onClick = toggle(Field.DATE))
                 // The rest has fields of its own, in the form.
                 if (draft.kind != Kind.DEFAULT) Chip(listOf(draft.kind.text(), draft.person).filter { it.isNotBlank() }.joinToString(" · "), false, role = Role.Button) { onAll(entry.filled) }
             }
@@ -139,7 +139,10 @@ internal fun QuickEntry(
                 Field.SOURCE -> Sources(book.sourceNames, draft.sourceId, store) { entry.draft = entry.draft.copy(sourceId = it, arrived = "") }
                 Field.DESTINATION -> Sources(book.sourceNames - setOfNotNull(draft.sourceId), draft.toSourceId, store) { entry.draft = entry.draft.copy(toSourceId = it, arrived = "") }
                 Field.DATE -> if (draft.isBill) Dates(draft.dueDate, listOf(today to R.string.today, today.plusDays(1) to R.string.tomorrow)) { entry.draft = entry.draft.copy(dueDate = it) }
-                else Dates(draft.date, listOf(today to R.string.today, today.minusDays(1) to R.string.yesterday)) { entry.draft = entry.draft.copy(date = it, dueDate = it) }
+                else {
+                    Dates(draft.date, listOf(today to R.string.today, today.minusDays(1) to R.string.yesterday)) { entry.draft = entry.draft.copy(date = it, dueDate = it) }
+                    Time(draft, today) { entry.draft = entry.draft.copy(time = it) }
+                }
                 else -> Unit
             }
             if (draft.notes.isNotEmpty()) Text(draft.notes, Modifier.padding(horizontal = Space.edge + 4.dp), palette.mutedInk)

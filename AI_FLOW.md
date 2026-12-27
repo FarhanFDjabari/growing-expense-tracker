@@ -77,7 +77,7 @@ From outside, a tile in Android's quick settings, a widget and the app icon open
 
 The user can also **say it.** The phone's own window for speaking listens, so the app needs no permission for the microphone. The rules read numbers written as words too, such as "empat puluh lima ribu" (`entry/NumberWords.kt`). The app has no wake word: it would have to listen all the time.
 
-1. **The phone reads it first,** with every letter, by fixed rules (`entry/LineReader.kt`). That works without a key and without a connection, and nothing leaves the phone. It knows amounts such as "45k", "12,5jt" and "Rp28.500", days such as "yesterday", "hari senin" and "tgl 5", transfers, loans, bills, income, and the user's own sources. The words are English and Indonesian. What it doesn't understand stays in the notes.
+1. **The phone reads it first,** with every letter, by fixed rules (`entry/LineReader.kt`). That works without a key and without a connection, and nothing leaves the phone. It knows amounts such as "45k", "12,5jt" and "Rp28.500", days such as "yesterday", "hari senin" and "tgl 5", times such as "jam 7 malam" and "19:30", transfers, loans, bills, income, and the user's own sources. The words are English and Indonesian. What it doesn't understand stays in the notes.
 2. **It finds the category:** the one used before with the same notes, then one with such a name, then what everyday words are usually about (`entry/Topics.kt`), then the one used before with a similar note. If nothing fits, it stays empty.
 3. **A source that was said but not found stays empty,** so the user has to choose. If none was said, it is the one used last.
 4. **What the user chose by hand stays,** unless the line says something new about it.
@@ -97,7 +97,7 @@ What the user says is read by Nano right away, because people speak less orderly
 **It only helps the rules.** On a Galaxy S26, the rules read 25 of 42 example lines, Nano 33, and both together 40. The last number is somewhat flattering, because what follows was built after seeing the answers. Nano understands sums and meaning, but it once read "40rb" as 8000. So:
 
 - An amount only counts if the app can work it out again from the numbers in the line: as it is, times, shared by, less or plus another one. Otherwise nothing changes, and the user is told.
-- Days, accounts, transfers and loans stay as the rules read them, if they know the words.
+- Days, times, accounts, transfers and loans stay as the rules read them, if they know the words.
 - It can't start a subscription or a bill, because a wrong one would come back every month.
 
 **Nothing of it runs before the user turns it on.** Google's library reports to Google how it is used: the phone's model, identifiers, times and errors, but not the text. It would start together with the app, so the manifest removes the part that does that, and `GeminiNano` starts it later. Whether a phone could have Nano is first guessed from an installed part of Android, AICore, which needs no library. The choice isn't in Android's backup, so a new phone asks again.

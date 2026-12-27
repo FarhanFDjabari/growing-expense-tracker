@@ -74,7 +74,7 @@ fun EntryCard(
                     .joinToString(" → ") { book.sourceNames[it].orEmpty() }.takeIf { it.isNotEmpty() },
                 arrived,
                 draft.budgetPostId?.takeIf { draft.direction == Direction.EXPENSE }?.let { book.budgetPostNames[it] },
-                if (bill) stringResource(R.string.entry_due, draft.dueDate.formatted()) else draft.date.formatted(),
+                if (bill) stringResource(R.string.entry_due, draft.dueDate.formatted()) else listOfNotNull(draft.date.formatted(), draft.time?.formatted()).joinToString(),
             ).joinToString(" · "),
         ) {
             if (categoryId != null && category != null) LetterTile(category, categoryId)

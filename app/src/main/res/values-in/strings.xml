@@ -536,6 +536,8 @@
     <string name="line_ask">Biarkan AI membacanya</string>
     <string name="line_nothing">AI tidak menemukan jumlahnya.</string>
     <string name="heard_nothing">Tidak terdengar jumlahnya. Perbaiki di sini, atau hapus lalu ucapkan lagi.</string>
+    <string name="line_by_nano">Dibaca oleh Gemini Nano. Periksa jumlahnya.</string>
+    <string name="line_by_ai">Dibaca oleh AI yang terhubung. Periksa jumlahnya.</string>
     <string name="line_open">Buka formulir</string>
     <plurals name="line_more">
         <item quantity="other">%1$d lagi muncul setelah yang ini disimpan.</item>
@@ -589,6 +591,9 @@
     <string name="widget_sample_details">Rp88.000 per hari selama 9 hari</string>
     <string name="widget_income">Pemasukan %1$s</string>
     <string name="widget_empty">Buka aplikasi untuk mulai</string>
+    <string name="time">Waktu</string>
+    <string name="time_now">Sekarang</string>
+    <string name="add_time">Tambah waktu</string>
     <string name="other_date">Tanggal lain</string>
     <string name="quick_amount_error">Masukkan jumlah di atas nol</string>
     <string name="delete_digit">Hapus angka terakhir</string>

@@ -34,7 +34,7 @@ enum class ForeignField {
 enum class DateOrder {
     YEAR_FIRST, DAY_FIRST, MONTH_FIRST, MONTH_NAME;
 
-    /** A time after the date is ignored. */
+    /** A time after the date is read by [clockTime]. */
     fun read(text: String): LocalDate? {
         val clean = text.trim()
         return if (this == MONTH_NAME) named(clean) else numeric(clean)
@@ -420,6 +420,7 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
             details[id] = Details(
                 notes = listOf(row.of(ForeignField.TITLE), row.of(ForeignField.NOTES)).filter { it.isNotEmpty() }.distinct().joinToString(" · "),
                 person = row.of(ForeignField.PERSON).takeIf { it.isNotEmpty() && (kind == Kind.LENT || kind == Kind.BORROWED) },
+                time = if (transactions.last().paid) clockTime(row.of(ForeignField.DATE))?.unlessMidnight() else null,
             )
             if (every != null && (kind == Kind.SUBSCRIPTION || kind == Kind.REPEATING)) repeating[id] = every
         }

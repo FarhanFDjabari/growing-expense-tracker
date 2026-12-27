@@ -7,6 +7,7 @@ import calculation.Kind
 import calculation.Ledger
 import calculation.Transaction
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 /** Everything the app has stored: the [ledger] for all numbers, and the texts and schedules it doesn't know. */
@@ -119,7 +120,12 @@ data class Details(
     val repeat: Repeat? = null,
     /** The first transaction of the series, for copies. Null for the first one itself. */
     val series: Long? = null,
+    /** When it was, to the minute. Null if nobody knows, such as for something entered days later. It changes no number. */
+    val time: LocalTime? = null,
 )
+
+/** Without seconds, which nobody enters. */
+fun timeNow(): LocalTime = LocalTime.now().truncatedTo(ChronoUnit.MINUTES)
 
 enum class RepeatEvery(internal val unit: ChronoUnit) {
     DAY(ChronoUnit.DAYS),

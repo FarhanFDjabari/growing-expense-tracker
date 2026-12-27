@@ -20,7 +20,9 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Currency
 import kotlin.math.abs
 import kotlinx.serialization.SerializationException
@@ -66,6 +68,8 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
     }
 
     private fun rows(table: String) = tables[table].orEmpty().map(::Row)
+    private fun Row.time(name: String): LocalTime? =
+        seconds(name)?.let { Instant.ofEpochSecond(it).atZone(zone).toLocalTime().truncatedTo(ChronoUnit.MINUTES).unlessMidnight() }
     private fun Row.date(name: String): LocalDate? = seconds(name)?.let { Instant.ofEpochSecond(it).atZone(zone).toLocalDate() }
 
     private val wallets = rows("wallets").sortedBy { it.number("order") ?: 0 }
@@ -113,7 +117,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 categoryId = if (plain) categories.idOf(row) else null, toSourceId = to, arrived = arrived, loanId = loan, budgetPostId = budget?.let(budgetIds::get),
                 dueDate = due, paid = paid,
             )
-            details[id] = detail
+            details[id] = if (paid) detail.copy(time = row.time("date_created")) else detail
             return id
         }
 

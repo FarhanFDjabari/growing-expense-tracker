@@ -9,7 +9,10 @@ import dev.djabari.growingexpensetracker.data.simplified
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.ui.Money
 import java.math.RoundingMode
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /** Turns [spoken] into a form the user can check, using the items on this phone. The rest stays as in [start]. */
 fun TransactionDraft.Companion.of(
@@ -32,6 +35,7 @@ fun TransactionDraft.Companion.of(
         toSourceId = target,
         person = spoken.person.orEmpty(),
         notes = spoken.notes.trim(),
+        time = spoken.timeOrNull() ?: start.time,
     ).withDirection(spoken.direction).withKind(spoken.kind, book)
         .let { it.copy(categoryId = categoryFor(spoken, book) ?: it.categoryId) }
 }
@@ -45,7 +49,7 @@ fun TransactionDraft.following(before: TransactionDraft, after: TransactionDraft
     return copy(
         date = pick { it.date }, amount = pick { it.amount }, direction = pick { it.direction }, kind = pick { it.kind },
         categoryId = pick { it.categoryId }, sourceId = pick { it.sourceId }, toSourceId = pick { it.toSourceId },
-        dueDate = pick { it.dueDate }, person = pick { it.person }, notes = pick { it.notes },
+        dueDate = pick { it.dueDate }, person = pick { it.person }, notes = pick { it.notes }, time = pick { it.time },
     )
 }
 
@@ -57,10 +61,12 @@ fun TransactionDraft.Companion.of(payment: FoundPaymentRow, source: Long?, book:
     val fitting = book.sourceNames.filterKeys { payment.currency.isEmpty() || book.currencyOf(it) == payment.currency }
     val known = source?.takeIf { it in fitting } ?: bestMatch(listOf(payment.appName), fitting) ?: fitting.keys.firstOrNull().takeIf { book.usualSource()?.let { it !in fitting } == true }
     val draft = of(
-        SpokenTransaction(payment.amount, direction, notes = payment.name.orEmpty(), date = payment.date.toString()), book, money, today,
+        SpokenTransaction(payment.amount, direction, notes = payment.name.orEmpty(), date = payment.date.toString(), time = payment.shownAt()), book, money, today,
     )
     return if (known == null) draft else draft.copy(sourceId = known)
 }
+
+private fun FoundPaymentRow.shownAt(): String = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalTime().truncatedTo(ChronoUnit.MINUTES).toString()
 
 /** What the user did before with the same words says more than any guess. */
 private fun categoryFor(spoken: SpokenTransaction, book: Book): Long? =

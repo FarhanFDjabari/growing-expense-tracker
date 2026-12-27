@@ -114,6 +114,10 @@ class CashewFileTest {
         }
         assertEquals(LocalDate.parse("2026-01-01"), read(fill = late).book.ledger.transactions.single().date)
         assertEquals(LocalDate.parse("2026-01-02"), read(ZoneId.of("Asia/Jakarta"), late).book.ledger.transactions.single().date)
+        fun time(zone: ZoneId) = read(zone, late).book.details.values.single().time
+        assertEquals(listOf(23, 6), listOf("UTC", "Asia/Jakarta").map { time(ZoneId.of(it))!!.hour })
+        // Only the day was known.
+        assertNull(time(ZoneId.of("Etc/GMT-1")))
     }
 
     @Test

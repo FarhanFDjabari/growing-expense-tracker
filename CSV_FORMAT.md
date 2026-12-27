@@ -11,7 +11,7 @@ One file that a spreadsheet can open, and that restores everything exactly: sett
 - UTF-8, with commas. Reading also accepts semicolons, tabs and decimal commas, because spreadsheets change them.
 - The first column, `record`, says what a row is: `settings`, `layout`, `source`, `category`, `budget`, `transaction` or `rate`.
 - Rows refer to each other by ID (`source_id`, `category_id`, `repays_id` and so on). The columns with names are only for people. Changing a name there changes nothing.
-- Amounts are decimal numbers, such as `12.50`. Dates are `2026-12-25`.
+- Amounts are decimal numbers, such as `12.50`. Dates are `2026-12-25`. A transaction's `time` is `19:30`, or empty if nobody knows it. Older versions of the app ignore it.
 - Text that starts like a formula gets an apostrophe in front, so a spreadsheet doesn't run it. Reading removes it.
 - `currency` is what a source or budget is in. An empty one means the main currency, which is the `name` of the `settings` row. On a transaction it is only for people, because it follows from the source. `arrived` is what a transfer brought to a source in another currency.
 - A `rate` row says that 1 `name` is `rate` in `currency`. With a date it is from the public table, without one it is the user's own.

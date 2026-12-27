@@ -22,6 +22,7 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
 import java.time.LocalDate
+import java.time.LocalTime
 
 // Balances, totals, debts and net worth are never stored. calculation.Ledger works them out.
 // Amounts are whole numbers in minor units (cents).
@@ -84,6 +85,8 @@ data class TransactionRow(
     val repeatSeries: Long?,
     /** What a transfer to a source in another currency brought there. Added in version 9. */
     val arrived: Long?,
+    /** Added in version 11, so older ones have none. */
+    val time: LocalTime?,
 )
 
 /** App-wide settings. There is one row, created when the currency is chosen. Added in version 2. */
@@ -201,6 +204,12 @@ object DateConverter {
 
     @ColumnTypeConverter
     fun toDate(text: String): LocalDate = LocalDate.parse(text)
+
+    @ColumnTypeConverter
+    fun toText(time: LocalTime?): String? = time?.toString()
+
+    @ColumnTypeConverter
+    fun toTime(text: String?): LocalTime? = text?.let(LocalTime::parse)
 }
 
 /** Only [LedgerStore] may use this, because it checks every change first. */
@@ -314,7 +323,7 @@ class ToVersion9 : AutoMigrationSpec {
 class ToVersion10 : AutoMigrationSpec
 
 @Database(
-    version = 10,
+    version = 11,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -325,6 +334,7 @@ class ToVersion10 : AutoMigrationSpec
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9, spec = ToVersion9::class),
         AutoMigration(from = 9, to = 10, spec = ToVersion10::class),
+        AutoMigration(from = 10, to = 11),
     ],
     entities = [
         SourceRow::class,

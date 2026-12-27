@@ -54,6 +54,9 @@ internal class Entry(filled: Filled) {
         private set
     var asking by mutableStateOf(false)
         private set
+    /** The AI that filled in the form, until the user goes on. */
+    var readBy by mutableStateOf<LineAssistant?>(null)
+        private set
     /** What was said has no amount, such as noise, or words that were heard wrong. */
     var noAmountHeard by mutableStateOf(false)
         private set
@@ -96,6 +99,7 @@ internal class Entry(filled: Filled) {
         problem = null
         nothingFound = false
         noAmountHeard = false
+        readBy = null
     }
 
     /** Lets the AI read the line. If the user didn't ask for that, they aren't told why it couldn't, only that amounts are uncertain. */
@@ -108,7 +112,10 @@ internal class Entry(filled: Filled) {
             if (line != asked) return
             when (answer) {
                 is Described.Failed -> if (!byItself || answer.reason == AiFailure.UNSURE) problem = answer.reason
-                is Described.Done -> if (answer.transactions.isNotEmpty()) fillIn(answer.transactions) else if (!byItself) nothingFound = true
+                is Described.Done -> if (answer.transactions.isNotEmpty()) {
+                    fillIn(answer.transactions)
+                    readBy = assistant
+                } else if (!byItself) nothingFound = true
             }
         } finally {
             if (line == asked) asking = false
@@ -126,6 +133,10 @@ internal class Entry(filled: Filled) {
         return true
     }
 }
+
+/** Otherwise nobody could tell what the AI adds to the rules, or that it may be wrong. */
+@Composable
+internal fun Entry.reader(): String? = readBy?.let { stringResource(if (it.isOnPhone) R.string.line_by_nano else R.string.line_by_ai) }
 
 /** Why there is nothing to save yet, below the line. */
 @Composable

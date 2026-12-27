@@ -138,6 +138,7 @@ JSON: [{"amount":65000,"type":"subscription","notes":"netflix"}]
 internal fun together(line: String, rules: List<SpokenTransaction>, nano: List<SpokenTransaction>): List<SpokenTransaction>? {
     if (nano.isEmpty() || nano.size > SpokenTransaction.MOST || !Sums(line).explain(rules, nano)) return null
     val day = rules.mapNotNull { it.date }.distinct().singleOrNull()
+    val time = rules.mapNotNull { it.time }.distinct().singleOrNull()
     val currency = rules.mapNotNull { it.currency }.distinct().singleOrNull()
     return nano.mapIndexed { index, one ->
         val rule = rules.getOrNull(index)?.takeIf { rules.size == nano.size }
@@ -153,6 +154,7 @@ internal fun together(line: String, rules: List<SpokenTransaction>, nano: List<S
             notes = one.notes.ifBlank { rule?.notes.orEmpty() },
             categoryGuesses = one.categoryGuesses.ifEmpty { rule?.categoryGuesses.orEmpty() },
             date = rule?.date ?: one.date ?: day,
+            time = rule?.time ?: time,
             currency = rule?.currency ?: currency,
         )
     }

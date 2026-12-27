@@ -14,6 +14,7 @@ import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.sumOrNull
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +53,20 @@ class FiltersTest {
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(limit = 2)))
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(sourceId = 2)))
         assertEquals(listOf<Long>(1), ids(TransactionFilter(Period.THIS_MONTH, Direction.EXPENSE)))
+    }
+
+    @Test
+    fun `within a day the latest is first, and what has no time comes last`() {
+        val ids = 1L..5L
+        val ledger = (
+            Ledger.load(
+                listOf(Source(1, 0)), emptyList(), emptyList(),
+                ids.map { Transaction(it, 5, Direction.EXPENSE, 1, date(if (it == 5L) "2026-12-01" else "2026-12-02")) },
+            ) as Change.Accepted
+            ).ledger
+        val times = mapOf(1L to LocalTime.of(20, 0), 2L to null, 3L to LocalTime.of(8, 0), 4L to null, 5L to LocalTime.of(23, 0))
+        val book = Book(ledger, mapOf(1L to "Bank"), details = times.mapValues { Details(time = it.value) })
+        assertEquals(listOf(1L, 3L, 4L, 2L, 5L), TransactionFilter().apply(book, date("2026-12-31")).map { it.id })
     }
 
     @Test

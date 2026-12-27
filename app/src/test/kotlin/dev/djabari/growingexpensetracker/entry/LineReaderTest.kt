@@ -19,7 +19,7 @@ class LineReaderTest {
     private fun SpokenTransaction.short() = listOfNotNull(
         amount.ifEmpty { "?" }, currency, direction.name.lowercase().takeIf { direction != Direction.EXPENSE }, kind.name.lowercase().takeIf { kind != Kind.DEFAULT },
         sourceGuesses.takeIf { it.isNotEmpty() }?.let { "from ${it.first()}" }, toSourceGuesses.takeIf { it.isNotEmpty() }?.let { "to ${it.first()}" },
-        person?.let { "person $it" }, date?.let { "on ${LocalDate.parse(it).toString().drop(if (it.startsWith("2026")) 5 else 0)}" }, "'$notes'",
+        person?.let { "person $it" }, date?.let { "on ${LocalDate.parse(it).toString().drop(if (it.startsWith("2026")) 5 else 0)}" }, time?.let { "at $it" }, "'$notes'",
     ).joinToString(" ")
 
     private fun check(vararg lines: Pair<String, String>) {
@@ -42,13 +42,40 @@ class LineReaderTest {
         "2 coffees 30k" to "30000 '2 coffees'",
         "2 kopi 30000" to "30000 '2 kopi'",
         "20 lunch" to "20 'lunch'",
-        "dinner at 7pm 200k" to "200000 'dinner at 7pm'",
-        "dinner 19:30 200k" to "200000 'dinner 19:30'",
+        "dinner at 7pm 200k" to "200000 at 19:00 'dinner'",
+        "dinner 19:30 200k" to "200000 at 19:30 'dinner'",
         "diskon 20% baju 150rb" to "150000 'diskon 20% baju'",
         "lunch" to "? 'lunch'",
         "" to "",
         "   " to "",
         "45" to "45 ''",
+    )
+
+    @Test
+    fun `the time of day`() = check(
+        "makan malam jam 7 45rb" to "45000 at 19:00 'makan malam'",
+        "kemarin jam 7 malam makan 45rb" to "45000 on 12-25 at 19:00 'makan'",
+        "bakso 20rb jam 19.30" to "20000 at 19:30 'bakso'",
+        "sarapan jam 6 20rb" to "20000 at 06:00 'sarapan'",
+        "kopi jam 8 pagi 25rb" to "25000 at 08:00 'kopi'",
+        "makan siang jam 1 30rb" to "30000 at 13:00 'makan siang'",
+        "makan siang pukul 12:15, 30rb" to "30000 at 12:15 'makan siang'",
+        "nasi goreng jam 12 malam 25rb" to "25000 at 00:00 'nasi goreng'",
+        "nasi goreng jam 1 malam 25rb" to "25000 at 01:00 'nasi goreng'",
+        "lunch 45k at 12:30 pm" to "45000 at 12:30 'lunch'",
+        "taxi 07:05 60k" to "60000 at 07:05 'taxi'",
+        "breakfast 6:30 20k" to "20000 at 06:30 'breakfast'",
+        "dinner at 7:30 200k, taxi 40k" to "200000 at 19:30 'dinner' | 40000 at 19:30 'taxi'",
+        // None of these is a time.
+        "coffee 3.50" to "3.5 'coffee'",
+        "coffee at 7" to "7 'coffee'",
+        "coffee at 3.50" to "3.5 'coffee'",
+        "parkir 2 jam 5rb" to "5000 'parkir 2 jam'",
+        "beli jam 500rb" to "500000 'jam'",
+        "beli jam 20 ribu" to "20000 'jam'",
+        "roti 2 pagi ini 15rb" to "15000 'roti 2 pagi ini'",
+        "kopi 20.00" to "20 'kopi'",
+        "jam 45:80 tes 5rb" to "5000 'jam 45:80 tes'",
     )
 
     @Test

@@ -54,7 +54,7 @@ Four stored entities. Balances, bills, debts and net worth are calculated from t
 | Source | Name, starting balance |
 | Category | Name, such as food, groceries, electronics, investment |
 | Budget post | Name, which expenses it counts, spending limit, period (monthly, yearly, or once between two dates), start and end dates |
-| Transaction | Amount, date, direction, kind, category, source, budget post (only if the user picks one), notes; plus the fields below |
+| Transaction | Amount, date, time (optional), direction, kind, category, source, budget post (only if the user picks one), notes; plus the fields below |
 
 The app also stores exchange rates (the last public table and the user's own) and its settings: the main currency, how many decimals it has (at least 2 at first, whatever the phone says, because newer Android versions give currencies such as IDR none; the user can change it as long as no amount would be rounded), and whether loans count in totals (rule 13).
 
@@ -97,7 +97,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19.
 21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
 22. Every source has one currency, and a transaction is in the currency of its source. Every budget post has one, too. The main currency is chosen before anything else, is what everything is added up in, and can be changed at any time. That changes no recorded amount.
-23. Marking a bill as paid from the bills list sets its date to that day, so it counts in the month and budget period it was paid in.
+23. Marking a bill as paid from the bills list sets its date and time to that moment, so it counts in the month and budget period it was paid in.
 24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Deleting that bill can skip it or end the subscription.
 25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes. A file from another app can bring budgets, bills, series and loans too, but the app never makes up what is missing: a budget needs a limit from the user, and a series that has ended stays ended.
 26. With automatic backup on, every change updates the newest file, in the folder the user chose. A new one starts each day, week, month or year, as the user chooses. The last 3 are kept, and the fourth deletes the earliest. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
@@ -115,6 +115,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 38. With the backup in Google Drive on, the same files go into the app's hidden folder there, uploaded once there is a connection. Every installation writes and deletes only its own files. A backup from any phone can be restored, after the app has shown what is in it.
 39. What the user writes in the line of a form fills in its fields, but is only saved with Save. Words the app doesn't understand stay in the notes. A field changed by hand is kept until the line says something new about it. With several payments, the next one comes after the first is saved.
 40. Holding an add button opens the quick entry, and tapping it the complete form. Shaking the phone opens it too, if the user turned that on, and only while the app is on the screen. It never covers a form. A tile, a widget and the app icon open it over other apps, but not on a locked phone.
+41. The time of a transaction is optional and changes no number. A new one from today gets the time at which it is saved. For another day the app makes none up. Within a day, the latest is first, and those without a time come last.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 

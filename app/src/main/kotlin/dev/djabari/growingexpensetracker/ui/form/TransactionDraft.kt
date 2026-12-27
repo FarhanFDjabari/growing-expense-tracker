@@ -13,6 +13,7 @@ import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
 import java.io.Serializable
 import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * What a transaction form holds while the user fills it in. Changing one field also corrects the fields
@@ -39,6 +40,8 @@ data class TransactionDraft(
     val repeatEvery: RepeatEvery? = RepeatEvery.MONTH,
     val person: String = "",
     val notes: String = "",
+    /** Only what was entered. A new transaction from today gets the time at which it is saved. */
+    val time: LocalTime? = null,
 ) : Serializable {
     val isBill get() = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
 
@@ -148,7 +151,7 @@ data class TransactionDraft(
         )
         val stored = book.details[id]
         return Built.Ready(
-            transaction to Details(notes.trim(), person.trim(), repeat(book), stored?.series),
+            transaction to Details(notes.trim(), person.trim(), repeat(book), stored?.series, time),
         )
     }
 
@@ -191,6 +194,7 @@ data class TransactionDraft(
                 repeatEvery = if (transaction.kind.repeats) details.repeat?.every else RepeatEvery.MONTH,
                 person = details.person.orEmpty(),
                 notes = details.notes,
+                time = details.time,
             )
         }
     }

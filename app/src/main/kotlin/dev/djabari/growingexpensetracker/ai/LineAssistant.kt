@@ -74,6 +74,7 @@ You fill in the form of a personal expense tracker from what the user wrote abou
 - person: who the user lent to or borrowed from. Otherwise null.
 - notes: what it was for, in a few of the user's own words, such as "lunch with Ana". Without the amount.
 - date: the day it happened, or for a bill the day it is due, as 2026-12-31. Work it out from today's date. Null if the user didn't say.
+- time: the time of day it happened, as 19:30, only if the user said one. Otherwise null.
 """.trim()
 
         val responseSchema: JsonObject by lazy {
@@ -93,6 +94,7 @@ You fill in the form of a personal expense tracker from what the user wrote abou
                         "person" to orNull(text()),
                         "notes" to text(),
                         "date" to orNull(text("Such as 2026-12-31. Null for today")),
+                        "time" to orNull(text("Such as 19:30. Null if the user didn't say")),
                     ),
                 ),
             )

@@ -521,7 +521,8 @@ private fun TransactionRow(
         currency, plus = transaction.direction == Direction.INCOME,
     )
     val arrived = transaction.arrived?.let { stringResource(R.string.arrived, main.of(book.currencyOf(transaction.toSourceId)).format(it)) }
-    val details = listOfNotNull(due, shown.original, source, arrived, notes).joinToString(" · ")
+    val time = book.details[transaction.id]?.time?.formatted()
+    val details = listOfNotNull(due, time, shown.original, source, arrived, notes).joinToString(" · ")
     Row(verticalAlignment = Alignment.CenterVertically) {
         ItemRow(
             title(transaction, book), Modifier.weight(1f), shown.text, details,

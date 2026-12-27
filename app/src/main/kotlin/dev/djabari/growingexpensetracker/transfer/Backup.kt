@@ -61,7 +61,7 @@ object Backup {
         "due_date", "paid", "person", "notes", "repeat_every", "repeat_start", "repeat_next",
         "source_id", "to_source_id", "category_id", "budget_id", "repays_id", "series_id",
         "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans",
-        "currency", "arrived", "rate",
+        "currency", "arrived", "rate", "time",
     )
 
     fun isBackup(table: CsvTable): Boolean = table.rows.firstOrNull()?.map { it.trim() }?.take(3) == COLUMNS.take(3)
@@ -125,7 +125,7 @@ object Backup {
                 "person" to safe(details.person), "notes" to safe(details.notes),
                 "repeat_every" to details.repeat?.every?.id, "repeat_start" to details.repeat?.start,
                 "repeat_next" to details.repeat?.next, "series_id" to details.series,
-                "currency" to book.currencyOf(it), "arrived" to it.arrived?.let(::amount),
+                "currency" to book.currencyOf(it), "arrived" to it.arrived?.let(::amount), "time" to details.time,
             )
         }
         return rows
@@ -283,7 +283,7 @@ object Backup {
                         if (it.next <= it.start || (day != null && it.next <= day)) throw BadValue("repeat_next")
                     }
                 }
-                val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"))
+                val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"), row.optional("time", ::clockTime))
                 Triple(transaction, details.fittingTo(transaction), row)
             }
 

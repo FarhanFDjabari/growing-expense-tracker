@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import calculation.Direction
@@ -15,6 +16,7 @@ import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.ui.form.usualLabel
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -23,6 +25,14 @@ import java.util.Formatter
 import java.util.Locale
 
 fun LocalDate.formatted(): String = format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+/** As the phone writes it: 18:00 or 6:00 PM. */
+@Composable
+fun LocalTime.formatted(): String {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    return format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "Hm" else "hm"), locale))
+}
 
 /** Without saying anything twice: "Dec 1 – 31, 2026". */
 @Composable

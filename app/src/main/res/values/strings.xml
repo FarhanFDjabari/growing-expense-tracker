@@ -540,6 +540,8 @@
     <string name="line_ask">Let the AI read it</string>
     <string name="line_nothing">The AI found no amount in it.</string>
     <string name="heard_nothing">I heard no amount. Correct it here, or clear it and say it again.</string>
+    <string name="line_by_nano">Read by Gemini Nano. Check the amount.</string>
+    <string name="line_by_ai">Read by the connected AI. Check the amount.</string>
     <string name="line_open">Open the form</string>
     <plurals name="line_more">
         <item quantity="one">%1$d more comes after you save this one.</item>
@@ -594,6 +596,9 @@
     <string name="widget_sample_details">$26 a day for 9 days</string>
     <string name="widget_income">Income %1$s</string>
     <string name="widget_empty">Open the app to start</string>
+    <string name="time">Time</string>
+    <string name="time_now">Now</string>
+    <string name="add_time">Add time</string>
     <string name="other_date">Other date</string>
     <string name="quick_amount_error">Enter an amount above zero</string>
     <string name="delete_digit">Delete the last digit</string>
