@@ -90,7 +90,7 @@ class BudgetWidgetTest {
     fun `fits its size`() {
         // Also the lowest row says what can be spent, and when the period starts and ends.
         listOf(105, 78, 60).forEach {
-            assertEquals(listOf("Life", "Jun 1 – 30", "$100.00 left", "$14.00 a day for 7 days"), shown(book, 1, WidgetSize(270, it)), "$it")
+            assertEquals(listOf("Life", "Jun 1 – 30", "80%", "$100.00 left", "$14.00 a day for 7 days"), shown(book, 1, WidgetSize(270, it)), "$it")
         }
         // Unless the user has chosen large letters.
         assertEquals(listOf("Life", "Jun 1 – 30", "$100.00 left"), shown(book, 1, WidgetSize(270, 60, fontScale = 1.5f)))

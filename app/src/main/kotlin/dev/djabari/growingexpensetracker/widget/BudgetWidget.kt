@@ -57,7 +57,7 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
     val hasRoomForDetails: Boolean get() = shape == WidgetShape.FULL || height >= 30 + 28 * fontScale
     val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 50 + 28 * fontScale
 
-    /** In a row, for the name. The dates and details are 1 sp smaller, and the amount is up to 20 sp. */
+    /** In a row, for the name. The other texts are 1 sp smaller, and the amount is up to 20 sp. */
     val nameSize: Float get() = if (height < 88 || width < 250) 13f else 14f
 
     /** Above and below the texts of a row. It leaves them what they need, so the distances between them are always the same. */
@@ -189,16 +189,15 @@ class BudgetWidget : AppWidgetProvider() {
             showIf(R.id.widget_details, content.details != null && size.hasRoomForDetails)
             if (size.shape == WidgetShape.ROW) {
                 setTextViewTextSize(R.id.widget_name, TypedValue.COMPLEX_UNIT_SP, size.nameSize)
-                listOf(R.id.widget_dates, R.id.widget_details).forEach { setTextViewTextSize(it, TypedValue.COMPLEX_UNIT_SP, size.nameSize - 1) }
+                listOf(R.id.widget_dates, R.id.widget_details, R.id.widget_percent).forEach { setTextViewTextSize(it, TypedValue.COMPLEX_UNIT_SP, size.nameSize - 1) }
                 val density = context.resources.displayMetrics.density
                 val space = (size.space(withBar = pace != null && size.hasRoomForBar) * density).toInt()
                 val side = (18 * density).toInt()
                 setViewPadding(android.R.id.background, side, space, side, space)
             }
-            if (size.shape == WidgetShape.FULL) {
-                setTextViewText(R.id.widget_percent, pace?.let { context.getString(R.string.widget_percent, it.percent) }.orEmpty())
-                setTextColor(R.id.widget_percent, context.getColor(if (problem) R.color.widget_danger else R.color.widget_accent))
-            }
+            setTextViewText(R.id.widget_percent, pace?.let { context.getString(R.string.widget_percent, it.percent) }.orEmpty())
+            setTextColor(R.id.widget_percent, context.getColor(if (problem) R.color.widget_danger else R.color.widget_accent))
+            showIf(R.id.widget_percent, pace != null && (size.shape == WidgetShape.FULL || size.hasRoomForDetails))
             showIf(R.id.widget_bar, pace != null && size.hasRoomForBar)
             if (pace != null) setImageViewBitmap(R.id.widget_bar, bar(context, pace, size.width))
         }
