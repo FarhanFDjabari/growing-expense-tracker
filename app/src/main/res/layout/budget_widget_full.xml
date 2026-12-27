@@ -1,5 +1,5 @@
 <!-- For two rows and more. The texts are an example for Android's widget list. BudgetWidget replaces all of them.
-     The empty frames share out the space that is left. A widget can't use Space for that. -->
+     The empty frame takes the space that is left. A widget can't use Space for that. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -19,8 +19,12 @@
             android:id="@+id/widget_name"
             style="@style/WidgetName"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="32dp"
             android:layout_weight="1"
+            android:autoSizeMaxTextSize="24sp"
+            android:autoSizeMinTextSize="14sp"
+            android:autoSizeTextType="uniform"
+            android:gravity="center_vertical"
             android:text="@string/widget_sample_name" />
 
         <TextView
@@ -39,21 +43,15 @@
             android:fontFamily="sans-serif-medium"
             android:text="@string/widget_sample_percent"
             android:textColor="@color/widget_accent"
-            android:textSize="16sp" />
+            android:textSize="14sp" />
     </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        tools:ignore="UselessLeaf" />
 
     <TextView
         android:id="@+id/widget_amount"
         style="@style/WidgetAmount"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:autoSizeMaxTextSize="30sp"
+        android:layout_height="24dp"
+        android:autoSizeMaxTextSize="18sp"
         android:text="@string/widget_sample_amount" />
 
     <ImageView

@@ -174,7 +174,7 @@ What is left of one budget, as large as it fits. It has three layouts, chosen by
 | A row | Name, dates of the period, amount, what can be spent per day and the percentage, without a button. From 78 dp high also the bar. With large letters both need more room |
 | 200 dp high and more | All of it, with the percentage and a wide add button |
 
-The amount is medium weight and at most 20 sp in a row and 30 sp in a large widget. The small texts are close in size. The name is as bright as the number, and everything else is muted. These steps are from Cashew. The bar has the same distance to the digits above it as to the text below it, about 8 dp in a row and 13 dp in a large widget. That counts from the digits, not from their line, which is higher.
+The sizes are those of a budget in Cashew: 24 sp for the name, 18 sp for the amount, 13 sp for what is around it and for what can be spent per day, and 12 sp for the dates. In a low row only the name gets smaller. The name is as bright as the amount, and everything else is muted. The bar has the same distance to the digits above it as to the text below it, about 8 dp in a row and 11 dp in a large widget. That counts from the digits, not from their line, which is higher.
 
 A tap opens the budget it shows. With this month's spending, it opens the app.
 

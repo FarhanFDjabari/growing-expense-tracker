@@ -13,7 +13,6 @@ import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
-import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.edit
@@ -57,11 +56,8 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
     val hasRoomForDetails: Boolean get() = shape == WidgetShape.FULL || height >= 30 + 28 * fontScale
     val hasRoomForBar: Boolean get() = shape == WidgetShape.FULL || height >= 50 + 28 * fontScale
 
-    /** In a row, for the name. The other texts are 1 sp smaller, and the amount is up to 20 sp. */
-    val nameSize: Float get() = if (height < 88 || width < 250) 13f else 14f
-
     /** Above and below the texts of a row. It leaves them what they need, so the distances between them are always the same. */
-    fun space(withBar: Boolean): Int = ((height - (if (withBar) 73 else 56) - (if (nameSize > 13) 5 else 0)) / 2).coerceAtLeast(2)
+    fun space(withBar: Boolean): Int = ((height - if (withBar) 82 else 66) / 2).coerceAtLeast(2)
 
     companion object {
         /** Some launchers report nothing at first. */
@@ -182,14 +178,12 @@ class BudgetWidget : AppWidgetProvider() {
             showIf(R.id.widget_dates, content.dates != null)
             setTextViewText(R.id.widget_amount, SpannableString(content.amount).apply {
                 // The number is what is read, so the rest is smaller.
-                content.amount.aroundNumber().forEach { setSpan(RelativeSizeSpan(0.6f), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                content.amount.aroundNumber().forEach { setSpan(RelativeSizeSpan(0.72f), it.first, it.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
             })
             setTextColor(R.id.widget_amount, context.getColor(if (problem) R.color.widget_danger else R.color.widget_ink))
             setTextViewText(R.id.widget_details, content.details.orEmpty())
             showIf(R.id.widget_details, content.details != null && size.hasRoomForDetails)
             if (size.shape == WidgetShape.ROW) {
-                setTextViewTextSize(R.id.widget_name, TypedValue.COMPLEX_UNIT_SP, size.nameSize)
-                listOf(R.id.widget_dates, R.id.widget_details, R.id.widget_percent).forEach { setTextViewTextSize(it, TypedValue.COMPLEX_UNIT_SP, size.nameSize - 1) }
                 val density = context.resources.displayMetrics.density
                 val space = (size.space(withBar = pace != null && size.hasRoomForBar) * density).toInt()
                 val side = (18 * density).toInt()
