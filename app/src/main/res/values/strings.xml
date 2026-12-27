@@ -522,6 +522,8 @@
         <item quantity="one">%1$d payment to check</item>
         <item quantity="other">%1$d payments to check</item>
     </plurals>
+    <string name="speech_no_connection">The speech service has no connection. Try again later, or write it.</string>
+    <string name="speech_failed">The speech service understood nothing. Try again, or write it.</string>
     <string name="speak">Say it</string>
     <string name="speech_example">Such as: lunch forty-five thousand from cash</string>
     <string name="quick_entry">Quick entry</string>

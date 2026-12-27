@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -64,13 +67,12 @@ internal fun TypedAmount(
     onOpen: (() -> Unit)? = null,
 ) {
     val result = money.typedAmount(typed, negative)
-    // The text lines up with other labels, and the key at the end with the last column of the keypad.
-    Row(
-        Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.change_amount), onClick = onOpen) else Modifier)
-            .padding(horizontal = Space.edge),
-        Arrangement.spacedBy(KEY_GAP), Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(3f).padding(start = 4.dp)) {
+    val openModifier = if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.change_amount), onClick = onOpen)
+    Column(Modifier.fillMaxWidth().then(openModifier)) {
+        // The text lines up with other labels, and the icon with the edge of what is below it, like those at the top of the screen.
+        // As high as the largest amount, so a longer one doesn't move everything below it.
+        val height = with(LocalDensity.current) { MaterialTheme.typography.displayMedium.lineHeight.toDp() }
+        Row(Modifier.heightIn(min = height).padding(start = Space.edge + 4.dp, end = Space.edge - ICON_MARGIN), verticalAlignment = Alignment.CenterVertically) {
             val shown = when {
                 typed.isNotEmpty() -> money.withSymbol(money.display(typed))
                 placeholder != null -> money.format(placeholder)
@@ -78,29 +80,36 @@ internal fun TypedAmount(
             }
             BigAmount(
                 if (negative) "−$shown" else shown, MaterialTheme.typography.displayMedium,
-                Modifier.fillMaxWidth(), if (typed.isEmpty()) palette.mutedInk else palette.ink,
+                Modifier.weight(1f), if (typed.isEmpty()) palette.mutedInk else palette.ink,
             )
-            val below = when {
-                wrong -> stringResource(R.string.quick_amount_error)
-                Calculator.isCalculation(typed) && result != null -> "= ${money.format(result)}"
-                else -> ""
+            if (onOpen != null) {
+                Box(Modifier.size(ICON_BUTTON), Alignment.Center) { Icon(painterResource(R.drawable.ic_edit), null, tint = palette.mutedInk) }
+            } else {
+                val clear = stringResource(R.string.clear)
+                Box(
+                    Modifier.size(ICON_BUTTON).clip(CircleShape).combinedClickable(
+                        role = Role.Button, onLongClickLabel = clear, onLongClick = { repeat(typed.length) { onKey(Calculator.BACK) } },
+                    ) { onKey(Calculator.BACK) },
+                    Alignment.Center,
+                ) { Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.delete_digit), tint = palette.mutedInk) }
             }
-            // Always there, so nothing jumps while typing.
-            Text(below, color = if (wrong) palette.danger.content else palette.mutedInk, style = MaterialTheme.typography.bodyLarge)
         }
-        if (onOpen != null) {
-            Box(Modifier.weight(1f).height(KEY_HEIGHT), Alignment.Center) { Icon(painterResource(R.drawable.ic_edit), null, tint = palette.mutedInk) }
-            return@Row
+        val below = when {
+            wrong -> stringResource(R.string.quick_amount_error)
+            Calculator.isCalculation(typed) && result != null -> "= ${money.format(result)}"
+            else -> ""
         }
-        val clear = stringResource(R.string.clear)
-        Box(
-            Modifier.weight(1f).height(KEY_HEIGHT).clip(MaterialTheme.shapes.small).combinedClickable(
-                role = Role.Button, onLongClickLabel = clear, onLongClick = { repeat(typed.length) { onKey(Calculator.BACK) } },
-            ) { onKey(Calculator.BACK) },
-            Alignment.Center,
-        ) { Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.delete_digit), tint = palette.mutedInk) }
+        // Always there, so nothing jumps while typing.
+        Text(
+            below, Modifier.padding(horizontal = Space.edge + 4.dp), if (wrong) palette.danger.content else palette.mutedInk,
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
+
+/** What a finger needs, and the space around the icon in it. */
+private val ICON_BUTTON = 48.dp
+private val ICON_MARGIN = 12.dp
 
 /** The height of a key, and the space between keys and around what belongs to them. */
 private val KEY_HEIGHT = 52.dp

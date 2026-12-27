@@ -518,6 +518,8 @@
     <plurals name="payments_waiting">
         <item quantity="other">%1$d pembayaran perlu diperiksa</item>
     </plurals>
+    <string name="speech_no_connection">Layanan ucapan tidak terhubung. Coba lagi nanti, atau tulis saja.</string>
+    <string name="speech_failed">Layanan ucapan tidak menangkap apa pun. Coba lagi, atau tulis saja.</string>
     <string name="speak">Ucapkan</string>
     <string name="speech_example">Misalnya: makan siang empat puluh lima ribu dari dompet</string>
     <string name="quick_entry">Catat cepat</string>

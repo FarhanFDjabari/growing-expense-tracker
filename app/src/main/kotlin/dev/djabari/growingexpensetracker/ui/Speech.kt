@@ -3,8 +3,10 @@ package dev.djabari.growingexpensetracker.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -30,12 +32,13 @@ object PhoneSpeech : Speech {
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Language.shown(context).tag)
+                // Not EXTRA_PREFER_OFFLINE: despite its name, it means only offline, and fails if the language wasn't downloaded.
                 .putExtra(RecognizerIntent.EXTRA_PROMPT, example)
-                // On the phone itself, if it has the language for that.
-                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull { it.isNotBlank() }?.let(onHeard)
+            val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull { it.isNotBlank() }
+            val problem = speechProblem(result.resultCode)
+            if (heard != null) onHeard(heard) else if (problem != null) Toast.makeText(context, problem, Toast.LENGTH_LONG).show()
         }
         if (remember(context) { intent.resolveActivity(context.packageManager) == null }) return null
         return {
@@ -46,6 +49,14 @@ object PhoneSpeech : Speech {
             }
         }
     }
+}
+
+/** Why nothing was heard. Null if the user closed the window, or if it said so itself. */
+@StringRes
+internal fun speechProblem(result: Int): Int? = when (result) {
+    RecognizerIntent.RESULT_NETWORK_ERROR, RecognizerIntent.RESULT_SERVER_ERROR -> R.string.speech_no_connection
+    RecognizerIntent.RESULT_NO_MATCH, RecognizerIntent.RESULT_AUDIO_ERROR, RecognizerIntent.RESULT_CLIENT_ERROR -> R.string.speech_failed
+    else -> null
 }
 
 val LocalSpeech = staticCompositionLocalOf<Speech> { PhoneSpeech }
