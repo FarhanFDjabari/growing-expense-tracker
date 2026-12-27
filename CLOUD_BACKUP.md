@@ -27,10 +27,10 @@ Each file also carries the name of the phone, so that backups of several phones 
 Google only gives the right to apps it knows, by the package name and the certificate they are signed with. There is no key or secret in the app or the repository. Whoever builds the app under another name or with another key needs a project of their own:
 
 1. Create a project in the [Google Cloud console](https://console.cloud.google.com) and enable the **Google Drive API**.
-2. Under **Google Auth platform**, fill in the branding, and choose **External** as the audience.
-3. Under **Data access**, add the scope `https://www.googleapis.com/auth/drive.appdata`. It is a non-sensitive scope, so Google doesn't have to review the app.
+2. Under **Google Auth platform**, choose **External** as the audience. Under **Branding**, fill in the name and email addresses, the home page, the privacy policy and their domain. Without those, the button to publish can stay disabled. The pages of this app are in [site](site/README.md).
+3. Under **Data access**, add the scope `https://www.googleapis.com/auth/drive.appdata` and no other. It is non-sensitive, so Google only verifies the branding, not how the app uses the data.
 4. Under **Clients**, create a client of the type **Android** for each package name and certificate. A test build has the package name with `.dev` and the debug certificate of the computer that built it.
-5. Under **Audience**, publish the app. In testing, only listed people can use it, and the right ends after 7 days.
+5. Under **Audience**, publish the app. In testing, Google blocks everyone who isn't in the list of test users there, also the developer, and says that the app "has not completed the Google verification process". Access ends after 7 days then.
 
 This prints the SHA-1 of the certificate an APK is signed with:
 

@@ -136,13 +136,13 @@ flowchart LR
 - **`LedgerStore`** is the only way to change data. Every change goes through `Ledger` first and is saved only if it accepts it. The result is one immutable `Book` in a `StateFlow`, which the whole interface reads.
 - **`InterfaceStore`** does the same for the spec, with the validator.
 - **Amounts** are whole numbers of the smallest unit, never floating point.
-- There is no dependency injection framework and no navigation library. [`ExpenseTrackerApp`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ExpenseTrackerApp.kt) creates one of each class, and the spec itself describes the navigation.
+- [`AppModule`](app/src/main/kotlin/dev/djabari/growingexpensetracker/AppModule.kt) says how the shared parts are made, with Hilt. There is no navigation library, because the spec itself describes the navigation.
 
 ### What the AI can see and do
 
 A request contains the chat messages, the catalog, the current spec, the date and the currency. A line about a payment is read on the phone, and only sent, with the date and the currency, if the user taps for the AI to read it. Balances, transactions and the names of sources, categories and budgets are never added to it. What the user types themselves is sent, including names and amounts.
 
-The AI can also fill in a transaction from a sentence such as "lunch 45k from cash". It returns guesses for the names, and the phone matches them to the real ones. The user checks the result and saves it. The AI can't save, change or read any transaction.
+A line such as "lunch 45k from cash" fills in the form for a transaction. The phone reads it by itself. If the user lets the AI read it instead, that returns guesses for the names, and the phone matches them to the real ones. The user checks the result and saves it. The AI can't save, change or read any transaction.
 
 The user brings their own API key, for Gemini, OpenRouter or another gateway that is compatible with OpenAI's API. It is encrypted with a key from the Android Keystore. Each service is one [`AiProvider`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/AiProvider.kt), which knows nothing about interfaces. See [AI_FLOW.md](AI_FLOW.md).
 
