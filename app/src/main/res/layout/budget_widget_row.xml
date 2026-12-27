@@ -1,5 +1,6 @@
 <!-- For a single row. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -56,5 +57,6 @@
         android:contentDescription="@string/add_transaction"
         android:scaleType="center"
         android:src="@drawable/ic_add"
-        android:tint="@color/widget_on_accent" />
+        android:tint="@color/widget_on_accent"
+        tools:ignore="UseAppTint" />
 </LinearLayout>

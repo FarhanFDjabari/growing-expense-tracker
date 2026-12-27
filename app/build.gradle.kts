@@ -75,6 +75,8 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-compiler:2.61")
     implementation("com.google.android.gms:play-services-auth:22.0.0") // Asks the user for access to Google Drive.
+    // Only to try it out in test builds. It reports its use to Google, which a release must not do unasked. See PLAN.md.
+    debugImplementation("com.google.mlkit:genai-prompt:1.0.0")
 
     // Robolectric runs the database tests on the JVM, without an emulator.
     testImplementation(kotlin("test-junit"))

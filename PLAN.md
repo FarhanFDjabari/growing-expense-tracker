@@ -217,7 +217,9 @@ In this order. What is done is described in the documents above.
 6. **Languages:** Indonesian next to English, chosen at the first start or in the settings. Built.
 7. **Backup in the user's own Google Drive,** and restoring it on another phone. Built. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md).
 8. **Describing a transaction where transactions are added,** apart from the chat. The form starts with a line such as "lunch 45k from cash", which fills it in for the user to check. The phone reads it, or the connected AI if the user asks for it. The chat is then only for the layout and for questions about the app. Built. See [AI_FLOW.md](AI_FLOW.md#adding-a-transaction).
-9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Layouts stay with the connected AI, because the instructions for them are long.
+9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Layouts stay with the connected AI, because the instructions for them are long. Being tried out: test builds have an icon of their own, "Nano trial", that reads example lines with Nano and with the rules of `LineReader`, and compares them (`app/src/debug`). Two things decide whether it goes into a release:
+   - It has to read the lines better than the rules do, also in Indonesian, and fast enough.
+   - Google's library sends metrics about its use to Google: the phone, identifiers, times and errors, but not the text. The app promises no tracking, so it would have to be off until the user turns it on, and the privacy texts would have to say so.
 
 ## Build order
 
