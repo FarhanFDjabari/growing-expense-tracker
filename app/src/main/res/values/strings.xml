@@ -527,7 +527,7 @@
     <string name="speak">Say it</string>
     <string name="speech_example">Such as: lunch forty-five thousand from cash</string>
     <string name="quick_entry">Quick entry</string>
-    <string name="quick_entry_text">Hold the add button to write or say a transaction, wherever you are in the app.</string>
+    <string name="quick_entry_text">Hold the add button to write or say a transaction, wherever you are in the app. You see what was understood before you add it.</string>
     <string name="quick_entry_shake">Shake the phone to open it</string>
     <string name="quick_entry_shake_text">Only while the app is open on the screen.</string>
     <string name="hold_hint">Next time, hold the add button to start right here.</string>
@@ -539,6 +539,14 @@
     <string name="add_tile">Add to the quick settings</string>
     <string name="add_widget">Add to the home screen</string>
     <string name="line_hint">Or write it: lunch 45k from cash</string>
+    <string name="quick_correct">Wrong? Write what: no, 50k</string>
+    <string name="quick_no_amount">I found no amount. Add one, such as 45k.</string>
+    <string name="revise">Revise</string>
+    <string name="remove_card">Leave this one out</string>
+    <plurals name="add_all">
+        <item quantity="one">Add %1$d</item>
+        <item quantity="other">Add all %1$d</item>
+    </plurals>
     <string name="line_ask">Let the AI read it</string>
     <string name="line_nothing">The AI found no amount in it.</string>
     <string name="heard_nothing">I heard no amount. Correct it here, or clear it and say it again.</string>

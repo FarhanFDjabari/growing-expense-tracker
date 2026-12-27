@@ -523,7 +523,7 @@
     <string name="speak">Ucapkan</string>
     <string name="speech_example">Misalnya: makan siang empat puluh lima ribu dari dompet</string>
     <string name="quick_entry">Catat cepat</string>
-    <string name="quick_entry_text">Tahan tombol tambah untuk menulis atau mengucapkan transaksi, di mana pun kamu berada di aplikasi.</string>
+    <string name="quick_entry_text">Tahan tombol tambah untuk menulis atau mengucapkan transaksi, di mana pun kamu berada di aplikasi. Kamu melihat hasilnya dulu sebelum menambahkannya.</string>
     <string name="quick_entry_shake">Goyangkan HP untuk membukanya</string>
     <string name="quick_entry_shake_text">Hanya saat aplikasi terbuka di layar.</string>
     <string name="hold_hint">Lain kali, tahan tombol tambah untuk langsung menulis.</string>
@@ -535,6 +535,13 @@
     <string name="add_tile">Tambahkan ke pengaturan cepat</string>
     <string name="add_widget">Tambahkan ke layar utama</string>
     <string name="line_hint">Atau tulis: makan siang 45rb dari dompet</string>
+    <string name="quick_correct">Ada yang salah? Tulis: bukan, 50rb</string>
+    <string name="quick_no_amount">Jumlahnya tidak ditemukan. Tambahkan, misalnya 45rb.</string>
+    <string name="revise">Perbaiki</string>
+    <string name="remove_card">Jangan masukkan yang ini</string>
+    <plurals name="add_all">
+        <item quantity="other">Tambah %1$d transaksi</item>
+    </plurals>
     <string name="line_ask">Biarkan AI membacanya</string>
     <string name="line_nothing">AI tidak menemukan jumlahnya.</string>
     <string name="heard_nothing">Tidak terdengar jumlahnya. Perbaiki di sini, atau hapus lalu ucapkan lagi.</string>

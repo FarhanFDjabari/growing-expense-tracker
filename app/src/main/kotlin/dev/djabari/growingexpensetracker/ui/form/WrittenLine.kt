@@ -20,8 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -87,7 +85,6 @@ internal fun WrittenLine(
     asking: Boolean,
     /** Why the AI couldn't help. */
     problem: String?,
-    focused: FocusRequester? = null,
     /** Shown while nothing is written. */
     hint: String? = null,
     /** Who filled in the form, if it was an AI. */
@@ -106,7 +103,7 @@ internal fun WrittenLine(
                 typed = it
                 if (changed) onChange(it.text)
             },
-            Modifier.fillMaxWidth().then(if (focused == null) Modifier else Modifier.focusRequester(focused)),
+            Modifier.fillMaxWidth(),
             placeholder = { Text(stringResource(R.string.line_hint), color = palette.mutedInk) },
             trailingIcon = when {
                 asking -> {

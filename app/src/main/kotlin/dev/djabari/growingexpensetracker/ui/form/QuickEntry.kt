@@ -1,25 +1,48 @@
 package dev.djabari.growingexpensetracker.ui.form
 
+import android.view.Window
+import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,15 +51,36 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.ui.LocalSpeech
@@ -44,9 +88,14 @@ import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
+import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
+import dev.djabari.growingexpensetracker.ui.design.Motion
+import dev.djabari.growingexpensetracker.ui.design.Radius
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.formatted
 import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
@@ -54,10 +103,10 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /**
- * Over whatever the user looks at: they write or say a payment, see what was understood, and save it. What is most often
- * wrong can be changed right here, and [onAll] goes on in the complete form.
+ * Only a box to write in, over whatever the user looks at. What they send comes back as a card with what was understood.
+ * They add it, or say what is wrong. What is most often wrong can also be changed on the card, and [onAll] goes on in the
+ * complete form.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuickEntry(
     book: Book, money: Money, store: LedgerStore, today: LocalDate, start: TransactionDraft, onAll: (Filled) -> Unit, onDismiss: () -> Unit,
@@ -65,25 +114,61 @@ internal fun QuickEntry(
     listening: Int = 0,
     onSaved: (Transaction) -> Unit = {},
 ) {
-    val entry = rememberEntry(book, money, today) { Filled(start, "", emptyList(), start) }
-    val draft = entry.draft
+    val talk = rememberTalk(book, money, today, start)
     val scope = rememberCoroutineScope()
+    val touch = rememberTouch()
     val assistant = LocalLineAssistant.current
+    val currency = book.settings?.currency
     val focus = remember { FocusRequester() }
     var changing by rememberSaveable { mutableStateOf<Field?>(null) }
-    val sheet = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
-    val saver = rememberSaver(draft.build(book, money), { built -> store.saveDraft(built, today).also { if (it is SaveResult.Saved) onSaved(built.first) } }) {
+    var saving by remember { mutableStateOf(false) }
+    val send: () -> Unit = {
         changing = null
-        if (!entry.next()) close()
+        scope.launch { talk.send(assistant, currency) }
     }
 
-    ModalBottomSheet(onDismiss, sheetState = sheet, containerColor = palette.background) {
-        val hear: (String) -> Unit = {
-            entry.hear(it)
-            scope.launch { entry.readHeard(assistant, book.settings?.currency) }
+    /** All of them, one after the other. What was added goes, so nothing can be added twice. */
+    fun add() {
+        val built = talk.cards.map { it.build(book, money) }
+        val incomplete = built.indexOfFirst { it !is Built.Ready }
+        if (incomplete >= 0) {
+            touch(Touch.REFUSED)
+            talk.current = incomplete
+            return
         }
-        val listen = LocalSpeech.current.listener(hear)
+        saving = true
+        scope.launch {
+            for (one in built.filterIsInstance<Built.Ready<Pair<Transaction, Details>>>()) {
+                when (val result = store.saveDraft(one.item, today)) {
+                    is SaveResult.Saved -> {
+                        onSaved(one.item.first)
+                        talk.remove(0)
+                    }
+                    is SaveResult.Refused -> {
+                        touch(Touch.REFUSED)
+                        talk.refuse(result.reason)
+                        break
+                    }
+                }
+            }
+            saving = false
+            if (talk.cards.isEmpty()) {
+                touch(Touch.DONE)
+                onDismiss()
+            }
+        }
+    }
+
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            // The shade is drawn below, darker where the box is. And it moves up for the keyboard by itself.
+            window?.floatOver()
+        }
+        val listen = LocalSpeech.current.listener {
+            talk.hear(it)
+            send()
+        }
         // Not again after the phone was turned.
         var heard by rememberSaveable { mutableIntStateOf(0) }
         LaunchedEffect(listening) {
@@ -93,63 +178,220 @@ internal fun QuickEntry(
                 listen?.invoke()
             }
         }
-        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
-            WrittenLine(
-                entry.line, entry::write, entry.more, onHeard = hear, onAsk = assistant?.let { { scope.launch { entry.ask(it, book.settings?.currency) } } },
-                entry.asking, entry.trouble(), focus, readBy = entry.reader(),
-            )
-            val own = money.of(book.currencyOf(draft.sourceId))
-            val amount = money.parse(draft.amount)
-            BigAmount(
-                if (amount == null) own.withSymbol("0") else (if (draft.direction == Direction.INCOME) "+" else "") + own.format(amount),
-                MaterialTheme.typography.headlineLarge, Modifier.padding(horizontal = Space.edge + 4.dp), if (amount == null) palette.mutedInk else palette.ink,
-            )
-            // Nothing can be saved without a source, so it asks for one.
-            val open = changing ?: when {
-                amount == null -> null
-                draft.sourceId == null -> Field.SOURCE
-                draft.direction == Direction.TRANSFER && draft.toSourceId == null -> Field.DESTINATION
+        Box(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.7f))))
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } }.statusBarsPadding().navigationBarsPadding().imePadding(),
+            Alignment.BottomCenter,
+        ) {
+            Column(
+                // A tap between the cards doesn't close it.
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(12.dp).pointerInput(Unit) { detectTapGestures { } },
+                Arrangement.spacedBy(10.dp),
+            ) {
+                if (talk.cards.isNotEmpty()) {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState(), reverseScrolling = true), Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            talk.said, Modifier.align(Alignment.End).widthIn(max = 420.dp).padding(start = 48.dp).clip(RoundedCornerShape(20.dp)).background(palette.primary).padding(horizontal = 16.dp, vertical = 10.dp),
+                            palette.onPrimary, style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Appearing {
+                            Understood(
+                                talk, book, money, store, today, changing, { changing = it }, saving,
+                                onAsk = assistant?.takeIf { !it.isOnPhone && talk.readBy == null }?.let { { scope.launch { talk.ask(it, currency) } } },
+                                onRevise = {
+                                    changing = null
+                                    talk.revise()
+                                    focus.requestFocus()
+                                },
+                                onAll = { onAll(talk.filled()) }, onAdd = ::add,
+                            )
+                        }
+                    }
+                }
+                MessageBox(
+                    talk.line, talk::write, stringResource(if (talk.cards.isEmpty() || talk.revises) R.string.quick_widget_text else R.string.quick_correct),
+                    if (talk.noAmount) stringResource(R.string.quick_no_amount) else talk.problem?.text(), talk.asking, focus, listen, send,
+                )
+            }
+        }
+    }
+}
+
+@Suppress("DEPRECATION") // What takes their place does nothing on older versions of Android.
+private fun Window.floatOver() {
+    setDimAmount(0f)
+    setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    // Before Android 15, a dialog has a black bar behind the phone's buttons.
+    navigationBarColor = android.graphics.Color.TRANSPARENT
+}
+
+/** Grows into its place the first time. */
+@Composable
+private fun Appearing(content: @Composable () -> Unit) {
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(shown, enter = expandVertically(Motion.screen(), Alignment.Bottom) + fadeIn(Motion.screen())) { content() }
+}
+
+/** What the app made of the words: one card for each payment, and what to do with them. */
+@Composable
+private fun Understood(
+    talk: Talk, book: Book, money: Money, store: LedgerStore, today: LocalDate, changing: Field?, onChanging: (Field?) -> Unit, saving: Boolean,
+    onAsk: (() -> Unit)?, onRevise: () -> Unit, onAll: () -> Unit, onAdd: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.panel)).background(palette.background).border(1.dp, palette.line, RoundedCornerShape(Radius.panel))
+            .semantics { liveRegion = LiveRegionMode.Polite }.padding(vertical = 14.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        talk.cards.forEachIndexed { index, card ->
+            key(index) {
+                if (index == talk.current) Card(card, book, money, store, today, changing, onChanging, if (talk.cards.size > 1) ({ talk.remove(index) }) else null) { talk.change(it, index) }
+                else Collapsed(card, book, money) {
+                    onChanging(null)
+                    talk.current = index
+                }
+            }
+        }
+        val by = talk.readBy
+        if (by != null) Text(stringResource(if (by.isOnPhone) R.string.line_by_nano else R.string.line_by_ai), Modifier.padding(horizontal = Space.edge), palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+        talk.refused?.let { Text(refusalText(it), Modifier.padding(horizontal = Space.edge), palette.danger.content) }
+        if (onAsk != null) TextButton(onAsk, Modifier.padding(horizontal = 4.dp), enabled = !talk.asking) { Text(stringResource(R.string.line_ask)) }
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = Space.edge), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            TextButton(onRevise, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.revise)) }
+            TextButton(onAll, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.all_fields)) }
+            Button(onAdd, Modifier.weight(1f).heightIn(min = 48.dp), !saving && !talk.asking && talk.cards.all { money.parse(it.amount) != null }, MaterialTheme.shapes.medium) {
+                Text(if (talk.cards.size == 1) stringResource(R.string.add) else pluralStringResource(R.plurals.add_all, talk.cards.size, talk.cards.size), maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionDraft.tile(book: Book) {
+    val category = categoryId
+    if (category != null && category in book.categoryNames) LetterTile(book.categoryNames.getValue(category), category)
+    else IconTile(when (direction) { Direction.TRANSFER -> R.drawable.ic_loan; Direction.INCOME -> R.drawable.ic_money_in; Direction.EXPENSE -> R.drawable.ic_money_out })
+}
+
+@Composable
+private fun TransactionDraft.written(book: Book, money: Money): String {
+    val own = money.of(book.currencyOf(sourceId))
+    val value = money.parse(amount) ?: return own.withSymbol("0")
+    return (if (direction == Direction.INCOME) "+" else "") + own.format(value)
+}
+
+/** One that isn't being looked at. */
+@Composable
+private fun Collapsed(card: TransactionDraft, book: Book, money: Money, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.edge, vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        card.tile(book)
+        Text(card.notes.ifBlank { card.direction.text() }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(card.written(book, money), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun Card(
+    draft: TransactionDraft, book: Book, money: Money, store: LedgerStore, today: LocalDate, changing: Field?, onChanging: (Field?) -> Unit, onRemove: (() -> Unit)?,
+    onChange: (TransactionDraft) -> Unit,
+) {
+    val amount = money.parse(draft.amount)
+    // Nothing can be saved without a source, so it asks for one.
+    val open = changing ?: when {
+        draft.sourceId == null -> Field.SOURCE
+        draft.direction == Direction.TRANSFER && draft.toSourceId == null -> Field.DESTINATION
+        else -> null
+    }
+    fun toggle(field: Field): () -> Unit = { onChanging(field.takeIf { changing != it }) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = Space.edge, end = if (onRemove == null) Space.edge else 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            draft.tile(book)
+            Column(Modifier.weight(1f)) {
+                // Whether it is an expense is easily understood wrong, so it is said in words.
+                Text(
+                    listOf(if (draft.kind == Kind.DEFAULT) draft.direction.text() else draft.kind.text(), draft.person, draft.notes).filter { it.isNotBlank() }.joinToString(" · "),
+                    color = palette.mutedInk, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                BigAmount(
+                    draft.written(book, money), MaterialTheme.typography.headlineMedium,
+                    color = if (amount == null) palette.mutedInk else if (draft.direction == Direction.INCOME) palette.income.content else palette.ink,
+                )
+            }
+            if (onRemove != null) IconButton(onRemove) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.remove_card), Modifier.size(20.dp), palette.mutedInk) }
+        }
+        ChipRow {
+            if (draft.direction != Direction.TRANSFER) {
+                val name = book.categoryNames[draft.categoryId]
+                Chip(name ?: stringResource(R.string.category), open == Field.CATEGORY, role = Role.DropdownList, onClick = toggle(Field.CATEGORY))
+            }
+            val from = book.sourceNames[draft.sourceId]
+            Chip(from ?: stringResource(R.string.source), open == Field.SOURCE, role = Role.DropdownList, onClick = toggle(Field.SOURCE))
+            if (draft.direction == Direction.TRANSFER) {
+                Chip("→ " + (book.sourceNames[draft.toSourceId] ?: stringResource(R.string.destination)), open == Field.DESTINATION, role = Role.DropdownList, onClick = toggle(Field.DESTINATION))
+            }
+            val day = if (draft.isBill) draft.dueDate else draft.date
+            val near = when (day) {
+                today -> R.string.today
+                today.minusDays(1) -> R.string.yesterday
+                today.plusDays(1) -> R.string.tomorrow
                 else -> null
             }
-            fun toggle(field: Field): () -> Unit = { changing = field.takeIf { changing != it } }
-            ChipRow {
-                if (draft.direction != Direction.TRANSFER) {
-                    val name = book.categoryNames[draft.categoryId]
-                    Chip(name ?: stringResource(R.string.category), open == Field.CATEGORY, name?.let { { LetterTile(it, draft.categoryId!!, 28.dp) } }, role = Role.DropdownList, onClick = toggle(Field.CATEGORY))
-                }
-                val from = book.sourceNames[draft.sourceId]
-                Chip(from ?: stringResource(R.string.source), open == Field.SOURCE, from?.let { { LetterTile(it, draft.sourceId!!, 28.dp) } }, role = Role.DropdownList, onClick = toggle(Field.SOURCE))
-                if (draft.direction == Direction.TRANSFER) {
-                    val to = book.sourceNames[draft.toSourceId]
-                    Chip("→ " + (to ?: stringResource(R.string.destination)), open == Field.DESTINATION, role = Role.DropdownList, onClick = toggle(Field.DESTINATION))
-                }
-                val day = if (draft.isBill) draft.dueDate else draft.date
-                val near = when (day) {
-                    today -> R.string.today
-                    today.minusDays(1) -> R.string.yesterday
-                    today.plusDays(1) -> R.string.tomorrow
-                    else -> null
-                }
-                Chip(listOfNotNull(near?.let { stringResource(it) } ?: day.formatted(), draft.time?.takeIf { !draft.isBill }?.formatted()).joinToString(), open == Field.DATE, role = Role.DropdownList, onClick = toggle(Field.DATE))
-                // The rest has fields of its own, in the form.
-                if (draft.kind != Kind.DEFAULT) Chip(listOf(draft.kind.text(), draft.person).filter { it.isNotBlank() }.joinToString(" · "), false, role = Role.Button) { onAll(entry.filled) }
+            Chip(listOfNotNull(near?.let { stringResource(it) } ?: day.formatted(), draft.time?.takeIf { !draft.isBill }?.formatted()).joinToString(), open == Field.DATE, role = Role.DropdownList, onClick = toggle(Field.DATE))
+        }
+        when (open) {
+            Field.CATEGORY -> Categories(book, draft.direction, draft.categoryId, store) { onChange(draft.copy(categoryId = it)) }
+            Field.SOURCE -> Sources(book.sourceNames, draft.sourceId, store) { onChange(draft.copy(sourceId = it, arrived = "")) }
+            Field.DESTINATION -> Sources(book.sourceNames - setOfNotNull(draft.sourceId), draft.toSourceId, store) { onChange(draft.copy(toSourceId = it, arrived = "")) }
+            Field.DATE -> if (draft.isBill) Dates(draft.dueDate, listOf(today to R.string.today, today.plusDays(1) to R.string.tomorrow)) { onChange(draft.copy(dueDate = it)) }
+            else {
+                Dates(draft.date, listOf(today to R.string.today, today.minusDays(1) to R.string.yesterday)) { onChange(draft.copy(date = it, dueDate = it)) }
+                Time(draft, today) { onChange(draft.copy(time = it)) }
             }
-            when (open) {
-                Field.CATEGORY -> Categories(book, draft.direction, draft.categoryId, store) { entry.draft = entry.draft.copy(categoryId = it) }
-                Field.SOURCE -> Sources(book.sourceNames, draft.sourceId, store) { entry.draft = entry.draft.copy(sourceId = it, arrived = "") }
-                Field.DESTINATION -> Sources(book.sourceNames - setOfNotNull(draft.sourceId), draft.toSourceId, store) { entry.draft = entry.draft.copy(toSourceId = it, arrived = "") }
-                Field.DATE -> if (draft.isBill) Dates(draft.dueDate, listOf(today to R.string.today, today.plusDays(1) to R.string.tomorrow)) { entry.draft = entry.draft.copy(dueDate = it) }
-                else {
-                    Dates(draft.date, listOf(today to R.string.today, today.minusDays(1) to R.string.yesterday)) { entry.draft = entry.draft.copy(date = it, dueDate = it) }
-                    Time(draft, today) { entry.draft = entry.draft.copy(time = it) }
+            else -> Unit
+        }
+    }
+}
+
+/** What the user writes in. The microphone is there as long as it is empty. */
+@Composable
+private fun MessageBox(line: String, onChange: (String) -> Unit, hint: String, trouble: String?, asking: Boolean, focus: FocusRequester, listen: (() -> Unit)?, onSend: () -> Unit) {
+    // Writing goes on behind what was put there, not in front of it.
+    var typed by remember { mutableStateOf(TextFieldValue(line, TextRange(line.length))) }
+    if (typed.text != line) typed = TextFieldValue(line, TextRange(line.length))
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        if (trouble != null) Text(
+            trouble, Modifier.clip(RoundedCornerShape(16.dp)).background(palette.danger.container).semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 8.dp),
+            palette.danger.content, style = MaterialTheme.typography.bodyMedium,
+        )
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(palette.background).border(1.dp, palette.line, RoundedCornerShape(28.dp)).padding(start = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextField(
+                typed,
+                {
+                    val changed = it.text != typed.text
+                    typed = it
+                    if (changed) onChange(it.text)
+                },
+                Modifier.weight(1f).focusRequester(focus), placeholder = { Text(hint, color = palette.mutedInk, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions { onSend() },
+                maxLines = 4,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
+            when {
+                asking -> {
+                    val working = stringResource(R.string.working)
+                    Box(Modifier.size(48.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = working }, strokeWidth = 2.dp) }
                 }
-                else -> Unit
-            }
-            if (draft.notes.isNotEmpty()) Text(draft.notes, Modifier.padding(horizontal = Space.edge + 4.dp), palette.mutedInk)
-            saver.refused?.let { Text(refusalText(it), Modifier.padding(horizontal = Space.edge + 4.dp), palette.danger.content) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = Space.edge), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                TextButton({ onAll(entry.filled) }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.all_fields)) }
-                Box(Modifier.weight(1f)) { MainButton(stringResource(R.string.save), enabled = amount != null && !saver.saving) { saver.submit() } }
+                line.isBlank() -> if (listen != null) IconButton(listen) { Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.speak)) }
+                else -> IconButton(onSend) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(palette.primary), Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send), Modifier.size(20.dp), palette.onPrimary)
+                    }
+                }
             }
         }
     }

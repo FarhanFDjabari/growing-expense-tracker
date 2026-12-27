@@ -78,18 +78,16 @@ internal class Entry(filled: Filled) {
     /** Adds what was spoken to what is there. */
     fun hear(words: String) {
         write(if (line.isBlank()) words else "${line.trimEnd()} $words")
-        noAmountHeard = !hasNumber()
+        noAmountHeard = !hasNumber(line)
     }
 
-    /** Also written as a word. */
-    private fun hasNumber() = NumberWords.toDigits(line).any { it.isDigit() }
 
     /**
      * After [hear]. People speak less orderly than they write, so an AI on the phone reads it right away. One the user
      * connected only gets what they send it themselves. Without a number there is nothing to work out, only to make up.
      */
     suspend fun readHeard(assistant: LineAssistant?, currency: String?) {
-        if (assistant?.isOnPhone == true && hasNumber()) ask(assistant, currency, byItself = true)
+        if (assistant?.isOnPhone == true && hasNumber(line)) ask(assistant, currency, byItself = true)
     }
 
     private fun fillIn(spoken: List<SpokenTransaction>) {
@@ -131,6 +129,11 @@ internal class Entry(filled: Filled) {
         written = next
         draft = next.first()
         return true
+    }
+
+    companion object {
+        /** Also written as a word. */
+        fun hasNumber(line: String) = NumberWords.toDigits(line).any { it.isDigit() }
     }
 }
 

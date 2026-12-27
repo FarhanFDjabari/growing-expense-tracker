@@ -71,7 +71,13 @@ Removing a component never deletes data. It only hides that part of the interfac
 
 The form for a new transaction starts with a line, such as "lunch 45k from cash". What the user writes there fills in the fields below it, and only Save records anything.
 
-The same line is in the **quick entry** (`ui/form/QuickEntry.kt`), a sheet over whatever the user looks at. It opens by holding an add button or, if the user turns that on, by shaking the phone while the app is on the screen. It shows what was understood, lets the user change what is most often wrong, and goes on in the complete form if they want. Both share `ui/form/Entry.kt`.
+The **quick entry** (`ui/form/QuickEntry.kt`) works like a short talk. It opens by holding an add button or, if the user turns that on, by shaking the phone while the app is on the screen. At first there is only a box to write in, over whatever the user looks at. Nothing is read before it is sent, or before the user stops speaking. Then a card shows what was understood, one for each payment, and Add saves it. If something is wrong, the user can:
+
+- **write what is wrong,** such as "no, 50k", "bukan 50rb tapi 45rb", "dari bca" or "kemarin". Fixed rules (`entry/Correction.kt`) change only what it names, on the card that is open. "Dibagi 4" only means something together with what was said before, so both are read again.
+- **tap Revise,** which puts the whole text back into the box.
+- **change it on the card,** or go on in the complete form.
+
+With Gemini Nano on, it reads the text before the card is shown, so nobody can add a wrong amount in the meantime. A connected AI only gets the text if the user taps for it below the card. The logic is in `ui/form/Talk.kt`.
 
 From outside, a tile in Android's quick settings, a widget and the app icon open the same sheet over any other app (`quick/`). Only the sheet can be seen, and the app itself stays closed. On a locked phone, the tile asks to unlock it first, because the sheet shows the user's sources.
 

@@ -27,7 +27,7 @@ internal object Topics {
         ),
         Topic("fuel petrol gasoline bensin pertalite pertamax solar shell spbu", "Fuel, Bensin, Petrol, BBM, Car, Mobil, Motor, Transport, Transportation, Transportasi"),
         Topic(
-            "bus train taxi uber grab gojek ojek ojol goride gocar grabbike grabcar maxim krl mrt lrt transjakarta busway angkot kereta parking parkir toll tol metro",
+            "bus bis train taxi taksi uber grab gojek ojek ojol goride gocar grabbike grabcar maxim krl mrt lrt transjakarta busway angkot kereta parking parkir toll tol metro",
             "Transport, Transportation, Transportasi, Travel, Commute, Car, Mobil, Motor",
         ),
         Topic("rent kos kost kontrakan sewa mortgage kpr", "Rent, Sewa, Kos, Housing, Home, Rumah, Bills, Tagihan"),

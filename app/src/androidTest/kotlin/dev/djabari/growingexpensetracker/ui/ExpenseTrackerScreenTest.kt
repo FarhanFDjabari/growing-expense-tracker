@@ -1224,41 +1224,58 @@ class ExpenseTrackerScreenTest {
             store.addSource("Cash")
             store.addCategory("Food")
         }
-        // Home has a button of its own, which can be held as well.
+        // Home has a button of its own, which can be held as well. At first there is only the box.
         screen.onNodeWithText("Add transaction").performTouchInput { longClick() }
-        waitFor("All fields")
+        waitFor(BOX)
+        screen.onNodeWithText("Revise").assertDoesNotExist()
         spoken = "lunch twelve fifty"
         screen.onNodeWithContentDescription("Say it").performClick()
-        // What was heard can be corrected.
-        waitFor("lunch twelve fifty")
-        screen.onNodeWithText("lunch twelve fifty").performTextReplacement("lunch 12.50")
         waitFor("$12.50")
-        // Nothing says where it was paid from, so it asks.
-        screen.onNodeWithText("Bank").performClick()
-        save()
+        screen.onNodeWithText("Food").assertExists()
+        // A correction is written like in a talk, and only changes what it names.
+        screen.onNodeWithText(CORRECTION).performTextInput("no, 13 from bank")
+        screen.onNodeWithContentDescription("Send").performClick()
+        waitFor("$13")
+        assertEquals(emptyList<Transaction>(), book.ledger.transactions)
+        screen.onNodeWithText("Add").performClick()
         screen.waitUntil(30_000) { book.ledger.transactions.size == 1 }
-        assertEquals("Bank", book.sourceNames[book.ledger.transactions.single().sourceId])
+        assertEquals(1300L to "Bank", book.ledger.transactions.single().let { it.amount to book.sourceNames[it.sourceId] })
         assertEquals("Food", book.categoryNames[book.ledger.transactions.single().categoryId])
-        screen.waitUntil(30_000) { screen.onAllNodesWithText("All fields").fetchSemanticsNodes().isEmpty() }
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Revise").fetchSemanticsNodes().isEmpty() }
 
-        // The app's own button, from a list. The rest goes on in the form, with a change by hand.
+        // The app's own button, from a list. Several at once, with a change by hand.
         screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
         screen.onNodeWithContentDescription("Add transaction").performTouchInput { longClick() }
-        waitFor("All fields")
-        spoken = "coffee 3 yesterday, bus 2"
-        screen.onNodeWithContentDescription("Say it").performClick()
-        waitFor("1 more comes after you save this one.")
+        waitFor(BOX)
+        screen.onNodeWithText(BOX).performTextInput("hello")
+        screen.onNodeWithContentDescription("Send").performClick()
+        waitFor("I found no amount. Add one, such as 45k.")
+        screen.onNodeWithText("hello").performTextReplacement("coffee 3 yesterday, bus 2")
+        screen.onNodeWithContentDescription("Send").performClick()
+        waitFor("Add all 2")
         screen.onAllNodesWithText("Bank").onLast().performClick()
         screen.onNodeWithText("Cash").performClick()
-        screen.onNodeWithText("All fields").performClick()
-        waitFor("Yesterday")
-        screen.onNodeWithText("Cash").assertIsSelected()
-        save()
-        waitFor("$2")
-        save()
+        screen.onNodeWithText("Add all 2").performClick()
         screen.waitUntil(30_000) { book.ledger.transactions.size == 3 }
         assertEquals(listOf("Bank", "Cash", "Bank"), book.ledger.transactions.map { book.sourceNames[it.sourceId] })
         assertEquals(today.minusDays(1), book.ledger.transactions[1].date)
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Revise").fetchSemanticsNodes().isEmpty() }
+
+        // Everything else is in the form.
+        screen.onNodeWithContentDescription("Add transaction").performTouchInput { longClick() }
+        waitFor(BOX)
+        screen.onNodeWithText(BOX).performTextInput("tea 4")
+        screen.onNodeWithContentDescription("Send").performClick()
+        waitFor("$4")
+        screen.onNodeWithText("Revise").performClick()
+        screen.onNode(hasSetTextAction() and hasText("tea 4")).performTextReplacement("tea 5 cash")
+        screen.onNodeWithContentDescription("Send").performClick()
+        waitFor("$5")
+        screen.onNodeWithText("All fields").performClick()
+        waitFor("Save")
+        screen.onNodeWithText("Cash").assertIsSelected()
+        save()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 4 }
         assertTrue(quickEntry.state.value.knowsHold)
     }
 
@@ -1702,6 +1719,8 @@ private object ShortAnimations : MotionDurationScale {
 }
 
 /** A folder that is always gone. */
+private const val BOX = "Write or say a transaction"
+private const val CORRECTION = "Wrong? Write what: no, 50k"
 private const val LINE = "Or write it: lunch 45k from cash"
 
 private object NoFolder : BackupFolder {
