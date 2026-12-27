@@ -276,7 +276,7 @@ internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? =
 
 /** The app starts again in the language that is chosen, on the same screen. */
 @Composable
-private fun LanguagePanel() {
+internal fun LanguagePanel() {
     val activity = LocalActivity.current ?: return
     val chosen = remember(activity) { Language.chosen(activity) }
     Panel(stringResource(R.string.language)) {
@@ -316,7 +316,7 @@ private fun DecimalsPanel(store: LedgerStore) {
 }
 
 @Composable
-private fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
+internal fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
     val scope = rememberCoroutineScope()
     val state by backup.state.collectAsState()
     val folder = state.folderName
@@ -454,9 +454,9 @@ private fun ModelDialog(setup: AiSetup, onDismiss: () -> Unit, onChoose: (String
 
 /** Only on phones that may have it. Whether they really do is only known once it is on, because asking starts Google's library. */
 @Composable
-private fun NanoPanel(nano: Nano) {
+internal fun NanoPanel(nano: Nano, /** Shown instead of nothing on a phone that can't have it. */ whenMissing: @Composable () -> Unit = {}) {
     val state by nano.state.collectAsState()
-    if (!nano.isLikely && state == Nano.State()) return
+    if (!nano.isLikely && state == Nano.State()) return whenMissing()
     // Android may have downloaded it in the meantime.
     LaunchedEffect(nano) { if (!state.isReady) nano.check() }
     Panel(stringResource(R.string.nano_title)) {

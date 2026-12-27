@@ -20,6 +20,7 @@ import dev.djabari.growingexpensetracker.ai.InterfaceDesigner
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.KeystoreVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
+import dev.djabari.growingexpensetracker.ai.SettingsDesk
 import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
@@ -32,6 +33,7 @@ import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.reminders.PhoneAlarm
 import dev.djabari.growingexpensetracker.reminders.PhoneNotifier
+import dev.djabari.growingexpensetracker.settings.AppSettingsDesk
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
@@ -100,11 +102,15 @@ object AppModule {
         Nano(context.getSharedPreferences(Nano.STORE, Context.MODE_PRIVATE), GeminiNano(context), scope)
 
     @Provides
+    fun desk(store: LedgerStore, backup: AutoBackup, cloud: CloudBackup, nano: Nano, reminders: BillReminders, quickEntry: QuickEntrySettings): SettingsDesk =
+        AppSettingsDesk(store, backup, cloud, nano, reminders, quickEntry)
+
+    @Provides
     @Singleton
     fun chat(
         @ApplicationContext context: Context, database: AppDatabase, interfaces: InterfaceStore, provider: AiProvider, store: LedgerStore,
-        @AppScope scope: CoroutineScope,
-    ): AiChat = AiChat(database, interfaces, InterfaceDesigner(provider, ReadyLayout.BASIC.read(context.assets)), { store.book.value ?: Book() }, scope)
+        @AppScope scope: CoroutineScope, desk: SettingsDesk,
+    ): AiChat = AiChat(database, interfaces, InterfaceDesigner(provider, ReadyLayout.BASIC.read(context.assets)), { store.book.value ?: Book() }, scope, desk)
 
     @Provides
     @Singleton

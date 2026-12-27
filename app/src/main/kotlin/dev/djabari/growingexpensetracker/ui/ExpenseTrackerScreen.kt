@@ -63,6 +63,7 @@ import calculation.Kind
 import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiChat
+import dev.djabari.growingexpensetracker.ai.AppSetting
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.Book
@@ -207,6 +208,12 @@ fun ExpenseTracker(
     val cloudState by cloud.state.collectAsState()
     val reminderSettings by reminders.settings.collectAsState()
     val quickSettings by quickEntry.state.collectAsState()
+    val cloudPanel = @Composable {
+        CloudPanel(
+            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec), today) } },
+            onRestore = { open(Cover.CLOUD) },
+        )
+    }
     // The quick entry, with what it starts with.
     var quick by rememberSaveable { mutableStateOf<TransactionDraft?>(null) }
     var inForm by remember { mutableStateOf(false) }
@@ -333,12 +340,7 @@ fun ExpenseTracker(
                 }
                 Stage.Name.LAYOUTS -> LayoutPicker(::read, ::choose, onPick = { open(Cover.PICK) }, shownOnBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
-                    vault, nano, chat, backup, chooseFolder, {
-                        CloudPanel(
-                            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec), today) } },
-                            onRestore = { open(Cover.CLOUD) },
-                        )
-                    }, quickEntry, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
+                    vault, nano, chat, backup, chooseFolder, cloudPanel, quickEntry, onPayments = { open(Cover.PAYMENT_SETTINGS) }, data, store,
                     onOverview = {
                         chat.showOverview(whatQuestion, whatAnswer)
                         covers = arrayListOf(Cover.CHAT)
@@ -368,6 +370,18 @@ fun ExpenseTracker(
                     onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
                     onLayout = ::choose, onLayouts = { open(Cover.LAYOUTS) }, onSettings = { open(Cover.SETTINGS) },
                     onBack = shownOnBack,
+                    settingPanel = { setting ->
+                        when (setting) {
+                            AppSetting.FOLDER_BACKUP -> BackupPanel(backup, chooseFolder)
+                            AppSetting.DRIVE_BACKUP -> if (cloudAccess.isAvailable(context)) cloudPanel() else NotHere()
+                            AppSetting.GEMINI_NANO -> NanoPanel(nano) { NotHere() }
+                            AppSetting.LANGUAGE -> LanguagePanel()
+                            AppSetting.REMINDERS -> SettingLink(R.string.reminders, R.string.reminders_about, R.drawable.ic_bill) { open(Cover.REMINDERS) }
+                            AppSetting.PAYMENTS_FROM_NOTIFICATIONS -> SettingLink(R.string.payments_title, R.string.payments_row, R.drawable.ic_money_out) { open(Cover.PAYMENT_SETTINGS) }
+                            AppSetting.MAIN_CURRENCY -> SettingLink(R.string.currencies, R.string.currencies_about, R.drawable.ic_currencies) { open(Cover.CURRENCIES) }
+                            else -> Unit
+                        }
+                    },
                 )
                 Stage.Name.CONNECT ->
                     ConnectAi(vault, onSaved = ::back, onSkip = ::leaveConnecting, onSettings = { open(Cover.SETTINGS) }, onBack = ::leaveConnecting)

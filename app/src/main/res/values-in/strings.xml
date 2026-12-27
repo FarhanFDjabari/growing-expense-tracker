@@ -284,6 +284,13 @@
     <string name="example_budgets">Saya ingin mengelola anggaran dan beberapa akun</string>
     <string name="example_what">Aplikasi ini bisa apa saja?</string>
     <string name="example_spent">Tunjukkan sisa anggaran saya bulan ini</string>
+    <string name="on">Aktif</string>
+    <string name="off">Nonaktif</string>
+    <string name="setting_done">%1$s: %2$s</string>
+    <string name="setting_same">%1$s: %2$s, seperti sebelumnya</string>
+    <string name="setting_refused">%1$s belum bisa diubah menjadi “%2$s”. Lihat di pengaturan.</string>
+    <string name="setting_not_here">HP ini tidak memilikinya.</string>
+    <string name="example_backup">Aktifkan cadangan</string>
     <string name="example_chart">Tunjukkan ke mana uang saya pergi</string>
     <string name="example_bills">Ingatkan tagihan yang jatuh tempo</string>
     <string name="example_what_answer">Ini semuanya. Ketuk salah satu untuk membukanya, meskipun tidak ada di tata letakmu. Saya bisa menyusun semuanya menjadi layar yang kamu mau. Untuk mencatat sesuatu, ketuk tombol tambah lalu tulis, seperti “makan siang 25rb dari dompet”. Saya tidak bisa melihat atau mengubah catatanmu, membaca struk, atau terhubung ke bank.</string>
@@ -314,7 +321,7 @@
     <string name="show_my_app">Tampilkan aplikasi saya</string>
     <string name="describe_instead">Ceritakan ke AI saja</string>
     <string name="use_for">Saya ingin memakai aplikasi ini untuk: %1$s</string>
-    <string name="connect_why">Dengan AI, kamu bisa mengubah tata letak hanya dengan menulis.</string>
+    <string name="connect_why">Dengan AI, kamu bisa mengubah tata letak dan pengaturan hanya dengan menulis.</string>
     <string name="working">Sedang dikerjakan</string>
     <string name="change_added">Ditambahkan: %1$s</string>
     <string name="change_changed">Diubah: %1$s</string>

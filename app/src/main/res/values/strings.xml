@@ -287,6 +287,13 @@
     <string name="example_budgets">I want to manage budgets and several accounts</string>
     <string name="example_what">What can this app do?</string>
     <string name="example_spent">Show what I can still spend this month</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="setting_done">%1$s: %2$s</string>
+    <string name="setting_same">%1$s: %2$s, as before</string>
+    <string name="setting_refused">%1$s couldn\'t be changed to “%2$s” now. Look in the settings.</string>
+    <string name="setting_not_here">This phone doesn\'t have it.</string>
+    <string name="example_backup">Turn on the backup</string>
     <string name="example_chart">Show where my money goes</string>
     <string name="example_bills">Remind me which bills are due</string>
     <string name="example_what_answer">This is everything. Tap one to open it, even if your layout doesn\'t show it. I can arrange all of it into the screens you want. To record something, tap the add button and write it, such as “lunch 12 from cash”. I can\'t see or change what you recorded, read receipts or connect to your bank.</string>
@@ -317,7 +324,7 @@
     <string name="show_my_app">Show my app</string>
     <string name="describe_instead">Describe it to the AI instead</string>
     <string name="use_for">I want to use this app for: %1$s</string>
-    <string name="connect_why">With an AI, you can change the layout by writing what you want.</string>
+    <string name="connect_why">With an AI, you can change the layout and the settings by writing what you want.</string>
     <string name="working">Working on it</string>
     <string name="change_added">Added: %1$s</string>
     <string name="change_changed">Changed: %1$s</string>

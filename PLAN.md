@@ -116,6 +116,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 39. What the user writes in the line of a form fills in its fields, but is only saved with Save. Words the app doesn't understand stay in the notes. A field changed by hand is kept until the line says something new about it. With several payments, the next one comes after the first is saved.
 40. Holding an add button opens the quick entry, and tapping it the complete form. The quick entry shows what it understood, and saves nothing before the user adds it. Shaking the phone opens it too, if the user turned that on, and only while the app is on the screen. It never covers a form. A tile, a widget and the app icon open it over other apps, but not on a locked phone.
 41. The time of a transaction is optional and changes no number. A new one from today gets the time at which it is saved. For another day the app makes none up. Within a day, the latest is first, and those without a time come last.
+42. Settings can be changed in the chat, from a fixed list. What needs a folder, an account, a permission or an explanation is turned on by the user, with the real switch. Nothing is deleted, imported or replaced from the chat, and API keys aren't changed there.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -221,6 +222,10 @@ In this order. What is done is described in the documents above.
 7. **Backup in the user's own Google Drive,** and restoring it on another phone. Built. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md).
 8. **Describing a transaction where transactions are added,** apart from the chat. The form starts with a line such as "lunch 45k from cash", which fills it in for the user to check. The phone reads it, or the connected AI if the user asks for it. The chat is then only for the layout and for questions about the app. Built. See [AI_FLOW.md](AI_FLOW.md#adding-a-transaction).
 9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Off until the user turns it on. Layouts stay with the connected AI, because the instructions for them are long. Built. See [AI_FLOW.md](AI_FLOW.md#gemini-nano).
+
+## Version 3, ideas
+
+- **One description for the whole app.** The layout is JSON already. Settings, and later what is fixed now, such as the complete screens of the app itself, could become parts of the same description, with one catalog, one check, one list of changes and one undo. What needs the user, such as a permission or an account, stays outside: a description can only ask for it. To be decided before building it.
 
 ## Build order
 

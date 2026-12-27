@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-enum class ResultType { INTERFACE, TRANSACTION, NOT_POSSIBLE, ANSWER }
+enum class ResultType { INTERFACE, SETTINGS, TRANSACTION, NOT_POSSIBLE, ANSWER }
 
 internal object ResultTypeSerializer : LowercaseSerializer<ResultType>(ResultType.entries)
 
@@ -23,11 +23,12 @@ data class AiAnswer(
     @Serializable(ResultTypeSerializer::class) val result: ResultType,
     val message: String,
     val spec: InterfaceSpec?,
+    val settings: List<Wish> = emptyList(),
 )
 
 sealed interface Design {
     /** [spec] is valid. It is null if the interface stays as it is. With [isPayment], the user told about one instead. */
-    data class Done(val message: String, val spec: InterfaceSpec?, val isPayment: Boolean = false) : Design
+    data class Done(val message: String, val spec: InterfaceSpec?, val isPayment: Boolean = false, /** Each has one of its values. */ val settings: List<Wish> = emptyList()) : Design
     data class Failed(val reason: AiFailure) : Design
 }
 
@@ -67,7 +68,12 @@ class InterfaceDesigner(
             // The first line says what is wrong. The rest repeats the answer.
             return Checked.Bad(listOf(e.message?.lineSequence()?.first() ?: "The answer isn't valid JSON"))
         }
+        val wrongSettings = answer.settings.filter { it.value !in it.setting.values }.map { "settings: ${it.setting.id} can't be '${it.value}', only ${it.setting.values.joinToString()}" }
         val errors = when {
+            wrongSettings.isNotEmpty() -> wrongSettings
+            answer.settings.distinctBy { it.setting }.size < answer.settings.size -> listOf("settings names the same setting twice")
+            answer.result == ResultType.SETTINGS && answer.settings.isEmpty() -> listOf("settings is empty, but result is settings")
+            answer.result != ResultType.SETTINGS && answer.result != ResultType.INTERFACE && answer.settings.isNotEmpty() -> listOf("settings must be empty unless result is settings or interface")
             answer.message.isBlank() -> listOf("message is empty")
             // Without one, there is no form to record it in.
             answer.result == ResultType.TRANSACTION && current == null ->
@@ -84,7 +90,7 @@ class InterfaceDesigner(
         return if (errors.isEmpty()) {
             // Repairing it costs nothing, and asking again would. It stays as it was if that made it invalid.
             val spec = answer.spec?.let { spec -> spec.corrected(current).takeIf { it.validate(book).isEmpty() } ?: spec }
-            Checked.Good(Design.Done(answer.message.trim(), spec, answer.result == ResultType.TRANSACTION))
+            Checked.Good(Design.Done(answer.message.trim(), spec, answer.result == ResultType.TRANSACTION, answer.settings))
         } else Checked.Bad(errors)
     }
 }

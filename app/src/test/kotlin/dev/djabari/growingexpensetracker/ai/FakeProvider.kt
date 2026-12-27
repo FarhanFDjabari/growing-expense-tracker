@@ -41,3 +41,24 @@ fun spoken(
         """"source_guesses":${list(sources)},"to_source_guesses":${list(to)},"person":${person?.let { "\"$it\"" }},""" +
         """"notes":"$notes","date":${date?.let { "\"$it\"" }},"currency":${currency?.let { "\"$it\"" }}}"""
 }
+
+/** The user wanted settings changed, each as "setting value". */
+fun settings(message: String, vararg wishes: String, spec: InterfaceSpec? = null) = AiResult.Success(
+    """{"language":"English","plan":"","result":"${if (spec == null) "settings" else "interface"}","message":"$message","spec":${spec?.toJson()},"settings":[${
+        wishes.joinToString { it.split(' ').let { (setting, value) -> """{"setting":"$setting","value":"$value"}""" } }
+    }]}""",
+)
+
+/** Remembers what is set, and what was set in between. */
+class FakeDesk(vararg now: Pair<AppSetting, String>) : SettingsDesk {
+    val now = now.toMap().toMutableMap()
+    val written = mutableListOf<String>()
+    var refuses = false
+    override fun read(setting: AppSetting) = now[setting]
+    override suspend fun write(setting: AppSetting, value: String): Boolean {
+        if (refuses) return false
+        now[setting] = value
+        written += "$setting $value"
+        return true
+    }
+}

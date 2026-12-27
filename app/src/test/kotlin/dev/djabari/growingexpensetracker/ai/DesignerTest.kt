@@ -2,9 +2,9 @@ package dev.djabari.growingexpensetracker.ai
 
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Parameter
-import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import java.io.File
 import java.time.LocalDate
@@ -12,7 +12,9 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -127,6 +129,29 @@ class DesignerTest {
         assertContains(request.message, "You: message 7\n(The user undid this change.)")
         assertContains(request.message, "# New message from the user\nNewest")
         println("Instructions: ${request.instructions.length} characters, schema: ${request.responseSchema.toString().length}")
+    }
+
+    @Test
+    fun `settings only get values they have`() = runBlocking {
+        suspend fun errorsOf(answer: AiResult): String {
+            val provider = FakeProvider(answer, answer("Sorry"))
+            InterfaceDesigner(provider, layout(ReadyLayout.BASIC)).design("Hi", layout(ReadyLayout.BASIC), emptyList(), Book())
+            return provider.requests.getOrNull(1)?.message?.substringAfter("answer again:\n").orEmpty()
+        }
+        assertEquals("", errorsOf(settings("Ok", "shake on", "reminder_time 18:00")))
+        assertEquals("- settings: decimals can't be '9', only 0, 1, 2, 3, 4", errorsOf(settings("Ok", "decimals 9")))
+        assertEquals("- settings names the same setting twice", errorsOf(settings("Ok", "shake on", "shake off")))
+        assertEquals("- settings is empty, but result is settings", errorsOf(settings("Ok")))
+        // The app has no such setting, so there is nothing to change.
+        assertTrue("theme" in errorsOf(settings("Ok", "theme dark")))
+    }
+
+    @Test
+    fun `the instructions name every setting and what the user has to do`() {
+        val text = Prompt.instructions(layout(ReadyLayout.BASIC))
+        AppSetting.entries.forEach { assertTrue("- ${it.id}: " in text, it.id) }
+        assertTrue("Values: on (user), off (user)" in text)
+        AppSetting.entries.forEach { setting -> assertTrue(setting.values.containsAll(setting.needsUser)) }
     }
 
     /** SPEC_FORMAT.md shows the schema that is really sent. */

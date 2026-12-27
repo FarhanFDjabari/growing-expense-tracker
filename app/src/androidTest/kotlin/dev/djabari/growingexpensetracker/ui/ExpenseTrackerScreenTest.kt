@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.SemanticsMatcher
@@ -41,6 +42,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -85,6 +87,7 @@ import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.reminders.BillNotifier
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.reminders.ReminderSettings
+import dev.djabari.growingexpensetracker.settings.AppSettingsDesk
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.CurrencyMode
@@ -185,7 +188,7 @@ class ExpenseTrackerScreenTest {
     private val nanoModel = FakeNano()
     private val nano by lazy { Nano(nanoStore, nanoModel, chatScope) }
     private val chat by lazy {
-        AiChat(database, interfaces, InterfaceDesigner(provider, spec(ReadyLayout.BASIC)), { book }, chatScope)
+        AiChat(database, interfaces, InterfaceDesigner(provider, spec(ReadyLayout.BASIC)), { book }, chatScope, AppSettingsDesk(store, backup, cloud, nano, reminders, quickEntry))
     }
 
     @After
@@ -279,7 +282,12 @@ class ExpenseTrackerScreenTest {
 
     private fun chip(name: String) {
         if (screen.onAllNodes(hasContentDescription("Plus")).fetchSemanticsNodes().isNotEmpty()) hideKeypad()
-        screen.onNode(hasText(name) and isSelectable()).performScrollTo().performClick()
+        val chip = screen.onNode(hasText(name) and isSelectable()).performScrollTo()
+        // That only scrolled the row it is in. The form may have it half under the amount.
+        val form = screen.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        val hidden = form.fetchSemanticsNode().positionInRoot.y - chip.fetchSemanticsNode().positionInRoot.y
+        if (hidden > 0) form.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -hidden) }
+        chip.performClick()
         screen.onNode(hasText(name) and isSelectable()).assertIsSelected()
     }
 
@@ -1235,7 +1243,7 @@ class ExpenseTrackerScreenTest {
         // A correction is written like in a talk, and only changes what it names.
         screen.onNodeWithText(CORRECTION).performTextInput("no, 13 from bank")
         screen.onNodeWithContentDescription("Send").performClick()
-        waitFor("$13")
+        waitFor("$13.00")
         assertEquals(emptyList<Transaction>(), book.ledger.transactions)
         screen.onNodeWithText("Add").performClick()
         screen.waitUntil(30_000) { book.ledger.transactions.size == 1 }
@@ -1266,17 +1274,44 @@ class ExpenseTrackerScreenTest {
         waitFor(BOX)
         screen.onNodeWithText(BOX).performTextInput("tea 4")
         screen.onNodeWithContentDescription("Send").performClick()
-        waitFor("$4")
+        waitFor("$4.00")
         screen.onNodeWithText("Revise").performClick()
         screen.onNode(hasSetTextAction() and hasText("tea 4")).performTextReplacement("tea 5 cash")
         screen.onNodeWithContentDescription("Send").performClick()
-        waitFor("$5")
+        waitFor("$5.00")
         screen.onNodeWithText("All fields").performClick()
         waitFor("Save")
         screen.onNodeWithText("Cash").assertIsSelected()
         save()
         screen.waitUntil(30_000) { book.ledger.transactions.size == 4 }
         assertTrue(quickEntry.state.value.knowsHold)
+    }
+
+    @Test
+    fun settingsAreChangedInTheChat() {
+        vault.hasKey.value = true
+        start(ReadyLayout.BASIC)
+        fun settings(message: String, vararg wishes: String) = AiResult.Success(
+            """{"language":"English","plan":"","result":"settings","message":"$message","spec":null,"settings":[${wishes.joinToString { it.split(' ').let { (setting, value) -> """{"setting":"$setting","value":"$value"}""" } }}]}""",
+        )
+        answers += settings("Shaking opens it now.", "shake on")
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        say("open it when I shake")
+        waitFor("Shake the phone to open it: On")
+        assertTrue(quickEntry.state.value.shake)
+        screen.onNodeWithText("Undo").performClick()
+        waitFor("Undone")
+        assertFalse(quickEntry.state.value.shake)
+
+        // The real switch, right in the chat, and nothing happens before the user uses it.
+        answers += settings("You can turn it on below.", "gemini_nano on", "folder_backup on")
+        say("use the AI on my phone, and back up")
+        waitFor("Read lines on this phone")
+        assertFalse(nano.state.value.on)
+        screen.onNodeWithText("Choose a folder").assertExists()
+        screen.onNodeWithText("Read lines on this phone").performScrollTo().performClick()
+        waitFor("This phone can download it. It can be large, so use Wi-Fi.")
+        assertTrue(nano.state.value.on)
     }
 
     /** The chat is for the layout. A payment goes to the form, where the AI can read it as well. */

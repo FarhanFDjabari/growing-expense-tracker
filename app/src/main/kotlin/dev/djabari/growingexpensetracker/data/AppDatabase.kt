@@ -134,6 +134,8 @@ data class ChatMessageRow(
     val line: String?,
     /** Whether everything the app can do is shown with it. What that is gets worked out when it is seen. Added in version 8. */
     @ColumnInfo(defaultValue = "0") val overview: Boolean,
+    /** What became of the settings the user wanted changed, as JSON. Added in version 12. */
+    val settings: String?,
 )
 
 /** A payment found in a notification, until the user saves or dismisses it, or for 3 days. Only on this device. Added in version 6. */
@@ -323,7 +325,7 @@ class ToVersion9 : AutoMigrationSpec {
 class ToVersion10 : AutoMigrationSpec
 
 @Database(
-    version = 11,
+    version = 12,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -335,6 +337,7 @@ class ToVersion10 : AutoMigrationSpec
         AutoMigration(from = 8, to = 9, spec = ToVersion9::class),
         AutoMigration(from = 9, to = 10, spec = ToVersion10::class),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
     ],
     entities = [
         SourceRow::class,

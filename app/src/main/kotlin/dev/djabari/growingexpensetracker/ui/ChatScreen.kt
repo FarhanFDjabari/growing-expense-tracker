@@ -60,8 +60,11 @@ import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AiFailure
+import dev.djabari.growingexpensetracker.ai.AppSetting
 import dev.djabari.growingexpensetracker.ai.ChatMessage
 import dev.djabari.growingexpensetracker.ai.Proposal
+import dev.djabari.growingexpensetracker.ai.SettingChange
+import dev.djabari.growingexpensetracker.ai.changesInterface
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.ChangeOutcome
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
@@ -94,11 +97,15 @@ fun ChatScreen(
     onRecord: (line: String) -> Unit,
     onPick: (ComponentSpec, Parameter, ItemRef) -> Unit, onLayout: (ReadyLayout) -> Unit,
     onLayouts: () -> Unit, onSettings: () -> Unit, onBack: (() -> Unit)?,
+    /** The real switch of a setting that needs more than a yes, for below a message. */
+    settingPanel: @Composable (AppSetting) -> Unit = {},
 ) {
     val state by chat.state.collectAsState()
     var text by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
-    val lastChange = state.messages.lastOrNull { it.outcome == ChangeOutcome.APPLIED }
+    val lastChange = state.messages.lastOrNull { it.changesInterface }
+    // What became of settings comes as a message of its own, but belongs to the one before.
+    val newest = state.messages.lastOrNull { it.text.isNotEmpty() }
 
     // What just happened is at the end.
     val touch = rememberTouch()
@@ -106,7 +113,7 @@ fun ChatScreen(
     var known by remember { mutableStateOf(state.messages.lastOrNull()?.id) }
     LaunchedEffect(state.messages.lastOrNull()?.id, state.failure) {
         if (state.failure != null) touch(Touch.REFUSED)
-        else if (lastChange != null && lastChange.id != known && lastChange.id == state.messages.last().id) touch(Touch.DONE)
+        else if (lastChange != null && lastChange.id != known && lastChange.id == newest?.id) touch(Touch.DONE)
         known = state.messages.lastOrNull()?.id
     }
     LaunchedEffect(state.messages.size, state.working, state.proposal, state.failure) {
@@ -160,9 +167,18 @@ fun ChatScreen(
                     } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppMessage(
                             message,
-                            onUndo = if (message.id == lastChange?.id && saved.previous != null && !state.working) chat::undo else null,
-                            onShow = if (message.id == state.messages.last().id) onBack else null,
+                            onUndo = when {
+                                state.working -> null
+                                message.settings.isNotEmpty() -> ({ chat.undoSettings(message) }).takeIf { message.id == state.messages.last().id }
+                                message.id == lastChange?.id && saved.previous != null -> chat::undo
+                                else -> null
+                            },
+                            onShow = if (message.id == newest?.id && message.settings.isEmpty()) onBack else null,
                         )
+                        // Only for the newest one. Later, they are in the settings.
+                        if (message.id == state.messages.last().id) {
+                            message.settings.filter { it.result == SettingChange.Result.USER }.forEach { key(it.setting) { settingPanel(it.setting) } }
+                        }
                         if (message.overview) overview()
                         // Only for the newest one, so an old message can't record the same payment again.
                         message.line?.takeIf { message.id == state.messages.last().id }?.let { line ->
@@ -170,7 +186,7 @@ fun ChatScreen(
                         }
                     }
                 }
-                if (spec != null && lastChange != null && lastChange.id == state.messages.last().id) {
+                if (spec != null && lastChange != null && lastChange.id == newest?.id) {
                     items(spec.openQuestions(), key = { (component, _) -> "pick-${component.id}" }) { (component, parameter) ->
                         Question(component, parameter, book, onPick)
                     }
@@ -201,6 +217,7 @@ private fun Start(first: Boolean, chat: AiChat, onLayout: (ReadyLayout) -> Unit,
     val spent = stringResource(R.string.example_spent)
     val chart = stringResource(R.string.example_chart)
     val bills = stringResource(R.string.example_bills)
+    val backup = stringResource(R.string.example_backup)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(if (first) R.string.chat_first_title else R.string.chat_change_title),
@@ -214,6 +231,7 @@ private fun Start(first: Boolean, chat: AiChat, onLayout: (ReadyLayout) -> Unit,
             Example(spent) { onFillIn(spent) }
             Example(chart) { onFillIn(chart) }
             Example(bills) { onFillIn(bills) }
+            Example(backup) { onFillIn(backup) }
         }
         Example(what) { chat.showOverview(what, whatAnswer) }
     }
@@ -248,7 +266,8 @@ private fun UserMessage(text: String) {
 @Composable
 private fun AppMessage(message: ChatMessage, onUndo: (() -> Unit)?, onShow: (() -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Bubble(message.text, Tint(palette.panel, palette.ink), fromUser = false)
+        if (message.text.isNotEmpty()) Bubble(message.text, Tint(palette.panel, palette.ink), fromUser = false)
+        SettingResults(message.settings)
         if (message.outcome != null) {
             Changes(message.changes)
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -67,6 +67,15 @@ Undo goes back one step. It is noted in the chat, so the AI knows the change was
 
 Removing a component never deletes data. It only hides that part of the interface.
 
+## Changing settings
+
+The user can also write "shake to add a transaction" or "back up every week". The AI names a setting and a value from a fixed list (`ai/AppSettings.kt`), and the app does the rest (`settings/AppSettingsDesk.kt`).
+
+- **Harmless ones change right away,** and Undo puts them back. The chat shows what really happened, whatever the AI says.
+- **What needs more than a yes is left to the user:** a folder, a Google account, a permission, or data that goes to Google. The chat then shows the real switch from the settings, below the message. The AI can never turn those on.
+- **Deleting, importing and API keys aren't in the list,** so the chat can't touch them.
+- **The AI isn't told what the settings are.** It only sees in the conversation what was asked for and what became of it.
+
 ## Adding a transaction
 
 The form for a new transaction starts with a line, such as "lunch 45k from cash". What the user writes there fills in the fields below it, and only Save records anything.
@@ -263,7 +272,7 @@ Adding one means a new `AiProvider` implementation, an entry in AI settings and 
 
 ## Built-in screens
 
-The app provides these, and they are not part of the spec: the first-launch steps, the chat, and AI settings (provider, key, delete conversation). AI settings opens from the chat.
+The app provides these, and they are not part of the spec: the first-launch steps, the chat, and the settings (provider, key, delete conversation). AI settings opens from the chat.
 
 ## Test requests
 

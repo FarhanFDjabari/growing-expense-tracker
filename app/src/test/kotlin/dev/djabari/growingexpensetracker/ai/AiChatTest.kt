@@ -44,9 +44,10 @@ class AiChatTest {
     private val basic = layout(ReadyLayout.BASIC)
     private val card = ComponentSpec("life", ComponentType.BUDGET_CARD, budget = ItemRef.AskUser)
     private val withCard = basic.copy(screens = basic.screens.map { if (it.id == "home") it.copy(components = it.components + card) else it })
+    private val desk = FakeDesk(AppSetting.SHAKE to "off", AppSetting.DECIMALS to "2", AppSetting.DRIVE_BACKUP to "off", AppSetting.GEMINI_NANO to "on")
     private val chat = chat(provider)
 
-    private fun chat(provider: AiProvider) = AiChat(database, interfaces, InterfaceDesigner(provider, basic), { book }, scope)
+    private fun chat(provider: AiProvider) = AiChat(database, interfaces, InterfaceDesigner(provider, basic), { book }, scope, desk)
 
     @AfterTest
     fun close() {
@@ -88,6 +89,64 @@ class AiChatTest {
 
         say("Now something else", answer("Ok"))
         assertContains(provider.requests.last().message, "You: Added\n(The user undid this change.)")
+    }
+
+    private fun ChatState.results() = messages.last().settings.map { "${it.setting} ${it.value} ${it.result}" }
+
+    @Test
+    fun `a setting is changed, survives a restart and can be undone`() = runBlocking {
+        start()
+        val state = say("Shake to add, and no decimals", settings("Done", "shake on", "decimals 0", "gemini_nano on"))
+        assertEquals(listOf("SHAKE on DONE", "DECIMALS 0 DONE", "GEMINI_NANO on SAME"), state.results())
+        assertEquals(basic, interfaces.saved.value!!.spec)
+        assertEquals(state.messages, chat(provider).apply { load() }.state.value.messages)
+
+        chat.undoSettings(state.messages.last())
+        until { it.messages.last().outcome == ChangeOutcome.UNDONE }
+        assertEquals(listOf("SHAKE on", "DECIMALS 0", "DECIMALS 2", "SHAKE off"), desk.written)
+        // Once is enough.
+        chat.undoSettings(chat.state.value.messages.last())
+        say("Ok", answer("Ok"))
+        assertEquals(4, desk.written.size)
+        assertContains(provider.requests.last().message, "You: Done\n(The user undid this change.)")
+    }
+
+    @Test
+    fun `what needs the user is left to them`() = runBlocking {
+        start()
+        val state = say("Back up to Drive every week", settings("You can turn it on below", "drive_backup on", "drive_backup_every week"))
+        // Without a backup there is no "every week" yet. Turning it on comes first.
+        assertEquals(listOf("DRIVE_BACKUP on USER"), state.results())
+        assertNull(state.messages.last().outcome)
+        assertEquals(emptyList(), desk.written)
+        say("Thanks", answer("Ok"))
+        assertContains(provider.requests.last().message, "(Settings: drive_backup on was left to the user)")
+        // Nor does it learn what is set.
+        assertFalse("gemini_nano on" in provider.requests.last().message)
+    }
+
+    @Test
+    fun `a setting that can't be changed says so`() = runBlocking {
+        start()
+        desk.refuses = true
+        val state = say("No decimals", settings("Done", "decimals 0"))
+        assertEquals(listOf("DECIMALS 0 REFUSED"), state.results())
+        assertNull(state.messages.last().outcome)
+    }
+
+    @Test
+    fun `the interface and settings change together, but are undone apart`() = runBlocking {
+        start()
+        provider.then(settings("Added, and turned on", "shake on", spec = withCard))
+        chat.send("Add my budget and shake")
+        val state = until { !it.working && it.messages.size == 3 }
+        assertEquals(listOf("Added, and turned on", ""), state.messages.drop(1).map { it.text })
+        assertEquals(withCard, interfaces.saved.value!!.spec)
+        chat.undo()
+        until { it.messages[1].outcome == ChangeOutcome.UNDONE }
+        assertEquals(basic, interfaces.saved.value!!.spec)
+        assertEquals("on", desk.now[AppSetting.SHAKE])
+        assertEquals(ChangeOutcome.APPLIED, chat.state.value.messages.last().outcome)
     }
 
     @Test

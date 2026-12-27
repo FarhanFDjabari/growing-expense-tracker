@@ -26,12 +26,14 @@ data class ChatMessage(
     val changes: List<SpecChange> = emptyList(),
     /** What the user told about a payment. It belongs in the form for a transaction, which this message leads to. */
     val line: String? = null,
+    /** What became of the settings the user wanted changed. */
+    val settings: List<SettingChange> = emptyList(),
     /** Whether everything the app can do is listed below it. Only on the device: the AI gets the text. */
     val overview: Boolean = false,
 )
 
 /** A change that removes something, waiting for the user's yes. */
-data class Proposal(val message: String, val spec: InterfaceSpec, val changes: List<SpecChange>)
+data class Proposal(val message: String, val spec: InterfaceSpec, val changes: List<SpecChange>, val settings: List<Wish> = emptyList())
 
 data class ChatState(
     val messages: List<ChatMessage> = emptyList(),
@@ -52,6 +54,7 @@ class AiChat(
     /** Only used to check that IDs in an interface exist. */
     private val book: () -> Book,
     private val scope: CoroutineScope,
+    private val desk: SettingsDesk,
 ) {
     private val dao = database.chatDao()
     private val current = MutableStateFlow(ChatState())
@@ -99,19 +102,34 @@ class AiChat(
     fun declineProposal() {
         val proposal = current.value.proposal ?: return
         current.update { it.copy(proposal = null) }
-        scope.launch { add(ChatMessage(0, false, proposal.message, ChangeOutcome.DECLINED, proposal.changes)) }
+        scope.launch {
+            add(ChatMessage(0, false, proposal.message, ChangeOutcome.DECLINED, proposal.changes))
+            // That was only about the interface.
+            change(proposal.settings)
+        }
     }
 
     /** Goes back to the interface before the last change. */
     fun undo() {
         scope.launch {
-            val last = current.value.messages.lastOrNull { it.outcome == ChangeOutcome.APPLIED } ?: return@launch
-            if (interfaces.undo()) {
-                val undone = last.copy(outcome = ChangeOutcome.UNDONE)
-                dao.update(undone.toRow())
-                current.update { state -> state.copy(messages = state.messages.map { if (it.id == last.id) undone else it }) }
-            }
+            val last = current.value.messages.lastOrNull { it.changesInterface } ?: return@launch
+            if (interfaces.undo()) markUndone(last)
         }
+    }
+
+    /** Puts the settings back that this message changed. */
+    fun undoSettings(message: ChatMessage) {
+        if (message.outcome != ChangeOutcome.APPLIED) return
+        scope.launch {
+            desk.undo(message.settings)
+            markUndone(message)
+        }
+    }
+
+    private suspend fun markUndone(message: ChatMessage) {
+        val undone = message.copy(outcome = ChangeOutcome.UNDONE)
+        dao.update(undone.toRow())
+        current.update { state -> state.copy(messages = state.messages.map { if (it.id == message.id) undone else it }) }
     }
 
     fun deleteConversation() {
@@ -143,12 +161,14 @@ class AiChat(
         val conversation = messages.filter { it.id < question.id }.map { it.toTurn() }
         when (val design = designer.design(question.text, shownInterface(), conversation, book())) {
             is Design.Failed -> current.update { it.copy(failure = design.reason) }
-            is Design.Done -> if (design.spec == null) {
+            is Design.Done -> if (design.settings.isNotEmpty() && design.spec == null) {
+                change(design.settings, design.message)
+            } else if (design.spec == null) {
                 add(ChatMessage(0, fromUser = false, design.message, line = question.text.takeIf { design.isPayment }))
             } else {
                 // Compared with what is shown now, because the user may have picked an item in the meantime.
                 val changes = shownInterface()?.changesTo(design.spec).orEmpty()
-                val proposal = Proposal(design.message, design.spec, changes)
+                val proposal = Proposal(design.message, design.spec, changes, design.settings)
                 if (changes.any { it.action == SpecChange.Action.REMOVED }) current.update { it.copy(proposal = proposal) }
                 else apply(proposal)
             }
@@ -159,10 +179,18 @@ class AiChat(
         val errors = interfaces.save(proposal.spec, book(), undoable = true)
         if (errors.isEmpty()) {
             add(ChatMessage(0, fromUser = false, proposal.message, ChangeOutcome.APPLIED, proposal.changes))
+            change(proposal.settings)
         } else {
             // An item it points to was deleted while the user was deciding.
             current.update { it.copy(failure = AiFailure.INVALID_ANSWER) }
         }
+    }
+
+    /** Without a [message], it belongs to the one before. */
+    private suspend fun change(wishes: List<Wish>, message: String = "") {
+        if (wishes.isEmpty()) return
+        val changes = desk.follow(wishes)
+        add(ChatMessage(0, fromUser = false, message, ChangeOutcome.APPLIED.takeIf { changes.any { it.result == SettingChange.Result.DONE } }, settings = changes))
     }
 
     /** Without the IDs of deleted items, like the user sees it. */
@@ -174,25 +202,36 @@ class AiChat(
     }
 }
 
+/** Whether undoing it is about the interface. */
+internal val ChatMessage.changesInterface get() = outcome == ChangeOutcome.APPLIED && settings.isEmpty()
+
 private fun ChatMessage.toTurn() = Turn(
     fromUser, text,
     when (outcome) {
         ChangeOutcome.UNDONE -> "The user undid this change."
         ChangeOutcome.DECLINED -> "The user declined this change, so it was not made."
-        ChangeOutcome.APPLIED, null -> null
+        ChangeOutcome.APPLIED, null -> settings.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Settings: ") {
+            "${it.setting.id} ${it.value} " + when (it.result) {
+                SettingChange.Result.DONE, SettingChange.Result.SAME -> "is set"
+                SettingChange.Result.USER -> "was left to the user"
+                SettingChange.Result.REFUSED -> "wasn't possible"
+            }
+        }
     },
 )
+
+private val settingsSerializer = ListSerializer(SettingChange.serializer())
 
 private val changesSerializer = ListSerializer(SpecChange.serializer())
 
 private fun ChatMessage.toRow() = ChatMessageRow(
     id, fromUser, text, outcome,
     if (changes.isEmpty()) null else Json.encodeToString(changesSerializer, changes),
-    line, overview,
+    line, overview, if (settings.isEmpty()) null else Json.encodeToString(settingsSerializer, settings),
 )
 
 private fun ChatMessageRow.toMessage() = ChatMessage(
     id, fromUser, text, outcome,
     changes?.let { Json.decodeFromString(changesSerializer, it) }.orEmpty(),
-    line, overview,
+    line, settings?.let { Json.decodeFromString(settingsSerializer, it) }.orEmpty(), overview,
 )

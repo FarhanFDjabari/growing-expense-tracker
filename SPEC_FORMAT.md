@@ -16,13 +16,15 @@ Status: the app validates and renders it, 2026-12-24. Gemini accepts it. The for
 |---|---|
 | `language` | The language of the user's message. The app ignores it |
 | `plan` | What the AI will change now, in a few words. Empty if nothing. The app refuses `not_possible` with a plan |
-| `result` | `interface`, `transaction`, `not_possible` or `answer` |
+| `result` | `interface`, `settings`, `transaction`, `not_possible` or `answer` |
 | `spec` | The full interface spec for `interface`, otherwise `null` |
+| `settings` | Settings of the app to change, each with a `setting` and a `value`. Mostly empty |
 | `message` | What the chat shows the user |
 
 The order matters, because the AI writes from top to bottom. Naming the language first keeps the whole answer in it. Planning before choosing `result` stops it from refusing a request that is partly possible. Writing `message` last makes it describe what was built instead of promising it.
 
 - `interface`: a new or changed interface. If only part of the request was possible, `message` says what was left out and why.
+- `settings`: only settings of the app change. See [AI_FLOW.md](AI_FLOW.md#changing-settings).
 - `transaction`: the user wrote about a payment. It belongs in the form for a transaction, so the message leads there with what they wrote. The interface stays as it is.
 - `not_possible`: nothing in the catalog fits. `message` explains why. The interface stays as it is.
 - `answer`: the user asked a question, such as "what can this app do?". The interface stays as it is.
@@ -213,6 +215,7 @@ If a response fails, the app sends the errors back to the AI once. If the second
       }
     ]
   },
+  "settings": [],
   "message": "Here's a simple start: this month's spending, your recent expenses and a button to add one. Ask me any time you want more, such as budgets or charts."
 }
 ```
@@ -268,6 +271,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
       }
     ]
   },
+  "settings": [],
   "message": "I added a budget card to Home, a budget field to the expense form and a History tab. Pick which budget the card should show. You can search and filter your history."
 }
 ```
@@ -282,6 +286,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
   "plan": "",
   "result": "not_possible",
   "spec": null,
+  "settings": [],
   "message": "This app can't read receipts, because it has no camera or scanning component. I can make a shorter expense form instead, so typing one in is quicker."
 }
 ```
@@ -294,11 +299,11 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["language", "plan", "result", "spec", "message"],
+  "required": ["language", "plan", "result", "spec", "settings", "message"],
   "properties": {
     "language": {"type": "string", "description": "The language of the user's new message"},
     "plan": {"type": "string", "description": "What will be added, changed or removed now. Empty if nothing"},
-    "result": {"type": "string", "enum": ["interface", "transaction", "not_possible", "answer"]},
+    "result": {"type": "string", "enum": ["interface", "settings", "transaction", "not_possible", "answer"]},
     "spec": {
       "type": ["object", "null"],
       "description": "The full interface when result is interface, otherwise null",
@@ -386,6 +391,18 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
               }
             }
           }
+        }
+      }
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["setting", "value"],
+        "properties": {
+          "setting": {"type": "string", "enum": ["folder_backup", "folder_backup_every", "drive_backup", "drive_backup_every", "gemini_nano", "reminders", "reminder_days_before", "reminder_time", "shake", "decimals", "count_loans", "payments_from_notifications", "language", "main_currency"]},
+          "value": {"type": "string", "description": "One of the values of this setting"}
         }
       }
     },
