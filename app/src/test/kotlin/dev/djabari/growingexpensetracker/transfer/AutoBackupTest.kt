@@ -2,12 +2,14 @@ package dev.djabari.growingexpensetracker.transfer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.djabari.growingexpensetracker.data.RepeatEvery
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,8 +52,11 @@ class AutoBackupTest {
         folder.files["mine"] = "expense-tracker-backup-2020-01-01.csv" to Csv.encode("old phone")
         val backup = backup()
         backup.useFolder("money")
-        repeat(10) { backup.save("$it", monday.plusDays(it.toLong())) }
-        val own = (3L..9).map { name(monday.plusDays(it)) }
+        repeat(3) { backup.save("$it", monday.plusDays(it.toLong())) }
+        assertEquals(4, folder.files.size)
+        // The fourth takes the place of the earliest.
+        backup.save("3", monday.plusDays(3))
+        val own = (1L..3).map { name(monday.plusDays(it)) }
         assertEquals(listOf("expense-tracker-backup-2020-01-01.csv") + own, texts().keys.toList())
     }
 
@@ -70,12 +75,52 @@ class AutoBackupTest {
         backup.save("a", monday)
         folder.gone = true
         backup.save("b", monday)
-        assertTrue(backup.state.value.failed)
-        assertTrue(backup().state.value.failed)
+        assertEquals(BackupProblem.GONE, backup.state.value.problem)
+        assertTrue(backup().state.value.needsUser)
         folder.gone = false
         backup.save("b", monday)
-        assertFalse(backup.state.value.failed)
+        assertNull(backup.state.value.problem)
         assertEquals(mapOf(name(monday) to "b"), texts())
+    }
+
+    @Test
+    fun `a week, a month or a year has one file, with its last content`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        backup.startNew(RepeatEvery.WEEK)
+        assertEquals(RepeatEvery.WEEK, backup().state.value.every)
+        // Up to Sunday, and across the end of the year.
+        val sunday = LocalDate.parse("2027-01-03")
+        listOf(LocalDate.parse("2026-12-28"), sunday, sunday.plusDays(1)).forEach { backup.save("$it", it) }
+        assertEquals(mapOf("expense-tracker-backup-2026-W53.csv" to "$sunday", "expense-tracker-backup-2027-W01.csv" to "2027-01-04"), texts())
+
+        // The files so far still count, so nothing is lost by choosing.
+        backup.startNew(RepeatEvery.MONTH)
+        assertEquals(2, folder.files.size)
+        backup.save("a", LocalDate.parse("2027-01-05"))
+        backup.save("b", LocalDate.parse("2027-01-31"))
+        backup.startNew(RepeatEvery.YEAR)
+        backup.save("c", LocalDate.parse("2027-02-01"))
+        assertEquals(
+            mapOf("expense-tracker-backup-2027-W01.csv" to "2027-01-04", "expense-tracker-backup-2027-01.csv" to "b", "expense-tracker-backup-2027.csv" to "c"), texts(),
+        )
+        // Another folder keeps the choice.
+        backup.useFolder("other")
+        assertEquals(RepeatEvery.YEAR, backup.state.value.every)
+    }
+
+    /** Earlier versions kept seven, and only knew days. */
+    @Test
+    fun `what is too many goes with the next backup`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        repeat(3) { backup.save("$it", monday.plusDays(it.toLong())) }
+        val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("backup", Context.MODE_PRIVATE)
+        val more = (1L..4).map { "${monday.minusDays(it)} older$it" }
+        (1L..4).forEach { folder.files["older$it"] = name(monday.minusDays(it)) to Csv.encode("old") }
+        stored.edit().putString("files", (more + stored.getString("files", "")!!.lines()).joinToString("\n")).commit()
+        backup.save("3", monday.plusDays(3))
+        assertEquals((1L..3).map { name(monday.plusDays(it)) }, texts().keys.toList())
     }
 
     @Test
@@ -86,6 +131,27 @@ class AutoBackupTest {
         folder.files.clear()
         backup.save("b", monday)
         assertEquals(mapOf(name(monday) to "b"), texts())
+    }
+
+    /** Android may stop an upload at any time. */
+    @Test
+    fun `a file made while it is stopped is still remembered`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        val creating = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        folder.beforeCreate = {
+            creating.complete(Unit)
+            finish.await()
+        }
+        val saving = launch { backup.save("a", monday) }
+        creating.await()
+        saving.cancel()
+        finish.complete(Unit)
+        saving.join()
+        backup.save("b", monday)
+        assertEquals(mapOf(name(monday) to "b"), texts())
+        assertEquals(1, folder.files.size)
     }
 
     @Test
@@ -109,17 +175,19 @@ class FakeFolder : BackupFolder {
     val files = linkedMapOf<String, Pair<String, ByteArray>>()
     val released = mutableListOf<String>()
     var gone = false
+    var beforeCreate: suspend () -> Unit = {}
     private var next = 1
 
-    override suspend fun create(folder: String, name: String): String? {
-        if (gone) return null
-        return "${next++}".also { files[it] = name to ByteArray(0) }
+    override suspend fun create(folder: String, name: String, bytes: ByteArray): Written {
+        beforeCreate()
+        if (gone) return Written.Failed(BackupProblem.GONE)
+        return Written.Done("${next++}".also { files[it] = name to bytes })
     }
 
-    override suspend fun write(file: String, bytes: ByteArray): Boolean {
-        val (name) = files[file]?.takeIf { !gone } ?: return false
+    override suspend fun write(file: String, bytes: ByteArray): Written {
+        val (name) = files[file]?.takeIf { !gone } ?: return Written.Failed(BackupProblem.GONE)
         files[file] = name to bytes
-        return true
+        return Written.Done(file)
     }
 
     override suspend fun delete(file: String) {

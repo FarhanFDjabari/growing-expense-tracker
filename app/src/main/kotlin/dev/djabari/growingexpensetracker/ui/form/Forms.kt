@@ -32,8 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import calculation.BudgetCycle
@@ -44,12 +42,17 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RuleType
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.spec.CurrencyMode
+import dev.djabari.growingexpensetracker.ui.CurrencyField
+import dev.djabari.growingexpensetracker.ui.LocalCurrencyMode
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.SectionHeader
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Motion
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
 import java.time.LocalDate
@@ -58,10 +61,15 @@ import kotlinx.coroutines.launch
 
 private fun inputs(vararg fields: Field) = fields.map { FormItem.Input(it) }
 
-private val SOURCE_ITEMS = inputs(Field.NAME, Field.STARTING_BALANCE)
+private val SOURCE_ITEMS = inputs(Field.NAME, Field.CURRENCY, Field.STARTING_BALANCE)
 private val CATEGORY_ITEMS = inputs(Field.NAME)
 private val BUDGET_ITEMS =
-    inputs(Field.NAME, Field.SPENDING_LIMIT, Field.BUDGET_PERIOD, Field.DATE_RANGE, Field.CATEGORY_RULES)
+    inputs(Field.NAME, Field.SPENDING_LIMIT, Field.CURRENCY, Field.BUDGET_PERIOD, Field.DATE_RANGE, Field.CATEGORY_RULES)
+
+/** With a single currency there is nothing to choose, but what is already in another one says so and can be corrected. */
+@Composable
+private fun List<FormItem>.forCurrency(selected: String, book: Book): List<FormItem> =
+    if (LocalCurrencyMode.current == CurrencyMode.SEVERAL || selected != book.main) this else filter { (it as? FormItem.Input)?.field != Field.CURRENCY }
 
 @Composable
 fun SourceForm(
@@ -70,23 +78,32 @@ fun SourceForm(
     /** Moves everything into another source. Null where that isn't offered. */
     onMerge: ((into: Long) -> Unit)? = null,
 ) {
-    var draft by rememberSaveable { mutableStateOf(if (id == null) SourceDraft() else SourceDraft.of(id, book, money)) }
-    Form(modifier, draft.build(money), { (name, balance) ->
-        if (id == null) store.addSource(name, balance) else store.updateSource(id, name, balance)
+    var draft by rememberSaveable { mutableStateOf(if (id == null) SourceDraft(book.main) else SourceDraft.of(id, book, money)) }
+    Form(modifier, draft.build(money), { (name, balance, currency) ->
+        if (id == null) store.addSource(name, balance, currency) else store.updateSource(id, name, balance, currency)
     }, onSaved) { wrong ->
-        Items(SOURCE_ITEMS) { field, label ->
+        Items(SOURCE_ITEMS.forCurrency(draft.currency, book)) { field, label ->
             when (field) {
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
+                Field.CURRENCY -> {
+                    CurrencyField(label, draft.currency, book, store, { draft = draft.copy(currency = it) })
+                    if (id != null && id in book.sourceNames && draft.currency != book.currencyOf(id)) Text(
+                        stringResource(R.string.source_currency_text), Modifier.padding(horizontal = 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Field.STARTING_BALANCE -> AmountInput(
-                    label, money, draft.startingBalance, { draft = draft.copy(startingBalance = it) },
+                    label, money.of(draft.currency), draft.startingBalance, { draft = draft.copy(startingBalance = it) },
                     stringResource(R.string.balance_error).takeIf { wrong(field) }, signed = true,
                 )
                 else -> error("$field is not a source field")
             }
         }
-        if (id != null && onMerge != null && book.sourceNames.size > 1) MergeSource(id, book, onMerge)
+        if (id != null && onMerge != null && book.mergeable(id).isNotEmpty()) MergeSource(id, book, onMerge)
     }
 }
+
+/** Only money of the same currency can be put together. */
+private fun Book.mergeable(id: Long): Map<Long, String> = sourceNames.filterKeys { it != id && currencyOf(it) == currencyOf(id) }
 
 /** First which one, then what that means. */
 @Composable
@@ -106,7 +123,7 @@ private fun MergeSource(id: Long, book: Book, onMerge: (into: Long) -> Unit) {
         title = { Text(stringResource(R.string.merge_source)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(Space.gap)) {
-                Choice(stringResource(R.string.source), (book.sourceNames - id).toList(), into, { into = it }) { other, text -> LetterTile(text, other, 32.dp) }
+                Choice(stringResource(R.string.source), book.mergeable(id).toList(), into, { into = it }) { other, text -> LetterTile(text, other, 32.dp) }
                 if (target != null) {
                     Text(stringResource(R.string.merge_text, name, target))
                     val between = book.ledger.transactions.any { it.toSourceId != null && setOf(it.sourceId, it.toSourceId) == setOf(id, into) }
@@ -157,17 +174,18 @@ fun BudgetForm(
     book: Book, money: Money, store: LedgerStore, today: LocalDate, onSaved: () -> Unit, modifier: Modifier = Modifier,
     id: Long? = null,
 ) {
-    var draft by rememberSaveable { mutableStateOf(if (id == null) BudgetDraft.startingWith(today) else BudgetDraft.of(id, book, money)) }
+    var draft by rememberSaveable { mutableStateOf(if (id == null) BudgetDraft.startingWith(today, book.main) else BudgetDraft.of(id, book, money)) }
     Form(modifier, draft.build(money), { (name, post) ->
         if (id == null) store.addBudgetPost(name, post) else store.updateBudgetPost(name, post)
     }, onSaved) { wrong ->
-        Items(BUDGET_ITEMS) { field, label ->
+        Items(BUDGET_ITEMS.forCurrency(draft.currency, book)) { field, label ->
             when (field) {
                 Field.NAME -> NameField(label, draft.name, { draft = draft.copy(name = it) }, wrong(field))
                 Field.SPENDING_LIMIT -> AmountInput(
-                    label, money, draft.limit, { draft = draft.copy(limit = it) },
+                    label, money.of(draft.currency), draft.limit, { draft = draft.copy(limit = it) },
                     stringResource(R.string.amount_error).takeIf { wrong(field) },
                 )
+                Field.CURRENCY -> CurrencyField(label, draft.currency, book, store, { draft = draft.withCurrency(it, store.book.value?.rates ?: book.rates, money) })
                 Field.BUDGET_PERIOD -> Segments(
                     label,
                     listOf(
@@ -256,6 +274,8 @@ private fun Items(items: List<FormItem>, field: @Composable (Field, label: Strin
 internal fun Field.usualLabel(): String = stringResource(
     when (this) {
         Field.AMOUNT -> R.string.amount
+        Field.CURRENCY -> R.string.currency
+        Field.ARRIVED -> R.string.arrives
         Field.DIRECTION -> R.string.direction
         Field.KIND -> R.string.kind
         Field.CATEGORY -> R.string.category
@@ -283,18 +303,26 @@ internal class Saver(val saving: Boolean, val refused: Refusal?, val wrong: (Fie
 @Composable
 internal fun <T> rememberSaver(built: Built<T>, save: suspend (T) -> SaveResult, onSaved: () -> Unit): Saver {
     val scope = rememberCoroutineScope()
+    val touch = rememberTouch()
     var tried by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // Belongs to what was tried, so it disappears as soon as the user changes something.
     var refused by remember(built) { mutableStateOf<Refusal?>(null) }
     return Saver(saving, refused, { tried && built is Built.Incomplete && it in built.fields }) {
         tried = true
-        if (built is Built.Ready && !saving) {
+        if (built !is Built.Ready) touch(Touch.REFUSED)
+        else if (!saving) {
             saving = true
             scope.launch {
                 when (val result = save(built.item)) {
-                    is SaveResult.Saved -> onSaved()
-                    is SaveResult.Refused -> refused = result.reason
+                    is SaveResult.Saved -> {
+                        touch(Touch.DONE)
+                        onSaved()
+                    }
+                    is SaveResult.Refused -> {
+                        touch(Touch.REFUSED)
+                        refused = result.reason
+                    }
                 }
                 saving = false
             }
@@ -312,7 +340,6 @@ private fun <T> Form(
     fields: @Composable (wrong: (Field) -> Boolean) -> Unit,
 ) {
     val saver = rememberSaver(built, save, onSaved)
-    val haptics = LocalHapticFeedback.current
     Column(modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.edge, vertical = 8.dp),
@@ -324,7 +351,6 @@ private fun <T> Form(
         }
         FormBottom {
             MainButton(stringResource(R.string.save), enabled = !saver.saving) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 saver.submit()
             }
         }

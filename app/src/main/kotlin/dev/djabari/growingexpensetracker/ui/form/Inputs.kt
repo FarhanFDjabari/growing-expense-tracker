@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -38,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,11 +59,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.formatted
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -153,7 +150,7 @@ internal fun SecretInput(label: String, state: TextFieldState, error: String?) {
 
 /** Inputs look like small panels. The line below appears only while one is used or wrong. */
 @Composable
-private fun inputColors() = TextFieldDefaults.colors(
+internal fun inputColors() = TextFieldDefaults.colors(
     focusedContainerColor = palette.panel,
     unfocusedContainerColor = palette.panel,
     errorContainerColor = palette.panel,
@@ -163,11 +160,15 @@ private fun inputColors() = TextFieldDefaults.colors(
 /** Two or three options that are all worth seeing at once. */
 @Composable
 internal fun <T> Segments(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    val touch = rememberTouch()
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().semantics { contentDescription = label }) {
         options.forEachIndexed { index, (value, name) ->
             SegmentedButton(
                 selected = value == selected,
-                onClick = { onSelect(value) },
+                onClick = {
+                    touch(Touch.CHOOSE)
+                    onSelect(value)
+                },
                 shape = SegmentedButtonDefaults.itemShape(index, options.size),
                 colors = SegmentedButtonDefaults.colors(
                     activeContainerColor = palette.selected.container,
@@ -215,9 +216,11 @@ internal fun <T> Choice(
             shape = MaterialTheme.shapes.medium,
             colors = inputColors(),
         )
+        val touch = rememberTouch()
         ExposedDropdownMenu(open, { open = false }) {
             options.forEach { (value, name) ->
                 DropdownMenuItem({ Text(name) }, {
+                    touch(Touch.CHOOSE)
                     onSelect(value)
                     open = false
                 }, leadingIcon = icon?.let { { it(value, name) } })
@@ -261,7 +264,6 @@ internal fun NameDialog(title: String, onDismiss: () -> Unit, onConfirm: (String
 }
 
 /** Shows a date and changes it in a calendar. With [onClear], it can also be left empty. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DateInput(
     label: String,
@@ -299,39 +301,14 @@ internal fun DateInput(
     if (open) CalendarDialog(date, onChange, { open = false }, onClear)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun CalendarDialog(date: LocalDate?, onChange: (LocalDate) -> Unit, onDismiss: () -> Unit, onClear: (() -> Unit)? = null) {
-    // The calendar works in UTC, whatever the phone's time zone.
-    val state = rememberDatePickerState(
-        (date ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                state.selectedDateMillis?.let {
-                    onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
-                }
-                onDismiss()
-            }) { Text(stringResource(R.string.ok)) }
-        },
-        dismissButton = {
-            if (onClear != null) {
-                TextButton({
-                    onClear()
-                    onDismiss()
-                }) { Text(stringResource(R.string.clear)) }
-            }
-            TextButton(onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    ) { DatePicker(state) }
-}
-
 @Composable
 internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val touch = rememberTouch()
     Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(checked, role = Role.Switch) {
+            touch(if (it) Touch.ON else Touch.OFF)
+            onChange(it)
+        },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

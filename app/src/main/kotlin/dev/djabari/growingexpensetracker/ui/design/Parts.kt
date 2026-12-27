@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.ui.design.Hold
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -67,7 +68,7 @@ class Link(
     @param:DrawableRes val icon: Int,
     /** What the screen is for, shown when the link is a button of its own. */
     @param:DrawableRes val actionIcon: Int,
-    val open: () -> Unit,
+    val onHold: Hold? = null, val open: () -> Unit,
 )
 
 /** The usual container. Its content brings its own side padding, so rows can react across the full width. */
@@ -77,6 +78,8 @@ fun Panel(
     modifier: Modifier = Modifier,
     link: Link? = null,
     onClick: (() -> Unit)? = null,
+    /** Instead of a link: what changes the content of this panel. */
+    corner: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -84,18 +87,19 @@ fun Panel(
             .clip(RoundedCornerShape(Radius.panel)).background(palette.panel)
             .padding(top = if (label == null) 12.dp else 6.dp, bottom = 12.dp).animateContentSize(Motion.screen()),
     ) {
-        if (label != null) PanelHeader(label, link, Modifier.padding(horizontal = Space.edge))
+        if (label != null) PanelHeader(label, link, Modifier.padding(horizontal = Space.edge), corner = corner)
         content()
     }
 }
 
 @Composable
-fun PanelHeader(label: String, link: Link?, modifier: Modifier = Modifier, linkColor: Color = palette.primary) {
+fun PanelHeader(label: String, link: Link?, modifier: Modifier = Modifier, linkColor: Color = palette.primary, corner: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             label, Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
+        corner?.invoke()
         if (link != null) {
             Row(
                 Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = link.open)
@@ -121,6 +125,7 @@ fun ItemRow(
     valueColor: Color = Color.Unspecified,
     detailsColor: Color = palette.mutedInk,
     onClick: (() -> Unit)? = null,
+    onHold: Hold? = null,
     /** Whether what is around it is read together with it, because that is what can be tapped. */
     isPart: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
@@ -130,7 +135,7 @@ fun ItemRow(
             // Merged, so a screen reader reads the item and its amount together.
             .then(
                 when {
-                    onClick != null -> Modifier.opens(RectangleShape, onClick = onClick)
+                    onClick != null -> Modifier.opens(RectangleShape, onHold = onHold, onClick = onClick)
                     isPart -> Modifier
                     else -> Modifier.semantics(true) {}
                 },

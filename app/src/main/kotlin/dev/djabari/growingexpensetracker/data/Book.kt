@@ -5,7 +5,9 @@ import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
+import calculation.Transaction
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 /** Everything the app has stored: the [ledger] for all numbers, and the texts and schedules it doesn't know. */
@@ -18,7 +20,49 @@ data class Book(
     val details: Map<Long, Details> = emptyMap(),
     /** Null until the user has chosen a currency. */
     val settings: Settings? = null,
+    val rates: Rates = Rates(),
 ) {
+    // ---------- Currencies ----------
+
+    /** What everything is added up in. */
+    val main: String get() = settings?.currency.orEmpty()
+
+    private val currencyOf: Map<Long, String> by lazy { ledger.sources.associate { it.id to it.currency } }
+
+    /** Of a source, and so of its transactions. */
+    fun currencyOf(source: Long?): String = currencyOf[source] ?: main
+    fun currencyOf(transaction: Transaction): String = currencyOf(transaction.sourceId)
+
+    /** What the user did before with the same words. */
+    internal val pastNotes by lazy { PastNotes(ledger.transactions, details) }
+
+    /** All that are in use, [main] first. */
+    val currencies: List<String> by lazy { (listOf(main) + ledger.sources.map { it.currency } + ledger.budgets.map { it.currency }).filter { it.isNotEmpty() }.distinct() }
+
+    /** Those whose amounts are missing in totals, because there is no rate for them. */
+    val withoutRate: List<String> get() = currencies.filter { rates.rate(it, main) == null }
+
+    /**
+     * [number] in every currency, then converted [into] one and added up. So nothing is rounded more than once, and with a
+     * single currency not at all.
+     */
+    fun sum(into: String = main, number: (Ledger) -> Long): Long =
+        ledger.byCurrency.entries.fold(0L) { sum, (currency, part) -> Math.addExact(sum, converted(number(part), currency, into)) }
+
+    /** The same for a number per category. */
+    fun sums(into: String = main, numbers: (Ledger) -> Map<Long?, Long>): Map<Long?, Long> = ledger.byCurrency.entries
+        .flatMap { (currency, part) -> numbers(part).map { (key, amount) -> key to converted(amount, currency, into) } }
+        .groupBy({ it.first }, { it.second }).mapValues { (_, amounts) -> amounts.sum() }.filterValues { it != 0L }
+
+    /** What [amount] of each of these transactions adds up to. */
+    fun sumOf(transactions: Iterable<Transaction>, into: String = main, amount: (Transaction) -> Long = { it.amount }): Long =
+        transactions.groupBy(::currencyOf).entries.sumOf { (currency, some) -> converted(some.sumOf(amount), currency, into) }
+
+    /** 0 without a rate. [withoutRate] says so. */
+    private fun converted(amount: Long, from: String, into: String): Long = rates.convert(amount, from, into) ?: 0
+
+    // ---------- What the user does most ----------
+
     /** Repeats add themselves, so they say nothing about what the user does next. */
     private val enteredNewestFirst get() = ledger.transactions.filter { details[it.id]?.series == null }.sortedByDescending { it.id }
 
@@ -48,9 +92,9 @@ data class Book(
 }
 
 data class Settings(
-    /** ISO code, such as USD. Can't be changed, because every stored amount depends on it. */
+    /** ISO code, such as USD. What everything is added up in, and what a new source or budget starts with. Changing it changes no amount. */
     val currency: String,
-    /** How many decimals an amount has. The smallest unit of USD is a cent, so 2. The user can change it. */
+    /** How many decimals an amount has, in every currency. The smallest unit of USD is a cent, so 2. The user can change it. */
     val decimals: Int,
     /** Whether lent, borrowed and repaid money counts in income, spending and budgets. */
     val countLoansInTotals: Boolean = false,
@@ -76,7 +120,12 @@ data class Details(
     val repeat: Repeat? = null,
     /** The first transaction of the series, for copies. Null for the first one itself. */
     val series: Long? = null,
+    /** When it was, to the minute. Null if nobody knows, such as for something entered days later. It changes no number. */
+    val time: LocalTime? = null,
 )
+
+/** Without seconds, which nobody enters. */
+fun timeNow(): LocalTime = LocalTime.now().truncatedTo(ChronoUnit.MINUTES)
 
 enum class RepeatEvery(internal val unit: ChronoUnit) {
     DAY(ChronoUnit.DAYS),
@@ -96,7 +145,12 @@ data class Repeat(val every: RepeatEvery, val start: LocalDate, val next: LocalD
         return copy(next = start.plus(count, every.unit))
     }
 
+    /** False for a series from long ago, as only a prepared file has it. Adding every missed one would freeze the app, and again at every start. */
+    internal fun canCatchUp(today: LocalDate): Boolean = every.unit.between(next, today) <= TEN_YEARS_OF_DAYS
+
     companion object {
+        private const val TEN_YEARS_OF_DAYS = 3_660
+
         /** For a series whose first transaction is on [date]. */
         fun startingOn(date: LocalDate, every: RepeatEvery): Repeat = Repeat(every, date, date).afterNext()
     }

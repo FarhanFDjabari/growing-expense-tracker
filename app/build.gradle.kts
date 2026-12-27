@@ -9,6 +9,7 @@ plugins {
     kotlin("plugin.serialization")
     id("com.google.devtools.ksp")
     id("androidx.room3")
+    id("com.google.dagger.hilt.android")
 }
 
 android {
@@ -19,8 +20,8 @@ android {
         applicationId = "dev.djabari.growingexpensetracker"
         minSdk = 26 // The calculation core uses java.time, which Android has from API 26.
         targetSdk = 37
-        versionCode = 1
-        versionName = "1" // The release workflow only accepts the tag v1 for this.
+        versionCode = 2
+        versionName = "2" // The release workflow only accepts the tag v2 for this.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -36,7 +37,28 @@ android {
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
+    // Leaves out what the app doesn't use of its libraries, which is most of them.
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
+
+    // A build for testing is an app of its own, so it can be next to the released one, which has another key.
+    buildTypes.getByName("debug") { applicationIdSuffix = ".dev" }
+    // What a release will be, to try on a phone before there is one: as small, but next to the released app.
+    buildTypes.create("preview") {
+        initWith(buildTypes.getByName("release"))
+        applicationIdSuffix = ".dev"
+        signingConfig = signingConfigs.getByName("debug")
+    }
+    sourceSets.getByName("preview") { res.directories += "src/debug/res" }
+
     buildFeatures { compose = true }
+
+    // Not the translations of libraries into languages the app itself doesn't have.
+    bundle.language.enableSplit = false // The user can choose another one than the phone has.
+    androidResources.localeFilters += listOf("en", "in")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -51,6 +73,11 @@ room3 { schemaDirectory("$projectDir/schemas") }
 
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
 
+// Hilt reads the Kotlin classes it generates code for, and its own copy of the library for that doesn't know Kotlin 2.5 yet.
+configurations.configureEach {
+    if (name.startsWith("hiltAnnotationProcessor") || name.startsWith("ksp")) resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
+}
+
 dependencies {
     implementation(project(":calculation"))
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
@@ -59,6 +86,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("androidx.room3:room3-runtime:3.0.3")
     ksp("androidx.room3:room3-compiler:3.0.3")
+    implementation("com.google.dagger:hilt-android:2.61")
+    ksp("com.google.dagger:hilt-compiler:2.61")
+    implementation("com.google.android.gms:play-services-auth:22.0.0") // Asks the user for access to Google Drive.
+    // Gemini Nano. It reports its use to Google, so nothing of it may start before the user turns it on. See Nano.kt.
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
 
     // Robolectric runs the database tests on the JVM, without an emulator.
     testImplementation(kotlin("test-junit"))

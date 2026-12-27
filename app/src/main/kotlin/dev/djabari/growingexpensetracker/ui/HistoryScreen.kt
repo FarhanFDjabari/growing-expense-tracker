@@ -31,9 +31,11 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
-import dev.djabari.growingexpensetracker.spec.Period
+import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.span
 import dev.djabari.growingexpensetracker.spec.sumOrNull
+import dev.djabari.growingexpensetracker.spec.within
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -87,7 +89,9 @@ internal fun HistoryContent(
         Entity.CATEGORY -> setOf(FilterType.CATEGORY)
         else -> emptySet()
     }
-    val sum = remember(found) { found.sumOrNull() ?: 0 }
+    val sum = remember(found, book, filter) { book.sumOrNull(found, filter.currency(book)) ?: 0 }
+    // A source is looked at in its own currency.
+    val own = money.of(filter.currency(book))
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = LIST_END + covered)) {
         fun part(key: String, content: @Composable () -> Unit) = item(key) {
             Column(Modifier.padding(start = Space.edge, end = Space.edge, bottom = Space.gap)) { content() }
@@ -97,11 +101,14 @@ internal fun HistoryContent(
                 // Everything goes one way, so a sign would say nothing new.
                 val oneWay = filter.direction != null || filter.budgetPostId != null
                 BigAmount(
-                    money.format(balance ?: if (oneWay) abs(sum) else sum), MaterialTheme.typography.headlineMedium, Modifier.fillMaxWidth(),
+                    own.format(balance ?: if (oneWay) abs(sum) else sum), MaterialTheme.typography.headlineMedium, Modifier.fillMaxWidth(),
                 )
                 val count = pluralStringResource(R.plurals.transaction_count, found.size, found.size)
                 Text(
-                    if (balance != null) "${stringResource(R.string.balance)} · $count" else count,
+                    listOfNotNull(
+                        if (balance != null) stringResource(R.string.balance) else null,
+                        balance?.let { inMain(it, own.currency, book, money) }, count,
+                    ).joinToString(" · "),
                     color = palette.mutedInk, style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -115,9 +122,9 @@ internal fun HistoryContent(
                     ),
                 )
             }
-            part("chart") { BalancePanel(about.id, book, money, today) }
+            part("chart") { BalancePanel(about.id, book, own, today) }
         } else if (start.direction != null || about != null) {
-            part("chart") { MonthsPanel(filter, start, book, money, today) { filter = it } }
+            part("chart") { MonthsPanel(filter, start, book, own, today) { filter = it } }
         }
         item("filters") { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap), filters) }
         transactionList("list", book, money, NO_LABEL, today, listing, isLast = true, isNarrowed = filter != start, onPay = onPay, onOpen = onOpen)
@@ -158,9 +165,9 @@ private fun BalancePanel(source: Long, book: Book, money: Money, today: LocalDat
 private fun MonthsPanel(
     filter: TransactionFilter, start: TransactionFilter, book: Book, money: Money, today: LocalDate, onChange: (TransactionFilter) -> Unit,
 ) {
-    val months = remember(book.ledger, filter, today) { book.monthTotals(filter, today) }
+    val months = remember(book, filter, today) { book.monthTotals(filter, today) }
     // A period such as "this month" is one of the columns, too.
-    val range = if (filter.from != null && filter.until != null) DateRange(filter.from, filter.until.plusDays(1)) else filter.period.range(today)
+    val range = filter.span.range(today)
     val chosen = months.indexOfFirst { (month, _) -> range == DateRange(month.atDay(1), month.plusMonths(1).atDay(1)) }.takeIf { it >= 0 }
     Panel(stringResource(R.string.by_month)) {
         ColumnChart(
@@ -169,8 +176,8 @@ private fun MonthsPanel(
             { index ->
                 val month = months[index].first
                 onChange(
-                    if (index == chosen) filter.copy(period = if (start.period.range(today) == range) Period.ALL_TIME else start.period, from = null, until = null)
-                    else filter.copy(period = Period.ALL_TIME, from = month.atDay(1), until = month.atEndOfMonth()),
+                    if (index == chosen) filter.within(if (start.span.range(today) == range) Span() else start.span)
+                    else filter.within(Span(from = month.atDay(1), until = month.atEndOfMonth())),
                 )
             },
             Modifier.padding(horizontal = Space.edge),

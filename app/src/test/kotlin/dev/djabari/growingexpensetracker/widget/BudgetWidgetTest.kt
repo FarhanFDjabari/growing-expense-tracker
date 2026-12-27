@@ -32,9 +32,9 @@ class BudgetWidgetTest {
     private val book = Book(
         (
             Ledger.load(
-                listOf(Source(1, 0)), emptyList(),
+                listOf(Source(1, 0, "USD")), emptyList(),
                 listOf(
-                    BudgetPost(1, 50_000, june, rule = CategoryRule.Chosen), BudgetPost(2, 1_000, june, rule = CategoryRule.Chosen), BudgetPost(3, 1_000, june, end = june),
+                    BudgetPost(1, 50_000, june, rule = CategoryRule.Chosen, currency = "USD"), BudgetPost(2, 1_000, june, rule = CategoryRule.Chosen, currency = "USD"), BudgetPost(3, 1_000, june, end = june, currency = "USD"),
                 ),
                 listOf(
                     Transaction(1, 40_000, Direction.EXPENSE, 1, today, budgetPostId = 1),
@@ -73,7 +73,7 @@ class BudgetWidgetTest {
         assertEquals("Life", shown(book, 99).first())
         val withoutPosts = Book(settings = Settings("USD", 2))
         assertEquals(listOf("Spent this month", "$0.00", "Income $0.00"), shown(withoutPosts, 99))
-        assertEquals(listOf("Expense Tracker", "Open the app to start"), shown(Book(), -1))
+        assertEquals(listOf(context.getString(R.string.app_name), "Open the app to start"), shown(Book(), -1))
     }
 
     @Test

@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /** A soft background and the text or icon color that is readable on it. */
 data class Tint(val container: Color, val content: Color)
@@ -41,8 +42,19 @@ data class Palette(
     val danger: Tint,
     /** Tell sources, categories and people apart, together with their first letter. */
     val tints: List<Tint>,
+    /**
+     * The same six colors for large areas, such as the slices of a chart. Any two of them can be next to each other, so
+     * they were chosen to stay apart for people who see colors differently as well.
+     */
+    val slices: List<Color>,
 ) {
     fun tintFor(id: Long): Tint = tints[(id % tints.size).toInt()]
+
+    /** The slice of an item, in the color of its [tintFor]. The next six get another shade, so a chart rarely has the same twice. */
+    fun sliceFor(id: Long): Color {
+        val color = slices[(id % slices.size).toInt()]
+        return if (id / slices.size % 2 == 0L) color else lerp(color, ink, 0.45f)
+    }
 }
 
 val LightPalette = Palette(
@@ -70,6 +82,7 @@ val LightPalette = Palette(
         Tint(Color(0xFFD3E4FC), Color(0xFF1D4785)),
         Tint(Color(0xFFDDEFC3), Color(0xFF38560F)),
     ),
+    slices = listOf(Color(0xFF16BFCD), Color(0xFFE1A13A), Color(0xFF843B1A), Color(0xFFAF65D6), Color(0xFF0055A6), Color(0xFF3F8A1F)),
 )
 
 val DarkPalette = Palette(
@@ -97,6 +110,7 @@ val DarkPalette = Palette(
         Tint(Color(0xFF1F3B62), Color(0xFFB5D2FF)),
         Tint(Color(0xFF33470F), Color(0xFFCBE59B)),
     ),
+    slices = listOf(Color(0xFF0FB0B4), Color(0xFF8F5F07), Color(0xFFD57B72), Color(0xFFAE7EEA), Color(0xFF4B70B0), Color(0xFF589908)),
 )
 
 /** The same palette for Material's own components: menus, dialogs, date pickers and text fields. */

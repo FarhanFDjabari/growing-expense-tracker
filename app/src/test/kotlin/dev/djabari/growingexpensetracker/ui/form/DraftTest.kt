@@ -99,7 +99,7 @@ class DraftTest {
 
     @Test
     fun `a new budget starts with its month or year, and one with its own dates needs an end`() {
-        val new = BudgetDraft.startingWith(day).copy(name = "Trip", limit = "5")
+        val new = BudgetDraft.startingWith(day, "USD").copy(name = "Trip", limit = "5")
         fun start(draft: BudgetDraft) = draft.start.toString()
         assertEquals("2027-01-01", start(new))
         val march = LocalDate.parse("2027-03-15")
@@ -233,13 +233,13 @@ class DraftTest {
 
     @Test
     fun `source and budget forms`() {
-        assertEquals(Built.Ready("Bank" to 0L), SourceDraft(" Bank ").build(money))
-        assertEquals(Built.Ready("Card" to -550L), SourceDraft("Card", "-5.50").build(money))
-        assertEquals(Built.Incomplete(setOf(Field.NAME, Field.STARTING_BALANCE)), SourceDraft("", "x").build(money))
+        assertEquals(Built.Ready(Triple("Bank", 0L, "USD")), SourceDraft("USD", " Bank ").build(money))
+        assertEquals(Built.Ready(Triple("Card", -550L, "JPY")), SourceDraft("JPY", "Card", "-5.50").build(money))
+        assertEquals(Built.Incomplete(setOf(Field.NAME, Field.STARTING_BALANCE)), SourceDraft("USD", "", "x").build(money))
 
         assertEquals(
             Built.Incomplete(setOf(Field.NAME, Field.SPENDING_LIMIT, Field.DATE_RANGE, Field.CATEGORY_RULES)),
-            BudgetDraft(day, limit = "0", end = day.minusDays(1), rule = RuleType.ONLY).build(money),
+            BudgetDraft(day, "USD", limit = "0", end = day.minusDays(1), rule = RuleType.ONLY).build(money),
         )
         book.ledger.budgets.forEach {
             val built = assertIs<Built.Ready<Pair<String, BudgetPost>>>(BudgetDraft.of(it.id, book, money).build(money))

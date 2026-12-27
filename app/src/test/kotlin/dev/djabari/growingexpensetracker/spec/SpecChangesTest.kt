@@ -23,10 +23,10 @@ class SpecChangesTest {
     fun `one change at a time`() {
         assertEquals(emptyList(), changes(basic))
         assertEquals(listOf(SpecChange(ADDED, ComponentType.CATEGORY_CHART, "Where it goes")), changes(basic.home { it + chart }))
-        assertEquals(listOf(SpecChange(REMOVED, ComponentType.SOURCE_LIST, "Sources")), changes(basic.home { it.filter { c -> c.id != "sources" } }))
+        assertEquals(listOf(SpecChange(REMOVED, ComponentType.SOURCE_LIST, "Accounts")), changes(basic.home { it.filter { c -> c.id != "sources" } }))
         assertEquals(
-            listOf(SpecChange(CHANGED, ComponentType.SOURCE_LIST, "Accounts")),
-            changes(basic.home { it.map { c -> if (c.id == "sources") c.copy(label = "Accounts") else c } }),
+            listOf(SpecChange(CHANGED, ComponentType.SOURCE_LIST, "Wallets")),
+            changes(basic.home { it.map { c -> if (c.id == "sources") c.copy(label = "Wallets") else c } }),
         )
         assertEquals(
             listOf(SpecChange(MOVED, ComponentType.TRANSACTION_LIST, "Recent")),
@@ -37,7 +37,7 @@ class SpecChangesTest {
     @Test
     fun `another type under the same ID is a removal`() {
         assertEquals(
-            listOf(SpecChange(ADDED, ComponentType.CATEGORY_CHART, "Where it goes"), SpecChange(REMOVED, ComponentType.SOURCE_LIST, "Sources")),
+            listOf(SpecChange(ADDED, ComponentType.CATEGORY_CHART, "Where it goes"), SpecChange(REMOVED, ComponentType.SOURCE_LIST, "Accounts")),
             changes(basic.home { it.map { c -> if (c.id == "sources") chart.copy(id = "sources") else c } }),
         )
     }
@@ -50,9 +50,9 @@ class SpecChangesTest {
                 screens = it.screens + ScreenSpec("money", "Money", null, listOf(basic.screens[0].components.first { c -> c.id == "sources" }, chart)),
             )
         }
-        assertEquals(listOf(SpecChange(ADDED, label = "Money"), SpecChange(MOVED, ComponentType.SOURCE_LIST, "Sources")), changes(moved))
+        assertEquals(listOf(SpecChange(ADDED, label = "Money"), SpecChange(MOVED, ComponentType.SOURCE_LIST, "Accounts")), changes(moved))
         assertEquals(
-            listOf(SpecChange(MOVED, ComponentType.SOURCE_LIST, "Sources"), SpecChange(REMOVED, label = "Money")),
+            listOf(SpecChange(MOVED, ComponentType.SOURCE_LIST, "Accounts"), SpecChange(REMOVED, label = "Money")),
             moved.changesTo(basic),
         )
     }

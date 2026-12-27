@@ -20,19 +20,28 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.spec.Entity
+import dev.djabari.growingexpensetracker.ui.design.Touch
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import kotlinx.coroutines.launch
 
 /** Says what deleting [id] also changes, asks, and explains it when the item can't be deleted. */
 @Composable
 fun DeleteDialog(entity: Entity, id: Long, book: Book, store: LedgerStore, onDeleted: () -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val touch = rememberTouch()
     var refused by remember { mutableStateOf<Refusal?>(null) }
 
     fun delete(action: suspend () -> SaveResult) {
         scope.launch {
             when (val result = action()) {
-                is SaveResult.Saved -> onDeleted()
-                is SaveResult.Refused -> refused = result.reason
+                is SaveResult.Saved -> {
+                    touch(Touch.DONE)
+                    onDeleted()
+                }
+                is SaveResult.Refused -> {
+                    touch(Touch.REFUSED)
+                    refused = result.reason
+                }
             }
         }
     }

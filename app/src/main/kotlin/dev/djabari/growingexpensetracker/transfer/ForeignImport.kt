@@ -34,7 +34,7 @@ enum class ForeignField {
 enum class DateOrder {
     YEAR_FIRST, DAY_FIRST, MONTH_FIRST, MONTH_NAME;
 
-    /** A time after the date is ignored. */
+    /** A time after the date is read by [clockTime]. */
     fun read(text: String): LocalDate? {
         val clean = text.trim()
         return if (this == MONTH_NAME) named(clean) else numeric(clean)
@@ -122,7 +122,7 @@ enum class NumberStyle(private val decimal: Char, private val group: Char) {
         if (first < 0) return null
         val before = text.substring(0, first)
         val body = text.substring(first, text.indexOfLast { it.isDigit() } + 1).filterNot { it.isWhitespace() || it in SPACES }
-        if (!isNumber(body)) return null
+        if (body.length > 60 || !isNumber(body)) return null
         val number = BigDecimal(body.replace("$group", "").replace(decimal, '.')).stripTrailingZeros()
         val minor = try {
             (if (rounded) number.setScale(decimals, RoundingMode.HALF_UP) else number).movePointRight(decimals).longValueExact()
@@ -420,17 +420,18 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
             details[id] = Details(
                 notes = listOf(row.of(ForeignField.TITLE), row.of(ForeignField.NOTES)).filter { it.isNotEmpty() }.distinct().joinToString(" · "),
                 person = row.of(ForeignField.PERSON).takeIf { it.isNotEmpty() && (kind == Kind.LENT || kind == Kind.BORROWED) },
+                time = if (transactions.last().paid) clockTime(row.of(ForeignField.DATE))?.unlessMidnight() else null,
             )
             if (every != null && (kind == Kind.SUBSCRIPTION || kind == Kind.REPEATING)) repeating[id] = every
         }
         addSeries(transactions.filter { it.id in repeating }, repeating, details, today)
         val posts = budgets.names.map { (id, name) ->
             val start = transactions.filter { it.budgetPostId == id }.minOf { it.date }.withDayOfMonth(1)
-            BudgetPost(id, limits.getValue(name.lowercase()), start, rule = ruleOf(id, start, transactions))
+            BudgetPost(id, limits.getValue(name.lowercase()), start, rule = ruleOf(id, start, transactions), currency = settings.currency)
         }
         val counting = posts.filter { it.rule != CategoryRule.Chosen }.map { it.id }.toSet()
         transactions.replaceAll { if (it.budgetPostId in counting) it.copy(budgetPostId = null) else it }
-        val change = Ledger.load(sources.ids.map { Source(it, balances[it] ?: 0) }, categories.ids, posts, transactions)
+        val change = Ledger.load(sources.ids.map { Source(it, balances[it] ?: 0, settings.currency) }, categories.ids, posts, transactions)
         // Everything the Ledger checks was checked above.
         val ledger = (change as? Change.Accepted)?.ledger ?: error("Converted rows were refused: $change")
         return ForeignResult(

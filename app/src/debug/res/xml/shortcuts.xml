@@ -1,0 +1,20 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/shortcut_quick"
+        android:shortcutId="quick"
+        android:shortcutShortLabel="@string/quick_entry">
+        <intent
+            android:action="dev.djabari.growingexpensetracker.WRITE"
+            android:targetClass="dev.djabari.growingexpensetracker.quick.QuickEntryActivity"
+            android:targetPackage="dev.djabari.growingexpensetracker.dev" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_add"
+        android:shortcutId="add"
+        android:shortcutShortLabel="@string/add_transaction">
+        <intent
+            android:action="dev.djabari.growingexpensetracker.ADD"
+            android:targetClass="dev.djabari.growingexpensetracker.MainActivity"
+            android:targetPackage="dev.djabari.growingexpensetracker.dev" />
+    </shortcut>
+</shortcuts>

@@ -8,11 +8,13 @@ import calculation.Transaction
 /** Kinds that come back: by themselves when they are due, or for a subscription when it is paid. */
 internal val Kind.repeats: Boolean get() = this == Kind.REPEATING || this == Kind.SUBSCRIPTION
 
-/** Drops a person or schedule left over from another kind, such as after changing a loan to an expense. */
+/** Drops a person, schedule or time left over from another kind, such as after changing a loan to an expense. */
 internal fun Details.fittingTo(transaction: Transaction) = copy(
     person = person.takeIf { transaction.kind == Kind.LENT || transaction.kind == Kind.BORROWED },
     repeat = repeat.takeIf { transaction.kind.repeats },
     series = series.takeIf { transaction.kind.repeats },
+    // A bill has none before it was paid.
+    time = time.takeIf { transaction.paid },
 )
 
 internal fun Transaction.toRow(details: Details) = TransactionRow(
@@ -34,6 +36,8 @@ internal fun Transaction.toRow(details: Details) = TransactionRow(
     repeatStart = details.repeat?.start,
     repeatNext = details.repeat?.next,
     repeatSeries = details.series,
+    arrived = arrived,
+    time = details.time,
 )
 
 internal fun TransactionRow.toTransaction() = Transaction(
@@ -47,6 +51,7 @@ internal fun TransactionRow.toTransaction() = Transaction(
     toSourceId = toSourceId,
     loanId = loanId,
     budgetPostId = budgetPostId,
+    arrived = arrived,
     dueDate = dueDate,
     paid = paid,
 )
@@ -60,6 +65,7 @@ internal fun TransactionRow.toDetails() = Details(
         null
     },
     series = repeatSeries,
+    time = time,
 )
 
 internal fun BudgetPost.toRow(name: String) = BudgetPostRow(
@@ -75,6 +81,7 @@ internal fun BudgetPost.toRow(name: String) = BudgetPostRow(
         is CategoryRule.Except -> RuleType.EXCEPT
         CategoryRule.Chosen -> RuleType.CHOSEN
     },
+    currency = currency,
 )
 
 internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
@@ -89,6 +96,7 @@ internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
         RuleType.EXCEPT -> CategoryRule.Except(categoryIds)
         RuleType.CHOSEN -> CategoryRule.Chosen
     },
+    currency = currency,
 )
 
 internal fun Settings.toRow() =

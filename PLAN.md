@@ -23,18 +23,21 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Income, expenses and net worth
 - Upcoming and overdue bills, subscriptions, repeating transactions
 - Money lent and borrowed
-- Charts: net worth over time, expenses and income by category
+- Charts: net worth over time, expenses and income by category as a pie and bars, and a summary of what a period cost. Each for any period
 - Transaction history with a search, filtered by direction, kind, date, category and source
 - Chat onboarding, and chat to change the interface later
-- Chat to add transactions, which the user checks and saves
+- A line in the user's own words that fills in the form for a transaction, which the user checks and saves
+- A quick entry over any screen, by holding an add button or shaking the phone, to write or say such a line
 - Payments from the notifications of chosen apps, which the user checks and saves. See [NOTIFICATIONS.md](NOTIFICATIONS.md)
 - User brings their own AI API key, for Gemini, OpenRouter or another gateway
-- One currency, chosen once
+- A single currency at first. On request, one for each source and budget, and one in which everything is added up. Exchange rates come from a public table, or from the user
 - Ready-made layouts for using the app without an API key
 - A detail screen for each budget, source and category, with charts that react to a tap
 - Transfers from a source, balance corrections, and merging two sources
 - Export of everything as CSV or SQLite, and import of those files, of a backup from Cashew, or of a table from another app
-- Automatic backup of that CSV to a folder of the user's choice
+- Automatic backup of that CSV to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
+- Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
+- English and Indonesian. The user chooses one, or the app follows the phone
 - A screen with privacy, terms and the licenses of what others made. A test fails if one is missing
 - A home screen widget with one budget, and a shortcut to add a transaction
 
@@ -51,9 +54,9 @@ Four stored entities. Balances, bills, debts and net worth are calculated from t
 | Source | Name, starting balance |
 | Category | Name, such as food, groceries, electronics, investment |
 | Budget post | Name, which expenses it counts, spending limit, period (monthly, yearly, or once between two dates), start and end dates |
-| Transaction | Amount, date, direction, kind, category, source, budget post (only if the user picks one), notes; plus the fields below |
+| Transaction | Amount, date, time (optional), direction, kind, category, source, budget post (only if the user picks one), notes; plus the fields below |
 
-The app also stores its settings: the currency, how many decimals it has (at least 2 at first, whatever the phone says, because newer Android versions give currencies such as IDR none; the user can change it as long as no amount would be rounded), and whether loans count in totals (rule 13).
+The app also stores exchange rates (the last public table and the user's own) and its settings: the main currency, how many decimals it has (at least 2 at first, whatever the phone says, because newer Android versions give currencies such as IDR none; the user can change it as long as no amount would be rounded), and whether loans count in totals (rule 13).
 
 Every transaction has two separate fields:
 
@@ -93,15 +96,28 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
 20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19.
 21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
-22. The currency is chosen once, before anything else, and can't be changed, because every stored amount depends on it.
-23. Marking a bill as paid from the bills list sets its date to that day, so it counts in the month and budget period it was paid in.
+22. Every source has one currency, and a transaction is in the currency of its source. Every budget post has one, too. The main currency is chosen before anything else, is what everything is added up in, and can be changed at any time. That changes no recorded amount.
+23. Marking a bill as paid from the bills list sets its date and time to that moment, so it counts in the month and budget period it was paid in.
 24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Deleting that bill can skip it or end the subscription.
 25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes. A file from another app can bring budgets, bills, series and loans too, but the app never makes up what is missing: a budget needs a limit from the user, and a series that has ended stays ended.
-26. With automatic backup on, every change updates one file per day, in the folder the user chose. The files of the last 7 days with changes are kept. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
+26. With automatic backup on, every change updates the newest file, in the folder the user chose. A new one starts each day, week, month or year, as the user chooses. The last 3 are kept, and the fourth deletes the earliest. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
 27. A transaction the AI filled in is a suggestion. It becomes a transaction only when the user saves it, and is checked like any other.
 28. Notifications are only read from apps the user chose, on the phone and with fixed rules. A payment found there is a suggestion like in rule 27. Its text is deleted once it is saved or dismissed, or after 3 days, because the text of a bank is private.
 29. A balance correction makes the balance of a source right, up or down. It changes that balance and net worth, but it is neither income nor spending and has no category or budget post, because nobody knows what the money was.
 30. Merging a source into another moves all its transactions and its starting balance, so the other one then has what was in both, and net worth stays the same. Transfers between the two are deleted, because they would go from a source to itself.
+31. An unpaid bill is reminded of on the day it is due and, if the user wants, 1, 3 or 7 days before. Each reminder comes once, also if the phone was off then. Bills that were already due when the reminders were turned on are not announced. Paying a bill takes its reminder away.
+32. Amounts in different currencies are added up in each currency first and then converted once, at the latest known rate. So a total of the past can change a little when rates do. The user's own rate wins over the public one.
+33. Without a rate, a total leaves those amounts out and the app says so. A missing rate is never taken for 1.
+34. A transfer between two currencies records what left and what arrived. What arrived is filled in from the rate, and the user can say what it really was. It is neither income nor spending.
+35. A loan is repaid in its own currency, and only sources in the same currency can be merged. Another currency for a source corrects what its amounts are in and converts nothing. Another currency for a budget post converts its limit.
+36. Whether there are several currencies is part of the interface, like everything else that not everyone needs. The user picks it at the first start, asks for it in the chat, or switches it in the settings. With a single one, amounts in another currency are shown as what they are worth, marked with "≈" and with the real amount next to them.
+37. The app is in English or Indonesian. Titles and labels that the app itself wrote into a layout follow the language. What the user or the AI wrote stays as it is.
+38. With the backup in Google Drive on, the same files go into the app's hidden folder there, uploaded once there is a connection. Every installation writes and deletes only its own files. A backup from any phone can be restored, after the app has shown what is in it.
+39. What the user writes in the line of a form fills in its fields, but is only saved with Save. Words the app doesn't understand stay in the notes. A field changed by hand is kept until the line says something new about it. With several payments, the next one comes after the first is saved.
+40. Holding an add button opens the quick entry, and tapping it the complete form. The quick entry shows what it understood, and saves nothing before the user adds it. Shaking the phone opens it too, if the user turned that on, and only while the app is on the screen. It never covers a form. A tile, a widget and the app icon open it over other apps, but not on a locked phone.
+41. The time of a transaction is optional and changes no number. A new one from today gets the time at which it is saved. For another day the app makes none up. Within a day, the latest is first, and those without a time come last.
+42. Settings can be changed in the chat, from a fixed list. What needs a folder, an account, a permission or an explanation is turned on by the user, with the real switch. Nothing is deleted, imported or replaced from the chat, and API keys aren't changed there.
+43. Holding a transaction in a list picks it, and then a tap picks more. All that are picked can be deleted, together or not at all, or exported as a table. That table isn't a backup, because it is only a part.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -175,16 +191,17 @@ The AI shapes the whole app, not only the home screen: navigation, dashboards, d
 
 ### Privacy
 
-The AI provider receives only the user's chat messages, the component catalog, the current spec, today's date and the currency. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
+The AI provider receives only the user's chat messages, a line about a payment if the user taps for the AI to read it, the component catalog, the current spec, today's date and the currency. Balances, transactions, and the names of sources, categories and budget posts are never added to a request.
 
 - Anything the user types in the chat is sent, including names or amounts they mention.
 - The spec is sent too, so it must refer to a source, category or budget post by a neutral ID, not its name.
 - The AI can't match "my Life budget" to a real budget post. The app has to let the user pick it on the device.
-- For a transaction told in the chat, the AI returns guesses for names, and the app matches them on the device. See [AI_FLOW.md](AI_FLOW.md).
+- For such a line, the AI returns guesses for names, and the app matches them on the device. See [AI_FLOW.md](AI_FLOW.md).
 
 ## Technical direction
 
 - Android, Jetpack Compose. Colors, type and building blocks: [DESIGN.md](DESIGN.md)
+- Hilt builds the parts that the whole app shares, in `AppModule.kt`. The classes don't know of it, so tests build them directly. Screens get what they need as parameters
 - Room for expense data
 - One plain Kotlin module for all calculations, checked against a model proven in Dafny. See [VERIFICATION.md](VERIFICATION.md)
 - Room or DataStore for the saved spec
@@ -192,6 +209,28 @@ The AI provider receives only the user's chat messages, the component catalog, t
 - AI access behind one provider interface: request in, JSON or a known error out. Gemini was the first implementation, and a second one covers OpenRouter and similar gateways. Adding another provider means adding an implementation, with no change to the chat, validator or renderer.
 - Best-value model for each provider: the cheapest one that reliably turns requests into the right interface. Gemini starts with `gemini-3.5-flash-lite`. See [AI_FLOW.md](AI_FLOW.md)
 - Generation takes a few seconds, so the chat needs a loading state
+
+## Version 2
+
+In this order. What is done is described in the documents above.
+
+1. **Seeing the money:** a pie chart, a spending summary, any period for every card, and dates of the user's own. Built.
+2. **Dependency injection,** before the parts that add the most to wire together. With Hilt, because the app stays on Android. What the app does stays the same. Built.
+3. **Touch:** a short vibration for the same kind of action everywhere. Built.
+4. **Reminders** for bills, from the phone itself. Built.
+5. **Currencies** for each source and budget, and balances in any of them. Built.
+6. **Languages:** Indonesian next to English, chosen at the first start or in the settings. Built.
+7. **Backup in the user's own Google Drive,** and restoring it on another phone. Built. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md).
+8. **Describing a transaction where transactions are added,** apart from the chat. The form starts with a line such as "lunch 45k from cash", which fills it in for the user to check. The phone reads it, or the connected AI if the user asks for it. The chat is then only for the layout and for questions about the app. Built. See [AI_FLOW.md](AI_FLOW.md#adding-a-transaction).
+9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Off until the user turns it on. Layouts stay with the connected AI, because the instructions for them are long. Built. See [AI_FLOW.md](AI_FLOW.md#gemini-nano).
+
+## Version 3, ideas
+
+- **A lock for the app,** with the fingerprint, the face or the phone's own PIN. A setting, off by default. It protects from someone holding the unlocked phone and doesn't encrypt anything. While it is locked, nothing shows amounts, also not the preview in the list of recent apps. Decided:
+  - It locks again after about a minute in the background, so a look at another app doesn't need a new unlock.
+  - With the lock on, the widgets hide their amounts.
+  - The quick entry still records without unlocking, but shows nothing that is already in the app, such as the names of accounts or balances.
+- **One description for the whole app.** The layout is JSON already. Settings, and later what is fixed now, such as the complete screens of the app itself, could become parts of the same description, with one catalog, one check, one list of changes and one undo. What needs the user, such as a permission or an account, stays outside: a description can only ask for it. To be decided before building it.
 
 ## Build order
 

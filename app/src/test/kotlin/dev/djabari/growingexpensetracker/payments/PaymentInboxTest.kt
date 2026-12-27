@@ -8,6 +8,7 @@ import calculation.Change
 import calculation.Direction
 import calculation.Ledger
 import calculation.Source
+import calculation.Transaction
 import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Settings
@@ -31,8 +32,9 @@ class PaymentInboxTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val database = Room.inMemoryDatabaseBuilder<AppDatabase>(context).setDriver(AndroidSQLiteDriver()).build()
     private val day = LocalDate.parse("2026-12-25")
+    private var others = emptyList<String>()
     private var settings: Settings? = Settings("IDR", 2)
-    private fun inbox() = PaymentInbox(database, context.getSharedPreferences("payments", Context.MODE_PRIVATE)) { settings }
+    private fun inbox() = PaymentInbox(database, context.getSharedPreferences("payments", Context.MODE_PRIVATE)) { listOfNotNull(settings?.currency) + others }
     private val minute = 60_000L
     private val text = "Pembayaran Rp45.000 ke KOPI KENANGAN berhasil"
 
@@ -103,7 +105,7 @@ class PaymentInboxTest {
         inbox.get(text)
         val payment = inbox.found.value.single()
         val book = Book(
-            (Ledger.load(listOf(Source(1, 0), Source(2, 0)), emptyList(), emptyList(), emptyList()) as Change.Accepted).ledger,
+            (Ledger.load(listOf(Source(1, 0, "IDR"), Source(2, 0, "IDR")), emptyList(), emptyList(), emptyList()) as Change.Accepted).ledger,
             sourceNames = mapOf(1L to "Bank", 2L to "GoPay"), settings = settings,
         )
         fun draft(book: Book) = TransactionDraft.of(payment, inbox.sourceOf(payment.app), book, Money(settings!!, Locale.US), day)
@@ -116,6 +118,23 @@ class PaymentInboxTest {
         assertEquals(1, draft(book).sourceId)
         // The source was deleted, or replaced by an import.
         assertNull(draft(book.copy(sourceNames = mapOf(5L to "Other"))).sourceId)
+    }
+
+    @Test
+    fun `a payment in another currency is offered for an account in it`() = runBlocking {
+        others = listOf("USD")
+        val inbox = inbox().apply { choose("app", true) }
+        inbox.received("app", "Card", "You paid $12.50 at Steam", day, minute)
+        val payment = inbox.found.value.single()
+        assertEquals("USD" to "12.50", payment.currency to payment.amount)
+        val sources = listOf(Source(1, 0, "IDR"), Source(2, 0, "USD"))
+        val used = Transaction(1, 5, Direction.EXPENSE, 1, day)
+        val book = Book(
+            (Ledger.load(sources, emptyList(), emptyList(), listOf(used)) as Change.Accepted).ledger, sourceNames = mapOf(1L to "Bank", 2L to "Dollars"), settings = settings,
+        )
+        // The account used last is in rupiah, and so is the one remembered for the app.
+        inbox.rememberSource("app", 1)
+        assertEquals(2, TransactionDraft.of(payment, inbox.sourceOf("app"), book, Money(settings!!, Locale.US), day).sourceId)
     }
 
     @Test

@@ -49,7 +49,10 @@ class InterfaceStore(database: AppDatabase) {
      */
     suspend fun replaceWith(new: Import, store: LedgerStore) {
         val fromFile = new.spec?.tidied()?.takeIf { it.validate(new.book).isEmpty() }
-        val spec = fromFile ?: current.value?.spec?.withoutItems()
+        val spec = fromFile ?: current.value?.spec?.withoutItems()?.run {
+            // Such as from Cashew. Someone who had several there expects to see them.
+            if (new.book.currencies.size > 1) copy(currencies = CurrencyMode.SEVERAL) else this
+        }
         store.replaceEverything(new.book) {
             if (spec != null) dao.save(InterfaceRow(json = spec.toJson(), previousJson = null))
         }
@@ -61,6 +64,19 @@ class InterfaceStore(database: AppDatabase) {
         val now = current.value ?: return
         val picked = now.spec?.withItem(componentId, parameter, item) ?: return
         if (picked.validate(book).isEmpty()) write(now.copy(spec = picked))
+    }
+
+    /** After the language changed. [words] are what the app itself writes into a layout. */
+    suspend fun translate(words: Map<String, String>) {
+        val now = current.value ?: return
+        val new = SavedInterface(now.spec?.translated(words), now.previous?.translated(words))
+        if (new != now) write(new)
+    }
+
+    /** Not a change to undo, because the switch for it is always there. */
+    suspend fun setCurrencies(mode: CurrencyMode) {
+        val now = current.value ?: return
+        if (now.spec != null) write(now.copy(spec = now.spec.copy(currencies = mode)))
     }
 
     /** After two items became one. */

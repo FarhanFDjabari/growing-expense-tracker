@@ -12,12 +12,15 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Refusal
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.ui.form.saveDraft
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -253,6 +256,16 @@ class LedgerStoreTest {
         updated.close()
     }
 
+    /** Until version 9, the chat filled in transactions itself. What it said stays, without them. */
+    @Test
+    fun `a conversation with filled-in transactions is kept`() = runBlocking {
+        updatedFrom(9) { it.execSQL("INSERT INTO chat_messages (id, fromUser, text, entries) VALUES (1, 1, 'Lunch 5', NULL), (2, 0, 'Please check it', '[{\"transaction\":{}}]')") }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val updated = Room.databaseBuilder<AppDatabase>(context, "old.db").setDriver(AndroidSQLiteDriver()).build()
+        assertEquals(listOf("Lunch 5" to null, "Please check it" to null), updated.chatDao().messages().map { it.text to it.line })
+        updated.close()
+    }
+
     private fun SQLiteDatabase.addLunch() {
         execSQL("INSERT INTO sources (id, name, openingBalance) VALUES (3, 'Bank', 500)")
         execSQL(
@@ -357,6 +370,9 @@ class LedgerStoreTest {
         // The budget counts it without having it assigned now.
         assertNull(rupiah.ledger.transactions.single().budgetPostId)
         assertEquals(12_000, rupiah.ledger.budgetSpent(4, rupiah.ledger.budgets.single().periodOn(LocalDate.parse("2026-12-24"))!!))
+        // Everything was in the one currency there was.
+        assertEquals(listOf("IDR", "IDR"), listOf(rupiah.ledger.sources.single().currency, rupiah.ledger.budgets.single().currency))
+        assertEquals(38_000, rupiah.sum { it.netWorth() })
         // Already had them.
         assertEquals(380, updatedFrom(6) { it.fill(decimals = 2) }.ledger.balance(3))
     }
@@ -367,6 +383,22 @@ class LedgerStoreTest {
         assertEquals(380, migrated.ledger.balance(3))
         assertEquals(Details("Lunch"), migrated.details[7])
         assertNull(migrated.settings)
+    }
+
+    @Test
+    fun `data of version 8 gets the currency it was in`() = runBlocking {
+        val migrated = updatedFrom(8) {
+            it.addLunch()
+            it.execSQL("INSERT INTO settings (id, currency, decimals, countLoansInTotals) VALUES (1, 'IDR', 2, 0)")
+            it.execSQL("INSERT INTO found_payments (app, appName, text, amount, income, date, time) VALUES ('a', 'A', 'Rp5', '5', 0, '2026-12-24', 1)")
+        }
+        assertEquals("IDR", migrated.currencyOf(3))
+        assertEquals(listOf("IDR"), migrated.currencies)
+        assertEquals(380, migrated.sum { it.netWorth() })
+        assertNull(migrated.ledger.transactions.single().arrived)
+        val database = Room.databaseBuilder<AppDatabase>(ApplicationProvider.getApplicationContext<Context>(), "old.db").setDriver(AndroidSQLiteDriver()).build()
+        assertEquals("IDR", database.paymentDao().all().single().currency)
+        database.close()
     }
 
     @Test
@@ -395,6 +427,68 @@ class LedgerStoreTest {
         assertEquals(listOf(day.plusDays(5), day.plusDays(3)), listOf(paid.date, paid.dueDate))
         assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.payBill(99, day))
         assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a time is kept, and is about when something was paid`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val evening = LocalTime.of(19, 30)
+        val lunch = store.addTransaction(expense(bank), Details("Lunch", time = evening)).id()
+        val bill = store.addTransaction(
+            Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH), time = evening),
+        ).id()
+        // It isn't paid yet.
+        assertNull(book.details.getValue(bill).time)
+        store.payBill(bill, day, LocalTime.of(8, 5))
+        assertEquals(LocalTime.of(8, 5), book.details.getValue(bill).time)
+        assertNull(book.details.getValue(book.ledger.transactions.maxOf { it.id }).time)
+        val again = LedgerStore(database).apply { load() }.book.value!!
+        assertEquals(listOf(evening, LocalTime.of(8, 5), null), again.ledger.transactions.map { again.details[it.id]?.time })
+        assertEquals(evening, again.details.getValue(lunch).time)
+    }
+
+    @Test
+    fun `several are deleted together or not at all`() = runBlocking {
+        val bank = store.addSource("Bank", 1_000).id()
+        val lunch = store.addTransaction(expense(bank, 100)).id()
+        val loan = store.addTransaction(Transaction(0, 300, Direction.EXPENSE, bank, day, Kind.LENT), Details(person = "Sam")).id()
+        val repaid = store.addTransaction(Transaction(0, 50, Direction.INCOME, bank, day, Kind.REPAYMENT, loanId = loan)).id()
+        val other = store.addTransaction(expense(bank, 7)).id()
+        val before = book
+        // Without its repayment, the loan can't go, and then the lunch stays as well.
+        assertEquals(SaveResult.Refused(Refusal.LOAN_HAS_REPAYMENTS), store.deleteTransactions(setOf(lunch, loan)))
+        assertEquals(before, book)
+        assertEquals(4, LedgerStore(database).run { load(); this.book.value!!.ledger.transactions.size })
+
+        assertIs<SaveResult.Saved>(store.deleteTransactions(setOf(lunch, loan, repaid)))
+        assertEquals(listOf(other), book.ledger.transactions.map { it.id })
+        assertEquals(setOf(other), book.details.keys)
+        assertEquals(993, book.ledger.balance(bank))
+        assertSame(book, LedgerStore(database).run { load(); this.book.value!! })
+    }
+
+    @Test
+    fun `only something new from today gets the time by itself`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val now = LocalTime.of(14, 5)
+        suspend fun save(transaction: Transaction, details: Details = Details()): LocalTime? {
+            val id = store.saveDraft(transaction to details, day, now).id()
+            return book.details.getValue(id).time
+        }
+        assertEquals(now, save(expense(bank)))
+        assertEquals(LocalTime.of(9, 0), save(expense(bank), Details(time = LocalTime.of(9, 0))))
+        assertNull(save(expense(bank).copy(date = day.minusDays(1))))
+        assertNull(save(Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.UPCOMING, dueDate = day, paid = false)))
+        // Changing an old one says nothing about when it was.
+        val old = store.addTransaction(expense(bank)).id()
+        assertNull(save(book.ledger.transactions.first { it.id == old }.copy(amount = 5)))
+    }
+
+    @Test
+    fun `data of version 10 is kept and has no times`() = runBlocking {
+        val migrated = updatedFrom(10) { it.addLunch() }
+        assertEquals(Details("Lunch"), migrated.details[7])
     }
 
     @Test
@@ -487,7 +581,7 @@ class LedgerStoreTest {
                 paid = !bill || random.nextBoolean(),
             )
         }
-        fun details() = Details("n${random.nextInt()}", "p", Repeat.startingOn(day, RepeatEvery.entries.random(random)))
+        fun details() = Details("n${random.nextInt()}", "p", time = LocalTime.of(random.nextInt(24), random.nextInt(60)).takeIf { random.nextBoolean() }, repeat = Repeat.startingOn(day, RepeatEvery.entries.random(random)))
 
         repeat(1_500) { step ->
             val result = when (random.nextInt(14)) {

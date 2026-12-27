@@ -917,6 +917,243 @@ public class __default {
 ))));
     }
   }
+  public static java.math.BigInteger Currency(Priced m, java.math.BigInteger source)
+  {
+    if (((m).dtor_of()).<java.math.BigInteger>contains(source)) {
+      return ((java.math.BigInteger)(java.lang.Object)(((m).dtor_of()).get(source)));
+    } else {
+      return java.math.BigInteger.ZERO;
+    }
+  }
+  public static boolean Crosses(Priced m, Tx t)
+  {
+    return (((t).dtor_toSource()).is_Some()) && (!java.util.Objects.equals(__default.Currency(m, (t).dtor_source()), __default.Currency(m, ((t).dtor_toSource()).dtor_value())));
+  }
+  public static boolean CurrencyOk(Priced m, Tx t)
+  {
+    Priced _pat_let_tv0 = m;
+    Priced _pat_let_tv1 = m;
+    Priced _pat_let_tv2 = m;
+    Tx _pat_let_tv3 = t;
+    return (((((m).dtor_arrived()).<java.math.BigInteger>contains((t).dtor_id())) == (__default.Crosses(m, t))) && (!(((m).dtor_arrived()).<java.math.BigInteger>contains((t).dtor_id())) || ((((java.math.BigInteger)(java.lang.Object)(((m).dtor_arrived()).get((t).dtor_id())))).signum() == 1))) && (!(((t).dtor_loan()).is_Some()) || (((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(__default.Find(((m).dtor_l()).dtor_txs(), ((t).dtor_loan()).dtor_value()), boxed52 -> {
+      Option<java.math.BigInteger> _pat_let26_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed52));
+      return ((boolean)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Boolean>Let(_pat_let26_0, boxed53 -> {
+        Option<java.math.BigInteger> _0_i = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed53));
+        return ((_0_i).is_Some()) && (java.util.Objects.equals(__default.Currency(_pat_let_tv0, (((Tx)(java.lang.Object)((((_pat_let_tv1).dtor_l()).dtor_txs()).select(dafny.Helpers.toInt(((_0_i).dtor_value())))))).dtor_source()), __default.Currency(_pat_let_tv2, (_pat_let_tv3).dtor_source())));
+      }
+      )));
+    }
+    )))));
+  }
+  public static boolean PricedValid(Priced m) {
+    return (__default.Valid((m).dtor_l())) && (((java.util.function.Function<Priced, Boolean>)(_0_m) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf((((_0_m).dtor_l()).dtor_txs()).length())), true, ((_forall_var_0_boxed0) -> {
+      java.math.BigInteger _forall_var_0 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_0_boxed0));
+      java.math.BigInteger _1_i = (java.math.BigInteger)_forall_var_0;
+      return !(((_1_i).signum() != -1) && ((_1_i).compareTo(java.math.BigInteger.valueOf((((_0_m).dtor_l()).dtor_txs()).length())) < 0)) || (__default.CurrencyOk(_0_m, ((Tx)(java.lang.Object)((((_0_m).dtor_l()).dtor_txs()).select(dafny.Helpers.toInt((_1_i)))))));
+    }));}).apply(m));
+  }
+  public static dafny.DafnySequence<? extends Tx> Seen(Priced m, java.math.BigInteger c, Tx t)
+  {
+    Tx _pat_let_tv0 = t;
+    Priced _pat_let_tv1 = m;
+    Tx _pat_let_tv2 = t;
+    if (!(__default.Crosses(m, t))) {
+      if (java.util.Objects.equals(__default.Currency(m, (t).dtor_source()), c)) {
+        return dafny.DafnySequence.<Tx> of(Tx._typeDescriptor(), t);
+      } else {
+        return dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor());
+      }
+    } else if ((!((t).dtor_paid())) || (!((m).dtor_arrived()).<java.math.BigInteger>contains((t).dtor_id()))) {
+      return dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor());
+    } else if (java.util.Objects.equals(__default.Currency(m, (t).dtor_source()), c)) {
+      return dafny.DafnySequence.<Tx> of(Tx._typeDescriptor(), ((Tx)(java.lang.Object)(dafny.Helpers.<Tx, Tx>Let(t, boxed54 -> {
+        Tx _pat_let27_0 = ((Tx)(java.lang.Object)(boxed54));
+        return ((Tx)(java.lang.Object)(dafny.Helpers.<Tx, Tx>Let(_pat_let27_0, boxed55 -> {
+          Tx _0_dt__update__tmp_h0 = ((Tx)(java.lang.Object)(boxed55));
+          return ((Tx)(java.lang.Object)(dafny.Helpers.<Option<Date>, Tx>Let(Option.<Date>create_None(Date._typeDescriptor()), boxed56 -> {
+            Option<Date> _pat_let28_0 = ((Option<Date>)(java.lang.Object)(boxed56));
+            return ((Tx)(java.lang.Object)(dafny.Helpers.<Option<Date>, Tx>Let(_pat_let28_0, boxed57 -> {
+              Option<Date> _1_dt__update_hdue_h0 = ((Option<Date>)(java.lang.Object)(boxed57));
+              return ((Tx)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Tx>Let(Option.<java.math.BigInteger>create_None(dafny.TypeDescriptor.BIG_INTEGER), boxed58 -> {
+                Option<java.math.BigInteger> _pat_let29_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed58));
+                return ((Tx)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Tx>Let(_pat_let29_0, boxed59 -> {
+                  Option<java.math.BigInteger> _2_dt__update_htoSource_h0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed59));
+                  return ((Tx)(java.lang.Object)(dafny.Helpers.<Kind, Tx>Let(Kind.create_Correction(), boxed60 -> {
+                    Kind _pat_let30_0 = ((Kind)(java.lang.Object)(boxed60));
+                    return ((Tx)(java.lang.Object)(dafny.Helpers.<Kind, Tx>Let(_pat_let30_0, boxed61 -> {
+                      Kind _3_dt__update_hkind_h0 = ((Kind)(java.lang.Object)(boxed61));
+                      return ((Tx)(java.lang.Object)(dafny.Helpers.<Direction, Tx>Let(Direction.create_Expense(), boxed62 -> {
+                        Direction _pat_let31_0 = ((Direction)(java.lang.Object)(boxed62));
+                        return ((Tx)(java.lang.Object)(dafny.Helpers.<Direction, Tx>Let(_pat_let31_0, boxed63 -> {
+                          Direction _4_dt__update_hdirection_h0 = ((Direction)(java.lang.Object)(boxed63));
+                          return Tx.create((_0_dt__update__tmp_h0).dtor_id(), (_0_dt__update__tmp_h0).dtor_amount(), _4_dt__update_hdirection_h0, _3_dt__update_hkind_h0, (_0_dt__update__tmp_h0).dtor_source(), _2_dt__update_htoSource_h0, (_0_dt__update__tmp_h0).dtor_loan(), (_0_dt__update__tmp_h0).dtor_category(), (_0_dt__update__tmp_h0).dtor_post(), _1_dt__update_hdue_h0, (_0_dt__update__tmp_h0).dtor_date(), (_0_dt__update__tmp_h0).dtor_paid());
+                        }
+                        )));
+                      }
+                      )));
+                    }
+                    )));
+                  }
+                  )));
+                }
+                )));
+              }
+              )));
+            }
+            )));
+          }
+          )));
+        }
+        )));
+      }
+      ))));
+    } else if (java.util.Objects.equals(__default.Currency(m, ((t).dtor_toSource()).dtor_value()), c)) {
+      return dafny.DafnySequence.<Tx> of(Tx._typeDescriptor(), ((Tx)(java.lang.Object)(dafny.Helpers.<Tx, Tx>Let(t, boxed64 -> {
+        Tx _pat_let32_0 = ((Tx)(java.lang.Object)(boxed64));
+        return ((Tx)(java.lang.Object)(dafny.Helpers.<Tx, Tx>Let(_pat_let32_0, boxed65 -> {
+          Tx _5_dt__update__tmp_h1 = ((Tx)(java.lang.Object)(boxed65));
+          return ((Tx)(java.lang.Object)(dafny.Helpers.<Option<Date>, Tx>Let(Option.<Date>create_None(Date._typeDescriptor()), boxed66 -> {
+            Option<Date> _pat_let33_0 = ((Option<Date>)(java.lang.Object)(boxed66));
+            return ((Tx)(java.lang.Object)(dafny.Helpers.<Option<Date>, Tx>Let(_pat_let33_0, boxed67 -> {
+              Option<Date> _6_dt__update_hdue_h1 = ((Option<Date>)(java.lang.Object)(boxed67));
+              return ((Tx)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Tx>Let(Option.<java.math.BigInteger>create_None(dafny.TypeDescriptor.BIG_INTEGER), boxed68 -> {
+                Option<java.math.BigInteger> _pat_let34_0 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed68));
+                return ((Tx)(java.lang.Object)(dafny.Helpers.<Option<java.math.BigInteger>, Tx>Let(_pat_let34_0, boxed69 -> {
+                  Option<java.math.BigInteger> _7_dt__update_htoSource_h1 = ((Option<java.math.BigInteger>)(java.lang.Object)(boxed69));
+                  return ((Tx)(java.lang.Object)(dafny.Helpers.<java.math.BigInteger, Tx>Let(((_pat_let_tv0).dtor_toSource()).dtor_value(), boxed70 -> {
+                    java.math.BigInteger _pat_let35_0 = ((java.math.BigInteger)(java.lang.Object)(boxed70));
+                    return ((Tx)(java.lang.Object)(dafny.Helpers.<java.math.BigInteger, Tx>Let(_pat_let35_0, boxed71 -> {
+                      java.math.BigInteger _8_dt__update_hsource_h0 = ((java.math.BigInteger)(java.lang.Object)(boxed71));
+                      return ((Tx)(java.lang.Object)(dafny.Helpers.<Kind, Tx>Let(Kind.create_Correction(), boxed72 -> {
+                        Kind _pat_let36_0 = ((Kind)(java.lang.Object)(boxed72));
+                        return ((Tx)(java.lang.Object)(dafny.Helpers.<Kind, Tx>Let(_pat_let36_0, boxed73 -> {
+                          Kind _9_dt__update_hkind_h1 = ((Kind)(java.lang.Object)(boxed73));
+                          return ((Tx)(java.lang.Object)(dafny.Helpers.<Direction, Tx>Let(Direction.create_Income(), boxed74 -> {
+                            Direction _pat_let37_0 = ((Direction)(java.lang.Object)(boxed74));
+                            return ((Tx)(java.lang.Object)(dafny.Helpers.<Direction, Tx>Let(_pat_let37_0, boxed75 -> {
+                              Direction _10_dt__update_hdirection_h1 = ((Direction)(java.lang.Object)(boxed75));
+                              return ((Tx)(java.lang.Object)(dafny.Helpers.<java.math.BigInteger, Tx>Let(((java.math.BigInteger)(java.lang.Object)(((_pat_let_tv1).dtor_arrived()).get((_pat_let_tv2).dtor_id()))), boxed76 -> {
+                                java.math.BigInteger _pat_let38_0 = ((java.math.BigInteger)(java.lang.Object)(boxed76));
+                                return ((Tx)(java.lang.Object)(dafny.Helpers.<java.math.BigInteger, Tx>Let(_pat_let38_0, boxed77 -> {
+                                  java.math.BigInteger _11_dt__update_hamount_h0 = ((java.math.BigInteger)(java.lang.Object)(boxed77));
+                                  return Tx.create((_5_dt__update__tmp_h1).dtor_id(), _11_dt__update_hamount_h0, _10_dt__update_hdirection_h1, _9_dt__update_hkind_h1, _8_dt__update_hsource_h0, _7_dt__update_htoSource_h1, (_5_dt__update__tmp_h1).dtor_loan(), (_5_dt__update__tmp_h1).dtor_category(), (_5_dt__update__tmp_h1).dtor_post(), _6_dt__update_hdue_h1, (_5_dt__update__tmp_h1).dtor_date(), (_5_dt__update__tmp_h1).dtor_paid());
+                                }
+                                )));
+                              }
+                              )));
+                            }
+                            )));
+                          }
+                          )));
+                        }
+                        )));
+                      }
+                      )));
+                    }
+                    )));
+                  }
+                  )));
+                }
+                )));
+              }
+              )));
+            }
+            )));
+          }
+          )));
+        }
+        )));
+      }
+      ))));
+    } else {
+      return dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor());
+    }
+  }
+  public static dafny.DafnySequence<? extends Tx> AllSeen(Priced m, java.math.BigInteger c, dafny.DafnySequence<? extends Tx> txs)
+  {
+    dafny.DafnySequence<? extends Tx> _0___accumulator = dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor());
+    TAIL_CALL_START: while (true) {
+      if ((java.math.BigInteger.valueOf((txs).length())).signum() == 0) {
+        return dafny.DafnySequence.<Tx>concatenate(_0___accumulator, dafny.DafnySequence.<Tx> empty(Tx._typeDescriptor()));
+      } else {
+        _0___accumulator = dafny.DafnySequence.<Tx>concatenate(_0___accumulator, __default.Seen(m, c, ((Tx)(java.lang.Object)((txs).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))));
+        Priced _in0 = m;
+        java.math.BigInteger _in1 = c;
+        dafny.DafnySequence<? extends Tx> _in2 = (txs).drop(java.math.BigInteger.ONE);
+        m = _in0;
+        c = _in1;
+        txs = _in2;
+        continue TAIL_CALL_START;
+      }
+    }
+  }
+  public static dafny.DafnySequence<? extends Source> SourcesIn(Priced m, java.math.BigInteger c, dafny.DafnySequence<? extends Source> sources)
+  {
+    dafny.DafnySequence<? extends Source> _0___accumulator = dafny.DafnySequence.<Source> empty(Source._typeDescriptor());
+    TAIL_CALL_START: while (true) {
+      if ((java.math.BigInteger.valueOf((sources).length())).signum() == 0) {
+        return dafny.DafnySequence.<Source>concatenate(_0___accumulator, dafny.DafnySequence.<Source> empty(Source._typeDescriptor()));
+      } else {
+        _0___accumulator = dafny.DafnySequence.<Source>concatenate(_0___accumulator, ((java.util.Objects.equals(__default.Currency(m, (((Source)(java.lang.Object)((sources).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO)))))).dtor_id()), c)) ? (dafny.DafnySequence.<Source> of(Source._typeDescriptor(), ((Source)(java.lang.Object)((sources).select(dafny.Helpers.toInt((java.math.BigInteger.ZERO))))))) : (dafny.DafnySequence.<Source> empty(Source._typeDescriptor()))));
+        Priced _in0 = m;
+        java.math.BigInteger _in1 = c;
+        dafny.DafnySequence<? extends Source> _in2 = (sources).drop(java.math.BigInteger.ONE);
+        m = _in0;
+        c = _in1;
+        sources = _in2;
+        continue TAIL_CALL_START;
+      }
+    }
+  }
+  public static Ledger In(Priced m, java.math.BigInteger c)
+  {
+    return Ledger.create(__default.SourcesIn(m, c, ((m).dtor_l()).dtor_sources()), ((m).dtor_l()).dtor_categories(), ((m).dtor_l()).dtor_budgets(), __default.AllSeen(m, c, ((m).dtor_l()).dtor_txs()));
+  }
+  public static Option<Priced> IfPriced(Option<Ledger> l, dafny.DafnyMap<? extends java.math.BigInteger, ? extends java.math.BigInteger> of, dafny.DafnyMap<? extends java.math.BigInteger, ? extends java.math.BigInteger> arrived)
+  {
+    if ((l).is_None()) {
+      return Option.<Priced>create_None(Priced._typeDescriptor());
+    } else {
+      Priced _0_m = Priced.create((l).dtor_value(), of, arrived);
+      if (((java.util.function.Function<Priced, Boolean>)(_1_m) -> {return dafny.Helpers.Quantifier(dafny.Helpers.IntegerRange(java.math.BigInteger.ZERO, java.math.BigInteger.valueOf((((_1_m).dtor_l()).dtor_txs()).length())), true, ((_forall_var_0_boxed0) -> {
+        java.math.BigInteger _forall_var_0 = ((java.math.BigInteger)(java.lang.Object)(_forall_var_0_boxed0));
+        java.math.BigInteger _2_i = (java.math.BigInteger)_forall_var_0;
+        return !(((_2_i).signum() != -1) && ((_2_i).compareTo(java.math.BigInteger.valueOf((((_1_m).dtor_l()).dtor_txs()).length())) < 0)) || (__default.CurrencyOk(_1_m, ((Tx)(java.lang.Object)((((_1_m).dtor_l()).dtor_txs()).select(dafny.Helpers.toInt((_2_i)))))));
+      }));}).apply(_0_m)) {
+        return Option.<Priced>create_Some(Priced._typeDescriptor(), _0_m);
+      } else {
+        return Option.<Priced>create_None(Priced._typeDescriptor());
+      }
+    }
+  }
+  public static dafny.DafnyMap<? extends java.math.BigInteger, ? extends java.math.BigInteger> Arrivals(Priced m, java.math.BigInteger id, Option<java.math.BigInteger> arrived)
+  {
+    if ((arrived).is_Some()) {
+      return dafny.DafnyMap.<java.math.BigInteger, java.math.BigInteger>update((m).dtor_arrived(), id, (arrived).dtor_value());
+    } else {
+      return dafny.DafnyMap.<java.math.BigInteger, java.math.BigInteger>subtract((m).dtor_arrived(), dafny.DafnySet.<java.math.BigInteger> of(id));
+    }
+  }
+  public static Option<Priced> AddPriced(Priced m, Tx t, Option<java.math.BigInteger> arrived)
+  {
+    return __default.IfPriced(__default.AddTx((m).dtor_l(), t), (m).dtor_of(), __default.Arrivals(m, (t).dtor_id(), arrived));
+  }
+  public static Option<Priced> UpdatePriced(Priced m, Tx t, Option<java.math.BigInteger> arrived)
+  {
+    return __default.IfPriced(__default.UpdateTx((m).dtor_l(), t), (m).dtor_of(), __default.Arrivals(m, (t).dtor_id(), arrived));
+  }
+  public static Option<Priced> DeletePriced(Priced m, java.math.BigInteger id)
+  {
+    return __default.IfPriced(__default.DeleteTx((m).dtor_l(), id), (m).dtor_of(), dafny.DafnyMap.<java.math.BigInteger, java.math.BigInteger>subtract((m).dtor_arrived(), dafny.DafnySet.<java.math.BigInteger> of(id)));
+  }
+  public static Option<Priced> AddPricedSource(Priced m, Source s, java.math.BigInteger c)
+  {
+    return __default.IfPriced(__default.AddSource((m).dtor_l(), s), dafny.DafnyMap.<java.math.BigInteger, java.math.BigInteger>update((m).dtor_of(), (s).dtor_id(), c), (m).dtor_arrived());
+  }
+  public static Option<Priced> UpdatePricedSource(Priced m, Source s, java.math.BigInteger c)
+  {
+    return __default.IfPriced(__default.UpdateSource((m).dtor_l(), s), dafny.DafnyMap.<java.math.BigInteger, java.math.BigInteger>update((m).dtor_of(), (s).dtor_id(), c), (m).dtor_arrived());
+  }
   @Override
   public java.lang.String toString() {
     return "LedgerModel._default";

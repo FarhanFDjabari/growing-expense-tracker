@@ -32,8 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,19 +44,24 @@ import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.data.timeNow
 import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.RateLine
 import dev.djabari.growingexpensetracker.ui.SectionHeader
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.formatted
 import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.launch
 
 private fun inputs(vararg fields: Field) = fields.map { FormItem.Input(it) }
@@ -102,15 +105,24 @@ fun TransactionForm(
     startKind: Kind? = null,
     /** What was already entered somewhere else. */
     start: TransactionDraft? = null,
+    /** What the user wrote about it already. */
+    startLine: String = "",
+    /** What they already have from the quick entry. */
+    filled: Filled? = null,
+    /** Says something about the line, while nothing is written. */
+    lineHint: String? = null,
 ) {
-    // Here the amount of the draft is what was typed, which may be a calculation.
-    var draft by rememberSaveable {
-        mutableStateOf(
-            if (id != null) TransactionDraft.of(id, book, money)
-            else start ?: TransactionDraft.startingWith(book, today)
-                .withDirection(direction ?: Direction.EXPENSE).withKind(kind ?: startKind ?: Kind.DEFAULT, book),
-        )
+    val empty = rememberSaveable {
+        if (filled != null) filled.empty else if (id != null) TransactionDraft.of(id, book, money)
+        else start ?: TransactionDraft.startingWith(book, today)
+            .withDirection(direction ?: Direction.EXPENSE).withKind(kind ?: startKind ?: Kind.DEFAULT, book)
     }
+    // A repayment starts from its loan, and a payment from a notification is described already.
+    val canWrite = id == null && kind == null && empty.kind != Kind.REPAYMENT && empty.amount.isEmpty()
+    val entry = rememberEntry(book, money, today, direction) { filled ?: Filled(empty, "", emptyList(), empty) }
+    // Here the amount of the draft is what was typed, which may be a calculation.
+    var draft by entry::draft
+    val scope = rememberCoroutineScope()
     var showsAll by rememberSaveable { mutableStateOf(false) }
     // What is fixed isn't asked. A repayment gets the rest from its loan.
     val fixed = when {
@@ -119,28 +131,76 @@ fun TransactionForm(
         else -> emptySet()
     }
     val listed = items.filter { (it as? FormItem.Input)?.field !in fixed }
-    val shown = if (showsAll) items.withEverything(direction) else listed
+    // What the words filled in can always be seen, also in a form that leaves it out.
+    val fromWords = entry.written.firstOrNull()?.let { words ->
+        setOfNotNull(
+            Field.DIRECTION.takeIf { words.direction != empty.direction }, Field.CATEGORY.takeIf { words.categoryId != null }, Field.SOURCE.takeIf { words.sourceId != empty.sourceId },
+            Field.DATE.takeIf { words.date != empty.date }, Field.KIND.takeIf { words.kind != empty.kind }, Field.NOTES.takeIf { words.notes.isNotEmpty() },
+        )
+    }.orEmpty()
+    val shown = if (showsAll) items.withEverything(direction) else {
+        listed + (fromWords - listed.mapNotNull { (it as? FormItem.Input)?.field }.toSet()).map { FormItem.Input(it) }
+    }
     val finished = draft.copy(amount = money.calculated(draft.amount))
-    val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }, onSaved)
-    val haptics = LocalHapticFeedback.current
+    val saver = rememberSaver(finished.build(book, money), { store.saveDraft(it, today) }) {
+        if (!entry.next()) onSaved()
+    }
+    val touch = rememberTouch()
+    val own = money.of(book.currencyOf(draft.sourceId))
     // With an amount already there, the rest is what someone comes for.
     var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty()) }
+    LaunchedEffect(Unit) {
+        if (startLine.isEmpty() || entry.line.isNotEmpty() || !canWrite) return@LaunchedEffect
+        entry.write(startLine)
+        typing = draft.amount.isEmpty()
+    }
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress) typing = false }
 
     Column(modifier.fillMaxSize()) {
         TypedAmount(
-            draft.amount, money, wrong = saver.wrong(Field.AMOUNT), { key -> draft = draft.copy(amount = money.press(draft.amount, key)) },
+            draft.amount, own, wrong = saver.wrong(Field.AMOUNT), { key -> draft = draft.copy(amount = money.press(draft.amount, key)) },
             onOpen = if (typing) null else ({ typing = true }),
         )
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp), Arrangement.spacedBy(Space.gap)) {
+            if (canWrite) {
+                val assistant = LocalLineAssistant.current
+                // Once there is an amount, the keypad has nothing to add.
+                fun written() {
+                    typing = draft.amount.isEmpty()
+                }
+                WrittenLine(
+                    entry.line, {
+                        entry.write(it)
+                        written()
+                    },
+                    entry.more,
+                    onHeard = {
+                        entry.hear(it)
+                        written()
+                        scope.launch {
+                            entry.readHeard(assistant, book.settings?.currency)
+                            written()
+                        }
+                    },
+                    onAsk = assistant?.let {
+                        {
+                            scope.launch {
+                                entry.ask(it, book.settings?.currency)
+                                written()
+                            }
+                        }
+                    },
+                    entry.asking, entry.trouble(), hint = lineHint, readBy = entry.reader(),
+                )
+            }
             draft.visible(shown, book).forEach { item ->
                 when (item) {
                     is FormItem.Header -> Box(Modifier.padding(horizontal = Space.edge)) { SectionHeader(item.label) }
                     // Fields come and go, and each keeps its own open menu or dialog.
                     is FormItem.Input -> key(item.field) {
                         TransactionField(
-                            item.field, item.label ?: if (item.field == Field.SOURCE && draft.direction == Direction.TRANSFER) stringResource(R.string.from) else item.field.usualLabel(), draft, { draft = it }, book, store, today, saver.wrong(item.field), direction,
+                            item.field, item.label ?: if (item.field == Field.SOURCE && draft.direction == Direction.TRANSFER) stringResource(R.string.from) else item.field.usualLabel(), draft, { draft = it }, finished, money, book, store, today, saver.wrong(item.field), direction,
                         )
                     }
                 }
@@ -157,13 +217,12 @@ fun TransactionForm(
             AnimatedVisibility(typing && !WindowInsets.isImeVisible) {
                 Box(Modifier.padding(bottom = 12.dp)) {
                     Keypad(money) { keys ->
-                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        touch(Touch.KEY)
                         draft = draft.copy(amount = keys.fold(draft.amount, money::press))
                     }
                 }
             }
             MainButton(stringResource(R.string.save), enabled = !saver.saving) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 saver.submit()
             }
         }
@@ -171,8 +230,11 @@ fun TransactionForm(
 }
 
 /** Adds a transaction without an ID, and updates one with an ID. */
-internal suspend fun LedgerStore.saveDraft(built: Pair<Transaction, Details>, today: LocalDate): SaveResult {
-    val (transaction, details) = built
+internal suspend fun LedgerStore.saveDraft(built: Pair<Transaction, Details>, today: LocalDate, time: LocalTime = timeNow()): SaveResult {
+    val (transaction, entered) = built
+    // Only what is entered on the same day happened just now, or not long ago.
+    val isNow = transaction.id == 0L && entered.time == null && transaction.date == today && transaction.paid
+    val details = if (isNow) entered.copy(time = time) else entered
     val result = if (transaction.id == 0L) addTransaction(transaction, details) else updateTransaction(transaction, details)
     // A series that starts in the past is due already.
     if (result is SaveResult.Saved) addDueRepeats(today)
@@ -185,6 +247,9 @@ private fun TransactionField(
     label: String,
     draft: TransactionDraft,
     onChange: (TransactionDraft) -> Unit,
+    /** With the amount worked out. */
+    finished: TransactionDraft,
+    money: Money,
     book: Book,
     store: LedgerStore,
     today: LocalDate,
@@ -215,10 +280,25 @@ private fun TransactionField(
             Categories(book, draft.direction, draft.categoryId, store) { onChange(draft.copy(categoryId = it)) }
         }
         Field.SOURCE -> Labelled(label, error(R.string.source_error)) {
-            Sources(book.sourceNames, draft.sourceId, store) { onChange(draft.copy(sourceId = it)) }
+            // A loan is repaid in its own currency.
+            val loan = book.ledger.transactions.find { it.id == draft.loanId && draft.kind == Kind.REPAYMENT }
+            val fitting = if (loan == null) book.sourceNames else book.sourceNames.filterKeys { book.currencyOf(it) == book.currencyOf(loan) }
+            Sources(fitting, draft.sourceId, store) { onChange(draft.copy(sourceId = it, arrived = "")) }
         }
         Field.DESTINATION -> Labelled(label, error(R.string.destination_error)) {
-            Sources(book.sourceNames - setOfNotNull(draft.sourceId), draft.toSourceId, store) { onChange(draft.copy(toSourceId = it)) }
+            Sources(book.sourceNames - setOfNotNull(draft.sourceId), draft.toSourceId, store) { onChange(draft.copy(toSourceId = it, arrived = "")) }
+        }
+        Field.ARRIVED -> Padded {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val from = book.currencyOf(draft.sourceId)
+                val to = book.currencyOf(draft.toSourceId)
+                AmountInput(
+                    stringResource(R.string.arrives_in, book.sourceNames[draft.toSourceId].orEmpty()), money.of(to),
+                    draft.arrived.ifEmpty { finished.arrival(book, money)?.let(money::toInput).orEmpty() },
+                    { onChange(draft.copy(arrived = it)) }, error(R.string.arrived_error),
+                )
+                RateLine(from, to, book, store, Modifier.padding(start = 4.dp))
+            }
         }
         Field.BUDGET -> {
             val running = book.chosenBudgets.filter { it.periodOn(draft.date) != null || it.id == draft.budgetPostId }
@@ -238,6 +318,7 @@ private fun TransactionField(
             Dates(draft.date, listOf(today to R.string.today, today.minusDays(1) to R.string.yesterday)) {
                 onChange(draft.copy(date = it, dueDate = if (draft.isBill) draft.dueDate else it))
             }
+            if (!draft.isBill || draft.paid) Time(draft, today) { onChange(draft.copy(time = it)) }
         }
         Field.DUE_DATE -> Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
             Labelled(label) {
@@ -299,7 +380,7 @@ private fun Labelled(label: String, error: String? = null, content: @Composable 
 
 /** Categories used most often first, in two rows, so most are visible at once. */
 @Composable
-private fun Categories(book: Book, direction: Direction, selected: Long?, store: LedgerStore, onSelect: (Long?) -> Unit) {
+internal fun Categories(book: Book, direction: Direction, selected: Long?, store: LedgerStore, onSelect: (Long?) -> Unit) {
     // Not sorted again while the form is open: a chip must not move under the finger. What was chosen before is in view.
     val order = remember(direction) { (listOfNotNull(selected) + book.categoriesByUse(direction)).distinct() }
     val categories = (order + (book.categoryNames.keys - order.toSet())).filter { it in book.categoryNames }
@@ -320,7 +401,7 @@ private fun Categories(book: Book, direction: Direction, selected: Long?, store:
 }
 
 @Composable
-private fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerStore, onSelect: (Long) -> Unit) {
+internal fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerStore, onSelect: (Long) -> Unit) {
     val first = remember { selected }
     ChipRow {
         names.toList().sortedBy { it.first != first }.forEach { (id, name) -> Chip(name, id == selected, { LetterTile(name, id, 28.dp) }) { onSelect(id) } }
@@ -330,7 +411,7 @@ private fun Sources(names: Map<Long, String>, selected: Long?, store: LedgerStor
 
 /** The [usual] dates, and a calendar for any other. */
 @Composable
-private fun Dates(date: LocalDate, usual: List<Pair<LocalDate, Int>>, onChange: (LocalDate) -> Unit) {
+internal fun Dates(date: LocalDate, usual: List<Pair<LocalDate, Int>>, onChange: (LocalDate) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     ChipRow {
         val other = usual.none { it.first == date }
@@ -341,6 +422,17 @@ private fun Dates(date: LocalDate, usual: List<Pair<LocalDate, Int>>, onChange: 
         ) { choosing = true }
     }
     if (choosing) CalendarDialog(date, onChange, { choosing = false })
+}
+
+/** Says "Now" while the app will fill in the time itself. */
+@Composable
+internal fun Time(draft: TransactionDraft, today: LocalDate, onChange: (LocalTime?) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    ChipRow {
+        val name = draft.time?.formatted() ?: stringResource(if (draft.id == 0L && draft.date == today) R.string.time_now else R.string.add_time)
+        Chip(name, draft.time != null, { Icon(painterResource(R.drawable.ic_clock), stringResource(R.string.time), Modifier.size(20.dp)) }) { choosing = true }
+    }
+    if (choosing) ClockDialog(draft.time, onChange) { choosing = false }
 }
 
 /** Creates an item by name, which is then chosen. */

@@ -16,19 +16,21 @@ import kotlin.math.abs
 // The numbers behind the charts of the detail screens. All of them come from what the Ledger counts, so the last point
 // or the sum of a chart is the same amount as the one next to it.
 
-private val Book.countLoans get() = settings?.countLoansInTotals == true
+/** Whether totals of income and spending count loans. */
+internal val Book.countLoans: Boolean get() = settings?.countLoansInTotals == true
 
 /** The expenses in [range] that a budget counts. */
 fun Book.countedIn(post: BudgetPost, range: DateRange): List<Transaction> =
     ledger.transactions.filter { it.date in range && it.direction == Direction.EXPENSE && post.takes(it) && ledger.counts(it, countLoans) }
 
-/** What was spent up to the end of each day of [range], but not after [until]. */
-fun runningTotal(expenses: List<Transaction>, range: DateRange, until: LocalDate): List<Long> {
-    val byDay = expenses.groupBy { it.date }.mapValues { (_, day) -> day.sumOf { it.amount } }
-    var sum = 0L
+/** What was spent up to the end of each day of [range], but not after [until], [into] one currency. */
+fun Book.runningTotal(expenses: List<Transaction>, range: DateRange, until: LocalDate, into: String = main): List<Long> {
+    val byDay = expenses.groupBy { it.date }
+    // Converted anew each day instead of adding up rounded amounts, so the last day is exactly the total.
+    val sums = mutableMapOf<String, Long>()
     return generateSequence(range.start) { it.plusDays(1) }.takeWhile { it in range && it <= until }.map { day ->
-        sum += byDay[day] ?: 0
-        sum
+        byDay[day].orEmpty().forEach { sums.merge(currencyOf(it), it.amount, Long::plus) }
+        sums.entries.sumOf { (currency, sum) -> rates.convert(sum, currency, into) ?: 0 }
     }.toList()
 }
 
@@ -48,12 +50,16 @@ fun BudgetPost.periodAfter(period: DateRange, today: LocalDate): DateRange? =
 /** Up to [count] periods, the last one being [last]. */
 fun BudgetPost.periodsUntil(last: DateRange, count: Int): List<DateRange> = generateSequence(last, ::periodBefore).take(count).toList().reversed()
 
-/** What [filter] adds up to in each of the last [count] months, whatever dates it has itself. */
-fun Book.monthTotals(filter: TransactionFilter, today: LocalDate, count: Int = 6): List<Pair<YearMonth, Long>> {
+/**
+ * What [filter] adds up to in each month since the first, whatever dates it has itself. At least [least] months, and
+ * at most 5 years.
+ */
+fun Book.monthTotals(filter: TransactionFilter, today: LocalDate, least: Int = 6): List<Pair<YearMonth, Long>> {
     val byMonth = filter.copy(period = Period.ALL_TIME, from = null, until = null, limit = null)
         .apply(this, today).groupBy { YearMonth.from(it.date) }
     val now = YearMonth.from(today)
-    return (count - 1L downTo 0L).map { back -> now.minusMonths(back).let { month -> month to abs(byMonth[month].orEmpty().sumOrNull() ?: 0) } }
+    val count = (byMonth.keys.minOrNull()?.until(now, ChronoUnit.MONTHS)?.toInt() ?: 0).plus(1).coerceIn(least, 60)
+    return (count - 1L downTo 0L).map { back -> now.minusMonths(back).let { month -> month to abs(sumOrNull(byMonth[month].orEmpty(), filter.currency(this)) ?: 0) } }
 }
 
 /** The balance of a source on up to [count] evenly spread days of the last 6 months. */

@@ -14,12 +14,13 @@ import dev.djabari.growingexpensetracker.R
 @Composable
 internal fun AppBar(
     title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {},
+    navigation: @Composable () -> Unit = { if (onBack != null) IconAction(R.drawable.ic_back, R.string.back, onBack) },
     /** The title, for a bar that stays while the title changes. */
     content: @Composable () -> Unit = { ScreenTitle(title, isOpened = onBack != null) },
 ) {
     TopAppBar(
         title = content,
-        navigationIcon = { if (onBack != null) IconAction(R.drawable.ic_back, R.string.back, onBack) },
+        navigationIcon = navigation,
         actions = actions,
     )
 }

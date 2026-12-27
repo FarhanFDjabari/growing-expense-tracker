@@ -3,10 +3,10 @@ package dev.djabari.growingexpensetracker.ui.form
 /** The form fields of the component catalog in SPEC_FORMAT.md. */
 enum class Field {
     // Transactions
-    AMOUNT, DIRECTION, KIND, CATEGORY, SOURCE, DESTINATION, BUDGET, DATE, DUE_DATE, REPEAT, PERSON, LOAN, NOTES,
+    AMOUNT, DIRECTION, KIND, CATEGORY, SOURCE, DESTINATION, ARRIVED, BUDGET, DATE, DUE_DATE, REPEAT, PERSON, LOAN, NOTES,
 
     // Sources, categories and budget posts
-    NAME, STARTING_BALANCE, SPENDING_LIMIT, BUDGET_PERIOD, DATE_RANGE, CATEGORY_RULES,
+    NAME, CURRENCY, STARTING_BALANCE, SPENDING_LIMIT, BUDGET_PERIOD, DATE_RANGE, CATEGORY_RULES,
 }
 
 /** One line of a form: a field, with its own label or the usual one, or a heading. */

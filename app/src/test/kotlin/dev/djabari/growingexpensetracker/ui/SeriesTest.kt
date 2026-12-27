@@ -46,9 +46,9 @@ class SeriesTest {
         assertEquals(DateRange(day("2027-01-15"), day("2027-02-15")), period)
         val counted = book.countedIn(food, period)
         assertEquals(book.ledger.budgetSpent(1, period), counted.sumOf { it.amount })
-        assertEquals(listOf(1_000L, 1_000L, 1_000L, 1_000L, 1_000L, 1_250L), runningTotal(counted, period, today))
+        assertEquals(listOf(1_000L, 1_000L, 1_000L, 1_000L, 1_000L, 1_250L), book.runningTotal(counted, period, today))
         val before = food.periodBefore(period)!!
-        val all = runningTotal(book.countedIn(food, before), before, before.endExclusive)
+        val all = book.runningTotal(book.countedIn(food, before), before, before.endExclusive)
         assertEquals(before.days, all.size)
         assertEquals(book.ledger.budgetSpent(1, before), all.last())
     }

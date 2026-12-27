@@ -18,7 +18,7 @@ The app sends nothing anywhere. The AI is not involved, even if it is connected.
 
 | Part | Rule |
 |---|---|
-| Amount | The first number next to the currency, such as `Rp45.000`, `IDR 45,000.00` or `$12.50`. An amount after words such as "saldo" or "balance" is skipped |
+| Amount | The first number next to the currency, such as `Rp45.000`, `IDR 45,000.00` or `$12.50`. With several currencies in use, the main one is looked for first, and an account in the right currency is offered. An amount after words such as "saldo" or "balance" is skipped |
 | Direction | Income after words such as "received", "diterima" or "refund". Otherwise an expense |
 | Name | What follows "at", "to", "ke", "di", "from" or "dari". It becomes the note |
 | Not a payment | Texts with words such as "OTP", "promo", "gagal", "declined" or "tagihan" |

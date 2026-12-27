@@ -10,33 +10,40 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
-import dev.djabari.growingexpensetracker.ExpenseTrackerApp
+import dagger.hilt.android.AndroidEntryPoint
+import dev.djabari.growingexpensetracker.AppScope
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Currency
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Android calls this for every notification once the user has allowed it, also while the app is closed. */
+@AndroidEntryPoint
 class PaymentListener : NotificationListenerService() {
+    @Inject lateinit var payments: PaymentInbox
+    @Inject @AppScope lateinit var scope: CoroutineScope
     private var cleaned = 0L
 
     override fun onNotificationPosted(shown: StatusBarNotification) {
-        val app = application as ExpenseTrackerApp
         // Any notification is a chance to delete old payments, because the app itself may stay closed for days.
         val now = System.currentTimeMillis()
         if (now - cleaned > HOUR) {
             cleaned = now
-            app.scope.launch { app.payments.deleteOld(now) }
+            scope.launch { payments.deleteOld(now) }
         }
         // First, so the text of any other app is never even looked at.
-        if (shown.packageName !in app.payments.apps.value) return
+        if (shown.packageName !in payments.apps.value) return
         val notification = shown.notification
         if (notification.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0) return
         val text = notification.extras.readable()
-        app.scope.launch {
-            app.payments.received(
-                shown.packageName, InstalledApps.nameOf(app, shown.packageName), text,
+        val name = InstalledApps.nameOf(this, shown.packageName)
+        scope.launch {
+            payments.received(
+                shown.packageName, name, text,
                 Instant.ofEpochMilli(shown.postTime).atZone(ZoneId.systemDefault()).toLocalDate(), shown.postTime,
             )
         }
@@ -90,9 +97,14 @@ object InstalledApps : PaymentAccess {
     }
 }
 
-/** The ways a currency is written in a notification. */
+/** The ways a currency is written in a notification, or by the user. */
 internal object Currencies {
-    fun marksOf(code: String): Set<String> {
+    // Asking every locale takes a moment, and the answer never changes.
+    private val known = ConcurrentHashMap<String, Set<String>>()
+
+    fun marksOf(code: String): Set<String> = known.getOrPut(code) { find(code) }
+
+    private fun find(code: String): Set<String> {
         val currency = Currency.getInstance(code)
         val everywhere = Locale.getAvailableLocales().filter { it.country == code.take(2) || it.language == "en" }.map { currency.getSymbol(it) }
         return (everywhere + code + currency.symbol).filter { it.isNotBlank() }.toSet()

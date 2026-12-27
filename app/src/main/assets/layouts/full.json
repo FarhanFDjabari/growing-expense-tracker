@@ -51,8 +51,9 @@
       "form": null,
       "components": [
         {"id": "net_worth_line", "type": "net_worth_chart"},
-        {"id": "spending_bars", "type": "category_chart", "label": "Spending this month", "period": "this_month", "direction": "expense"},
-        {"id": "income_bars", "type": "category_chart", "label": "Income this year", "period": "this_year", "direction": "income"},
+        {"id": "spending", "type": "spending_summary", "label": "Spending"},
+        {"id": "spending_bars", "type": "category_chart", "label": "By category", "period": "this_month", "direction": "expense"},
+        {"id": "income_bars", "type": "category_chart", "label": "Income", "period": "this_year", "direction": "income"},
         {"id": "categories", "type": "category_list", "label": "Categories"}
       ]
     },

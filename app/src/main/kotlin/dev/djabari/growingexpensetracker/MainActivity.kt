@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker
 
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -11,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,18 +21,58 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dagger.hilt.android.AndroidEntryPoint
+import dev.djabari.growingexpensetracker.ai.AiChat
+import dev.djabari.growingexpensetracker.ai.KeyVault
+import dev.djabari.growingexpensetracker.ai.LineAssistant
+import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.RateKeeper
+import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.nano.Nano
+import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.quick.HandedOver
+import dev.djabari.growingexpensetracker.reminders.BillReminders
+import dev.djabari.growingexpensetracker.spec.InterfaceStore
+import dev.djabari.growingexpensetracker.transfer.AutoBackup
+import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.ui.ExpenseTracker
+import dev.djabari.growingexpensetracker.ui.LocalRateKeeper
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
+import dev.djabari.growingexpensetracker.ui.form.Filled
 import java.time.LocalDate
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var store: LedgerStore
+    @Inject lateinit var interfaces: InterfaceStore
+    @Inject lateinit var chat: AiChat
+    @Inject lateinit var quickEntry: QuickEntrySettings
+    @Inject lateinit var assistant: LineAssistant
+    @Inject lateinit var nano: Nano
+    @Inject lateinit var vault: KeyVault
+    @Inject lateinit var backup: AutoBackup
+    @Inject lateinit var cloud: CloudBackup
+    @Inject lateinit var payments: PaymentInbox
+    @Inject lateinit var reminders: BillReminders
+    @Inject lateinit var rates: RateKeeper
+
     private var today by mutableStateOf(LocalDate.now())
     /** The widget or the shortcut asked to add a transaction. */
     private var adding by mutableStateOf(false)
+    /** What was entered already, if [adding] goes on with something. */
+    private var addingWith by mutableStateOf<Filled?>(null)
+    /** A reminder was tapped. */
+    private var showingBills by mutableStateOf(false)
 
     /** Whether the first screen is there. Until then the splash screen stays. */
     private var ready = false
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Language.attach(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_ExpenseTracker)
@@ -44,30 +86,33 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
         )
         // Not after turning the phone: that request was already followed.
-        if (savedInstanceState == null) adding = intent.action == ADD
-        val app = application as ExpenseTrackerApp
-        val store = app.store
+        if (savedInstanceState == null) follow(intent)
         lifecycleScope.launch {
-            app.interfaces.load()
-            app.chat.load()
-            app.payments.load()
+            interfaces.load()
+            // Changing the language starts this activity again.
+            interfaces.translate(Language.wordsOfLayouts(this@MainActivity))
+            chat.load()
+            payments.load()
         }
         lifecycleScope.launch {
             // Every time the app is opened, not only when it starts, because the day may have changed.
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 today = LocalDate.now()
                 store.addDueRepeats(today)
-                app.payments.deleteOld(System.currentTimeMillis())
+                payments.deleteOld(System.currentTimeMillis())
+                rates.refresh()
             }
         }
         setContent {
             ExpenseTrackerTheme {
                 val book by store.book.collectAsState()
-                val saved by app.interfaces.saved.collectAsState()
+                val saved by interfaces.saved.collectAsState()
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    ExpenseTracker(currentBook, store, currentInterface, app.interfaces, app.chat, app.vault, app.backup, app.payments, today, adding, { adding = false })
+                    CompositionLocalProvider(LocalRateKeeper provides rates) {
+                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false })
+                    }
                     SideEffect { ready = true }
                 }
             }
@@ -92,10 +137,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == ADD) adding = true
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent) {
+        if (intent.action == ADD) {
+            addingWith = HandedOver.take()
+            adding = true
+        }
+        if (intent.action == BILLS) showingBills = true
     }
 
     companion object {
         const val ADD = "dev.djabari.growingexpensetracker.ADD"
+        const val BILLS = "dev.djabari.growingexpensetracker.BILLS"
     }
 }

@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import calculation.Direction
@@ -15,6 +16,7 @@ import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.ui.form.usualLabel
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -23,6 +25,14 @@ import java.util.Formatter
 import java.util.Locale
 
 fun LocalDate.formatted(): String = format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+/** As the phone writes it: 18:00 or 6:00 PM. */
+@Composable
+fun LocalTime.formatted(): String {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    return format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "Hm" else "hm"), locale))
+}
 
 /** Without saying anything twice: "Dec 1 – 31, 2026". */
 @Composable
@@ -99,6 +109,7 @@ fun refusalText(reason: Refusal): String = when (reason) {
     Refusal.LOAN_HAS_REPAYMENTS -> stringResource(R.string.refused_loan_has_repayments)
     Refusal.SOURCE_IN_USE -> stringResource(R.string.refused_source_in_use)
     Refusal.CATEGORY_IN_USE -> stringResource(R.string.refused_category_in_use)
+    Refusal.CURRENCY_MISMATCH -> stringResource(R.string.refused_currency_mismatch)
     else -> stringResource(R.string.not_saved, reason.name)
 }
 
@@ -108,6 +119,7 @@ fun ComponentType.text(): String = when (this) {
     ComponentType.SOURCE_LIST -> stringResource(R.string.sources)
     ComponentType.NET_WORTH_CARD -> stringResource(R.string.net_worth)
     ComponentType.INCOME_EXPENSE_SUMMARY -> "${stringResource(R.string.income)} · ${stringResource(R.string.expenses)}"
+    ComponentType.SPENDING_SUMMARY -> stringResource(R.string.spending)
     ComponentType.BUDGET_CARD -> stringResource(R.string.budget_post)
     ComponentType.NET_WORTH_CHART -> stringResource(R.string.net_worth_chart)
     ComponentType.CATEGORY_CHART -> stringResource(R.string.category_comparison)

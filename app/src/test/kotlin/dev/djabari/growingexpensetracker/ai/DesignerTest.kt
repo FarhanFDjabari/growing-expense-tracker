@@ -2,9 +2,9 @@ package dev.djabari.growingexpensetracker.ai
 
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Parameter
-import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import java.io.File
 import java.time.LocalDate
@@ -12,7 +12,9 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -78,31 +80,16 @@ class DesignerTest {
     }
 
     @Test
-    fun `transactions are passed on, but nothing impossible`() = runTest {
-        val lunch = spoken("45000", categories = "Food,Makan", sources = "cash", notes = "lunch")
-        val exact = lunch.replace("\"45000\"", "45000.10")
-        assertEquals("45000.10", (design(FakeProvider(transactions(exact))) as Design.Done).transactions.single().amount)
-        val good = design(FakeProvider(transactions(lunch, spoken("20000.5", kind = "lent", person = "Ana"))))
-        assertEquals(listOf("45000", "20000.5"), (good as Design.Done).transactions.map { it.amount })
-        assertEquals(null, good.spec)
-
-        listOf(
-            transactions(spoken("45k")), transactions(spoken("0")), transactions(spoken("-5")), transactions(spoken("1,000")),
-            transactions(spoken("5", date = "yesterday")), transactions(spoken("5", date = "2026-02-30")),
-            transactions(spoken("5", kind = "repayment")), transactions(spoken("5", direction = "income", kind = "lent")),
-            transactions(spoken("5", direction = "transfer", kind = "upcoming")), transactions(),
-            transactions(*Array(SpokenTransaction.MOST + 1) { lunch }),
-            AiResult.Success("""{"language":"English","plan":"","result":"answer","message":"Hi","spec":null,"transactions":[$lunch]}"""),
-        ).forEach { bad ->
-            val provider = FakeProvider(bad, transactions(lunch))
-            assertEquals(1, (design(provider) as Design.Done).transactions.size, "$bad")
-            assertEquals(2, provider.requests.size, "$bad")
-        }
+    fun `a payment is only noticed, and an interface with it isn't accepted`() = runTest {
+        assertEquals(Design.Done("You can check it in the form", null, isPayment = true), design(FakeProvider(payment()), "Lunch 5"))
+        val provider = FakeProvider(answer("Both", basic, result = "transaction"), payment())
+        assertEquals(true, (design(provider) as Design.Done).isPayment)
+        assertEquals(2, provider.requests.size)
     }
 
     @Test
     fun `without an interface it has to build one first`() = runTest {
-        val provider = FakeProvider(transactions(spoken("5")), answer("Here", basic))
+        val provider = FakeProvider(payment(), answer("Here", basic))
         val design = InterfaceDesigner(provider, basic).design("Lunch 5", null, emptyList(), book)
         assertEquals(Design.Done("Here", basic), design)
         assertContains(provider.requests[1].message, "There is no interface yet")
@@ -142,6 +129,29 @@ class DesignerTest {
         assertContains(request.message, "You: message 7\n(The user undid this change.)")
         assertContains(request.message, "# New message from the user\nNewest")
         println("Instructions: ${request.instructions.length} characters, schema: ${request.responseSchema.toString().length}")
+    }
+
+    @Test
+    fun `settings only get values they have`() = runBlocking {
+        suspend fun errorsOf(answer: AiResult): String {
+            val provider = FakeProvider(answer, answer("Sorry"))
+            InterfaceDesigner(provider, layout(ReadyLayout.BASIC)).design("Hi", layout(ReadyLayout.BASIC), emptyList(), Book())
+            return provider.requests.getOrNull(1)?.message?.substringAfter("answer again:\n").orEmpty()
+        }
+        assertEquals("", errorsOf(settings("Ok", "shake on", "reminder_time 18:00")))
+        assertEquals("- settings: decimals can't be '9', only 0, 1, 2, 3, 4", errorsOf(settings("Ok", "decimals 9")))
+        assertEquals("- settings names the same setting twice", errorsOf(settings("Ok", "shake on", "shake off")))
+        assertEquals("- settings is empty, but result is settings", errorsOf(settings("Ok")))
+        // The app has no such setting, so there is nothing to change.
+        assertTrue("theme" in errorsOf(settings("Ok", "theme dark")))
+    }
+
+    @Test
+    fun `the instructions name every setting and what the user has to do`() {
+        val text = Prompt.instructions(layout(ReadyLayout.BASIC))
+        AppSetting.entries.forEach { assertTrue("- ${it.id}: " in text, it.id) }
+        assertTrue("Values: on (user), off (user)" in text)
+        AppSetting.entries.forEach { setting -> assertTrue(setting.values.containsAll(setting.needsUser)) }
     }
 
     /** SPEC_FORMAT.md shows the schema that is really sent. */

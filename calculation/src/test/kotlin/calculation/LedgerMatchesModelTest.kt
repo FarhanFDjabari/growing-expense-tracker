@@ -2,6 +2,7 @@ package calculation
 
 import LedgerModel.Option
 import LedgerModel.__default as Model
+import dafny.DafnyMap
 import dafny.DafnySequence
 import dafny.TypeDescriptor
 import java.math.BigInteger
@@ -12,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private typealias MLedger = LedgerModel.Ledger
+private typealias MPriced = LedgerModel.Priced
 private typealias MTx = LedgerModel.Tx
 private typealias MSource = LedgerModel.Source
 private typealias MBudget = LedgerModel.Budget
@@ -28,6 +30,8 @@ class LedgerMatchesModelTest {
         println("Compared changes: $outcomes")
         assertTrue(outcomes.getValue("repayments compared") > 500, "too few repayments: $outcomes")
         assertTrue(outcomes.getValue("budget expenses compared") > 500, "too few budget expenses: $outcomes")
+        assertTrue(outcomes.getValue("exchanges compared") > 500, "too few exchanges: $outcomes")
+        assertTrue(outcomes.getValue("currency corrected") > 100, "too few corrected currencies: $outcomes")
         // Without plenty of both outcomes for every change, the comparison would prove little.
         val ops = listOf(
             "addSource", "updateSource", "deleteSource", "addCategory", "deleteCategory",
@@ -42,11 +46,11 @@ class LedgerMatchesModelTest {
         val outcomes = IntArray(2)
         repeat(60_000) { seed ->
             val r = Random(seed)
-            val sources = List(r.nextInt(1, 4)) { Source(r.nextLong(1, 7), r.nextLong(-50, 50)) }
+            val sources = List(r.nextInt(1, 4)) { Source(r.nextLong(1, 7), r.nextLong(-50, 50), r.currency()) }
             val categories = List(r.nextInt(1, 4)) { r.nextLong(1, 5) }
             val budgets = List(r.nextInt(0, 3)) { r.budget() }
-            val txs = List(r.nextInt(0, 4)) { r.transaction(Ledger.EMPTY) }
-            val valid = Model.Valid(MLedger(sources.toModelSources(), categories.toModelIds(), budgets.toModelBudgets(), txs.toModelTxs()))
+            val txs = List(r.nextInt(0, 4)) { r.transaction(Ledger.EMPTY, sources) }
+            val valid = Model.PricedValid(priced(MLedger(sources.toModelSources(), categories.toModelIds(), budgets.toModelBudgets(), txs.toModelTxs()), sources, txs))
             val loaded = Ledger.load(sources, categories, budgets, txs)
             assertEquals(valid, loaded is Change.Accepted, "seed $seed: $loaded $sources $categories $budgets $txs")
             // Loading takes a shorter way than adding one by one, and must end the same, with the same reason.
@@ -85,44 +89,57 @@ class LedgerMatchesModelTest {
 
     private fun runOne(r: Random, seed: Int, outcomes: MutableMap<String, Int>) {
         var app = Ledger.EMPTY
-        var model = MLedger(
-            emptyList<Source>().toModelSources(), emptyList<Long>().toModelIds(),
-            emptyList<BudgetPost>().toModelBudgets(), emptyList<Transaction>().toModelTxs(),
+        var model = priced(
+            MLedger(
+                emptyList<Source>().toModelSources(), emptyList<Long>().toModelIds(),
+                emptyList<BudgetPost>().toModelBudgets(), emptyList<Transaction>().toModelTxs(),
+            ),
+            emptyList(), emptyList(),
         )
         repeat(50) { step ->
             val where = "seed $seed, step $step"
             // Start with a few sources, categories and budget posts, so later changes have something to work with.
             val choice = if (step < 9) step / 3 else r.nextInt(3, 32)
             val (op, change, expected) = when (choice) {
-                0, 3 -> r.source().let { Triple("addSource", app.addSource(it), Model.AddSource(model, it.toModel())) }
-                1, 4 -> r.nextLong(1, 5).let { Triple("addCategory", app.addCategory(it), Model.AddCategory(model, it.big)) }
-                2, 5 -> r.budget().let { Triple("addBudget", app.addBudget(it), Model.AddBudget(model, it.toModel())) }
-                6 -> r.source().let { Triple("updateSource", app.updateSource(it), Model.UpdateSource(model, it.toModel())) }
-                7 -> r.nextLong(1, 7).let { Triple("deleteSource", app.deleteSource(it), Model.DeleteSource(model, it.big)) }
-                8 -> r.nextLong(1, 5).let { Triple("deleteCategory", app.deleteCategory(it), Model.DeleteCategory(model, it.big)) }
-                9, 10 -> r.budget().let { Triple("updateBudget", app.updateBudget(it), Model.UpdateBudget(model, it.toModel())) }
-                11 -> r.nextLong(1, 4).let { Triple("deleteBudget", app.deleteBudget(it), Model.DeleteBudget(model, it.big)) }
+                0, 3 -> r.source().let { Triple("addSource", app.addSource(it), Model.AddPricedSource(model, it.toModel(), it.currency.toModel())) }
+                1, 4 -> r.nextLong(1, 5).let { Triple("addCategory", app.addCategory(it), model.with(Model.AddCategory(model.dtor_l(), it.big))) }
+                2, 5 -> r.budget().let { Triple("addBudget", app.addBudget(it), model.with(Model.AddBudget(model.dtor_l(), it.toModel()))) }
+                6 -> r.changed(app).let { Triple("updateSource", app.updateSource(it), Model.UpdatePricedSource(model, it.toModel(), it.currency.toModel())) }
+                7 -> r.nextLong(1, 7).let { Triple("deleteSource", app.deleteSource(it), model.with(Model.DeleteSource(model.dtor_l(), it.big))) }
+                8 -> r.nextLong(1, 5).let { Triple("deleteCategory", app.deleteCategory(it), model.with(Model.DeleteCategory(model.dtor_l(), it.big))) }
+                9, 10 -> r.budget().let { Triple("updateBudget", app.updateBudget(it), model.with(Model.UpdateBudget(model.dtor_l(), it.toModel()))) }
+                11 -> r.nextLong(1, 4).let { Triple("deleteBudget", app.deleteBudget(it), model.with(Model.DeleteBudget(model.dtor_l(), it.big))) }
                 in 12..14 -> (app.transactions.randomOrNull(r)?.id?.takeIf { r.nextInt(4) > 0 } ?: r.nextLong(1, 16)).let {
-                    Triple("delete", app.delete(it), Model.DeleteTx(model, it.big))
+                    Triple("delete", app.delete(it), Model.DeletePriced(model, it.big))
                 }
-                in 15..20 -> r.edit(app).let { Triple("update", app.update(it), Model.UpdateTx(model, it.toModel())) }
-                else -> r.transaction(app).let { Triple("add", app.add(it), Model.AddTx(model, it.toModel())) }
+                in 15..20 -> r.edit(app).let { Triple("update", app.update(it), Model.UpdatePriced(model, it.toModel(), it.arrived.toModel())) }
+                else -> r.transaction(app).let { Triple("add", app.add(it), Model.AddPriced(model, it.toModel(), it.arrived.toModel())) }
             }
             assertEquals(expected.is_Some, change is Change.Accepted, "$where: $op gave $change on ${app.budgets} ${app.transactions}")
             outcomes.merge("$op ${if (expected.is_Some) "accepted" else "refused"}", 1, Int::plus)
             if (change is Change.Accepted) {
+                if (op == "updateSource" && change.ledger.sources.map { it.currency } != app.sources.map { it.currency }) outcomes.merge("currency corrected", 1, Int::plus)
                 app = change.ledger
                 model = expected.dtor_value()
                 if (op == "add") app.transactions.last().let {
                     if (it.loanId != null) outcomes.merge("repayments compared", 1, Int::plus)
                     if (it.budgetPostId != null) outcomes.merge("budget expenses compared", 1, Int::plus)
+                    if (it.arrived != null) outcomes.merge("exchanges compared", 1, Int::plus)
                 }
             }
-            assertEquals(model.dtor_sources(), app.sources.toModelSources(), where)
-            assertEquals(model.dtor_categories(), app.categories.toModelIds(), where)
-            assertEquals(model.dtor_budgets(), app.budgets.toModelBudgets(), where)
-            assertEquals(model.dtor_txs(), app.transactions.toModelTxs(), where)
-            compareNumbers(app, model, r, where)
+            assertEquals(model.dtor_l().dtor_sources(), app.sources.toModelSources(), where)
+            assertEquals(model.dtor_l().dtor_categories(), app.categories.toModelIds(), where)
+            assertEquals(model.dtor_l().dtor_budgets(), app.budgets.toModelBudgets(), where)
+            assertEquals(model.dtor_l().dtor_txs(), app.transactions.toModelTxs(), where)
+            assertEquals(app.sources.map { it.currency }.toSet(), app.byCurrency.keys, where)
+            for ((currency, part) in app.byCurrency) {
+                val seen = Model.In(model, currency.toModel())
+                assertEquals(seen.dtor_sources(), part.sources.toModelSources(), "$where: sources in $currency")
+                assertEquals(seen.dtor_txs(), part.transactions.toModelTxs(), "$where: transactions in $currency")
+                compareNumbers(part, seen, r, "$where, $currency")
+                // The balance of a source is the same without splitting anything.
+                for (s in part.sources) assertEquals(part.balance(s.id), app.balance(s.id), "$where: balance ${s.id}")
+            }
         }
     }
 
@@ -167,7 +184,14 @@ class LedgerMatchesModelTest {
 
     private fun Random.date(): LocalDate = LocalDate.of(2024, 1, 15).plusDays(nextLong(0, 75))
 
-    private fun Random.source() = Source(nextLong(1, 7), nextLong(-500, 500))
+    private fun Random.source() = Source(nextLong(1, 7), nextLong(-500, 500), currency())
+    /** Mostly the same one, so that loans and transfers within a currency stay common. */
+    private fun Random.currency() = if (nextInt(3) > 0) "IDR" else listOf("USD", "JPY").random(this)
+    /** An existing source, often in another currency, or any other. */
+    private fun Random.changed(ledger: Ledger) = source().let { new ->
+        val current = ledger.sources.randomOrNull(this)
+        if (current == null || nextInt(4) == 0) new else new.copy(id = current.id, currency = if (nextBoolean()) current.currency else new.currency)
+    }
 
     private fun Random.budget(): BudgetPost {
         val start = date().minusDays(nextLong(0, 40))
@@ -188,7 +212,7 @@ class LedgerMatchesModelTest {
     }
 
     /** Usually sensible, sometimes with fields that don't fit together. */
-    private fun Random.transaction(ledger: Ledger): Transaction {
+    private fun Random.transaction(ledger: Ledger, known: List<Source> = ledger.sources): Transaction {
         val loan = ledger.transactions.filter { it.isLoan }.randomOrNull(this)
         val kind = if (loan != null && nextInt(3) == 0) Kind.REPAYMENT else Kind.entries.random(this)
         val direction = when (kind) {
@@ -203,16 +227,21 @@ class LedgerMatchesModelTest {
         val sources = ledger.sources.map { it.id }
         val category = if (nextInt(4) == 0) null else pick(ledger.categories, 5)
         val fittingPosts = ledger.budgets.filter { it.rule == CategoryRule.Chosen }.map { it.id }
+        val currencies = known.associate { it.id to it.currency }
+        val from = pick(sources, 5)
+        val to = if (direction == Direction.TRANSFER) pick(sources, 5) else null
         val sensible = Transaction(
             id = nextLong(1, 26),
             amount = nextLong(1, if (kind == Kind.REPAYMENT) 40 else 100),
             direction = direction,
-            sourceId = pick(sources, 5),
+            // Usually where the loan is.
+            sourceId = loan?.sourceId?.takeIf { kind == Kind.REPAYMENT && nextInt(4) > 0 } ?: from,
             date = date(),
             kind = kind,
             categoryId = category,
             dueDate = if (kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION) date() else null,
-            toSourceId = if (direction == Direction.TRANSFER) pick(sources, 5) else null,
+            toSourceId = to,
+            arrived = if (to != null && currencies[from] != currencies[to]) nextLong(1, 100) else null,
             loanId = if (kind == Kind.REPAYMENT) loan?.id ?: nextLong(1, 16) else null,
             budgetPostId = if (direction == Direction.EXPENSE && kind != Kind.CORRECTION && nextBoolean()) pick(fittingPosts, 4) else null,
             paid = (kind != Kind.UPCOMING && kind != Kind.SUBSCRIPTION) || nextBoolean(),
@@ -225,7 +254,7 @@ class LedgerMatchesModelTest {
         return if (nextInt(3) == 0) transaction(ledger).copy(id = current.id) else mutate(current)
     }
 
-    private fun Random.mutate(t: Transaction): Transaction = when (nextInt(11)) {
+    private fun Random.mutate(t: Transaction): Transaction = when (nextInt(12)) {
         0 -> t.copy(amount = nextLong(-1, 100))
         1 -> t.copy(direction = Direction.entries.random(this))
         2 -> t.copy(kind = Kind.entries.random(this))
@@ -235,11 +264,25 @@ class LedgerMatchesModelTest {
         6 -> t.copy(budgetPostId = if (nextBoolean()) null else nextLong(1, 4))
         7 -> t.copy(paid = !t.paid)
         8 -> t.copy(categoryId = if (nextInt(3) == 0) null else nextLong(1, 6))
+        10 -> t.copy(arrived = if (nextBoolean()) null else nextLong(-1, 100))
         9 -> t.copy(dueDate = if (nextBoolean()) null else date())
         else -> t.copy(date = date())
     }
 
     // ---------- Conversion to the model's types ----------
+
+    private fun String.toModel() = listOf("", "IDR", "USD", "JPY").indexOf(this).big
+
+    private fun priced(ledger: MLedger, sources: List<Source>, transactions: List<Transaction>): MPriced = MPriced(
+        ledger,
+        DafnyMap(sources.associate { it.id.big to it.currency.toModel() }),
+        DafnyMap(transactions.filter { it.arrived != null }.associate { it.id.big to it.arrived!!.big }),
+    )
+
+    /** For changes that have nothing to do with currencies. */
+    private fun MPriced.with(ledger: Option<MLedger>): Option<MPriced> =
+        if (ledger.is_None) Option.create_None(MPriced._typeDescriptor())
+        else Option.create_Some(MPriced._typeDescriptor(), MPriced(ledger.dtor_value(), dtor_of(), dtor_arrived()))
 
     private val Number.big: BigInteger get() = BigInteger.valueOf(toLong())
 

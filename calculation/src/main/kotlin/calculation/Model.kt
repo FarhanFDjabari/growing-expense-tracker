@@ -11,9 +11,14 @@ public enum class Kind {
 }
 
 /** Where money is kept: a bank account, cash, a wallet. */
-public data class Source(val id: Long, val openingBalance: Long)
+public data class Source(
+    val id: Long,
+    val openingBalance: Long,
+    /** Of everything in this source. Any text works, the Ledger only compares it. */
+    val currency: String = "",
+)
 
-/** All amounts are whole numbers in minor units (cents). */
+/** All amounts are whole numbers in minor units (cents), in the currency of [sourceId]. */
 public data class Transaction(
     val id: Long,
     val amount: Long,
@@ -26,6 +31,8 @@ public data class Transaction(
     val categoryId: Long? = null,
     /** Transfers only. */
     val toSourceId: Long? = null,
+    /** Transfers to a source in another currency only, and required for them: what arrived there. */
+    val arrived: Long? = null,
     /** Repayments only: the lent or borrowed transaction being repaid. */
     val loanId: Long? = null,
     /** Expenses only. Null means unassigned. */
@@ -59,6 +66,8 @@ public enum class Refusal {
     MORE_THAN_LOAN,
     /** A loan with repayments can't be deleted or turned into something else. */
     LOAN_HAS_REPAYMENTS,
+    /** What belongs together is in different currencies, such as a loan and its repayment. */
+    CURRENCY_MISMATCH,
     SOURCE_IN_USE,
     CATEGORY_IN_USE,
     BUDGET_IN_USE,

@@ -146,6 +146,11 @@ class GatewayTest {
     }
 
     @Test
+    fun `an answer that never ends is given up`() {
+        assertEquals(AiResult.Failure(AiFailure.OFFLINE), ask(200 to " ".repeat(5 * 1024 * 1024)))
+    }
+
+    @Test
     fun `a base URL is enough`() {
         val full = "https://api.example.com/v1/chat/completions"
         listOf("https://api.example.com/v1", " https://api.example.com/v1/ ", full, "$full/").forEach { assertEquals(full, AiSetup.chatAddress(it), it) }

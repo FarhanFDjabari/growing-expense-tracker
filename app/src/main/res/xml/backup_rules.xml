@@ -3,6 +3,11 @@
     <!-- The key only works on this phone, and the folder, widgets and other apps only exist on it. -->
     <exclude domain="sharedpref" path="ai.xml" />
     <exclude domain="sharedpref" path="backup.xml" />
+    <exclude domain="sharedpref" path="cloud_backup.xml" />
+    <!-- Turning it on is a choice for one phone. -->
+    <exclude domain="sharedpref" path="nano.xml" />
     <exclude domain="sharedpref" path="widgets.xml" />
     <exclude domain="sharedpref" path="payments.xml" />
+    <!-- The permission doesn't come along, so they would be on without ever coming. -->
+    <exclude domain="sharedpref" path="reminders.xml" />
 </full-backup-content>

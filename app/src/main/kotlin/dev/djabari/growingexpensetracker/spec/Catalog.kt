@@ -56,6 +56,11 @@ enum class ComponentType(
             "'how much did I spend this month'. Without a period: this month.",
         setOf(LABEL, PERIOD, DIRECTION),
     ),
+    SPENDING_SUMMARY(
+        "What a period cost, in more detail: the total, more or less than in the period before, how much a day, the category " +
+            "with the most and the largest expense. Use for 'how am I doing' or 'compare with last month'. Without a period: this month.",
+        setOf(LABEL, PERIOD),
+    ),
     BUDGET_CARD(
         "One budget or all of them: the limit, the amount spent this period and a progress bar. A budget counts every " +
             "expense in its period that fits its categories, also ones recorded earlier. Use when " +
@@ -68,7 +73,7 @@ enum class ComponentType(
         setOf(LABEL, PERIOD),
     ),
     CATEGORY_CHART(
-        "Bars comparing categories by the amount spent, or earned with direction income. Always shows every category. " +
+        "A pie chart and bars comparing categories by the amount spent, or earned with direction income. Always shows every category. " +
             "Use for 'where does my money go'. Without a period: this month.",
         setOf(LABEL, PERIOD, DIRECTION),
     ),

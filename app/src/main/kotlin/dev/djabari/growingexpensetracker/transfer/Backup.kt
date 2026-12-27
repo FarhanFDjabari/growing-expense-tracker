@@ -11,10 +11,14 @@ import calculation.Source
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
+import dev.djabari.growingexpensetracker.data.OwnRate
+import dev.djabari.growingexpensetracker.data.Rates
 import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.data.fittingTo
+import dev.djabari.growingexpensetracker.data.toRateOrNull
+import dev.djabari.growingexpensetracker.data.wholeDigits
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -49,13 +53,17 @@ sealed interface BackupResult {
  * Items refer to each other by ID. The columns with names are only for people reading the file.
  */
 object Backup {
-    private const val VERSION = 1
+    private const val VERSION = 2
+
+    /** Enough for a file with a single currency, so versions of the app that know no other can still read it. */
+    private const val WITH_ONE_CURRENCY = 1
 
     private val COLUMNS = listOf(
         "record", "id", "name", "date", "amount", "direction", "kind", "source", "to_source", "category", "budget",
         "due_date", "paid", "person", "notes", "repeat_every", "repeat_start", "repeat_next",
         "source_id", "to_source_id", "category_id", "budget_id", "repays_id", "series_id",
         "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans",
+        "currency", "arrived", "rate", "time",
     )
 
     fun isBackup(table: CsvTable): Boolean = table.rows.firstOrNull()?.map { it.trim() }?.take(3) == COLUMNS.take(3)
@@ -75,12 +83,20 @@ object Backup {
 
         val rows = mutableListOf(COLUMNS)
         rows += row(
-            "record" to "settings", "id" to VERSION, "name" to settings.currency, "decimals" to settings.decimals,
+            "record" to "settings", "id" to if (book.currencies.size > 1) VERSION else WITH_ONE_CURRENCY, "name" to settings.currency, "decimals" to settings.decimals,
             "count_loans" to settings.countLoansInTotals,
         )
         if (spec != null) rows += row("record" to "layout", "notes" to spec.toJson())
+        // 1 of "name" is "rate" in "currency". A date means it is from the public table. Of that, only what is needed here.
+        if (book.currencies.size > 1) book.rates.date?.let { date ->
+            book.currencies.filter { it != Rates.DOLLAR }.forEach { code ->
+                book.rates.perDollar[code]?.let { rows += row("record" to "rate", "name" to Rates.DOLLAR, "currency" to code, "rate" to it.toPlainString(), "date" to date) }
+            }
+        }
+        // With one currency there is nothing to convert, and the first version of the app wouldn't know these rows.
+        if (book.currencies.size > 1) book.rates.own.forEach { rows += row("record" to "rate", "name" to it.from, "currency" to it.to, "rate" to it.rate.toPlainString()) }
         book.ledger.sources.forEach {
-            rows += row("record" to "source", "id" to it.id, "name" to safe(book.sourceNames[it.id]), "amount" to amount(it.openingBalance))
+            rows += row("record" to "source", "id" to it.id, "name" to safe(book.sourceNames[it.id]), "amount" to amount(it.openingBalance), "currency" to it.currency)
         }
         book.ledger.categories.forEach {
             rows += row("record" to "category", "id" to it, "name" to safe(book.categoryNames[it]))
@@ -95,7 +111,7 @@ object Backup {
                     is CategoryRule.Except -> "except"
                     CategoryRule.Chosen -> "chosen"
                 },
-                "rule_category_ids" to it.rule.mentioned.sorted().joinToString(" "),
+                "rule_category_ids" to it.rule.mentioned.sorted().joinToString(" "), "currency" to it.currency,
             )
         }
         book.ledger.transactions.forEach {
@@ -111,6 +127,7 @@ object Backup {
                 "person" to safe(details.person), "notes" to safe(details.notes),
                 "repeat_every" to details.repeat?.every?.id, "repeat_start" to details.repeat?.start,
                 "repeat_next" to details.repeat?.next, "series_id" to details.series,
+                "currency" to book.currencyOf(it), "arrived" to it.arrived?.let(::amount), "time" to details.time,
             )
         }
         return rows
@@ -122,10 +139,11 @@ object Backup {
     private val TABLE_OF = mapOf(
         "settings" to ("settings" to listOf("id", "name", "decimals", "count_loans")),
         "layout" to ("layout" to listOf("notes")),
-        "source" to ("sources" to listOf("id", "name", "amount")),
+        "source" to ("sources" to listOf("id", "name", "amount", "currency")),
         "category" to ("categories" to listOf("id", "name")),
-        "budget" to ("budgets" to listOf("id", "name", "date", "amount", "end_date", "cycle", "rule", "rule_category_ids")),
-        "transaction" to ("transactions" to COLUMNS - setOf("record", "name", "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans")),
+        "budget" to ("budgets" to listOf("id", "name", "date", "amount", "end_date", "cycle", "rule", "rule_category_ids", "currency")),
+        "rate" to ("rates" to listOf("name", "rate", "currency", "date")),
+        "transaction" to ("transactions" to COLUMNS - setOf("record", "name", "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans", "rate")),
     )
     val TABLES: Set<String> = TABLE_OF.values.map { it.first }.toSet()
     private val WRITTEN_BY_USER = setOf("name", "source", "to_source", "category", "budget", "person", "notes")
@@ -142,9 +160,10 @@ object Backup {
 
     /** Null if they aren't the tables of this app. */
     fun fromTables(tables: Map<String, List<Map<String, Any?>>>): CsvTable? {
-        if (!tables.keys.containsAll(TABLES)) return null
+        // Files from before there were several currencies have no rates.
+        if (!tables.keys.containsAll(TABLES - "rates")) return null
         val rows = TABLE_OF.flatMap { (record, table) ->
-            tables.getValue(table.first).map { row ->
+            tables[table.first].orEmpty().map { row ->
                 COLUMNS.map { column ->
                     val value = row[column]?.toString().orEmpty()
                     if (column == "record") record else if (column in WRITTEN_BY_USER) safe(value).orEmpty() else value
@@ -180,9 +199,11 @@ object Backup {
         fun dateOrNull(column: String) = optional(column, ::readDate)
         fun date(column: String) = need(column, ::readDate)
         fun flag(column: String) = need(column) { it.lowercase().toBooleanStrictOrNull() }
-        fun amount(decimals: Int) = need("amount") { text ->
+        fun amount(decimals: Int) = amountOrNull(decimals) ?: throw BadValue("amount")
+        fun currencyOrNull() = optional("currency") { code -> code.takeIf(::isCurrency) }
+        fun amountOrNull(decimals: Int, column: String = "amount") = optional(column) { text ->
             // A spreadsheet may have saved it with a decimal comma.
-            val number = text.replace(',', '.').toBigDecimalOrNull() ?: return@need null
+            val number = text.takeIf { it.length <= 60 }?.replace(',', '.')?.toBigDecimalOrNull()?.takeIf { it.wholeDigits <= 20 && it.scale() <= 60 } ?: return@optional null
             try {
                 number.movePointRight(decimals).longValueExact()
             } catch (_: ArithmeticException) {
@@ -191,7 +212,8 @@ object Backup {
         }
 
         private fun readDate(text: String): LocalDate? = try {
-            LocalDate.parse(text)
+            // Otherwise it also takes years with up to nine digits.
+            if (text.length == 10) LocalDate.parse(text) else null
         } catch (_: DateTimeParseException) {
             null
         }
@@ -201,7 +223,7 @@ object Backup {
         val header = table.rows.first().map { it.trim() }
         val rows = table.rows.drop(1).mapIndexed { i, cells -> Row(header.zip(cells).toMap(), table.lines[i + 1]) }
         val ofType = rows.groupBy { it.raw("record").trim() }
-        val known = setOf("settings", "layout", "source", "category", "budget", "transaction")
+        val known = setOf("settings", "layout", "source", "category", "budget", "transaction", "rate")
         rows.find { it.raw("record").trim() !in known }?.let {
             return BackupResult.Broken(BackupResult.Problem.BAD_VALUE, it.line, "record")
         }
@@ -217,7 +239,7 @@ object Backup {
             current = settingsRow
             if (settingsRow.id() > VERSION) return BackupResult.Broken(BackupResult.Problem.TOO_NEW)
             val settings = Settings(
-                settingsRow.need("name") { it.takeIf { code -> code.length == 3 && isCurrency(code) } },
+                settingsRow.need("name") { it.takeIf(::isCurrency) },
                 settingsRow.need("decimals") { it.toIntOrNull()?.takeIf { n -> n in 0..4 }?.coerceAtLeast(Settings.LEAST_DECIMALS) },
                 settingsRow.flag("count_loans"),
             )
@@ -229,7 +251,7 @@ object Backup {
             }
             fun refused(detail: String) = BackupResult.Broken(BackupResult.Problem.BREAKS_RULE, current?.line, detail)
 
-            val sources = each("source") { Source(it.id(), it.amount(settings.decimals)) to it.name() }
+            val sources = each("source") { Source(it.id(), it.amount(settings.decimals), it.currencyOrNull() ?: settings.currency) to it.name() }
             val categories = each("category") { it.id() to it.name() }
             val budgets = each("budget") { row ->
                 val ids = row.raw("rule_category_ids").split(' ').filter { it.isNotBlank() }
@@ -245,7 +267,7 @@ object Backup {
                 }
                 BudgetPost(
                     row.id(), row.amount(settings.decimals), row.date("date"), row.dateOrNull("end_date"),
-                    row.need("cycle") { BudgetCycle.entries.byId(it) }, rule,
+                    row.need("cycle") { BudgetCycle.entries.byId(it) }, rule, row.currencyOrNull() ?: settings.currency,
                 ) to row.name()
             }
             // In files from before budgets counted by category, every expense names its budget.
@@ -254,7 +276,7 @@ object Backup {
                 val transaction = Transaction(
                     row.id(), row.amount(settings.decimals), row.need("direction") { Direction.entries.byId(it) },
                     row.id("source_id"), row.date("date"), row.need("kind") { Kind.entries.byId(it) },
-                    row.idOrNull("category_id"), row.idOrNull("to_source_id"), row.idOrNull("repays_id"),
+                    row.idOrNull("category_id"), row.idOrNull("to_source_id"), row.amountOrNull(settings.decimals, "arrived"), row.idOrNull("repays_id"),
                     row.idOrNull("budget_id")?.takeIf { it !in byCategory }, row.dateOrNull("due_date"), row.flag("paid"),
                 )
                 val repeat = row.optional("repeat_every") { RepeatEvery.entries.byId(it) }?.let { every ->
@@ -262,11 +284,19 @@ object Backup {
                         // Otherwise the app would add every missed one since then.
                         val day = if (transaction.kind == Kind.SUBSCRIPTION) transaction.dueDate else transaction.date
                         if (it.next <= it.start || (day != null && it.next <= day)) throw BadValue("repeat_next")
+                        if (transaction.kind == Kind.REPEATING && !it.canCatchUp(LocalDate.now())) throw BadValue("repeat_next")
                     }
                 }
-                val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"))
+                val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"), row.optional("time", ::clockTime))
                 Triple(transaction, details.fittingTo(transaction), row)
             }
+
+            val rates = each("rate") { row ->
+                fun code(column: String) = row.need(column) { it.takeIf(::isCurrency) }
+                val rate = row.need("rate") { it.replace(',', '.').toRateOrNull() }
+                OwnRate(code("name"), code("currency"), rate) to row.dateOrNull("date")
+            }
+            val (table, own) = rates.partition { (rate, date) -> date != null && rate.from == Rates.DOLLAR }
 
             // One at a time, so a refusal can name its line.
             ofType["source"].orEmpty().zip(sources).forEach { (row, item) ->
@@ -298,6 +328,7 @@ object Backup {
                 budgets.associate { (budget, name) -> budget.id to name },
                 transactions.associate { (transaction, details, _) -> transaction.id to details },
                 settings,
+                Rates(table.associate { (rate, _) -> rate.to to rate.rate }, table.firstOrNull()?.second, own.map { it.first }),
             )
             return BackupResult.Ready(Import(book, ofType["layout"]?.singleOrNull()?.let { layout(it.raw("notes")) }))
         } catch (bad: BadValue) {
@@ -312,7 +343,7 @@ object Backup {
         null
     }
 
-    private fun isCurrency(code: String) = try {
+    private fun isCurrency(code: String) = code.length == 3 && try {
         java.util.Currency.getInstance(code)
         true
     } catch (_: IllegalArgumentException) {

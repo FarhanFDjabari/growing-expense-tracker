@@ -1,4 +1,4 @@
-package dev.djabari.growingexpensetracker.ai
+package dev.djabari.growingexpensetracker.entry
 
 import calculation.Direction
 import calculation.Kind
@@ -6,7 +6,9 @@ import dev.djabari.growingexpensetracker.spec.DirectionSerializer
 import dev.djabari.growingexpensetracker.spec.KindSerializer
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -19,15 +21,15 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * A transaction the user described in the chat, as the AI understood it. It is only a suggestion: nothing is
- * recorded until the user saves it.
+ * A transaction the user described in their own words, as [LineReader] or the AI understood it. It is only a suggestion:
+ * nothing is recorded until the user saves it.
  *
  * The AI doesn't know the user's categories and sources, so it guesses what they could be called. The app matches
  * the guesses with the real ones on the phone.
  */
 @Serializable
 data class SpokenTransaction(
-    /** Exactly the digits the AI wrote. A number in the answer, because some models write stray characters into a text. */
+    /** Exactly the digits the AI wrote, or empty while there is none. A number in the answer, because some models write stray characters into a text. */
     @Serializable(ExactNumber::class) val amount: String,
     @Serializable(DirectionSerializer::class) val direction: Direction,
     @Serializable(KindSerializer::class) val kind: Kind = Kind.DEFAULT,
@@ -39,6 +41,10 @@ data class SpokenTransaction(
     val notes: String = "",
     /** Null for today. For a bill, the day it has to be paid. */
     val date: String? = null,
+    /** Such as 19:30, if it was said. */
+    val time: String? = null,
+    /** The code of the currency, if it was said. */
+    val currency: String? = null,
 ) {
     fun amountOrNull(): BigDecimal? =
         amount.trim().takeIf { AMOUNT.matches(it) }?.toBigDecimal()?.takeIf { it.signum() > 0 }
@@ -49,12 +55,19 @@ data class SpokenTransaction(
         null
     }
 
+    fun timeOrNull(): LocalTime? = try {
+        time?.let(LocalTime::parse)?.truncatedTo(ChronoUnit.MINUTES)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
     /** What is wrong with it, in words for the AI. */
     fun problems(position: Int): List<String> {
         val name = "transactions[$position]"
         return listOfNotNull(
             "$name: amount '$amount' is not a plain number above zero, such as 45000 or 12.50".takeIf { amountOrNull() == null },
             "$name: date '$date' is not written like 2026-12-31".takeIf { date != null && dateOrNull() == null },
+            "$name: time '$time' is not written like 19:30".takeIf { time != null && timeOrNull() == null },
             "$name: kind must be one of ${KINDS.joinToString { it.name.lowercase() }}".takeIf { kind !in KINDS },
             "$name: lent goes with direction expense and borrowed with income".takeIf {
                 (kind == Kind.LENT && direction != Direction.EXPENSE) || (kind == Kind.BORROWED && direction != Direction.INCOME)
@@ -82,9 +95,3 @@ internal object ExactNumber : KSerializer<String> {
         (json as? JsonPrimitive)?.content ?: throw SerializationException("amount must be a number")
     }
 }
-
-/** What became of a [SpokenTransaction]. */
-enum class EntryState { OPEN, SAVED, DISMISSED }
-
-@Serializable
-data class ChatEntry(val transaction: SpokenTransaction, val state: EntryState = EntryState.OPEN)

@@ -32,6 +32,9 @@ import kotlinx.coroutines.withContext
 /** The names of licenses and of who wrote something are the same in every language. */
 internal enum class License(val title: String, val file: String) {
     APACHE("Apache License 2.0", "licenses/apache_2.0.txt"),
+    PLAY_SERVICES("Android Software Development Kit License", "licenses/play_services.txt"),
+    ML_KIT("ML Kit Terms of Service", "licenses/ml_kit.txt"),
+    CHECKER("MIT License", "licenses/checker_mit.txt"),
     OPEN_FONT("SIL Open Font License 1.1", "licenses/ibm_plex_sans.txt"),
 }
 
@@ -41,8 +44,17 @@ internal class ThirdParty(val name: String, val by: String, val license: License
 internal val THIRD_PARTIES = listOf(
     ThirdParty("AndroidX and Jetpack Compose", "The Android Open Source Project", License.APACHE, listOf("androidx")),
     ThirdParty("Kotlin, kotlinx.coroutines and kotlinx.serialization", "JetBrains s.r.o. and contributors", License.APACHE, listOf("org.jetbrains")),
-    ThirdParty("Guava ListenableFuture", "The Guava Authors", License.APACHE, listOf("com.google.guava")),
+    ThirdParty("Guava", "The Guava Authors", License.APACHE, listOf("com.google.guava")),
+    ThirdParty("Hilt and Dagger", "The Dagger Authors", License.APACHE, listOf("com.google.dagger")),
+    ThirdParty("Inject", "The JSR-330 Expert Group and the Eclipse Foundation", License.APACHE, listOf("javax.inject", "jakarta.inject")),
+    ThirdParty("JSR-305 annotations", "The FindBugs project", License.APACHE, listOf("com.google.code.findbugs")),
+    ThirdParty("Error Prone annotations", "The Error Prone Authors", License.APACHE, listOf("com.google.errorprone")),
+    ThirdParty("J2ObjC annotations", "The J2ObjC Authors", License.APACHE, listOf("com.google.j2objc")),
+    ThirdParty("Checker Framework annotations", "The Checker Framework developers", License.CHECKER, listOf("org.checkerframework")),
     ThirdParty("JSpecify", "The JSpecify Authors", License.APACHE, listOf("org.jspecify")),
+    ThirdParty("Google Play services client libraries", "Google LLC", License.PLAY_SERVICES, listOf("com.google.android.gms")),
+    ThirdParty("ML Kit GenAI", "Google LLC", License.ML_KIT, listOf("com.google.mlkit")),
+    ThirdParty("Firebase Components and Google Data Transport", "Google LLC", License.APACHE, listOf("com.google.firebase", "com.google.android.datatransport")),
     ThirdParty("Material Icons", "Google", License.APACHE),
     ThirdParty("IBM Plex Sans", "IBM Corp.", License.OPEN_FONT),
 )
@@ -59,7 +71,7 @@ fun AboutScreen(onBack: () -> Unit) {
             if (shown != null) LicenseText(shown)
             else {
                 Panel(stringResource(R.string.app_name)) { Paragraphs(stringResource(R.string.about_version, remember { context.versionName() }), stringResource(R.string.about_app)) }
-                Section(R.string.privacy, R.string.privacy_records, R.string.privacy_ai, R.string.privacy_notifications, R.string.privacy_copies, R.string.privacy_delete)
+                Section(R.string.privacy, R.string.privacy_records, R.string.privacy_ai, R.string.privacy_nano, R.string.privacy_notifications, R.string.privacy_copies, R.string.privacy_delete)
                 Section(R.string.terms, R.string.terms_as_is, R.string.terms_advice, R.string.terms_ai, R.string.terms_names)
                 Panel(stringResource(R.string.licenses)) {
                     Paragraphs(stringResource(R.string.licenses_text))

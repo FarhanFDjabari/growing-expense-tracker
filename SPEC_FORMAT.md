@@ -16,15 +16,16 @@ Status: the app validates and renders it, 2026-12-24. Gemini accepts it. The for
 |---|---|
 | `language` | The language of the user's message. The app ignores it |
 | `plan` | What the AI will change now, in a few words. Empty if nothing. The app refuses `not_possible` with a plan |
-| `result` | `interface`, `transaction`, `not_possible` or `answer` |
+| `result` | `interface`, `settings`, `transaction`, `not_possible` or `answer` |
 | `spec` | The full interface spec for `interface`, otherwise `null` |
-| `transactions` | What the user said they paid, received or owe, for `transaction`, otherwise `null`. See [AI_FLOW.md](AI_FLOW.md) |
+| `settings` | Settings of the app to change, each with a `setting` and a `value`. Mostly empty |
 | `message` | What the chat shows the user |
 
 The order matters, because the AI writes from top to bottom. Naming the language first keeps the whole answer in it. Planning before choosing `result` stops it from refusing a request that is partly possible. Writing `message` last makes it describe what was built instead of promising it.
 
 - `interface`: a new or changed interface. If only part of the request was possible, `message` says what was left out and why.
-- `transaction`: the user described one or more payments. The app shows them to check, and saves nothing by itself. The interface stays as it is.
+- `settings`: only settings of the app change. See [AI_FLOW.md](AI_FLOW.md#changing-settings).
+- `transaction`: the user wrote about a payment. It belongs in the form for a transaction, so the message leads there with what they wrote. The interface stays as it is.
 - `not_possible`: nothing in the catalog fits. `message` explains why. The interface stays as it is.
 - `answer`: the user asked a question, such as "what can this app do?". The interface stays as it is.
 
@@ -35,6 +36,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `version` | Format version, currently `1` |
 | `tabs` | 1 to 5 entries, each with a `screen` ID and an `icon`. The first is the start screen. With one tab, no navigation bar is shown. |
 | `screens` | Every screen, including forms |
+| `currencies` | `single` or `several`, and `single` if it is missing. With `several`, forms of sources and budgets have a currency, and net worth can be seen in each one in use. With `single`, none of that is there and lists show everything in the main currency, with the real amount next to it. It never changes what is recorded |
 
 **Screen**
 
@@ -80,6 +82,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `net_worth_card` | `label` |
 | `income_expense_summary` | `label`, `period`, `direction` (shows one side only) |
 | `budget_card` | `label`, `budget` |
+| `spending_summary` | `label`, `period` |
 | `net_worth_chart` | `label`, `period` |
 | `category_chart` | `label`, `period`, `direction` (`income` or `expense`) |
 | `transaction_list` | `label`, `period`, `direction`, `kind`, `source`, `category`, `limit` |
@@ -87,7 +90,7 @@ The order matters, because the AI writes from top to bottom. Naming the language
 | `loan_summary` | `label` |
 | `category_list` | `label` |
 
-Defaults for parameters left out: `income_expense_summary` and `category_chart` show this month, `net_worth_chart` the last 6 months, `category_chart` expenses, `budget_card` every budget post, `bill_list` every unpaid bill, and `transaction_list` everything. A missing `label` gets the usual name. Only an `action_button` has `opens`. Where everything else leads is up to the app, see below.
+Defaults for parameters left out: `income_expense_summary`, `spending_summary` and `category_chart` show this month, `net_worth_chart` the last 6 months, `category_chart` expenses, `budget_card` every budget post, `bill_list` every unpaid bill, and `transaction_list` everything. A missing `label` gets the usual name. Only an `action_button` has `opens`. Where everything else leads is up to the app, see below.
 
 Several `action_button`s directly below each other are shown as tiles in a row, in the same order.
 
@@ -133,6 +136,7 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Decides where a tap leads, so the same tap does the same in every layout ([DESIGN.md](DESIGN.md#one-app-many-layouts)). What a component shows only in part, such as the last 5 transactions, leads to the screen that shows all of it. That is a tab of the interface if it has one, and otherwise a complete screen of the app.
 - Gives the full `transaction_list` a search and filters, even if the interface has no `filter_bar`. Search is also in the top bar of every screen.
 - Shows a floating button that adds a transaction, on the first tab and wherever transactions are listed. It fills in the source or category the screen is about, and hides while an `action_button` that does the same is in view.
+- Puts a line at the top of every form that adds a transaction. What the user writes there fills in the rest. See [AI_FLOW.md](AI_FLOW.md#adding-a-transaction).
 - Shows every transaction form with the app's own keypad, and the fields and labels the form lists. If it leaves some out, and its `kind` isn't fixed, a button shows the rest. A fixed `direction` stays fixed: a form titled Add expense can't save an income.
 - Tapping something that is made of transactions shows them: a source, a category, a budget, a category in a chart, or a total of income or spending. That screen has the same amount at the top and a button to edit the source, category or budget. These screens are the same in every interface:
   - A budget shows how it is doing, its spending day by day against the limit and the period before, its categories, and its other periods. Choosing a category narrows the chart and the list to it.
@@ -211,6 +215,7 @@ If a response fails, the app sends the errors back to the AI once. If the second
       }
     ]
   },
+  "settings": [],
   "message": "Here's a simple start: this month's spending, your recent expenses and a button to add one. Ask me any time you want more, such as budgets or charts."
 }
 ```
@@ -266,6 +271,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
       }
     ]
   },
+  "settings": [],
   "message": "I added a budget card to Home, a budget field to the expense form and a History tab. Pick which budget the card should show. You can search and filter your history."
 }
 ```
@@ -280,6 +286,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
   "plan": "",
   "result": "not_possible",
   "spec": null,
+  "settings": [],
   "message": "This app can't read receipts, because it has no camera or scanning component. I can make a shorter expense form instead, so typing one in is quicker."
 }
 ```
@@ -292,18 +299,19 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["language", "plan", "result", "spec", "transactions", "message"],
+  "required": ["language", "plan", "result", "spec", "settings", "message"],
   "properties": {
     "language": {"type": "string", "description": "The language of the user's new message"},
     "plan": {"type": "string", "description": "What will be added, changed or removed now. Empty if nothing"},
-    "result": {"type": "string", "enum": ["interface", "transaction", "not_possible", "answer"]},
+    "result": {"type": "string", "enum": ["interface", "settings", "transaction", "not_possible", "answer"]},
     "spec": {
       "type": ["object", "null"],
       "description": "The full interface when result is interface, otherwise null",
       "additionalProperties": false,
-      "required": ["version", "tabs", "screens"],
+      "required": ["version", "tabs", "screens", "currencies"],
       "properties": {
         "version": {"type": "integer"},
+        "currencies": {"type": "string", "enum": ["single", "several"]},
         "tabs": {
           "type": "array",
           "items": {
@@ -349,7 +357,7 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                     "type": {
                       "type": "string",
                       "enum": [
-                        "source_list", "net_worth_card", "income_expense_summary", "budget_card", "net_worth_chart",
+                        "source_list", "net_worth_card", "income_expense_summary", "spending_summary", "budget_card", "net_worth_chart",
                         "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list", "section_header",
                         "filter_bar", "action_button", "setting_switch", "data_tools", "amount_field", "source_field", "category_field",
                         "date_field", "direction_field", "kind_field", "budget_field", "destination_field", "due_date_field",
@@ -386,25 +394,15 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
         }
       }
     },
-    "transactions": {
-      "type": ["array", "null"],
-      "description": "What the user told you about when result is transaction, otherwise null",
+    "settings": {
+      "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "amount", "direction", "kind", "category_guesses", "source_guesses", "to_source_guesses", "person", "notes", "date"
-        ],
+        "required": ["setting", "value"],
         "properties": {
-          "amount": {"type": "number", "description": "Such as 45000 or 12.50"},
-          "direction": {"type": "string", "enum": ["income", "expense", "transfer"]},
-          "kind": {"type": "string", "enum": ["default", "upcoming", "subscription", "lent", "borrowed"]},
-          "category_guesses": {"type": "array", "items": {"type": "string"}},
-          "source_guesses": {"type": "array", "items": {"type": "string"}},
-          "to_source_guesses": {"type": "array", "items": {"type": "string"}},
-          "person": {"type": ["string", "null"]},
-          "notes": {"type": "string"},
-          "date": {"type": ["string", "null"], "description": "Such as 2026-12-31. Null for today"}
+          "setting": {"type": "string", "enum": ["folder_backup", "folder_backup_every", "drive_backup", "drive_backup_every", "gemini_nano", "reminders", "reminder_days_before", "reminder_time", "shake", "decimals", "count_loans", "payments_from_notifications", "language", "main_currency"]},
+          "value": {"type": "string", "description": "One of the values of this setting"}
         }
       }
     },

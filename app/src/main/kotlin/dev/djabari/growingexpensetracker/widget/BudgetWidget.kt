@@ -18,16 +18,22 @@ import android.widget.RemoteViews
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import calculation.Direction
-import dev.djabari.growingexpensetracker.ExpenseTrackerApp
+import dagger.hilt.android.AndroidEntryPoint
+import dev.djabari.growingexpensetracker.AppScope
+import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.MainActivity
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.ui.BudgetPace
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.budgetPace
+import dev.djabari.growingexpensetracker.ui.countLoans
 import dev.djabari.growingexpensetracker.ui.design.aroundNumber
 import java.time.LocalDate
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 enum class WidgetShape(val layout: Int) {
@@ -64,15 +70,18 @@ data class WidgetSize(val width: Int, val height: Int) {
  * Android's plain widget classes are enough for this. Its library for widgets in Compose would bring several more
  * permissions and a background job system.
  */
+@AndroidEntryPoint
 class BudgetWidget : AppWidgetProvider() {
+    @Inject lateinit var store: LedgerStore
+    @Inject @AppScope lateinit var scope: CoroutineScope
+
     /** When a widget is added, and every few hours, because a new day changes what can be spent per day. */
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val app = context.applicationContext as ExpenseTrackerApp
         val done = goAsync()
-        app.scope.launch {
+        scope.launch {
             try {
-                app.store.addDueRepeats(LocalDate.now())
-                draw(context, app.store.book.value!!, ids)
+                store.addDueRepeats(LocalDate.now())
+                draw(context, store.book.value!!, ids)
             } finally {
                 done.finish()
             }
@@ -109,7 +118,8 @@ class BudgetWidget : AppWidgetProvider() {
         }
 
         /** [chosen] may be a post that was deleted, or none. Then it is the first active post, or else the month. */
-        fun views(context: Context, book: Book, chosen: Long, today: LocalDate, size: WidgetSize): RemoteViews {
+        fun views(from: Context, book: Book, chosen: Long, today: LocalDate, size: WidgetSize): RemoteViews {
+            val context = Language.localized(from)
             val views = RemoteViews(context.packageName, size.shape.layout)
             views.setOnClickPendingIntent(android.R.id.background, open(context, Intent.ACTION_MAIN))
             views.setOnClickPendingIntent(R.id.widget_add, open(context, MainActivity.ADD))
@@ -121,8 +131,8 @@ class BudgetWidget : AppWidgetProvider() {
         private class Content(val name: String, val amount: String, val details: String? = null, val pace: BudgetPace? = null)
 
         private fun content(context: Context, book: Book, chosen: Long, today: LocalDate): Content {
-            val settings = book.settings ?: return Content(context.getString(R.string.app_name), context.getString(R.string.widget_empty))
-            val money = Money.of(settings)
+            if (book.settings == null) return Content(context.getString(R.string.app_name), context.getString(R.string.widget_empty))
+            val main = Money.of(book)
             val post = when {
                 chosen == MONTH -> null
                 chosen in book.budgetPostNames -> chosen
@@ -130,7 +140,7 @@ class BudgetWidget : AppWidgetProvider() {
             }
             if (post == null) {
                 fun total(direction: Direction) =
-                    money.format(book.ledger.total(direction, Period.THIS_MONTH.range(today), settings.countLoansInTotals))
+                    main.format(book.sum { it.total(direction, Period.THIS_MONTH.range(today), book.countLoans) })
                 return Content(
                     context.getString(R.string.widget_month), total(Direction.EXPENSE),
                     context.getString(R.string.widget_income, total(Direction.INCOME)),
@@ -138,6 +148,7 @@ class BudgetWidget : AppWidgetProvider() {
             }
             val name = book.budgetPostNames.getValue(post)
             val pace = book.budgetPace(post, today) ?: return Content(name, context.getString(R.string.budget_not_active))
+            val money = main.of(book.ledger.budgets.first { it.id == post }.currency)
             val perDay = pace.perDay(money.whole)
             return Content(
                 name,

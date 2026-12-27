@@ -6,6 +6,7 @@ import androidx.room3.ColumnTypeConverter
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Dao
 import androidx.room3.Database
+import androidx.room3.DeleteColumn
 import androidx.room3.Entity
 import androidx.room3.Insert
 import androidx.room3.PrimaryKey
@@ -21,6 +22,7 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
 import java.time.LocalDate
+import java.time.LocalTime
 
 // Balances, totals, debts and net worth are never stored. calculation.Ledger works them out.
 // Amounts are whole numbers in minor units (cents).
@@ -30,6 +32,8 @@ data class SourceRow(
     @PrimaryKey(autoGenerate = true) val id: Long,
     val name: String,
     val openingBalance: Long,
+    /** Added in version 9. Before, everything was in the one of the settings. */
+    @ColumnInfo(defaultValue = "") val currency: String,
 )
 
 @Entity(tableName = "categories")
@@ -47,6 +51,8 @@ data class BudgetPostRow(
     val endDate: LocalDate?,
     val cycle: BudgetCycle,
     val rule: RuleType,
+    /** Added in version 9. */
+    @ColumnInfo(defaultValue = "") val currency: String,
 )
 
 enum class RuleType { EVERY, ONLY, EXCEPT, CHOSEN }
@@ -77,6 +83,10 @@ data class TransactionRow(
     val repeatNext: LocalDate?,
     /** The first transaction of the series this one was copied from. Added in version 2. */
     val repeatSeries: Long?,
+    /** What a transfer to a source in another currency brought there. Added in version 9. */
+    val arrived: Long?,
+    /** Added in version 11, so older ones have none. */
+    val time: LocalTime?,
 )
 
 /** App-wide settings. There is one row, created when the currency is chosen. Added in version 2. */
@@ -88,6 +98,19 @@ data class SettingsRow(
     val decimals: Int,
     val countLoansInTotals: Boolean,
 )
+
+/** What 1 US dollar was in this currency on that day, from a public table. Added in version 9. */
+@Entity(tableName = "rates")
+data class RateRow(
+    @PrimaryKey val currency: String,
+    /** As text, because it isn't a whole number. */
+    val perDollar: String,
+    val date: LocalDate,
+)
+
+/** A rate the user entered: 1 [currency] is [rate] [other]. Added in version 9. */
+@Entity(tableName = "own_rates", primaryKeys = ["currency", "other"])
+data class OwnRateRow(val currency: String, val other: String, val rate: String)
 
 /** The user's interface as JSON. One row, or none before a layout is chosen. Added in version 3. */
 @Entity(tableName = "interface")
@@ -107,10 +130,12 @@ data class ChatMessageRow(
     val outcome: ChangeOutcome?,
     /** What the change added, moved and so on, as JSON. */
     val changes: String?,
-    /** Transactions the user described and what became of them, as JSON. Added in version 5. */
-    val entries: String?,
+    /** What the user told about a payment, for the form it belongs in. Added in version 10. */
+    val line: String?,
     /** Whether everything the app can do is shown with it. What that is gets worked out when it is seen. Added in version 8. */
     @ColumnInfo(defaultValue = "0") val overview: Boolean,
+    /** What became of the settings the user wanted changed, as JSON. Added in version 12. */
+    val settings: String?,
 )
 
 /** A payment found in a notification, until the user saves or dismisses it, or for 3 days. Only on this device. Added in version 6. */
@@ -129,6 +154,8 @@ data class FoundPaymentRow(
     val date: LocalDate,
     /** In milliseconds. */
     val time: Long,
+    /** Added in version 9. */
+    @ColumnInfo(defaultValue = "") val currency: String,
 )
 
 @Dao
@@ -179,6 +206,12 @@ object DateConverter {
 
     @ColumnTypeConverter
     fun toDate(text: String): LocalDate = LocalDate.parse(text)
+
+    @ColumnTypeConverter
+    fun toText(time: LocalTime?): String? = time?.toString()
+
+    @ColumnTypeConverter
+    fun toTime(text: String?): LocalTime? = text?.let(LocalTime::parse)
 }
 
 /** Only [LedgerStore] may use this, because it checks every change first. */
@@ -202,6 +235,13 @@ interface LedgerDao {
     @Query("SELECT * FROM settings")
     suspend fun settings(): SettingsRow?
 
+    @Query("SELECT * FROM rates") suspend fun rates(): List<RateRow>
+    @Query("SELECT * FROM own_rates") suspend fun ownRates(): List<OwnRateRow>
+    @Query("DELETE FROM rates") suspend fun deleteRates()
+    @Query("DELETE FROM own_rates") suspend fun deleteOwnRates()
+    @Insert suspend fun insertRates(rows: List<RateRow>)
+    @Insert suspend fun insertOwnRates(rows: List<OwnRateRow>)
+
     @Insert suspend fun insert(row: SettingsRow)
     @Update suspend fun update(row: SettingsRow)
 
@@ -215,7 +255,10 @@ interface LedgerDao {
     // Only to change how many decimals amounts are stored with.
     @Query("UPDATE sources SET openingBalance = openingBalance * :up / :down") suspend fun scaleSources(up: Long, down: Long)
     @Query("UPDATE budget_posts SET spendingLimit = spendingLimit * :up / :down") suspend fun scaleBudgetPosts(up: Long, down: Long)
-    @Query("UPDATE transactions SET amount = amount * :up / :down") suspend fun scaleTransactions(up: Long, down: Long)
+    @Query("UPDATE transactions SET amount = amount * :up / :down, arrived = arrived * :up / :down") suspend fun scaleTransactions(up: Long, down: Long)
+
+    @Query("UPDATE sources SET currency = :code WHERE currency = ''") suspend fun nameSourceCurrency(code: String)
+    @Query("UPDATE budget_posts SET currency = :code WHERE currency = ''") suspend fun nameBudgetCurrency(code: String)
 
     // Only to replace everything with an imported file.
     @Query("DELETE FROM settings") suspend fun deleteSettings()
@@ -270,8 +313,19 @@ class ToVersion7 : AutoMigrationSpec {
     }
 }
 
+/** Until now, every amount was in the currency of the settings. */
+class ToVersion9 : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) = listOf("sources", "budget_posts", "found_payments").forEach {
+        connection.execSQL("UPDATE $it SET currency = coalesce((SELECT currency FROM settings), '')")
+    }
+}
+
+/** Transactions that were filled in inside the chat. Since then, that happens in the form. */
+@DeleteColumn(tableName = "chat_messages", columnName = "entries")
+class ToVersion10 : AutoMigrationSpec
+
 @Database(
-    version = 8,
+    version = 12,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -280,6 +334,10 @@ class ToVersion7 : AutoMigrationSpec {
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7, spec = ToVersion7::class),
         AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9, spec = ToVersion9::class),
+        AutoMigration(from = 9, to = 10, spec = ToVersion10::class),
+        AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
     ],
     entities = [
         SourceRow::class,
@@ -288,6 +346,8 @@ class ToVersion7 : AutoMigrationSpec {
         BudgetPostCategoryRow::class,
         TransactionRow::class,
         SettingsRow::class,
+        RateRow::class,
+        OwnRateRow::class,
         InterfaceRow::class,
         ChatMessageRow::class,
         FoundPaymentRow::class,

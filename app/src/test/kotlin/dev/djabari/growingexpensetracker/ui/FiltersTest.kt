@@ -14,6 +14,7 @@ import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.sumOrNull
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +53,20 @@ class FiltersTest {
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(limit = 2)))
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(sourceId = 2)))
         assertEquals(listOf<Long>(1), ids(TransactionFilter(Period.THIS_MONTH, Direction.EXPENSE)))
+    }
+
+    @Test
+    fun `within a day the latest is first, and what has no time comes last`() {
+        val ids = 1L..5L
+        val ledger = (
+            Ledger.load(
+                listOf(Source(1, 0)), emptyList(), emptyList(),
+                ids.map { Transaction(it, 5, Direction.EXPENSE, 1, date(if (it == 5L) "2026-12-01" else "2026-12-02")) },
+            ) as Change.Accepted
+            ).ledger
+        val times = mapOf(1L to LocalTime.of(20, 0), 2L to null, 3L to LocalTime.of(8, 0), 4L to null, 5L to LocalTime.of(23, 0))
+        val book = Book(ledger, mapOf(1L to "Bank"), details = times.mapValues { Details(time = it.value) })
+        assertEquals(listOf(1L, 3L, 4L, 2L, 5L), TransactionFilter().apply(book, date("2026-12-31")).map { it.id })
     }
 
     @Test
@@ -156,7 +171,7 @@ class FiltersTest {
             )
         }
         val ledger = (Ledger.load(listOf(Source(1, 0), Source(2, 0)), listOf(1, 2, 3), emptyList(), transactions) as Change.Accepted).ledger
-        fun sum(filter: TransactionFilter) = abs(filter.apply(Book(ledger), today).sumOrNull() ?: 0)
+        fun sum(filter: TransactionFilter) = abs(Book(ledger).run { sumOrNull(filter.apply(this, today)) } ?: 0)
         for (loans in listOf(false, true)) for (period in Period.entries) for (direction in listOf(Direction.INCOME, Direction.EXPENSE)) {
             val counted = TransactionFilter(period, direction, onlyCounted = true, countLoans = loans)
             assertEquals(ledger.total(direction, period.range(today), loans), sum(counted), "$loans $period $direction")
@@ -179,12 +194,13 @@ class FiltersTest {
                 listOf(Transaction(1, 30, Direction.EXPENSE, 1, date("2026-10-10"))),
             ) as Change.Accepted
             ).ledger
-        val points = netWorthPoints(ledger, Period.LAST_6_MONTHS, today)
+        val book = Book(ledger)
+        val points = netWorthPoints(book, Period.LAST_6_MONTHS.range(today), today)
         assertEquals(60, points.size)
         assertEquals(NetWorthPoint(date("2026-08-01"), 100), points.first())
         assertEquals(NetWorthPoint(today, 70), points.last())
-        assertEquals(3, netWorthPoints(ledger, Period.THIS_MONTH, today).size)
-        assertEquals(date("2026-12-31"), netWorthPoints(ledger, Period.LAST_MONTH, today).last().date)
-        assertEquals(listOf(NetWorthPoint(today, 0)), netWorthPoints(Ledger.EMPTY, Period.ALL_TIME, today))
+        assertEquals(3, netWorthPoints(book, Period.THIS_MONTH.range(today), today).size)
+        assertEquals(date("2026-12-31"), netWorthPoints(book, Period.LAST_MONTH.range(today), today).last().date)
+        assertEquals(listOf(NetWorthPoint(today, 0)), netWorthPoints(Book(), Period.ALL_TIME.range(today), today))
     }
 }

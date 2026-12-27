@@ -14,7 +14,10 @@ import kotlinx.serialization.json.Json
 
 /** One personal interface, as described in SPEC_FORMAT.md. Only [validate]d specs are ever shown or saved. */
 @Serializable
-data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens: List<ScreenSpec>) {
+data class InterfaceSpec(
+    val version: Int, val tabs: List<TabSpec>, val screens: List<ScreenSpec>,
+    @Serializable(CurrencyModeSerializer::class) val currencies: CurrencyMode = CurrencyMode.SINGLE,
+) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     fun screen(id: String): ScreenSpec? = screens.find { it.id == id }
@@ -29,6 +32,13 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
             result.withItem(parameter, ItemRef.AskUser)
         }
     }
+
+    /** Only titles and labels that are exactly one of the [words], because the app wrote those itself. */
+    fun translated(words: Map<String, String>): InterfaceSpec = copy(
+        screens = screens.map { screen ->
+            screen.copy(title = words[screen.title] ?: screen.title, components = screen.components.map { it.copy(label = words[it.label] ?: it.label) })
+        },
+    )
 
     /** Points to [new] wherever it pointed to [old]. */
     fun replacing(old: ItemRef.Item, new: ItemRef.Item): InterfaceSpec = mapComponents { component ->
@@ -122,9 +132,9 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
         }
         val gone = tidy.filter { it.components.isEmpty() }.map { it.id }
         if (gone.isEmpty()) return copy(screens = tidy)
-        return InterfaceSpec(
-            version, tabs.filter { it.screen !in gone },
-            tidy.filter { it.id !in gone }.map { screen ->
+        return copy(
+            tabs = tabs.filter { it.screen !in gone },
+            screens = tidy.filter { it.id !in gone }.map { screen ->
                 screen.copy(
                     components = screen.components.filterNot { it.type == ComponentType.ACTION_BUTTON && it.opens in gone }
                         .map { if (it.opens in gone) it.copy(opens = null) else it },
@@ -143,6 +153,15 @@ data class InterfaceSpec(val version: Int, val tabs: List<TabSpec>, val screens:
         /** Throws [SerializationException] if [text] doesn't have the shape of a spec. */
         fun parse(text: String): InterfaceSpec = json.decodeFromString(serializer(), text)
     }
+}
+
+/** Whether the interface has anything to do with other currencies. It never decides what is recorded. */
+enum class CurrencyMode {
+    /** One for everything that is shown, and none to choose anywhere. */
+    SINGLE,
+
+    /** One for each source and budget, and totals in any of them. */
+    SEVERAL,
 }
 
 @Serializable
@@ -274,6 +293,7 @@ internal open class LowercaseSerializer<T : Enum<T>>(private val values: List<T>
 }
 
 internal object TabIconSerializer : LowercaseSerializer<TabIcon>(TabIcon.entries)
+internal object CurrencyModeSerializer : LowercaseSerializer<CurrencyMode>(CurrencyMode.entries)
 internal object EntitySerializer : LowercaseSerializer<Entity>(Entity.entries)
 internal object DirectionSerializer : LowercaseSerializer<Direction>(Direction.entries)
 internal object KindSerializer : LowercaseSerializer<Kind>(Kind.entries)

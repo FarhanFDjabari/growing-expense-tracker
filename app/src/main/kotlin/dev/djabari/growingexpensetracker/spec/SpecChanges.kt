@@ -8,6 +8,8 @@ data class SpecChange(
     @Serializable(ActionSerializer::class) val action: Action,
     @Serializable(ComponentTypeSerializer::class) val type: ComponentType? = null,
     val label: String? = null,
+    /** What it is now, if this is about currencies. Then the others are null. */
+    @Serializable(CurrencyModeSerializer::class) val currencies: CurrencyMode? = null,
 ) {
     enum class Action { ADDED, CHANGED, MOVED, REMOVED }
 }
@@ -19,6 +21,7 @@ internal object ActionSerializer : LowercaseSerializer<SpecChange.Action>(SpecCh
  * when the AI's message isn't. The contents of an added or removed screen aren't listed one by one.
  */
 fun InterfaceSpec.changesTo(new: InterfaceSpec): List<SpecChange> = buildList {
+    if (currencies != new.currencies) add(SpecChange(SpecChange.Action.CHANGED, currencies = new.currencies))
     val oldPlaces = places()
     val newPlaces = new.places()
     val keptScreens = screens.map { it.id }.intersect(new.screens.map { it.id }.toSet())

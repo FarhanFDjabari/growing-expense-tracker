@@ -50,6 +50,8 @@ public data class BudgetPost(
     val end: LocalDate? = null,
     val cycle: BudgetCycle = BudgetCycle.MONTHLY,
     val rule: CategoryRule = CategoryRule.Every,
+    /** Of the [limit]. Expenses in another one have to be converted before they are compared with it. */
+    val currency: String = "",
 ) {
     /** Whether the post counts this transaction, if its date is right. Several posts can count the same expense. */
     public fun takes(transaction: Transaction): Boolean =

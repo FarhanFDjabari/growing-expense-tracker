@@ -2,13 +2,29 @@
 
 An Android expense tracker whose interface starts small and grows with its user. After choosing a currency, the user gets one question: what do you want to use this app for? They pick what they need, or describe it to an AI, and get an interface put together from components the app already has. When the user needs more, they ask, and the interface grows.
 
-It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works without AI too, with four ready-made layouts.
+It is a proof of concept. It runs on Android 8.0 (API 26) and up, and works without AI too, with four ready-made layouts. The app is in English and Indonesian.
 
 | Basic | Budgets | Full |
 |---|---|---|
 | ![One screen with this month's spending](docs/images/basic.png) | ![Budgets with their progress](docs/images/budgets.png) | ![Five tabs](docs/images/full.png) |
 
 The same app with the same data. Only the interface is different. A fourth layout, Bills, is for someone who only wants to keep track of those.
+
+## What it can do
+
+| Quick entry | History | Charts |
+|---|---|---|
+| ![A chat box with what was understood](docs/images/quick.png) | ![Transactions by day, with a transfer](docs/images/history.png) | ![A pie chart of the spending](docs/images/charts.png) |
+
+- **Record in one line.** Hold the add button and write or say "lunch 45k from cash" or "makan malam jam 7 45rb pakai gopay". The app shows what it understood, and saves it after a tap. It also opens from a widget, a tile in the quick settings or, if turned on, by shaking the phone.
+- **Accounts, categories, budgets, bills, subscriptions and loans,** in several currencies with exchange rates.
+- **Charts** of spending, balances and budgets, for any period.
+- **Payments from notifications** of the apps you choose, such as a bank. They are read only on the phone, and saved only after a tap.
+- **Reminders** for unpaid bills.
+- **Backups** into a folder or the user's own Google Drive, and import from Cashew and from the CSV files of other apps.
+- **An AI chat** that changes the interface and the settings, with the user's own API key. On phones that have it, Gemini Nano reads payments without a key.
+
+[CHANGELOG.md](CHANGELOG.md) says what is new. The APK is on the [releases page](https://github.com/FarhanFDjabari/growing-expense-tracker/releases).
 
 ## The growing concept
 
@@ -113,10 +129,10 @@ flowchart TD
 flowchart LR
     subgraph app [":app, Android"]
         ui["ui: Compose screens, forms, design system"]
-        ai["ai: chat, prompt, providers"]
+        ai["ai: chat, prompts, providers"]
         spec["spec: catalog, validator, saved interface"]
         data["data: Room, LedgerStore"]
-        other["transfer: files and backup<br/>payments: notifications<br/>widget: budget widget"]
+        other["entry: reads a line about a payment<br/>quick: tile, widget and chat box over other apps<br/>nano: Gemini Nano on the phone<br/>settings: what the chat may change<br/>transfer: files and backup<br/>payments: notifications<br/>reminders: bills<br/>widget: budget widget"]
     end
     calc[":calculation, plain Kotlin"]
     dafny["verification: Dafny proofs"]
@@ -136,15 +152,29 @@ flowchart LR
 - **`LedgerStore`** is the only way to change data. Every change goes through `Ledger` first and is saved only if it accepts it. The result is one immutable `Book` in a `StateFlow`, which the whole interface reads.
 - **`InterfaceStore`** does the same for the spec, with the validator.
 - **Amounts** are whole numbers of the smallest unit, never floating point.
-- There is no dependency injection framework and no navigation library. [`ExpenseTrackerApp`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ExpenseTrackerApp.kt) creates one of each class, and the spec itself describes the navigation.
+- [`AppModule`](app/src/main/kotlin/dev/djabari/growingexpensetracker/AppModule.kt) says how the shared parts are made, with Hilt. There is no navigation library, because the spec itself describes the navigation.
 
 ### What the AI can see and do
 
-A request contains the chat messages, the catalog, the current spec, the date and the currency. Balances, transactions and the names of sources, categories and budgets are never added to it. What the user types themselves is sent, including names and amounts.
+A request contains the chat messages, the catalog, the current spec, the date and the currency. A line about a payment is read on the phone, and only sent, with the date and the currency, if the user taps for the AI to read it. Balances, transactions and the names of sources, categories and budgets are never added to it. What the user types themselves is sent, including names and amounts.
 
-The AI can also fill in a transaction from a sentence such as "lunch 45k from cash". It returns guesses for the names, and the phone matches them to the real ones. The user checks the result and saves it. The AI can't save, change or read any transaction.
+A line such as "lunch 45k from cash" fills in the form for a transaction. The phone reads it by itself. If the user lets the AI read it instead, that returns guesses for the names, and the phone matches them to the real ones. The user checks the result and saves it. The AI can't save, change or read any transaction.
+
+On phones that have it, Gemini Nano can read such lines instead. It runs on the phone, needs no key, and is off until the user turns it on. An amount it gives only counts if the app can work it out again from the numbers in the line.
+
+The chat can change settings too, such as how often a backup starts. The AI picks from a fixed list and isn't told what is set. What needs an account, a permission or an explanation, such as the backup to Google Drive, is left to the user, with the real switch below the message.
 
 The user brings their own API key, for Gemini, OpenRouter or another gateway that is compatible with OpenAI's API. It is encrypted with a key from the Android Keystore. Each service is one [`AiProvider`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/AiProvider.kt), which knows nothing about interfaces. See [AI_FLOW.md](AI_FLOW.md).
+
+### Security
+
+There is no server and no account, so the risk is on the phone and in what comes from outside.
+
+- **Nothing from outside is trusted.** Files, exchange rates and answers of an AI are limited in size and checked before they change anything. The AI can only name what is in the catalog and the list of settings.
+- **Keys stay where they belong.** The API key is encrypted, only sent to the address it was entered for, only over HTTPS, and never part of a backup. The app never stores Google's access token.
+- **Other apps can't reach the data.** They can only open the app and the screen for setting up a widget. The quick settings tile asks to unlock the phone first, and reminders hide their details on the lock screen.
+- **Exports aren't encrypted,** so they are as safe as the place they are saved in. Text that a spreadsheet would run as a formula is made harmless.
+- There is no lock of its own yet, so whoever can use the unlocked phone can open the app.
 
 ## Adding a component
 
@@ -160,6 +190,7 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 
 | Document | About |
 |---|---|
+| [CHANGELOG.md](CHANGELOG.md) | What is new in each version |
 | [PLAN.md](PLAN.md) | The idea, the scope, the data model and its rules |
 | [SPEC_FORMAT.md](SPEC_FORMAT.md) | The interface spec: every component, parameter and rule |
 | [AI_FLOW.md](AI_FLOW.md) | The chat, the instructions, models, privacy and test results |
@@ -167,3 +198,21 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [VERIFICATION.md](VERIFICATION.md) | How the calculations are proven |
 | [CSV_FORMAT.md](CSV_FORMAT.md) | Export, import and backup |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | Payments found in notifications |
+| [SECURITY.md](SECURITY.md) | How to report a weakness, and what counts as one |
+| [CLOUD_BACKUP.md](CLOUD_BACKUP.md) | The backup in the user's Google Drive, and what a build needs for it |
+
+## Bugs, ideas and security
+
+**Found a bug or have an idea?** Please [open an issue](https://github.com/FarhanFDjabari/growing-expense-tracker/issues).
+
+**Found a security weakness?** Please report it privately, so it can be fixed before others learn about it. [SECURITY.md](SECURITY.md) says how.
+
+## How it was made
+
+Designed and directed by Farhan Djabari, and written mostly with AI coding agents. What the app does, how it should feel and what was wrong on a real phone was decided by a person. The commits show which ones an agent wrote.
+
+## License
+
+Copyright 2026 Farhan Djabari. Under the [Apache License 2.0](LICENSE).
+
+The libraries, icons and font in the app are by others and have their own licenses. The app lists them under Settings, About and legal. Google's libraries for signing in to Google Drive and for Gemini Nano aren't open source.

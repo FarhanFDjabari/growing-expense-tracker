@@ -18,7 +18,7 @@ enum class Feature(
     val part: Part? = null,
 ) {
     HISTORY(listOf(ComponentSpec("history", ComponentType.TRANSACTION_LIST))),
-    NET_WORTH(listOf(ComponentSpec("net_worth", ComponentType.NET_WORTH_CHART), ComponentSpec("spending", ComponentType.CATEGORY_CHART))),
+    NET_WORTH(listOf(ComponentSpec("net_worth", ComponentType.NET_WORTH_CHART), ComponentSpec("summary", ComponentType.SPENDING_SUMMARY), ComponentSpec("spending", ComponentType.CATEGORY_CHART))),
     /** A bill is a transaction that isn't paid yet, so the history has them all. */
     BILLS(emptyList(), Part(HISTORY, TransactionFilter(unpaid = true))),
     SOURCES(listOf(ComponentSpec("sources", ComponentType.SOURCE_LIST, label = "Accounts"))),

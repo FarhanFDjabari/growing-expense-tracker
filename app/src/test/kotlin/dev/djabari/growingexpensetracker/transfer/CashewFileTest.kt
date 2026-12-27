@@ -114,6 +114,10 @@ class CashewFileTest {
         }
         assertEquals(LocalDate.parse("2026-01-01"), read(fill = late).book.ledger.transactions.single().date)
         assertEquals(LocalDate.parse("2026-01-02"), read(ZoneId.of("Asia/Jakarta"), late).book.ledger.transactions.single().date)
+        fun time(zone: ZoneId) = read(zone, late).book.details.values.single().time
+        assertEquals(listOf(23, 6), listOf("UTC", "Asia/Jakarta").map { time(ZoneId.of(it))!!.hour })
+        // Only the day was known.
+        assertNull(time(ZoneId.of("Etc/GMT-1")))
     }
 
     @Test
@@ -213,18 +217,30 @@ class CashewFileTest {
     }
 
     @Test
-    fun `other currencies are converted with the rates in the file`() {
+    fun `accounts keep their currency, and the rates in the file are used`() {
         val result = read {
             wallet("0", "Bank")
             wallet("1", "Dollars", "usd")
             wallet("2", "Euros", "eur")
             category("1", "Food")
-            add("app_settings", "settings_pk" to 0, "settings_j_s_o_n" to """{"selectedWalletPk":"0","cachedCurrencyExchange":{"idr":16000.5,"usd":1},"customCurrencyAmounts":{}}""")
+            add("app_settings", "settings_pk" to 0, "settings_j_s_o_n" to """{"selectedWalletPk":"0","cachedCurrencyExchange":{"idr":16000.5,"usd":1,"btc":0.00001},"customCurrencyAmounts":{"eur":0.9}}""")
+            wallet("3", "Coins", "btc")
+            transaction("c", -2.0, "2026-01-01", wallet = "3")
+            transaction("d", -160_000.0, "2026-01-02", "0", more = arrayOf("paired_transaction_fk" to "e"))
+            transaction("e", 10.0, "2026-01-02", "0", "1", more = arrayOf("paired_transaction_fk" to "d"))
             transaction("a", -2.0, "2026-01-01", wallet = "1")
             transaction("b", -2.0, "2026-01-01", wallet = "2")
         }
-        assertEquals(mapOf("Bank" to 0L, "Dollars" to -3_200_100L), result.balances())
-        assertEquals(mapOf(CashewRemark.CONVERTED to listOf("Dollars"), CashewRemark.UNKNOWN_RATE to listOf("Euros")), result.remarks)
+        val book = result.book
+        assertEquals(mapOf("Bank" to -16_000_000L, "Dollars" to 800L, "Euros" to -200L), result.balances())
+        assertEquals(listOf("IDR", "USD", "EUR"), book.currencies)
+        assertEquals(emptyList(), result.different)
+        assertEquals(1_000L, book.ledger.transactions.single { it.direction == Direction.TRANSFER }.arrived)
+        assertEquals(mapOf(CashewRemark.UNKNOWN_CURRENCY to listOf("Coins")), result.remarks)
+        assertEquals("16000.5", book.rates.rate("USD", "IDR")!!.toPlainString())
+        // Someone entered this one in Cashew, so it stays when newer rates come.
+        assertEquals(listOf("USD" to "EUR"), book.rates.own.map { it.from to it.to })
+        assertEquals(-16_000_000L + 12_800_400 - 3_555_667, book.sum { it.netWorth() })
     }
 
     @Test
@@ -241,6 +257,27 @@ class CashewFileTest {
     }
 
     /** Whatever is in the file, every account ends with what Cashew shows: the sum of everything marked as paid. */
+    @Test
+    fun `absurd numbers and dates in a prepared file do no harm`() {
+        val result = read {
+            basics()
+            transaction("1", -50.0, "2026-12-01")
+            transaction("2", -1e300, "2026-12-01")
+            transaction("3", Double.NEGATIVE_INFINITY, "2026-12-01")
+            transaction("4", -70.0, "2026-12-01")
+            database.execSQL("UPDATE transactions SET date_created = 9223372036854775807 WHERE transaction_pk = '4'")
+        }
+        // Too large ones are left out. A date that can't be is like none.
+        assertEquals(setOf(50_00L, 70_00L), result.book.ledger.transactions.map { it.amount }.toSet())
+
+        val bill = read {
+            basics()
+            transaction("1", -50.0, "2026-12-01", paid = false, more = arrayOf("type" to 1, "period_length" to 1, "reoccurrence" to 1))
+            database.execSQL("UPDATE transactions SET date_created = 9223372036854775807")
+        }.book
+        assertEquals(1, bill.details.values.count { it.repeat != null })
+    }
+
     @Test
     fun `balances are always those of Cashew`() {
         repeat(150) { seed ->

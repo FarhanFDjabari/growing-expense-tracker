@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
+import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AiService
@@ -60,10 +64,17 @@ import dev.djabari.growingexpensetracker.ai.Gateway
 import dev.djabari.growingexpensetracker.ai.Gemini
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.nano.Nano
+import dev.djabari.growingexpensetracker.nano.NanoStatus
+import dev.djabari.growingexpensetracker.quick.QuickEntryTile
+import dev.djabari.growingexpensetracker.quick.QuickEntryWidget
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
+import dev.djabari.growingexpensetracker.ui.design.HeroSwitch
 import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
@@ -71,6 +82,7 @@ import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.form.Choice
 import dev.djabari.growingexpensetracker.ui.form.SecretInput
+import dev.djabari.growingexpensetracker.ui.form.SwitchRow
 import dev.djabari.growingexpensetracker.ui.form.TextInput
 import kotlinx.coroutines.launch
 
@@ -78,7 +90,7 @@ import kotlinx.coroutines.launch
 
 /** The very first screen. */
 @Composable
-fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
+fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit, /** Null without Google Play services. */ onCloud: (() -> Unit)?) {
     val window = LocalActivity.current?.window
     // The only screen that is dark in light mode, so the status bar and the phone's buttons need light icons here.
     DisposableEffect(window) {
@@ -102,6 +114,12 @@ fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
                 color = palette.mutedOnHero, style = MaterialTheme.typography.bodyLarge,
             )
         }
+        val activity = LocalActivity.current
+        if (activity != null) {
+            Box(Modifier.align(Alignment.TopStart).offset(x = -Space.edge)) {
+                HeroSwitch(Language.entries.map { it to it.ownName }, Language.shown(activity)) { Language.choose(activity, it) }
+            }
+        }
         Column(Modifier.align(Alignment.BottomCenter)) {
             Button(
                 onStart, Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -110,6 +128,9 @@ fun WelcomeScreen(onStart: () -> Unit, onRestore: () -> Unit) {
             ) { Text(stringResource(R.string.get_started), style = MaterialTheme.typography.titleMedium) }
             TextButton(onRestore, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.restore_from_file), color = palette.mutedOnHero)
+            }
+            if (onCloud != null) TextButton(onCloud, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.restore_from_cloud), color = palette.mutedOnHero)
             }
         }
     }
@@ -130,10 +151,12 @@ fun ConnectAi(vault: KeyVault, onSaved: () -> Unit, onSkip: () -> Unit, onSettin
 /** The user's data, and the AI. */
 @Composable
 fun SettingsScreen(
-    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, onPayments: () -> Unit, data: DataActions,
+    vault: KeyVault, nano: Nano, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, cloud: @Composable () -> Unit, quickEntry: QuickEntrySettings, onPayments: () -> Unit, data: DataActions,
     store: LedgerStore,
     onOverview: () -> Unit,
     onAbout: () -> Unit,
+    onReminders: () -> Unit,
+    onCurrencies: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -148,16 +171,35 @@ fun SettingsScreen(
         Panel(null) {
             ItemRow(stringResource(R.string.example_what), details = stringResource(R.string.about_overview), onClick = onOverview) { IconTile(R.drawable.ic_help) }
         }
+        LanguagePanel()
+        Panel(stringResource(R.string.quick_entry)) {
+            val quick by quickEntry.state.collectAsState()
+            Text(stringResource(R.string.quick_entry_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
+            SwitchRow(stringResource(R.string.quick_entry_shake), quick.shake, quickEntry::openByShaking, Modifier.padding(horizontal = Space.edge))
+            Text(stringResource(R.string.quick_entry_shake_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+            val context = LocalContext.current
+            Text(stringResource(R.string.quick_entry_outside), Modifier.padding(horizontal = Space.edge).padding(top = 12.dp), palette.mutedInk)
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) TextButton({ QuickEntryTile.offer(context) }) { Text(stringResource(R.string.add_tile)) }
+                if (remember(context) { QuickEntryWidget.canOffer(context) }) TextButton({ QuickEntryWidget.offer(context) }) { Text(stringResource(R.string.add_widget)) }
+            }
+        }
         DataPanel(stringResource(R.string.your_data), data)
         BackupPanel(backup, onFolder)
-        DecimalsPanel(store)
+        cloud()
+        Panel(null) { ItemRow(stringResource(R.string.reminders), details = stringResource(R.string.reminders_about), onClick = onReminders) { IconTile(R.drawable.ic_bill) } }
         val book by store.book.collectAsState()
+        book?.takeIf { it.settings != null }?.let {
+            Panel(null) { ItemRow(stringResource(R.string.currencies), value = it.currencies.joinToString(), details = stringResource(R.string.currencies_about), onClick = onCurrencies) { IconTile(R.drawable.ic_currencies) } }
+        }
+        DecimalsPanel(store)
         book?.takeIf { it.settings != null }?.let { CountLoansSwitch(it) { count -> scope.launch { store.setCountLoansInTotals(count) } } }
         Panel(stringResource(R.string.payments_title)) {
             Text(stringResource(R.string.payments_row), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
             TextButton(onPayments, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.set_up)) }
         }
         SectionHeader(stringResource(R.string.ai_settings))
+        NanoPanel(nano)
         val setup by vault.setup.collectAsState()
         var service by rememberSaveable { mutableStateOf(setup.service) }
         if (hasKey && !replacing) {
@@ -232,6 +274,19 @@ internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? =
     }
 }
 
+/** The app starts again in the language that is chosen, on the same screen. */
+@Composable
+internal fun LanguagePanel() {
+    val activity = LocalActivity.current ?: return
+    val chosen = remember(activity) { Language.chosen(activity) }
+    Panel(stringResource(R.string.language)) {
+        ChipRow {
+            Chip(stringResource(R.string.language_phone), chosen == null) { Language.choose(activity, null) }
+            Language.entries.forEach { Chip(it.ownName, it == chosen) { Language.choose(activity, it) } }
+        }
+    }
+}
+
 /** How exact amounts are. Not there before a currency was chosen. */
 @Composable
 private fun DecimalsPanel(store: LedgerStore) {
@@ -261,7 +316,7 @@ private fun DecimalsPanel(store: LedgerStore) {
 }
 
 @Composable
-private fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
+internal fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
     val scope = rememberCoroutineScope()
     val state by backup.state.collectAsState()
     val folder = state.folderName
@@ -274,13 +329,14 @@ private fun BackupPanel(backup: AutoBackup, onFolder: () -> Unit) {
         if (folder != null) {
             Text(
                 when {
-                    state.failed -> stringResource(R.string.auto_backup_failed)
+                    state.problem != null -> stringResource(R.string.auto_backup_failed)
                     last == null -> stringResource(R.string.auto_backup_waiting)
                     else -> stringResource(R.string.auto_backup_last, last.formatted())
                 },
                 Modifier.padding(horizontal = Space.edge, vertical = 4.dp),
-                if (state.failed) palette.danger.content else palette.mutedInk,
+                if (state.problem != null) palette.danger.content else palette.mutedInk,
             )
+            BackupFrequency(state.every) { scope.launch { backup.startNew(it) } }
         }
         Column(Modifier.padding(horizontal = 4.dp)) {
             TextButton(onFolder) { Text(stringResource(if (folder == null) R.string.choose_folder else R.string.change_folder)) }
@@ -396,6 +452,29 @@ private fun ModelDialog(setup: AiSetup, onDismiss: () -> Unit, onChoose: (String
     )
 }
 
+/** Only on phones that may have it. Whether they really do is only known once it is on, because asking starts Google's library. */
+@Composable
+internal fun NanoPanel(nano: Nano, /** Shown instead of nothing on a phone that can't have it. */ whenMissing: @Composable () -> Unit = {}) {
+    val state by nano.state.collectAsState()
+    if (!nano.isLikely && state == Nano.State()) return whenMissing()
+    // Android may have downloaded it in the meantime.
+    LaunchedEffect(nano) { if (!state.isReady) nano.check() }
+    Panel(stringResource(R.string.nano_title)) {
+        Text(stringResource(R.string.nano_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
+        SwitchRow(stringResource(R.string.nano_use), state.on, { if (it) nano.turnOn() else nano.turnOff() }, Modifier.padding(horizontal = Space.edge))
+        val now = when (state.status) {
+            null -> if (state.on) stringResource(R.string.nano_checking) else null
+            NanoStatus.READY -> stringResource(R.string.nano_ready)
+            NanoStatus.DOWNLOADABLE -> stringResource(if (state.downloadFailed) R.string.nano_download_failed else R.string.nano_downloadable)
+            NanoStatus.DOWNLOADING -> if (state.megabytes > 0) stringResource(R.string.nano_downloaded, state.megabytes) else stringResource(R.string.nano_downloading)
+            NanoStatus.NOT_AVAILABLE -> stringResource(R.string.nano_not_available)
+        }
+        if (now != null) Text(now, Modifier.padding(horizontal = Space.edge, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        if (state.on && state.status == NanoStatus.DOWNLOADABLE) TextButton(nano::download, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.nano_download)) }
+        Text(stringResource(R.string.nano_google), Modifier.padding(horizontal = Space.edge).padding(top = 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
 @Composable
 private fun WhatIsSent(service: AiService) {
     Panel(stringResource(R.string.sent_title, service.text())) {
@@ -443,6 +522,26 @@ internal fun BuiltInScreen(
             Modifier.padding(insets).consumeWindowInsets(insets).imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.edge, vertical = 8.dp),
             Arrangement.spacedBy(Space.gap), content = content,
+        )
+    }
+}
+
+/** How often a new backup starts, and so how far back the older ones go. */
+@Composable
+internal fun BackupFrequency(every: RepeatEvery, onChange: (RepeatEvery) -> Unit) {
+    Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.backup_new), Modifier.padding(horizontal = Space.edge), palette.ink)
+        ChipRow { RepeatEvery.entries.forEach { Chip(it.text(), it == every) { onChange(it) } } }
+        Text(
+            stringResource(
+                when (every) {
+                    RepeatEvery.DAY -> R.string.backup_days
+                    RepeatEvery.WEEK -> R.string.backup_weeks
+                    RepeatEvery.MONTH -> R.string.backup_months
+                    RepeatEvery.YEAR -> R.string.backup_years
+                },
+            ),
+            Modifier.padding(horizontal = Space.edge), palette.mutedInk, style = MaterialTheme.typography.bodySmall,
         )
     }
 }

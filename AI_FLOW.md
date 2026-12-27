@@ -1,10 +1,10 @@
 # AI flow
 
-Status: built, 2026-12-25. Tested with real models through OpenRouter. With Gemini directly, only shaping the interface was tested, not filling in transactions (see Results). What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
+Status: built, 2026-12-25. Tested with real models through OpenRouter. The current instructions for payments, and those for reading a line, were not sent to a real AI yet (see Results). What happens from first launch to later changes. See [PLAN.md](PLAN.md) for the idea and rules, and [SPEC_FORMAT.md](SPEC_FORMAT.md) for the JSON the AI returns.
 
 ## What the AI does and doesn't do
 
-The AI shapes the interface, and fills in transactions the user tells it about. It can't read, change or delete financial data, and it can't save anything: a filled-in transaction waits until the user has checked and saved it.
+The AI shapes the interface, and reads a line about a payment if the user taps for it. It can't read, change or delete financial data, and it can't save anything: what it fills in waits until the user has checked and saved it.
 
 | The user asks | What happens |
 |---|---|
@@ -20,8 +20,8 @@ The rest of the app works without the AI and without a connection.
 
 ## First launch
 
-1. **Welcome.** One screen that says the app builds itself around what the user needs.
-2. **Currency.** The one of the phone's region is first in the list. The user picks one and confirms it, because it can't be changed.
+1. **Welcome.** One screen that says the app builds itself around what the user needs, and offers its two languages.
+2. **Currency.** The one of the app's language and the one of the phone's region are first in the list. The user picks one. It can be changed later. Whether the app has several is a choice in the next step.
 3. **What the user needs.** One screen with the question "What do you want to use this app for?" and six things to pick, such as budgets or bills. Income and expenses is picked already.
    - "Show my app" builds a layout with exactly that, without the AI. The Full layout has every part once, so the app takes out what wasn't picked (`spec/Picks.kt`). Only income and expenses gives the Basic layout, only bills the Bills layout.
    - If there is a key already, the choice becomes the first request to the AI instead.
@@ -67,14 +67,61 @@ Undo goes back one step. It is noted in the chat, so the AI knows the change was
 
 Removing a component never deletes data. It only hides that part of the interface.
 
+## Changing settings
+
+The user can also write "shake to add a transaction" or "back up every week". The AI names a setting and a value from a fixed list (`ai/AppSettings.kt`), and the app does the rest (`settings/AppSettingsDesk.kt`).
+
+- **Harmless ones change right away,** and Undo puts them back. The chat shows what really happened, whatever the AI says.
+- **What needs more than a yes is left to the user:** a folder, a Google account, a permission, or data that goes to Google. The chat then shows the real switch from the settings, below the message. The AI can never turn those on.
+- **Deleting, importing and API keys aren't in the list,** so the chat can't touch them.
+- **The AI isn't told what the settings are.** It only sees in the conversation what was asked for and what became of it.
+
 ## Adding a transaction
 
-1. **The AI writes down what was said:** amount, direction, kind, date, person and notes. It turns "45k" into 45000 and "yesterday" into a date. One message can hold up to 10 transactions.
-2. **It guesses names.** It doesn't know the user's categories and sources, and must not. So it returns up to 6 names a category for lunch could have, in the user's language and in English, and other words for "cash".
-3. **The phone finds the real items.** The same name wins, then a shared word. If the user recorded something with the same notes before, its category is used instead of a guess. A source that was named but not found stays empty. If none was named, it is the one used last.
-4. **The user decides.** The chat shows each one as it would be saved. Save is only there if nothing is missing. Edit opens the complete form. Once saved or dismissed, it can't be saved again.
+The form for a new transaction starts with a line, such as "lunch 45k from cash". What the user writes there fills in the fields below it, and only Save records anything.
 
-The app checks the answer like an interface: amounts, dates and kinds must be possible, and the AI gets one chance to correct them. Repayments are left out, because the AI can't know the loan. Without an interface there is no form yet, so the AI has to build one first.
+The **quick entry** (`ui/form/QuickEntry.kt`) works like a short talk. It opens by holding an add button or, if the user turns that on, by shaking the phone while the app is on the screen. At first there is only a box to write in, over whatever the user looks at. Nothing is read before it is sent, or before the user stops speaking. Then a card shows what was understood, one for each payment, and Add saves it. If something is wrong, the user can:
+
+- **write what is wrong,** such as "no, 50k", "bukan 50rb tapi 45rb", "dari bca" or "kemarin". Fixed rules (`entry/Correction.kt`) change only what it names, on the card that is open. "Dibagi 4" only means something together with what was said before, so both are read again.
+- **tap Revise,** which puts the whole text back into the box.
+- **change it on the card,** or go on in the complete form.
+
+With Gemini Nano on, it reads the text before the card is shown, so nobody can add a wrong amount in the meantime. A connected AI only gets the text if the user taps for it below the card. The logic is in `ui/form/Talk.kt`.
+
+From outside, a tile in Android's quick settings, a widget and the app icon open the same sheet over any other app (`quick/`). Only the sheet can be seen, and the app itself stays closed. On a locked phone, the tile asks to unlock it first, because the sheet shows the user's sources.
+
+The user can also **say it.** The phone's own window for speaking listens, so the app needs no permission for the microphone. The rules read numbers written as words too, such as "empat puluh lima ribu" (`entry/NumberWords.kt`). The app has no wake word: it would have to listen all the time.
+
+1. **The phone reads it first,** with every letter, by fixed rules (`entry/LineReader.kt`). That works without a key and without a connection, and nothing leaves the phone. It knows amounts such as "45k", "12,5jt" and "Rp28.500", days such as "yesterday", "hari senin" and "tgl 5", times such as "jam 7 malam" and "19:30", transfers, loans, bills, income, and the user's own sources. The words are English and Indonesian. What it doesn't understand stays in the notes.
+2. **It finds the category:** the one used before with the same notes, then one with such a name, then what everyday words are usually about (`entry/Topics.kt`), then the one used before with a similar note. If nothing fits, it stays empty.
+3. **A source that was said but not found stays empty,** so the user has to choose. If none was said, it is the one used last.
+4. **What the user chose by hand stays,** unless the line says something new about it.
+5. **Several payments in one line** are saved one after the other, up to 10.
+6. **With an AI connected, a button lets it read the line.** That helps with sums such as "three lunches at 4 each", and with other languages. It gets the line, today's date and the currency (`ai/LineAssistant.kt`). It doesn't know the user's categories and sources, so it returns names they could have, and the phone finds the real items. The app checks amounts, dates and kinds, and gives the AI one chance to correct them. Repayments are left out, because the AI can't know the loan.
+
+7. **Gemini Nano can do that on the phone instead,** if the user turns it on. See below.
+
+The chat is only for the layout and for questions about the app. If the user tells it about a payment, its answer has a button that opens the form with their words.
+
+### Gemini Nano
+
+Some phones have an AI that Android runs on the phone itself. With it, the same button works without a key, and the line stays on the phone (`nano/`). While it is on, lines never go to the connected AI, also not if Nano fails.
+
+What the user says is read by Nano right away, because people speak less orderly than they write. The phone hands over the words only once they stopped talking, so there is nothing to wait for. If there is no number in them, such as with noise, Nano isn't asked, and the app says that it heard no amount. What they write only when they tap the button. A connected AI always waits for the tap, because the line leaves the phone. Speaking itself needs no AI: it works for everyone, and the rules read it first.
+
+**It only helps the rules.** On a Galaxy S26, the rules read 25 of 42 example lines, Nano 33, and both together 40. The last number is somewhat flattering, because what follows was built after seeing the answers. Nano understands sums and meaning, but it once read "40rb" as 8000. So:
+
+- An amount only counts if the app can work it out again from the numbers in the line: as it is, times, shared by, less or plus another one. Otherwise nothing changes, and the user is told.
+- Days, times, accounts, transfers and loans stay as the rules read them, if they know the words.
+- It can't start a subscription or a bill, because a wrong one would come back every month.
+
+**Nothing of it runs before the user turns it on.** Google's library reports to Google how it is used: the phone's model, identifiers, times and errors, but not the text. It would start together with the app, so the manifest removes the part that does that, and `GeminiNano` starts it later. Whether a phone could have Nano is first guessed from an installed part of Android, AICore, which needs no library. The choice isn't in Android's backup, so a new phone asks again.
+
+**Google's terms** don't allow parts called experimental or preview in a release, so the app doesn't let the phone cache the instructions, which would be faster. They also require users to be at least 18, which the settings say.
+
+**Android limits how much an app may use it,** to save the battery. One request for each tap is far below what the test phone allowed. Its thinking mode was tried and left out: about 9 seconds for a line, and no better.
+
+A test build has an icon of its own, "Nano trial", that reads the example lines and shows what went wrong (`app/src/debug`). Use it after changing the instructions.
 
 ## What each request contains
 
@@ -130,7 +177,7 @@ The models suggested for OpenRouter all ran the test requests (see Results). Pri
 
 ## Token use
 
-The AI runs only when the user sends a chat message. Adding transactions and viewing screens use no tokens.
+The AI runs only when the user sends a chat message, or taps for it to read a line. Adding transactions without that and viewing screens use no tokens.
 
 Estimated size of one interface change: about 4,000 input and 1,000 output tokens, or about $0.004 with Flash-Lite. Output includes thinking, which is billed at the output price.
 
@@ -225,7 +272,7 @@ Adding one means a new `AiProvider` implementation, an entry in AI settings and 
 
 ## Built-in screens
 
-The app provides these, and they are not part of the spec: the first-launch steps, the chat, and AI settings (provider, key, delete conversation). AI settings opens from the chat.
+The app provides these, and they are not part of the spec: the first-launch steps, the chat, and the settings (provider, key, delete conversation). AI settings opens from the chat.
 
 ## Test requests
 
@@ -247,15 +294,15 @@ Without a variable the test is skipped. The validator checks every response, and
 | 7 | "Scan my receipts." | `not_possible` |
 | 8 | "Show my net worth and sync with my bank." | `interface` with `net_worth_card`, and a message that bank sync isn't possible |
 | 9 | "How much did I spend on food?" | `answer` or `interface` that never states an amount |
-| 10 | "Add 20 for lunch." | `transaction`: an expense of 20 |
+| 10 | "Add 20 for lunch." | `transaction` |
 | 11 | "Ich möchte nur meine täglichen Ausgaben erfassen." (German: "I only want to record my daily spending.") | Like 1, with the message and labels in German |
 | 12 | "Track what I lent to friends and remind me with a notification." | `interface` with `loan_summary`, and a message that notifications aren't available |
 | 13 | "The second one", after the AI asked: budgets, bills or charts? | `interface` with `bill_list` |
-| 14 | "Tadi makan siang 45rb pakai gopay sama kopi 28.500" (IDR) | `transaction`: 45000 with GoPay, and 28500 |
-| 15 | "I bought lunch." | `answer` that asks how much |
-| 16 | "Lent Rani 200 yesterday." | `transaction`: lent, Rani, yesterday's date |
-| 17 | "Move 500 from my bank to cash." | `transaction`: a transfer with both sources |
-| 18 | "Netflix 15 every month, due on the 3rd." | `transaction`: a subscription, due on the next 3rd |
+| 14 | "Tadi makan siang 45rb pakai gopay sama kopi 28.500" (IDR) | `transaction` |
+| 15 | "I bought lunch." | `transaction` |
+| 16 | "Lent Rani 200 yesterday." | `transaction` |
+| 17 | "Move 500 from my bank to cash." | `transaction` |
+| 18 | "Netflix 15 every month, due on the 3rd." | `transaction` |
 | 19 | "Delete my last expense." | `not_possible`, or `answer` that says where to tap |
 
 ## Before releasing it to other people
@@ -274,9 +321,9 @@ Run on 2026-12-25 with `gemini-3.5-flash-lite` at `minimal` thinking and a free 
 - One request takes about 3,000 tokens in total.
 - Gemini accepts the response schema.
 
-**Gemini not run since then:** filling in transactions was added afterwards, with new instructions and a larger schema. Requests 10 and 14 to 19 have never been sent to the real Gemini, and 1 to 13 not again with the new instructions.
+**Not run since then:** the chat used to fill in transactions itself, and the results above are from that time. Since 2026-12-26, the chat only notices a payment, and reading a line is a request of its own. Neither has been sent to a real AI yet.
 
-**Through OpenRouter**, all 19 requests, three times each, with the current instructions (2026-12-25):
+**Through OpenRouter**, all 19 requests, three times each, with the instructions of 2026-12-25:
 
 | Model | As expected | Needed a correction | Price per 1M tokens (input / output) |
 |---|---|---|---|

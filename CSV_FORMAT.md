@@ -6,14 +6,16 @@ The automatic backup writes the same format, as `expense-tracker-backup-<date>.c
 
 ## The app's own export
 
-One file that a spreadsheet can open, and that restores everything exactly: settings, layout, sources, categories, budget posts and transactions. The chat and the API key are not in it.
+One file that a spreadsheet can open, and that restores everything exactly: settings, layout, sources, categories, budget posts, transactions and the exchange rates they need. The chat and the API key are not in it.
 
 - UTF-8, with commas. Reading also accepts semicolons, tabs and decimal commas, because spreadsheets change them.
-- The first column, `record`, says what a row is: `settings`, `layout`, `source`, `category`, `budget` or `transaction`.
+- The first column, `record`, says what a row is: `settings`, `layout`, `source`, `category`, `budget`, `transaction` or `rate`.
 - Rows refer to each other by ID (`source_id`, `category_id`, `repays_id` and so on). The columns with names are only for people. Changing a name there changes nothing.
-- Amounts are decimal numbers, such as `12.50`. Dates are `2026-12-25`.
+- Amounts are decimal numbers, such as `12.50`. Dates are `2026-12-25`. A transaction's `time` is `19:30`, or empty if nobody knows it. Older versions of the app ignore it.
 - Text that starts like a formula gets an apostrophe in front, so a spreadsheet doesn't run it. Reading removes it.
-- The `id` of the `settings` row is the version of the format, now 1. A newer version is refused.
+- `currency` is what a source or budget is in. An empty one means the main currency, which is the `name` of the `settings` row. On a transaction it is only for people, because it follows from the source. `arrived` is what a transfer brought to a source in another currency.
+- A `rate` row says that 1 `name` is `rate` in `currency`. With a date it is from the public table, without one it is the user's own.
+- The `id` of the `settings` row is the version of the format: 2 with several currencies, and 1 with a single one, so the first version of the app can still read that. A newer version is refused.
 
 Everything goes through `calculation.Ledger` before it replaces anything. A file with a mistake is refused as a whole, and the app names the line.
 
@@ -21,7 +23,11 @@ If the file has no usable layout, the current one stays, but asks again for ever
 
 ### As a SQLite database
 
-The same content with one table for each kind of row: `settings`, `layout`, `sources`, `categories`, `budgets` and `transactions`, with the same columns. It is for asking questions with SQL, and can be imported like the CSV. Every value is text, so an amount stays exact, and there are no apostrophes. The app's own database file isn't used for this, because its tables change between versions.
+The same content with one table for each kind of row: `settings`, `layout`, `sources`, `categories`, `budgets`, `transactions` and `rates`, with the same columns. It is for asking questions with SQL, and can be imported like the CSV. Every value is text, so an amount stays exact, and there are no apostrophes. The app's own database file isn't used for this, because its tables change between versions.
+
+### Some transactions
+
+Transactions that are picked in a list can be exported alone (`transfer/SelectionCsv.kt`). That is a table for people and spreadsheets, with names instead of IDs and expenses below zero. It has no settings, layout or balances, so the app doesn't take it for a backup.
 
 ## A backup from Cashew
 
@@ -31,14 +37,14 @@ Cashew can save its data as a file that ends in `.sql`, which is a SQLite databa
 |---|---|
 | Account | Source. A balance correction before anything else in it is its starting balance |
 | Subcategory | A category that names both, such as "Food · Coffee" |
-| Two lines of a transfer | One transfer. If the amounts differ, such as between currencies, a correction has the rest |
+| Two lines of a transfer | One transfer. Between currencies it has both amounts. If they differ in one currency, a correction has the rest |
 | Lent and borrowed, also in parts | Loans and their repayments, the oldest loan first |
 | Upcoming, subscription, repeating and not paid | Bills with their due date and schedule |
 | Budget by month, year or own dates | The same, with its categories, or with the expenses picked for it |
 | Goal | A note on its transactions |
-| Other currencies | Converted to that of the selected account, with the rates in the file |
+| Currency of an account or budget | The same. The selected account's is the main one, and rates the user entered stay theirs |
 
-Before anything changes, the app shows the balance of every account and says whether each is the same as in Cashew. It also lists what is left out or different: skipped payments, archived budgets, budgets for income or for periods such as a week, limits for single categories, and intervals such as every 3 months.
+Before anything changes, the app shows the balance of every account and says whether each is the same as in Cashew. It also lists what is left out or different: skipped payments, archived budgets, budgets for income or for periods such as a week, limits for single categories, intervals such as every 3 months, loans that were repaid in another currency, and accounts in something that isn't a currency.
 
 ## Tables from other apps
 
@@ -56,7 +62,7 @@ The first line has to name the columns. The user matches them to what the app kn
 
 Without a column for income or expense, amounts below zero are expenses, or every line is one.
 
-Lines without a readable date or amount are listed with their line number before anything changes. More decimals than the currency has are rounded.
+Lines without a readable date or amount are listed with their line number before anything changes. More decimals than the app is set to are rounded.
 
 ### How bills and series are read
 

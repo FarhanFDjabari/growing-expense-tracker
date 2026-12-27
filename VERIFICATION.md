@@ -57,6 +57,12 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 
 14. A balance correction changes the balance of its source and net worth by exactly its amount, and no total, category or budget.
 
+**Several currencies**
+
+15. What is in one currency is a valid ledger of its own, so all statements above hold in each currency.
+16. Exchanging money lowers net worth in one currency by exactly what left, raises it in the other by exactly what arrived, and is never income or spending.
+17. With a single currency, nothing is different from a ledger without currencies.
+
 ## Exactness
 
 - Amounts are whole numbers of the currency's smallest unit, such as cents. Decimal types like `Double` are never used for money.
@@ -66,7 +72,7 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 
 ## Results
 
-All 14 statements are proven in `verification/LedgerProofs.dfy`, without `assume` or `{:axiom}`.
+All 17 statements are proven in `verification/LedgerProofs.dfy`, without `assume` or `{:axiom}`.
 
 | Statement | Proven by |
 |---|---|
@@ -84,12 +90,15 @@ All 14 statements are proven in `verification/LedgerProofs.dfy`, without `assume
 | 12 | `OutstandingInRange` |
 | 13 | `InExactlyOnePeriod`, `OnceIsOnePeriod`, `NothingAfterEnd` |
 | 14 | `CorrectionOnlyChangesBalance` |
+| 15 | `EachCurrencyIsValid` |
+| 16 | `ExchangeIsExact` |
+| 17 | `OneCurrencyIsTheSame` |
 
-Also proven: every accepted change leaves the data valid under the rules in PLAN.md. For adding, editing and deleting transactions, a change is refused only if the result would be invalid (`AddTxCorrect`, `UpdateTxCorrect`, `DeleteTxCorrect`).
+Also proven: every accepted change leaves the data valid under the rules in PLAN.md. For adding, editing and deleting transactions, a change is refused only if the result would be invalid (`AddTxCorrect`, `UpdateTxCorrect`, `DeleteTxCorrect`). The same holds with several currencies (`PricedChangesCorrect`, `PricedSourceChangesValid`).
 
 `LedgerMatchesModelTest` makes thousands of random changes to the Kotlin code and the model, and compares every decision and number. Bugs planted on purpose in either one were caught.
 
-**Not covered by the proofs:** number size limits. The app refuses single amounts above 10^15 of the smallest unit, and a sum that doesn't fit throws an error.
+**Not covered by the proofs:** converting. Sums are made in each currency, which is proven, and then converted once each. `RatesTest` compares the result with exact arithmetic. Also number size limits: the app refuses single amounts above 10^15 of the smallest unit, and a sum that doesn't fit throws an error.
 
 ## Commands
 

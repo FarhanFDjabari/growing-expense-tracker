@@ -57,11 +57,12 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 `Money` writes every amount, so they look the same everywhere.
 
 - **The number stands out.** The symbol is smaller and apart from it: "Rp 61,193,000", not "IDR61,193,000".
-- **The symbol people use.** If the phone's language only knows a code, the symbol from the currency's own country is used. There is one currency in the app, so nothing can be mixed up.
+- **The symbol people use.** If the phone's language only knows a code, the symbol from the currency's own country is used. If two currencies in use would share a symbol such as $, one of them shows its code. Only one dollar is $: that of the phone's own country, or else the US dollar. Next to other currencies, every other dollar has its code, such as SGD and AUD. A sign the user types means the currency it is shown for.
+- **Each amount in its own currency,** wherever a single account, transaction or budget is shown. Only what is added up is converted, and an account in another currency has its worth in small below its name, with "≈".
 - **No empty decimals** where nobody uses them, such as in IDR. Real cents are always shown.
 - **A day adds up.** Each day in a transaction list has its sum next to it: what came in minus what went out, in the rows below. Transfers aren't in it. If a list ends in the middle of a day, that day has no sum.
 - **What is still to pay is apart from what has happened.** Every list of transactions has its unpaid bills in one row at the top, "Upcoming", which opens with a tap, or by itself during a search. Their tile is a page of a calendar instead of the category. A short list next to the bills leaves them out.
-- **Separators** follow the phone's language, and appear while typing too.
+- **Separators** follow the language of the app, and appear while typing too.
 - **Exact where it matters.** What a component is about is always exact. An amount that only explains another one is rounded from a million on: "Rp 3.02M of Rp 4M".
 - **Negative** amounts have a real minus sign in front of the symbol.
 
@@ -72,6 +73,15 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 - Corners: 24 for panels, 16 for buttons and inputs, 12 for tiles, round for chips and bars.
 - No shadows. Panels stand out through color alone, and the only outlines are between the segments of a switch.
 - Everything that can be tapped is at least 44 high.
+
+## Languages
+
+Every text is in `values/strings.xml` in English and in `values-in/strings.xml` in Indonesian. A test fails if one is missing or has other placeholders.
+
+- **Indonesian says "kamu"** and uses the words of everyday banking: "akun" for everything that holds money, "anggaran", "tagihan", "utang piutang", "kekayaan bersih". Words that people here use in English stay, such as "transfer", "e-wallet" and "API key".
+- **Dates, amounts and names of currencies** come from Android, so they never need a translation: "Rp 45.000,50", "26 Des 2026", "7,6 jt".
+- **A sentence is one text,** never put together from parts, because the order of words differs.
+- From Android 13 on, the choice is the phone's own setting for each app. Before that, `Language.kt` keeps it. Texts outside a screen, such as in the widget, have to go through `Language.localized`.
 
 ## Motion
 
@@ -85,9 +95,20 @@ Movement says where something came from. It is never decoration, and it never ma
 | An amount that changed | It counts to the new value. After adding an expense, Home shows the totals move |
 | Bars and lines | They fill once when first seen, then move from where they were |
 | Rows that come, go or move | They slide to their place |
-| Saving, paying a bill, the keypad | A short vibration |
 
 Durations and curves are in `Motion.kt`. Screens take 350 ms, amounts 700 ms. All of it stops when the user turns on "Remove animations" in Android. A screen reader always gets the final amount.
+
+## Touch
+
+The phone vibrates shortly for a few kinds of action, each always the same way. `Touch.kt` is the only place that does it, and it follows the phone's own setting.
+
+| What happened | Feels like |
+|---|---|
+| Something was chosen: a chip, a tab, a day, a slice, an entry of a menu | A tick, and a lighter one while a finger moves along a chart |
+| A key of the keypad, a switch | A key, on or off |
+| Something was really saved, paid, removed or replaced | Done. Not for the tap, because that can still fail |
+| It wasn't, because something is missing or not possible | Refused |
+| A screen was opened | Nothing |
 
 ## Adding a transaction
 
@@ -95,6 +116,7 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 
 - There is one form for a transaction, for adding, editing, bills and loans alike. What only some transactions have, such as a person or a due date, appears below the kind.
 - If a form of the interface leaves fields out, **Show all fields** adds the rest in the same place. Nothing that was entered is lost, and nothing moves to another screen.
+- A transfer has a line for each account, with what left and what arrived there, because it is neither spent nor earned. The idea is from Cashew. A picked row has a check and the color for what is selected.
 - The keypad and the save button share one panel at the bottom, with 16 around it and 8 between the keys. The same panel ends every form, and every sheet that asks for an amount.
 - The keypad makes room as soon as someone scrolls, and comes back with a tap on the amount. When editing, it starts hidden.
 - Every amount in the app is typed on this keypad, never on the phone's keyboard, so calculating and the decimal mark work the same everywhere. The phone's keyboard is only for words.
@@ -123,11 +145,17 @@ Every user has a different layout, so it can't be what the app's behavior depend
 | Income or expenses, a bar of a chart | The transactions behind it | The same |
 | A transaction, bill or loan | Its form | The same |
 
+## Dates
+
+One calendar for a single day and for a range, in `Calendar.kt`. Material's own has margins of its own for its heading, months, weekdays and buttons, which can't be changed. Here the heading, the month, the days and the buttons share the same two edges. The month is swiped or changed with the arrows, and a tap on its name shows the years. The week starts as it does in the user's country.
+
 ## Charts
 
-- **The form follows the question.** A line for how something went over time, bars from the largest to the smallest for what it was spent on, columns to compare months or periods. No pie or donut: close slices can't be compared, and the six tints aren't different enough for everyone to tell slices apart.
-- **One color.** The bars and lines are teal. What is chosen keeps its color and the rest gets paler, so nothing depends on telling hues apart. Only a column over its limit is red.
+- **The form follows the question.** A line for how something went over time, a pie for what a whole is made of, bars from the largest to the smallest to compare those parts, columns to compare months or periods. The pie is never alone, because close slices can't be compared by eye.
+- **Colors belong to items.** A slice and its bar have the color of the category's tile, in a stronger tone (`slices` in `Color.kt`). Any two can be next to each other, so all pairs were checked for people with red-green and blue-yellow color blindness, in both themes. A pie has at most 6 colors, and the rest is one gray slice.
+- **Everything else is teal.** What is chosen keeps its color and the rest gets paler. Only a column over its limit is red.
 - **What it is compared with is quiet:** the period before is a thin gray line, and a limit is dashed. A key below says which is which.
+- **Every card about a period can show another one.** The period is in its corner: the usual ones, all time, or dates of the user's own. It is the same list as in the filters. The layout says where a card starts, and the choice lasts until the app starts again.
 - **A tap answers.** Dragging along a line shows the amount on that day. Tapping a column or category narrows everything below it, and tapping it again goes back. The amounts shown are always exact.
 
 ## Budget pace

@@ -90,4 +90,36 @@ class CurrencyFormatTest {
         // What a form keeps is read back as the same amount.
         listOf(-150_050L, 300L, 0L).forEach { assertEquals(it, rupiah.parse(rupiah.toInput(it), allowNegative = true)) }
     }
+
+    @Test
+    fun `two currencies never look the same`() {
+        fun shown(locale: Locale, vararg codes: String) =
+            Money.of(Settings(codes.first(), 2), locale, codes.toList()).let { main -> codes.map { main.of(it).format(5_00).replace(Money.SPACE, ' ') } }
+        // Alone, a Singapore dollar is just $.
+        assertEquals(listOf("$5.00"), shown(Locale.US, "SGD"))
+        assertEquals(listOf("Rp 5", "$5.00", "SGD 5.00"), shown(Locale.US, "IDR", "USD", "SGD"))
+        // Only one is $, and every other dollar has its code. What isn't a dollar keeps its symbol.
+        assertEquals(listOf("$5.00", "AUD 5.00", "CAD 5.00", "HKD 5.00", "TWD 5", "R$5.00"), shown(Locale.US, "USD", "AUD", "CAD", "HKD", "TWD", "BRL"))
+        // On a phone from Singapore, that is its own.
+        assertEquals(listOf("$5.00", "USD 5.00", "AUD 5.00"), shown(Locale.forLanguageTag("en-SG"), "SGD", "USD", "AUD"))
+        assertEquals(listOf("$5.00"), shown(Locale.forLanguageTag("en-ID"), "USD").map { it.replace(',', '.') })
+        for (tag in listOf("en-ID", "id-ID")) assertEquals(listOf("Rp 5", "SGD 5.00"), shown(Locale.forLanguageTag(tag), "IDR", "SGD").map { it.replace(',', '.') })
+        assertEquals(listOf("Rp 5", "$5.00", "SGD 5.00"), shown(Locale.forLanguageTag("en-ID"), "IDR", "USD", "SGD"))
+        // The space is what the standard for each language says, not ours: letters keep apart from the number, and signs don't.
+        assertEquals(listOf("Rp 5.00", "US$5.00"), listOf("IDR", "USD").map { code ->
+            (android.icu.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-ID"))).apply { currency = android.icu.util.Currency.getInstance(code); minimumFractionDigits = 2 }.format(5).replace(Money.SPACE, ' ').replace(',', '.')
+        })
+        for (locale in listOf(Locale.US, Locale.GERMANY, Locale.forLanguageTag("id-ID"), Locale.JAPAN)) {
+            val codes = arrayOf("USD", "SGD", "AUD", "IDR", "JPY", "CNY", "EUR", "GBP", "HKD")
+            assertEquals(codes.size, shown(locale, *codes).toSet().size, "$locale: ${shown(locale, *codes)}")
+        }
+    }
+
+    @Test
+    fun `about an amount leaves out what nobody can know`() {
+        val money = Money.of(Settings("USD", 2), Locale.US)
+        assertEquals(listOf("$3,254", "−$3,255", "$99.99", "$100", "$0.05"), listOf(3_254_01L, -3_254_50, 99_99, 100_04, 5).map(money::about))
+        assertEquals("Rp 4,605,542", Money.of(Settings("IDR", 2), Locale.US).about(4_605_542_07).replace(Money.SPACE, ' '))
+        assertEquals("$3,254", Money.of(Settings("USD", 4), Locale.US).about(3_254_0100))
+    }
 }

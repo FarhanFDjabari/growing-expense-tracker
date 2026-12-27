@@ -37,14 +37,18 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
-import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.span
+import dev.djabari.growingexpensetracker.spec.within
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
+import dev.djabari.growingexpensetracker.ui.design.Hold
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
+import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.opens
 import dev.djabari.growingexpensetracker.ui.design.palette
+import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.form.SwitchRow
 
 // The structure components of the catalog in SPEC_FORMAT.md.
@@ -67,12 +71,7 @@ fun FilterBar(
     ChipRow(modifier) {
         types.forEach { type ->
             when (type) {
-                FilterType.DATE -> FilterMenu(
-                    stringResource(R.string.date),
-                    (Period.entries - Period.ALL_TIME).map { it to it.text() },
-                    filter.period.takeIf { it != Period.ALL_TIME },
-                    other = if (filter.from != null && filter.until != null) formattedRange(filter.from, filter.until) else null,
-                ) { onChange(filter.copy(period = it ?: Period.ALL_TIME, from = null, until = null)) }
+                FilterType.DATE -> PeriodChip(filter.span) { onChange(filter.within(it)) }
                 // Not there while there is nothing to pay.
                 FilterType.UNPAID -> if (filter.unpaid || book.ledger.transactions.any { !it.paid }) {
                     Chip(stringResource(R.string.unpaid), filter.unpaid) { onChange(filter.copy(unpaid = !filter.unpaid, onlyCounted = filter.onlyCounted && filter.unpaid)) }
@@ -101,12 +100,11 @@ fun FilterBar(
 @Composable
 private fun <T : Any> FilterMenu(
     label: String, options: List<Pair<T, String>>, selected: T?,
-    /** What is chosen now, if it isn't one of [options]. */
-    other: String? = null,
     onSelect: (T?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val selectedText = other ?: options.find { it.first == selected }?.second
+    val touch = rememberTouch()
+    val selectedText = options.find { it.first == selected }?.second
     Box {
         Chip(
             selectedText ?: label, selectedText != null, role = Role.DropdownList,
@@ -114,11 +112,13 @@ private fun <T : Any> FilterMenu(
         ) { open = true }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem({ Text(stringResource(R.string.all)) }, {
+                touch(Touch.CHOOSE)
                 onSelect(null)
                 open = false
             })
             options.forEach { (value, name) ->
                 DropdownMenuItem({ Text(name) }, {
+                    touch(Touch.CHOOSE)
                     onSelect(value)
                     open = false
                 })
@@ -129,9 +129,9 @@ private fun <T : Any> FilterMenu(
 
 /** One action: a full-width button. */
 @Composable
-fun ActionButton(label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
+fun ActionButton(label: String, @DrawableRes icon: Int, onHold: Hold? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().opens(MaterialTheme.shapes.medium, Role.Button, onClick).background(palette.primary)
+        Modifier.fillMaxWidth().opens(MaterialTheme.shapes.medium, Role.Button, onHold, onClick).background(palette.primary)
             .heightIn(min = 56.dp).padding(horizontal = Space.edge),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
@@ -140,7 +140,7 @@ fun ActionButton(label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
     }
 }
 
-class Action(val label: String, @param:DrawableRes val icon: Int, val onClick: () -> Unit)
+class Action(val label: String, @param:DrawableRes val icon: Int, val onHold: Hold? = null, val onClick: () -> Unit)
 
 /** Several actions below each other in the spec: tiles next to each other, so none shouts over the others. */
 @Composable
@@ -153,7 +153,7 @@ fun ActionTiles(actions: List<Action>) {
                 row.forEach { action ->
                     val tint = palette.tints[0]
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().opens(MaterialTheme.shapes.medium, Role.Button, action.onClick)
+                        Modifier.weight(1f).fillMaxHeight().opens(MaterialTheme.shapes.medium, Role.Button, action.onHold, action.onClick)
                             .background(tint.container).padding(12.dp),
                         Arrangement.spacedBy(8.dp),
                     ) {
