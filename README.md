@@ -172,3 +172,9 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [CSV_FORMAT.md](CSV_FORMAT.md) | Export, import and backup |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | Payments found in notifications |
 | [CLOUD_BACKUP.md](CLOUD_BACKUP.md) | The backup in the user's Google Drive, and what a build needs for it |
+
+## License
+
+Copyright 2026 Farhan Djabari. Under the [Apache License 2.0](LICENSE).
+
+The libraries, icons and font in the app are by others and have their own licenses. The app lists them under Settings, About and legal. Google's libraries for signing in to Google Drive and for Gemini Nano aren't open source.
