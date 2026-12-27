@@ -17,6 +17,8 @@ import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.data.fittingTo
+import dev.djabari.growingexpensetracker.data.toRateOrNull
+import dev.djabari.growingexpensetracker.data.wholeDigits
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -201,7 +203,7 @@ object Backup {
         fun currencyOrNull() = optional("currency") { code -> code.takeIf(::isCurrency) }
         fun amountOrNull(decimals: Int, column: String = "amount") = optional(column) { text ->
             // A spreadsheet may have saved it with a decimal comma.
-            val number = text.replace(',', '.').toBigDecimalOrNull() ?: return@optional null
+            val number = text.takeIf { it.length <= 60 }?.replace(',', '.')?.toBigDecimalOrNull()?.takeIf { it.wholeDigits <= 20 && it.scale() <= 60 } ?: return@optional null
             try {
                 number.movePointRight(decimals).longValueExact()
             } catch (_: ArithmeticException) {
@@ -210,7 +212,8 @@ object Backup {
         }
 
         private fun readDate(text: String): LocalDate? = try {
-            LocalDate.parse(text)
+            // Otherwise it also takes years with up to nine digits.
+            if (text.length == 10) LocalDate.parse(text) else null
         } catch (_: DateTimeParseException) {
             null
         }
@@ -281,6 +284,7 @@ object Backup {
                         // Otherwise the app would add every missed one since then.
                         val day = if (transaction.kind == Kind.SUBSCRIPTION) transaction.dueDate else transaction.date
                         if (it.next <= it.start || (day != null && it.next <= day)) throw BadValue("repeat_next")
+                        if (transaction.kind == Kind.REPEATING && !it.canCatchUp(LocalDate.now())) throw BadValue("repeat_next")
                     }
                 }
                 val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"), row.optional("time", ::clockTime))
@@ -289,7 +293,7 @@ object Backup {
 
             val rates = each("rate") { row ->
                 fun code(column: String) = row.need(column) { it.takeIf(::isCurrency) }
-                val rate = row.need("rate") { it.replace(',', '.').toBigDecimalOrNull()?.takeIf { rate -> rate.signum() > 0 } }
+                val rate = row.need("rate") { it.replace(',', '.').toRateOrNull() }
                 OwnRate(code("name"), code("currency"), rate) to row.dateOrNull("date")
             }
             val (table, own) = rates.partition { (rate, date) -> date != null && rate.from == Rates.DOLLAR }

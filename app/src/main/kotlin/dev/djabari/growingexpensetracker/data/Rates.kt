@@ -58,3 +58,13 @@ data class Rates(
         private val PRECISION = MathContext(20)
     }
 }
+
+/**
+ * A rate from a file or another server, or null if no two currencies can have it. A short text such as 1e999999999 is a
+ * number too, and calculating with it or writing it out would fill the phone's memory.
+ */
+internal fun String.toRateOrNull(): BigDecimal? =
+    takeIf { it.length <= 60 }?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 && it.wholeDigits in -14..15 }
+
+/** How many digits are before the point. Negative for zeros after it. */
+internal val BigDecimal.wholeDigits: Long get() = precision().toLong() - scale()

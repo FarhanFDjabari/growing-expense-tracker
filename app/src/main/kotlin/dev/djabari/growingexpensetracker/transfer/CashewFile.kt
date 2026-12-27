@@ -16,6 +16,8 @@ import dev.djabari.growingexpensetracker.data.Rates
 import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.data.toRateOrNull
+import dev.djabari.growingexpensetracker.data.wholeDigits
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -61,8 +63,8 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         fun textOrNull(name: String): String? = text(name).takeIf { it.isNotEmpty() }
         fun number(name: String): Int? = (values[name] as? Number)?.toInt()
         fun flag(name: String): Boolean = number(name) == 1
-        fun amount(name: String): BigDecimal = (values[name] as? Number)?.let { BigDecimal(it.toString()) } ?: BigDecimal.ZERO
-        fun seconds(name: String): Long? = (values[name] as? Number)?.toLong()
+        fun amount(name: String): BigDecimal = (values[name] as? Number)?.let { if (it is Double && !it.isFinite()) ENDLESS else BigDecimal(it.toString()) } ?: BigDecimal.ZERO
+        fun seconds(name: String): Long? = (values[name] as? Number)?.toLong()?.takeIf { it in TIMES }
         /** A list of keys, written as JSON. */
         fun keys(name: String): List<String> = (json(text(name)) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     }
@@ -89,7 +91,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         val known = wallets.filter { wallet ->
             (currencies[wallet.text("wallet_pk")] != null).also { if (!it) remark(CashewRemark.UNKNOWN_CURRENCY, wallet.text("name")) }
         }
-        fun minor(amount: BigDecimal): Long = amount.setScale(settings.decimals, RoundingMode.HALF_UP).movePointRight(settings.decimals).toLong()
+        fun minor(amount: BigDecimal): Long = if (amount.wholeDigits > 14) (Ledger.MAX_AMOUNT + 1) * amount.signum() else amount.setScale(settings.decimals, RoundingMode.HALF_UP).movePointRight(settings.decimals).toLong()
 
         val sources = known.withIndex().associate { (i, it) -> it.text("wallet_pk") to i + 1L }
         val categories = Categories()
@@ -143,7 +145,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 remark(CashewRemark.SKIPPED_PAYMENTS, row.text("name"))
                 continue
             }
-            val due = (if (paid) row.date("original_date_due") else null) ?: row.date("date_created")
+            val due = (if (paid) row.date("original_date_due") else null) ?: row.date("date_created") ?: LocalDate.now(zone)
             val kind = when {
                 type == SUBSCRIPTION || (type == REPEATING && !paid) -> Kind.SUBSCRIPTION
                 type == REPEATING -> Kind.REPEATING
@@ -215,7 +217,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
             val every = if (!paid && kind == Kind.SUBSCRIPTION) interval(row) else null
             if (!paid && kind == Kind.SUBSCRIPTION && every == null) remark(CashewRemark.INTERVALS, row.textOrNull("name") ?: categories.nameOf(row))
             add(
-                row, amount, direction, kind, Details(notes, repeat = every?.let { Repeat.startingOn(due!!, it) }), paid = paid, due = due.takeIf { isBill },
+                row, amount, direction, kind, Details(notes, repeat = every?.let { Repeat.startingOn(due, it) }), paid = paid, due = due.takeIf { isBill },
             )
         }
 
@@ -268,7 +270,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
     /** The rates in the file, in case there is no connection. The ones the user entered in Cashew stay the user's own. */
     private fun rates(main: String): Rates {
         fun table(name: String) = (options[name] as? JsonObject).orEmpty().mapNotNull { (code, value) ->
-            val rate = (value as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+            val rate = (value as? JsonPrimitive)?.contentOrNull?.toRateOrNull()
             currency(code, main)?.let { known -> rate?.let { known to it } }
         }.toMap()
         val own = table("customCurrencyAmounts").filterKeys { it != Rates.DOLLAR }.map { (code, rate) -> OwnRate(Rates.DOLLAR, code, rate) }
@@ -393,6 +395,12 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         private const val UPCOMING = 0
         private const val SUBSCRIPTION = 1
         private const val REPEATING = 2
+
+        /** Any amount that is too large. The ledger then refuses it. */
+        private val ENDLESS = BigDecimal("1e300")
+
+        /** From the year 1 to 9999. */
+        private val TIMES = -62_135_510_400..253_402_214_400
         private const val LENT = 3
         private const val BORROWED = 4
         private const val MONTHLY = 3

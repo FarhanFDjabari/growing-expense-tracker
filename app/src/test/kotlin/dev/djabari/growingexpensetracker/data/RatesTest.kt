@@ -64,6 +64,16 @@ class RatesTest {
         }
     }
 
+    /** Written out, it would fill the phone's memory, at every start. */
+    @Test
+    fun `a rate that no currency can have is left out`() {
+        fun rates(idr: String) = RateTable.parse("""{"date":"2026-12-25","usd":{"idr":$idr,"kwd":0.3}}""")!!.perDollar.keys
+        listOf("1e999999999", "1e-999999999", "1e2147483647", "1e40", "1e-40", "1".repeat(100_000), "0.${"1".repeat(100_000)}").forEach {
+            assertEquals(setOf("KWD"), rates(it), it.take(20))
+        }
+        listOf("1.6e4", "1.1e-5", "16000.00000000001", "0.00000000001").forEach { assertEquals(setOf("IDR", "KWD"), rates(it), it) }
+    }
+
     /** Whatever is in a book, a total is off by at most the rounding of one amount in each currency. */
     @Test
     fun `totals in every currency are what exact arithmetic gives`() {

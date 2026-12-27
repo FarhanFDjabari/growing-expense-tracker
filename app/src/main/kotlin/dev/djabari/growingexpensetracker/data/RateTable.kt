@@ -30,7 +30,7 @@ data class RateTable(val date: LocalDate, val perDollar: Map<String, BigDecimal>
                 val table = Json.parseToJsonElement(json).jsonObject
                 val date = LocalDate.parse((table["date"] as JsonPrimitive).content)
                 val rates = (table["usd"] as JsonObject).entries.mapNotNull { (code, value) ->
-                    val rate = (value as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+                    val rate = (value as? JsonPrimitive)?.contentOrNull?.toRateOrNull()
                     if (rate != null && code.uppercase() in money) code.uppercase() to rate else null
                 }.toMap()
                 RateTable(date, rates).takeIf { rates.isNotEmpty() }

@@ -194,6 +194,27 @@ class BackupTest {
         assertNotEquals(0, good.size)
     }
 
+    /** Someone could prepare a file that freezes the app, and would do so again at every start. */
+    @Test
+    fun `a file with absurd numbers or dates is refused`() {
+        val columns = "record,id,name,date,amount,direction,kind,paid,source_id,repeat_every,repeat_start,repeat_next,currency,rate,decimals,count_loans"
+        fun read(amount: String = "5", date: String = "2026-12-01", next: String = "2026-12-02", rate: String = "16000") = Backup.read(
+            Csv.read(
+                "$columns\nsettings,1,USD,,,,,,,,,,,,2,false\nsource,1,Bank,,0,,,,,,,,,,,\nrate,,USD,2026-12-01,,,,,,,,,IDR,$rate,,\n" +
+                    "transaction,1,,$date,$amount,expense,repeating,true,1,day,$date,$next,,,,",
+            )!!,
+        )
+        fun refused(column: String, result: BackupResult) = assertEquals(column, assertIs<BackupResult.Broken>(result).detail)
+        assertIs<BackupResult.Ready>(read())
+        listOf("1e999999999", "1e-999999999", "1e2147483647", "1".repeat(100_000)).forEach {
+            refused("rate", read(rate = it))
+            refused("amount", read(amount = it))
+        }
+        refused("date", read(date = "-999999999-01-01", next = "-999999999-01-02"))
+        // Every day since then would become a transaction.
+        refused("repeat_next", read(date = "0001-01-01", next = "0001-01-02"))
+    }
+
     /** Files from before budgets counted by category. */
     @Test
     fun `an expense in an older file isn't assigned to a budget that counts by itself`() {

@@ -122,7 +122,7 @@ enum class NumberStyle(private val decimal: Char, private val group: Char) {
         if (first < 0) return null
         val before = text.substring(0, first)
         val body = text.substring(first, text.indexOfLast { it.isDigit() } + 1).filterNot { it.isWhitespace() || it in SPACES }
-        if (!isNumber(body)) return null
+        if (body.length > 60 || !isNumber(body)) return null
         val number = BigDecimal(body.replace("$group", "").replace(decimal, '.')).stripTrailingZeros()
         val minor = try {
             (if (rounded) number.setScale(decimals, RoundingMode.HALF_UP) else number).movePointRight(decimals).longValueExact()

@@ -1,6 +1,8 @@
 package dev.djabari.growingexpensetracker.ai
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
@@ -60,11 +62,25 @@ private suspend fun post(address: String, headers: Map<String, String>, body: St
         connection.outputStream.use { it.write(body.toByteArray()) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-        HttpAnswer(status, stream?.use { it.readBytes().decodeToString() }.orEmpty())
+        HttpAnswer(status, stream?.use { it.readUpTo(MOST_BYTES) }.orEmpty())
     } catch (e: IOException) {
         ensureActive() // Closed because of a cancel, not a problem.
         throw e
     } finally {
         closeOnCancel.cancel()
+    }
+}
+
+/** Far more than any answer. A server that never stops would fill the phone's memory. */
+private const val MOST_BYTES = 4 * 1024 * 1024
+
+private fun InputStream.readUpTo(most: Int): String {
+    val bytes = ByteArrayOutputStream()
+    val part = ByteArray(16 * 1024)
+    while (true) {
+        val count = read(part)
+        if (count < 0) return bytes.toByteArray().decodeToString()
+        bytes.write(part, 0, count)
+        if (bytes.size() > most) throw IOException("The answer is too long")
     }
 }

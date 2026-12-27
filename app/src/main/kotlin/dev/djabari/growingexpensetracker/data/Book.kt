@@ -145,7 +145,12 @@ data class Repeat(val every: RepeatEvery, val start: LocalDate, val next: LocalD
         return copy(next = start.plus(count, every.unit))
     }
 
+    /** False for a series from long ago, as only a prepared file has it. Adding every missed one would freeze the app, and again at every start. */
+    internal fun canCatchUp(today: LocalDate): Boolean = every.unit.between(next, today) <= TEN_YEARS_OF_DAYS
+
     companion object {
+        private const val TEN_YEARS_OF_DAYS = 3_660
+
         /** For a series whose first transaction is on [date]. */
         fun startingOn(date: LocalDate, every: RepeatEvery): Repeat = Repeat(every, date, date).afterNext()
     }

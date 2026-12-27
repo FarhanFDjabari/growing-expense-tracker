@@ -258,6 +258,27 @@ class CashewFileTest {
 
     /** Whatever is in the file, every account ends with what Cashew shows: the sum of everything marked as paid. */
     @Test
+    fun `absurd numbers and dates in a prepared file do no harm`() {
+        val result = read {
+            basics()
+            transaction("1", -50.0, "2026-12-01")
+            transaction("2", -1e300, "2026-12-01")
+            transaction("3", Double.NEGATIVE_INFINITY, "2026-12-01")
+            transaction("4", -70.0, "2026-12-01")
+            database.execSQL("UPDATE transactions SET date_created = 9223372036854775807 WHERE transaction_pk = '4'")
+        }
+        // Too large ones are left out. A date that can't be is like none.
+        assertEquals(setOf(50_00L, 70_00L), result.book.ledger.transactions.map { it.amount }.toSet())
+
+        val bill = read {
+            basics()
+            transaction("1", -50.0, "2026-12-01", paid = false, more = arrayOf("type" to 1, "period_length" to 1, "reoccurrence" to 1))
+            database.execSQL("UPDATE transactions SET date_created = 9223372036854775807")
+        }.book
+        assertEquals(1, bill.details.values.count { it.repeat != null })
+    }
+
+    @Test
     fun `balances are always those of Cashew`() {
         repeat(150) { seed ->
             val random = Random(seed)
