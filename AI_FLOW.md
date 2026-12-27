@@ -84,7 +84,27 @@ The user can also **say it.** The phone's own window for speaking listens, so th
 5. **Several payments in one line** are saved one after the other, up to 10.
 6. **With an AI connected, a button lets it read the line.** That helps with sums such as "three lunches at 4 each", and with other languages. It gets the line, today's date and the currency (`ai/LineAssistant.kt`). It doesn't know the user's categories and sources, so it returns names they could have, and the phone finds the real items. The app checks amounts, dates and kinds, and gives the AI one chance to correct them. Repayments are left out, because the AI can't know the loan.
 
+7. **Gemini Nano can do that on the phone instead,** if the user turns it on. See below.
+
 The chat is only for the layout and for questions about the app. If the user tells it about a payment, its answer has a button that opens the form with their words.
+
+### Gemini Nano
+
+Some phones have an AI that Android runs on the phone itself. With it, the same button works without a key, and the line stays on the phone (`nano/`). While it is on, lines never go to the connected AI, also not if Nano fails.
+
+**It only helps the rules.** On a Galaxy S26, the rules read 25 of 42 example lines, Nano 33, and both together 40. The last number is somewhat flattering, because what follows was built after seeing the answers. Nano understands sums and meaning, but it once read "40rb" as 8000. So:
+
+- An amount only counts if the app can work it out again from the numbers in the line: as it is, times, shared by, less or plus another one. Otherwise nothing changes, and the user is told.
+- Days, accounts, transfers and loans stay as the rules read them, if they know the words.
+- It can't start a subscription or a bill, because a wrong one would come back every month.
+
+**Nothing of it runs before the user turns it on.** Google's library reports to Google how it is used: the phone's model, identifiers, times and errors, but not the text. It would start together with the app, so the manifest removes the part that does that, and `GeminiNano` starts it later. Whether a phone could have Nano is first guessed from an installed part of Android, AICore, which needs no library. The choice isn't in Android's backup, so a new phone asks again.
+
+**Google's terms** don't allow parts called experimental or preview in a release, so the app doesn't let the phone cache the instructions, which would be faster. They also require users to be at least 18, which the settings say.
+
+**Android limits how much an app may use it,** to save the battery. One request for each tap is far below what the test phone allowed. Its thinking mode was tried and left out: about 9 seconds for a line, and no better.
+
+A test build has an icon of its own, "Nano trial", that reads the example lines and shows what went wrong (`app/src/debug`). Use it after changing the instructions.
 
 ## What each request contains
 

@@ -25,11 +25,13 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import dev.djabari.growingexpensetracker.ui.form.LocalLineAssistant
 import dev.djabari.growingexpensetracker.ui.form.QuickEntry
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
+import dev.djabari.growingexpensetracker.ui.form.rememberLineAssistant
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -42,6 +44,7 @@ import kotlinx.coroutines.launch
 class QuickEntryActivity : ComponentActivity() {
     @Inject lateinit var store: LedgerStore
     @Inject lateinit var assistant: LineAssistant
+    @Inject lateinit var nano: Nano
     @Inject lateinit var vault: KeyVault
 
     private var today by mutableStateOf(LocalDate.now())
@@ -65,9 +68,8 @@ class QuickEntryActivity : ComponentActivity() {
         setContent {
             ExpenseTrackerTheme {
                 val book = store.book.collectAsState().value?.takeIf { it.settings != null } ?: return@ExpenseTrackerTheme
-                val hasKey by vault.hasKey.collectAsState()
                 val money = remember(book.settings, book.currencies) { Money.of(book) }
-                CompositionLocalProvider(LocalLineAssistant provides assistant.takeIf { hasKey }) {
+                CompositionLocalProvider(LocalLineAssistant provides rememberLineAssistant(nano, assistant, vault)) {
                     QuickEntry(
                         book, money, store, today, remember { TransactionDraft.startingWith(book, today) },
                         onAll = {

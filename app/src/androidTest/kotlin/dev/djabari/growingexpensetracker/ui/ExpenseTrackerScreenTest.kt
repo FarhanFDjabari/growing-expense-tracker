@@ -75,6 +75,10 @@ import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.nano.Nano
+import dev.djabari.growingexpensetracker.nano.NanoAnswer
+import dev.djabari.growingexpensetracker.nano.NanoModel
+import dev.djabari.growingexpensetracker.nano.NanoStatus
 import dev.djabari.growingexpensetracker.payments.InstalledApp
 import dev.djabari.growingexpensetracker.payments.PaymentAccess
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
@@ -117,6 +121,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -175,6 +180,9 @@ class ExpenseTrackerScreenTest {
         override suspend fun generate(request: AiRequest) = answers.removeFirst()
     }
     private val chatScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val nanoStore = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_nano", Context.MODE_PRIVATE).apply { edit(commit = true) { clear() } }
+    private val nanoModel = FakeNano()
+    private val nano by lazy { Nano(nanoStore, nanoModel, chatScope) }
     private val chat by lazy {
         AiChat(database, interfaces, InterfaceDesigner(provider, spec(ReadyLayout.BASIC)), { book }, chatScope)
     }
@@ -205,7 +213,7 @@ class ExpenseTrackerScreenTest {
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
             CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalSpeech provides Speech { onHeard -> { onHeard(spoken) } }) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), vault, backup, cloud, payments, reminders, quickEntry, today, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, today, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
             }
         }
     }
@@ -1347,6 +1355,47 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithContentDescription("Settings").performClick()
     }
 
+    @Test
+    fun geminiNanoReadsALineOnceItIsTurnedOn() {
+        start(ReadyLayout.BASIC) {
+            store.addSource("Cash")
+            store.addCategory("Food")
+        }
+        openSettings()
+        waitFor("Gemini Nano, on this phone")
+        // Opening the settings starts nothing of Google's.
+        assertEquals(emptyList<String>(), nanoModel.used)
+        screen.onNodeWithText("Read lines on this phone").performScrollTo().performClick()
+        waitFor("This phone can download it. It can be large, so use Wi-Fi.")
+        screen.onNodeWithText("Download").performScrollTo().performClick()
+        waitFor("Ready.")
+        screen.onNodeWithContentDescription("Back").performClick()
+        screen.onNodeWithContentDescription("Back").performClick()
+
+        waitFor("Add expense")
+        screen.onNodeWithText("Add expense").performClick()
+        waitFor(LINE)
+        screen.onNodeWithText(LINE).performTextInput("dinner 120 shared by 4")
+        waitFor("$120")
+        // What doesn't follow from the line changes nothing.
+        nanoModel.answer = NanoAnswer.Text("""[{"amount":12,"type":"expense","notes":"dinner"}]""")
+        screen.onNodeWithContentDescription("Let the AI read it").performClick()
+        waitFor("The AI couldn't make sure of the amounts, so nothing was changed. Check them yourself, or write it differently.")
+        screen.onNodeWithText("$120").assertExists()
+        nanoModel.answer = NanoAnswer.Text("""```json [{"amount":30,"type":"expense","notes":"dinner"}] ```""")
+        screen.onNodeWithContentDescription("Let the AI read it").performClick()
+        waitFor("$30")
+        screen.onNodeWithText("Food").assertIsSelected()
+        save()
+        waitFor("Spent this month")
+        assertEquals(3000L, book.ledger.transactions.single().amount)
+
+        openSettings()
+        waitFor("Gemini Nano, on this phone")
+        screen.onNodeWithText("Read lines on this phone").performScrollTo().performClick()
+        screen.waitUntil(5_000) { !nano.state.value.on }
+    }
+
     /** On one phone, then on a new one where nothing was set up yet. */
     @Test
     fun aBackupInTheDriveIsRestoredOnANewPhone() {
@@ -1577,6 +1626,20 @@ private class FakeAccess : PaymentAccess {
     override fun isAllowed(context: Context) = allowed
     override fun openSettings(context: Context) = Unit
     override fun apps(context: Context) = listOf(InstalledApp("bank", "My Bank"), InstalledApp("chat", "Chatter"))
+}
+
+/** A phone that can have the model, but doesn't yet. */
+private class FakeNano : NanoModel {
+    val used = mutableListOf<String>()
+    var answer: NanoAnswer = NanoAnswer.Text("[]")
+    private var isThere = false
+    override val isLikely = true
+    override suspend fun status() = (if (isThere) NanoStatus.READY else NanoStatus.DOWNLOADABLE).also { used += "status" }
+    override fun download() = flow {
+        emit(700L)
+        isThere = true
+    }
+    override suspend fun ask(prompt: String) = answer.also { used += prompt }
 }
 
 /**

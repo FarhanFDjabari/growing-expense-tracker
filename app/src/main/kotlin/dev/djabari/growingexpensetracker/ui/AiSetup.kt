@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,8 @@ import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.nano.Nano
+import dev.djabari.growingexpensetracker.nano.NanoStatus
 import dev.djabari.growingexpensetracker.quick.QuickEntryTile
 import dev.djabari.growingexpensetracker.quick.QuickEntryWidget
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
@@ -148,7 +151,7 @@ fun ConnectAi(vault: KeyVault, onSaved: () -> Unit, onSkip: () -> Unit, onSettin
 /** The user's data, and the AI. */
 @Composable
 fun SettingsScreen(
-    vault: KeyVault, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, cloud: @Composable () -> Unit, quickEntry: QuickEntrySettings, onPayments: () -> Unit, data: DataActions,
+    vault: KeyVault, nano: Nano, chat: AiChat, backup: AutoBackup, onFolder: () -> Unit, cloud: @Composable () -> Unit, quickEntry: QuickEntrySettings, onPayments: () -> Unit, data: DataActions,
     store: LedgerStore,
     onOverview: () -> Unit,
     onAbout: () -> Unit,
@@ -196,6 +199,7 @@ fun SettingsScreen(
             TextButton(onPayments, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.set_up)) }
         }
         SectionHeader(stringResource(R.string.ai_settings))
+        NanoPanel(nano)
         val setup by vault.setup.collectAsState()
         var service by rememberSaveable { mutableStateOf(setup.service) }
         if (hasKey && !replacing) {
@@ -446,6 +450,29 @@ private fun ModelDialog(setup: AiSetup, onDismiss: () -> Unit, onChoose: (String
         },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** Only on phones that may have it. Whether they really do is only known once it is on, because asking starts Google's library. */
+@Composable
+private fun NanoPanel(nano: Nano) {
+    val state by nano.state.collectAsState()
+    if (!nano.isLikely && state == Nano.State()) return
+    // Android may have downloaded it in the meantime.
+    LaunchedEffect(nano) { if (!state.isReady) nano.check() }
+    Panel(stringResource(R.string.nano_title)) {
+        Text(stringResource(R.string.nano_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
+        SwitchRow(stringResource(R.string.nano_use), state.on, { if (it) nano.turnOn() else nano.turnOff() }, Modifier.padding(horizontal = Space.edge))
+        val now = when (state.status) {
+            null -> if (state.on) stringResource(R.string.nano_checking) else null
+            NanoStatus.READY -> stringResource(R.string.nano_ready)
+            NanoStatus.DOWNLOADABLE -> stringResource(if (state.downloadFailed) R.string.nano_download_failed else R.string.nano_downloadable)
+            NanoStatus.DOWNLOADING -> if (state.megabytes > 0) stringResource(R.string.nano_downloaded, state.megabytes) else stringResource(R.string.nano_downloading)
+            NanoStatus.NOT_AVAILABLE -> stringResource(R.string.nano_not_available)
+        }
+        if (now != null) Text(now, Modifier.padding(horizontal = Space.edge, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        if (state.on && state.status == NanoStatus.DOWNLOADABLE) TextButton(nano::download, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.nano_download)) }
+        Text(stringResource(R.string.nano_google), Modifier.padding(horizontal = Space.edge).padding(top = 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable

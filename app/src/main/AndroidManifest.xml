@@ -11,8 +11,10 @@
     <!-- A restart loses the alarm for the next reminder. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- To show the user a list of their apps to choose from. -->
     <queries>
+        <!-- The part of Android that runs Gemini Nano. -->
+        <package android:name="com.google.android.aicore" />
+        <!-- To show the user a list of their apps to choose from. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -88,6 +90,11 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Would start Google's library for Gemini Nano together with the app. The app starts it itself, once the user turned it on. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
         <service
             android:name=".transfer.UploadService"
             android:exported="false"

@@ -18,13 +18,10 @@ sealed interface Described {
     data class Failed(val reason: AiFailure) : Described
 }
 
-/**
- * Understands a line about payments that the phone's own rules don't. An interface, because an AI on the phone could do the
- * same.
- */
-fun interface LineAssistant {
-    /** [currency] is the main one, to read "45.000". */
-    suspend fun describe(line: String, currency: String?): Described
+/** Understands a line about payments that the phone's own rules don't: an AI the user connected, or the one on the phone. */
+interface LineAssistant {
+    /** [currency] is the main one, to read "45.000", and [rules] is what the phone's own rules read. */
+    suspend fun describe(line: String, currency: String?, rules: List<SpokenTransaction> = emptyList()): Described
 }
 
 /** Asks the AI the user connected. It gets the line, the date and the currency, and nothing about the user's records. */
@@ -32,7 +29,7 @@ class ConnectedLineAssistant(private val provider: AiProvider, private val today
     @Serializable
     private data class Answer(val transactions: List<SpokenTransaction>)
 
-    override suspend fun describe(line: String, currency: String?): Described {
+    override suspend fun describe(line: String, currency: String?, rules: List<SpokenTransaction>): Described {
         val day = today()
         val message = "# Today\n${day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} $day" +
             (if (currency == null) "" else ". The currency is $currency") + "\n\n# What the user wrote\n$line"

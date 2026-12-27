@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,9 +34,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.entry.LineReader
+import dev.djabari.growingexpensetracker.nano.Nano
+import dev.djabari.growingexpensetracker.nano.NanoLineAssistant
 import dev.djabari.growingexpensetracker.payments.Currencies
 import dev.djabari.growingexpensetracker.ui.LocalSpeech
 import dev.djabari.growingexpensetracker.ui.Money
@@ -49,6 +53,15 @@ import java.util.Locale
 
 /** Null while no AI is connected. The phone reads the line anyway. */
 val LocalLineAssistant = staticCompositionLocalOf<LineAssistant?> { null }
+
+/** The AI on the phone if the user turned it on, or else the one they connected. Never both: a line stays here if they chose that. */
+@Composable
+internal fun rememberLineAssistant(nano: Nano, connected: LineAssistant, vault: KeyVault): LineAssistant? {
+    val onPhone by nano.state.collectAsState()
+    val hasKey by vault.hasKey.collectAsState()
+    val reader = remember(nano) { NanoLineAssistant(nano) }
+    return if (onPhone.isReady) reader else connected.takeIf { hasKey }
+}
 
 /** For the names and currencies of this [book], and the way the phone's language writes a date. */
 internal fun LineReader.Companion.of(book: Book, today: LocalDate, locale: Locale = Locale.getDefault()): LineReader {

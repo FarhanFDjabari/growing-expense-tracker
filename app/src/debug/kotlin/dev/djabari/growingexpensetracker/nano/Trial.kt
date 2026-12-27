@@ -16,7 +16,7 @@ internal class TrialLine(val text: String, vararg val expected: Expected) {
     }
 }
 
-/** The same lines for the rules in [LineReader] and for Gemini Nano. None of them is in the instructions for Nano. */
+/** The same lines for the rules in [LineReader] and for Gemini Nano. None of them is in [NanoInstructions]. */
 internal object Trial {
     /** What the rules are made for. */
     val everyday = listOf(
@@ -48,7 +48,7 @@ internal object Trial {
         TrialLine("Rani belum balikin 80rb yang aku pinjamkan kemarin", Expected(80_000, kind = Kind.LENT, daysAgo = 1)),
     )
 
-    /** Written after the instructions were, and nothing was changed to suit them. Some look like sums but aren't. */
+    /** Written after the instructions were, and the instructions weren't changed to suit them. Some look like sums but aren't. */
     val fresh = listOf(
         TrialLine("kemarin lusa beli pulsa 25rb", Expected(25_000, daysAgo = 2)),
         TrialLine("groceries 230k two days ago with bca", Expected(230_000, daysAgo = 2)),

@@ -79,7 +79,7 @@ internal class Entry(filled: Filled) {
     suspend fun ask(assistant: LineAssistant, currency: String?) {
         asking = true
         try {
-            when (val answer = assistant.describe(line, currency)) {
+            when (val answer = assistant.describe(line, currency, reader.read(line))) {
                 is Described.Failed -> problem = answer.reason
                 is Described.Done -> if (answer.transactions.isEmpty()) nothingFound = true else fillIn(answer.transactions)
             }

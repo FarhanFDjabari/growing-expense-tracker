@@ -51,4 +51,11 @@ enum class AiFailure {
     NO_MODEL,
     /** Two answers in a row broke the rules of SPEC_FORMAT.md. */
     INVALID_ANSWER,
+    /** What the AI on the phone read doesn't follow from the line, so nothing was filled in. */
+    UNSURE,
+    /** Android pauses the AI on the phone for a while, to save the battery. */
+    PHONE_RESTS,
+    /** Android has to download or update the AI on the phone first. */
+    PHONE_NOT_READY,
+    PHONE_FAILED,
 }

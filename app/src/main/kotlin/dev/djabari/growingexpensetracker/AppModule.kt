@@ -26,6 +26,8 @@ import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.PublicRates
 import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.nano.GeminiNano
+import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.reminders.PhoneAlarm
@@ -91,6 +93,11 @@ object AppModule {
 
     @Provides
     fun assistant(provider: AiProvider): LineAssistant = ConnectedLineAssistant(provider)
+
+    @Provides
+    @Singleton
+    fun nano(@ApplicationContext context: Context, @AppScope scope: CoroutineScope): Nano =
+        Nano(context.getSharedPreferences(Nano.STORE, Context.MODE_PRIVATE), GeminiNano(context), scope)
 
     @Provides
     @Singleton

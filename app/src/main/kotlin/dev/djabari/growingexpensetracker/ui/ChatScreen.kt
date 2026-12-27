@@ -350,6 +350,10 @@ internal fun AiFailure.text(): String = stringResource(
         AiFailure.REJECTED -> R.string.fail_rejected
         AiFailure.NO_MODEL -> R.string.fail_no_model
         AiFailure.INVALID_ANSWER -> R.string.fail_invalid_answer
+        AiFailure.UNSURE -> R.string.fail_unsure
+        AiFailure.PHONE_RESTS -> R.string.fail_phone_rests
+        AiFailure.PHONE_NOT_READY -> R.string.fail_phone_not_ready
+        AiFailure.PHONE_FAILED -> R.string.fail_phone
     },
 )
 

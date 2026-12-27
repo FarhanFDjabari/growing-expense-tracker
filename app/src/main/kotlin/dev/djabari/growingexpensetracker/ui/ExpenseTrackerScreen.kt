@@ -69,6 +69,7 @@ import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.payments.Currencies
 import dev.djabari.growingexpensetracker.payments.InstalledApps
 import dev.djabari.growingexpensetracker.payments.PaymentAccess
@@ -120,6 +121,7 @@ import dev.djabari.growingexpensetracker.ui.form.QuickEntry
 import dev.djabari.growingexpensetracker.ui.form.SourceForm
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.TransactionForm
+import dev.djabari.growingexpensetracker.ui.form.rememberLineAssistant
 import java.io.Serializable
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +142,7 @@ private data class Stage(val name: Name, val depth: Int) {
  */
 @Composable
 fun ExpenseTracker(
-    book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, assistant: LineAssistant, vault: KeyVault,
+    book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, assistant: LineAssistant, nano: Nano, vault: KeyVault,
     backup: AutoBackup, cloud: CloudBackup, payments: PaymentInbox, reminders: BillReminders, quickEntry: QuickEntrySettings, today: LocalDate,
     /** Something outside the app, such as the widget, asked to add a transaction. */
     adding: Boolean = false, addingWith: Filled? = null, onAddingShown: () -> Unit = {},
@@ -157,6 +159,7 @@ fun ExpenseTracker(
     var welcomed by rememberSaveable { mutableStateOf(false) }
     var covers by rememberSaveable { mutableStateOf<List<Cover>>(arrayListOf()) }
     val hasKey by vault.hasKey.collectAsState()
+    val lineAssistant = rememberLineAssistant(nano, assistant, vault)
     // Keeps where the user was while the chat covers it.
     val state = rememberSaveableStateHolder()
     val spec = remember(saved, book.sourceNames, book.budgetPostNames, book.categoryNames) {
@@ -330,7 +333,7 @@ fun ExpenseTracker(
                 }
                 Stage.Name.LAYOUTS -> LayoutPicker(::read, ::choose, onPick = { open(Cover.PICK) }, shownOnBack)
                 Stage.Name.SETTINGS -> SettingsScreen(
-                    vault, chat, backup, chooseFolder, {
+                    vault, nano, chat, backup, chooseFolder, {
                         CloudPanel(
                             cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec), today) } },
                             onRestore = { open(Cover.CLOUD) },
@@ -373,7 +376,7 @@ fun ExpenseTracker(
                 Stage.Name.INTERFACE -> state.SaveableStateProvider("interface") {
                     // On its way out it may already be gone, after an import without a layout.
                     if (spec != null && book.settings != null) {
-                        CompositionLocalProvider(LocalCurrencyMode provides spec.currencies, LocalLineAssistant provides assistant.takeIf { hasKey }) {
+                        CompositionLocalProvider(LocalCurrencyMode provides spec.currencies, LocalLineAssistant provides lineAssistant) {
                             PersonalInterface(
                                 spec, book, remember(book.settings, book.currencies) { Money.of(book) }, store, today, current,
                                 onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
@@ -408,7 +411,7 @@ fun ExpenseTracker(
         quick = TransactionDraft.startingWith(book, today)
     }
     quick?.takeIf { book.settings != null }?.let { start ->
-        CompositionLocalProvider(LocalLineAssistant provides assistant.takeIf { hasKey }) {
+        CompositionLocalProvider(LocalLineAssistant provides lineAssistant) {
             QuickEntry(
                 book, remember(book.settings, book.currencies) { Money.of(book) }, store, today, start,
                 onAll = {
