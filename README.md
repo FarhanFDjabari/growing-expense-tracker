@@ -164,6 +164,7 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 
 | Document | About |
 |---|---|
+| [CHANGELOG.md](CHANGELOG.md) | What is new in each version |
 | [PLAN.md](PLAN.md) | The idea, the scope, the data model and its rules |
 | [SPEC_FORMAT.md](SPEC_FORMAT.md) | The interface spec: every component, parameter and rule |
 | [AI_FLOW.md](AI_FLOW.md) | The chat, the instructions, models, privacy and test results |
