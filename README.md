@@ -198,13 +198,14 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [VERIFICATION.md](VERIFICATION.md) | How the calculations are proven |
 | [CSV_FORMAT.md](CSV_FORMAT.md) | Export, import and backup |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | Payments found in notifications |
+| [SECURITY.md](SECURITY.md) | How to report a weakness, and what counts as one |
 | [CLOUD_BACKUP.md](CLOUD_BACKUP.md) | The backup in the user's Google Drive, and what a build needs for it |
 
 ## Bugs, ideas and security
 
 **Found a bug or have an idea?** Please [open an issue](https://github.com/FarhanFDjabari/growing-expense-tracker/issues).
 
-**Found a security weakness?** Please report it privately with "Report a vulnerability" under the Security tab, or write to farhanf@djabari-dev.my.id. Then it can be fixed before others learn about it.
+**Found a security weakness?** Please report it privately, so it can be fixed before others learn about it. [SECURITY.md](SECURITY.md) says how.
 
 ## How it was made
 
