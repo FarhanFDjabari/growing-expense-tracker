@@ -28,6 +28,8 @@ import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.lock.AppLock
+import dev.djabari.growingexpensetracker.lock.hideInRecents
 import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.quick.HandedOver
@@ -36,11 +38,15 @@ import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.ui.ExpenseTracker
+import dev.djabari.growingexpensetracker.ui.LocalAppLock
 import dev.djabari.growingexpensetracker.ui.LocalRateKeeper
+import dev.djabari.growingexpensetracker.ui.LockGate
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import dev.djabari.growingexpensetracker.ui.form.Filled
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -57,6 +63,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var payments: PaymentInbox
     @Inject lateinit var reminders: BillReminders
     @Inject lateinit var rates: RateKeeper
+    @Inject lateinit var lock: AppLock
 
     private var today by mutableStateOf(LocalDate.now())
     /** The widget or the shortcut asked to add a transaction. */
@@ -67,6 +74,9 @@ class MainActivity : ComponentActivity() {
     private var showingBills by mutableStateOf(false)
     /** The budget of the widget that was tapped. */
     private var showingBudget by mutableStateOf<Long?>(null)
+
+    /** Closes the lock while the app is in the background. */
+    private var closing: Job? = null
 
     /** Whether the first screen is there. Until then the splash screen stays. */
     private var ready = false
@@ -87,8 +97,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(
             navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
         )
-        // Not after turning the phone: that request was already followed.
-        if (savedInstanceState == null) follow(intent)
+        // Not after turning the phone, unless the request was still waiting behind the lock.
+        if (savedInstanceState == null || savedInstanceState.getBoolean(WAITING)) follow(intent)
         lifecycleScope.launch {
             interfaces.load()
             // Changing the language starts this activity again.
@@ -105,6 +115,7 @@ class MainActivity : ComponentActivity() {
                 rates.refresh()
             }
         }
+        lifecycleScope.launch { lock.isOn.collect(::hideInRecents) }
         setContent {
             ExpenseTrackerTheme {
                 val book by store.book.collectAsState()
@@ -112,12 +123,28 @@ class MainActivity : ComponentActivity() {
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    CompositionLocalProvider(LocalRateKeeper provides rates) {
-                        ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false }, showingBudget, { showingBudget = null })
+                    CompositionLocalProvider(LocalRateKeeper provides rates, LocalAppLock provides lock) {
+                        LockGate(lock) { ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false }, showingBudget, { showingBudget = null }) }
                     }
                     SideEffect { ready = true }
                 }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        closing?.cancel()
+        lock.entered()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lock.left()
+        // Before it is seen again. If Android stops the app in the meantime, it is closed on the way back in.
+        closing = lifecycleScope.launch {
+            delay(AppLock.STAYS_OPEN)
+            lock.check()
         }
     }
 
@@ -139,7 +166,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         follow(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(WAITING, adding || showingBills || showingBudget != null)
+    }
+
+    override fun onDestroy() {
+        // To the one that takes its place. Only then, or a later request would find it.
+        if (isChangingConfigurations && adding) HandedOver.entry = addingWith
+        super.onDestroy()
     }
 
     private fun follow(intent: Intent) {
@@ -156,5 +195,6 @@ class MainActivity : ComponentActivity() {
         const val BILLS = "dev.djabari.growingexpensetracker.BILLS"
         const val BUDGET = "dev.djabari.growingexpensetracker.BUDGET"
         const val BUDGET_ID = "budget"
+        private const val WAITING = "waiting"
     }
 }

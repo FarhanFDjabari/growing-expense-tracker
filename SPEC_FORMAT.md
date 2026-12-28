@@ -148,7 +148,7 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Pickers can create a new item. A beginner can add their first source from the expense form.
 - Shows `budget_field` only if there is a budget that counts expenses the user picks. Every other budget counts by category on its own.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
-- Bills can be marked as paid from `bill_list`.
+- Bills can be marked as paid from `bill_list`, and those of a subscription skipped. A skipped one is only in a `transaction_list`, and says so.
 - If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app treats that parameter as `ask_user` again.
 
 ## Validation

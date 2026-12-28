@@ -61,9 +61,9 @@ data class TransactionFilter(
     /** What the transactions are added up in: that of the source or budget they are about, or else the main one. */
     fun currency(book: Book): String = if (sourceId != null) book.currencyOf(sourceId) else book.ledger.budgets.find { it.id == budgetPostId }?.currency ?: book.main
 
-    /** What has happened, by day. With [unpaid], what is still to pay, by the day it is due. */
+    /** What has happened, by day, and what was skipped. With [unpaid], what is still to pay, by the day it is due. */
     fun days(book: Book, today: LocalDate): List<Day> {
-        val all = copy(limit = null).apply(book, today).filter { unpaid || it.paid }
+        val all = copy(limit = null).apply(book, today).filter { unpaid || !book.isOpen(it) }
         val currency = currency(book)
         val shown = if (limit == null) all else all.take(limit)
         // The limit may end in the middle of a day.
@@ -96,7 +96,7 @@ data class TransactionFilter(
                     (sourceId == null || it.sourceId == sourceId || it.toSourceId == sourceId) &&
                     (budgetPostId == null || budget?.lists(it) == true) &&
                     (categoryId == null || it.categoryId == categoryId || (categoryId == UNCATEGORIZED && it.hasNoCategory)) &&
-                    (!unpaid || !it.paid) &&
+                    (!unpaid || book.isOpen(it)) &&
                     (!onlyCounted || ledger.counts(it, countLoans)) &&
                     (words.isEmpty() || book.matches(it, words))
             }

@@ -567,6 +567,121 @@ class LedgerStoreTest {
     }
 
     @Test
+    fun `a skipped subscription bill is replaced by the next one, and never two at once`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val january = store.addTransaction(
+            Transaction(0, 1_299, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(notes = "Films", repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        val skip = book.skip(january)!!
+        assertEquals(Skip(day, LocalDate.parse("2027-02-28")), skip)
+        val february = store.skip(january, skip.date).id()
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.skip(january, skip.date))
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.skip(february, skip.date))
+
+        val bill = book.openBills.single()
+        assertEquals("2027-02-28", bill.dueDate.toString())
+        assertEquals("Films", book.details.getValue(bill.id).notes)
+        // January stays, on the day it was due, and has no schedule any more.
+        assertEquals(listOf(january, february), book.ledger.transactions.map { it.id })
+        assertEquals(Details("Films", skipped = true), book.details.getValue(january))
+        assertEquals(day, book.ledger.transactions.first().date)
+        assertNull(book.skip(january))
+        assertEquals(0, book.ledger.balance(bank))
+        // Back on the original day, and paying goes on as before.
+        assertEquals("2027-03-31", book.skip(february)!!.next.toString())
+        store.payBill(february, LocalDate.parse("2027-02-28"))
+        assertEquals("2027-03-31", book.ledger.transactions.last().dueDate.toString())
+        assertNull(book.skip(february))
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `the next date of a repeating transaction is skipped, and what was recorded stays`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val january = store.addTransaction(
+            Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING), Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        val skip = book.skip(january)!!
+        assertEquals(Skip(LocalDate.parse("2027-02-28"), LocalDate.parse("2027-03-31")), skip)
+        store.skip(january, skip.date)
+        val skipped = book.ledger.transactions.last()
+        assertEquals(listOf(skip.date, skip.date), listOf(skipped.date, skipped.dueDate))
+        assertTrue(book.isSkipped(skipped))
+        assertEquals(emptyList(), book.openBills)
+        assertEquals(900, book.ledger.balance(bank))
+        // A second tap on the same question changes nothing.
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.skip(january, skip.date))
+        store.addDueRepeats(LocalDate.parse("2027-03-30"))
+        assertEquals(listOf(day, skip.date), book.ledger.transactions.map { it.date })
+        store.addDueRepeats(LocalDate.parse("2027-03-31"))
+        assertEquals(listOf(day, skip.date, LocalDate.parse("2027-03-31")), book.ledger.transactions.map { it.date })
+        assertEquals(1_800, book.ledger.balance(bank))
+        // Only the newest one has a next date.
+        assertNull(book.skip(january))
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `what was skipped can be paid after all, without another bill`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        suspend fun skipped(): Long {
+            val bill = store.addTransaction(
+                Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false), Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+            ).id()
+            store.skip(bill, day)
+            return bill
+        }
+        val opened = skipped()
+        assertTrue(book.goesOnElsewhere(opened))
+        store.reopen(opened)
+        // The next bill has the schedule, and a second one would bill everything twice.
+        assertTrue(book.goesOnElsewhere(opened))
+        assertEquals(listOf(false), book.details.filter { it.value.repeat != null }.map { book.goesOnElsewhere(it.key) })
+        assertEquals(listOf(day, LocalDate.parse("2027-02-28")), book.openBills.map { it.dueDate })
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.reopen(opened))
+        store.payBill(opened, day)
+        // Or directly, with the switch in its form.
+        val paid = skipped()
+        store.updateTransaction(book.ledger.transactions.first { it.id == paid }.copy(paid = true), book.details.getValue(paid))
+        assertEquals(Details(), book.details.getValue(paid))
+        assertEquals(-200, book.ledger.balance(bank))
+        assertEquals(4, book.ledger.transactions.size)
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `a transfer that repeats can be skipped, and what the user does most stays`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val cash = store.addSource("Cash").id()
+        val saving = store.addTransaction(
+            Transaction(0, 500, Direction.TRANSFER, bank, day, Kind.REPEATING, toSourceId = cash), Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        store.addTransaction(Transaction(0, 5, Direction.EXPENSE, cash, day))
+        store.skip(saving, book.skip(saving)!!.date)
+        assertEquals(listOf(-500L, 495L), listOf(bank, cash).map(book.ledger::balance))
+        assertEquals(cash, book.usualSource())
+    }
+
+    @Test
+    fun `data of version 13 is kept, and nothing is skipped`() = runBlocking {
+        val migrated = updatedFrom(13) { it.addLunch() }
+        assertEquals(Details("Lunch"), migrated.details[7])
+    }
+
+    @Test
+    fun `only what goes on by itself can be skipped`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val once = store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.UPCOMING, dueDate = day, paid = false)).id()
+        val ended = store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false)).id()
+        listOf(once, ended, 99L).forEach {
+            assertNull(book.skip(it))
+            assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.skip(it, day))
+        }
+        assertEquals(2, book.ledger.transactions.size)
+    }
+
+    @Test
     fun `ids are not used again after a delete`() = runBlocking {
         val first = store.addSource("Old").id()
         store.deleteSource(first)

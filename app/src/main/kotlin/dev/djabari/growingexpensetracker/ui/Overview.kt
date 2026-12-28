@@ -97,7 +97,7 @@ private val Feature.icon: Int
 private fun Feature.state(book: Book): String? {
     val count = remember(this, book) {
         when (this) {
-            Feature.BILLS -> book.ledger.transactions.count { !it.paid }
+            Feature.BILLS -> book.openBills.size
             Feature.BUDGETS -> book.ledger.budgets.size
             Feature.LOANS -> book.ledger.transactions.count { (it.kind == Kind.LENT || it.kind == Kind.BORROWED) && book.ledger.outstanding(it.id) > 0 }
             else -> 0

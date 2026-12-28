@@ -1,5 +1,6 @@
 package dev.djabari.growingexpensetracker.ui
 
+import calculation.BudgetPost
 import calculation.Change
 import calculation.DateRange
 import calculation.Direction
@@ -53,6 +54,27 @@ class FiltersTest {
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(limit = 2)))
         assertEquals(listOf<Long>(4, 3), ids(TransactionFilter(sourceId = 2)))
         assertEquals(listOf<Long>(1), ids(TransactionFilter(Period.THIS_MONTH, Direction.EXPENSE)))
+    }
+
+    @Test
+    fun `a skipped bill is in the history, adds nothing to its day and isn't upcoming`() {
+        val today = date("2027-01-03")
+        fun bill(id: Long, due: String) = Transaction(id, 50, Direction.EXPENSE, 1, date(due), Kind.SUBSCRIPTION, dueDate = date(due), paid = false)
+        val ledger = (
+            Ledger.load(
+                listOf(Source(1, 0, "USD")), emptyList(), listOf(BudgetPost(1, 100, date("2027-01-01"), currency = "USD")),
+                listOf(Transaction(1, 5, Direction.EXPENSE, 1, date("2027-01-02")), bill(2, "2027-01-02"), bill(3, "2027-02-02"), bill(4, "2027-01-01")),
+            ) as Change.Accepted
+            ).ledger
+        val book = Book(ledger, details = listOf(2L, 4L).associateWith { Details(skipped = true) }, settings = Settings("USD", 2))
+        val listing = TransactionFilter().listing(book, today)
+        assertEquals(listOf(3L), listing.upcoming.map { it.id })
+        assertEquals(listOf(listOf(2L, 1L), listOf(4L)), listing.days.map { day -> day.transactions.map { it.id } })
+        assertEquals(listOf(-5L, null), listing.days.map { it.total })
+        assertEquals(listOf(3L), TransactionFilter(unpaid = true).apply(book, today).map { it.id })
+        // What a total is made of has only what counts.
+        assertEquals(listOf(1L), TransactionFilter(onlyCounted = true).apply(book, today).map { it.id })
+        assertEquals(5, ledger.budgetSpent(1, DateRange(date("2027-01-01"), date("2027-02-01"))))
     }
 
     @Test

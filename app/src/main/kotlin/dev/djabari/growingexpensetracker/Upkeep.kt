@@ -1,8 +1,10 @@
 package dev.djabari.growingexpensetracker
 
 import android.content.Context
+import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.lock.AppLock
 import dev.djabari.growingexpensetracker.quick.QuickEntryWidget
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
@@ -22,6 +24,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -31,16 +35,18 @@ import kotlinx.coroutines.withContext
 class Upkeep @Inject constructor(
     @param:ApplicationContext private val context: Context, @param:AppScope private val scope: CoroutineScope,
     private val store: LedgerStore, private val interfaces: InterfaceStore, private val backup: AutoBackup,
-    private val cloud: CloudBackup, private val reminders: BillReminders,
+    private val cloud: CloudBackup, private val reminders: BillReminders, private val lock: AppLock,
 ) {
     /** After the language changed. */
     fun redraw() {
         QuickEntryWidget.drawAll(context)
-        store.book.value?.let { BudgetWidget.drawAll(context, it) }
+        store.book.value?.let { BudgetWidget.drawAll(context, it, lock.isOn.value) }
     }
 
     fun start() {
-        scope.launch { store.book.filterNotNull().collectLatest { BudgetWidget.drawAll(context, it) } }
+        scope.launch { combine(store.book.filterNotNull(), lock.isOn, ::Pair).collectLatest { (book, hidden) -> BudgetWidget.drawAll(context, book, hidden) } }
+        // What a reminder said before the lock was on.
+        scope.launch { lock.isOn.drop(1).filter { it }.collect { NotificationManagerCompat.from(context).cancelAll() } }
         scope.launch { store.book.filterNotNull().collectLatest { reminders.follow(it, LocalDateTime.now()) } }
         scope.launch {
             // Also after a new folder was chosen. Several changes in a row become one file.

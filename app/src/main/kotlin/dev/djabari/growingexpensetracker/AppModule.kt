@@ -3,6 +3,7 @@ package dev.djabari.growingexpensetracker
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.room3.Room
@@ -27,6 +28,8 @@ import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.PublicRates
 import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
+import dev.djabari.growingexpensetracker.lock.AndroidLock
+import dev.djabari.growingexpensetracker.lock.AppLock
 import dev.djabari.growingexpensetracker.nano.GeminiNano
 import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
@@ -127,12 +130,17 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun lock(@ApplicationContext context: Context) =
+        AppLock(context.getSharedPreferences(AppLock.STORE, Context.MODE_PRIVATE), AndroidLock(context), SystemClock::elapsedRealtime)
+
+    @Provides
+    @Singleton
     fun quickEntry(@ApplicationContext context: Context) = QuickEntrySettings(context.getSharedPreferences(QuickEntrySettings.STORE, Context.MODE_PRIVATE))
 
     @Provides
     @Singleton
-    fun reminders(@ApplicationContext context: Context): BillReminders =
-        BillReminders(context.getSharedPreferences(BillReminders.STORE, Context.MODE_PRIVATE), PhoneAlarm(context), PhoneNotifier(context))
+    fun reminders(@ApplicationContext context: Context, lock: AppLock): BillReminders =
+        BillReminders(context.getSharedPreferences(BillReminders.STORE, Context.MODE_PRIVATE), PhoneAlarm(context), PhoneNotifier(context) { lock.isOn.value })
 
     @Provides
     @Singleton

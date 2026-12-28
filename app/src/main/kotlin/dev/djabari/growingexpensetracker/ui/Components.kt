@@ -277,7 +277,7 @@ internal fun BudgetProgress(pace: BudgetPace, money: Money) {
 
 /** What the open subscriptions cost in a year. */
 internal fun yearlySubscriptions(book: Book): Long =
-    book.sumOf(book.ledger.transactions.filter { it.kind == Kind.SUBSCRIPTION && !it.paid }) { bill ->
+    book.sumOf(book.openBills.filter { it.kind == Kind.SUBSCRIPTION }) { bill ->
         val times = when (book.details[bill.id]?.repeat?.every) {
             RepeatEvery.DAY -> 365
             RepeatEvery.WEEK -> 52
@@ -315,10 +315,11 @@ fun BillList(
     limit: Int? = null,
     onOpen: (Long) -> Unit,
     onPay: (Long) -> Unit,
+    onSkip: (Long) -> Unit,
     onRemind: (() -> Unit)?,
 ) {
-    val bills = book.ledger.transactions
-        .filter { !it.paid && (status == BillStatus.ALL || it.isOverdue(today) == (status == BillStatus.OVERDUE)) }
+    val bills = book.openBills
+        .filter { status == BillStatus.ALL || it.isOverdue(today) == (status == BillStatus.OVERDUE) }
         .sortedBy { it.dueDate }
     Panel(label, link = link) {
         if (bills.isEmpty()) EmptyText(stringResource(R.string.no_bills))
@@ -338,7 +339,10 @@ fun BillList(
                 detailsColor = if (overdue) palette.danger.content else palette.mutedInk,
                 onClick = { onOpen(bill.id) },
             ) { DateTile(due, if (overdue) palette.danger else palette.tints[0]) }
-            RowButton(stringResource(R.string.mark_paid), R.drawable.ic_check, 72.dp) { onPay(bill.id) }
+            FlowRow(Modifier.padding(start = 72.dp, end = Space.edge), Arrangement.spacedBy(8.dp)) {
+                RowButton(stringResource(R.string.mark_paid), R.drawable.ic_check, 0.dp) { onPay(bill.id) }
+                if (book.skip(bill.id) != null) RowButton(stringResource(R.string.skip), R.drawable.ic_skip, 0.dp) { onSkip(bill.id) }
+            }
         }
         // Found here, because this is where someone thinks of it.
         if (onRemind != null && bills.isNotEmpty()) TextButton(onRemind, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.remind_me)) }
@@ -529,8 +533,11 @@ private fun TransactionRow(
     val source = listOfNotNull(transaction.sourceId, transaction.toSourceId)
         .joinToString(" → ") { book.sourceNames[it].orEmpty() }
     val notes = book.details[transaction.id]?.notes?.takeIf { it.isNotEmpty() }
-    val due = transaction.dueDate?.takeIf { !transaction.paid }?.let {
-        stringResource(if (transaction.isOverdue(today)) R.string.overdue_since else R.string.due_on, it.formatted())
+    val isSkipped = book.isSkipped(transaction)
+    val isOverdue = !isSkipped && transaction.isOverdue(today)
+    // Its day stands above a skipped one, as above everything else in the history.
+    val due = if (isSkipped) stringResource(R.string.skipped) else transaction.dueDate?.takeIf { !transaction.paid }?.let {
+        stringResource(if (isOverdue) R.string.overdue_since else R.string.due_on, it.formatted())
     }
     val shown = shownAmount(
         if (transaction.direction == Direction.EXPENSE) -transaction.amount else transaction.amount, book.currencyOf(transaction), book, main,
@@ -568,7 +575,7 @@ private fun TransactionRow(
                 transaction.direction == Direction.INCOME && transaction.kind != Kind.CORRECTION -> palette.income.content
                 else -> palette.ink
             },
-            detailsColor = if (transaction.isOverdue(today)) palette.danger.content else palette.mutedInk,
+            detailsColor = if (isOverdue) palette.danger.content else palette.mutedInk,
             onClick = onClick.takeIf { !picks }, onHold = hold, isPart = picks,
         ) {
             if (isPicked) {
@@ -577,10 +584,11 @@ private fun TransactionRow(
             }
             // A page of a calendar for what is still to come, so it can't be taken for something that has happened.
             if (transaction.paid) TransactionTile(transaction, book)
-            else DateTile(transaction.dueDate!!, if (transaction.isOverdue(today)) palette.danger else palette.tints[0])
+            else if (isSkipped) IconTile(R.drawable.ic_skip)
+            else DateTile(transaction.dueDate!!, if (isOverdue) palette.danger else palette.tints[0])
         }
         // A bill is paid where it is seen, without opening it.
-        if (!transaction.paid && !picks) {
+        if (!transaction.paid && !isSkipped && !picks) {
             Box(
                 Modifier.padding(end = Space.edge).size(44.dp).clip(CircleShape).background(palette.warning.container).clickable(role = Role.Button, onClick = onPay),
                 Alignment.Center,

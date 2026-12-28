@@ -19,8 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
@@ -34,7 +35,7 @@ import java.time.LocalTime
 internal fun ClockDialog(time: LocalTime?, onChange: (LocalTime?) -> Unit, onDismiss: () -> Unit) {
     val start = remember { time ?: timeNow() }
     val state = rememberTimePickerState(start.hour, start.minute, DateFormat.is24HourFormat(LocalContext.current))
-    val fits = LocalConfiguration.current.screenHeightDp.dp >= TimePickerDialogDefaults.MinHeightForTimePicker
+    val fits = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= TimePickerDialogDefaults.MinHeightForTimePicker
     var typing by rememberSaveable { mutableStateOf(!fits) }
     TimePickerDialog(
         onDismiss, title = { Text(stringResource(R.string.time), Modifier.padding(bottom = 16.dp), color = palette.mutedInk) },

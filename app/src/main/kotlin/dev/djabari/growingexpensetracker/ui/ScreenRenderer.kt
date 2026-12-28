@@ -80,6 +80,8 @@ class ScreenActions(
     /** Shows the transactions that match, and lets the user edit the item they are about. */
     val history: (TransactionFilter, about: Subject?) -> Unit,
     val payBill: (id: Long) -> Unit,
+    /** Asks whether to leave out this bill of a subscription. */
+    val skipBill: (id: Long) -> Unit,
     /** Records that [loan] was paid back, with what is left of it filled in. */
     val repay: (loan: Transaction, left: Long) -> Unit,
     /** To the reminders of bills. Null if there are some already. */
@@ -290,7 +292,7 @@ private fun Component(
         }
         ComponentType.BILL_LIST -> BillList(
             book, money, label(R.string.bills), today, link, component.status ?: BillStatus.ALL, component.limit,
-            edit(Entity.TRANSACTION), actions.payBill, actions.remind,
+            edit(Entity.TRANSACTION), actions.payBill, actions.skipBill, actions.remind,
         )
         ComponentType.LOAN_SUMMARY ->
             LoanSummary(book, money, label(R.string.loans), link, edit(Entity.TRANSACTION), actions.repay)

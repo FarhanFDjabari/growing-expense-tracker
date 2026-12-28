@@ -32,7 +32,7 @@ A weakness is, for example, a way for
 These are known and not weaknesses:
 
 - Exports and backups aren't encrypted. The app says so.
-- The app has no lock of its own yet, so whoever can use the unlocked phone can open it. A lock is planned, see [PLAN.md](PLAN.md).
+- The app lock is off until the user turns it on, hides data and encrypts nothing. While it is locked, the quick entry still records. A way to **see** recorded data past the lock is a weakness.
 - Anything that needs a rooted phone, or a changed copy of the app.
 - Weaknesses in Android, Google's services or an AI service. Please report those to them.
 

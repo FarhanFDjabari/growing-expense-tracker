@@ -25,6 +25,7 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.lock.AppLock
 import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
@@ -46,6 +47,7 @@ class QuickEntryActivity : ComponentActivity() {
     @Inject lateinit var assistant: LineAssistant
     @Inject lateinit var nano: Nano
     @Inject lateinit var vault: KeyVault
+    @Inject lateinit var lock: AppLock
 
     private var today by mutableStateOf(LocalDate.now())
     /** Counts how often the user asked to speak right away. */
@@ -76,13 +78,18 @@ class QuickEntryActivity : ComponentActivity() {
                             HandedOver.entry = it
                             goOn(Intent(this, MainActivity::class.java).setAction(MainActivity.ADD))
                         },
-                        onDismiss = ::leave, listening = listening,
+                        onDismiss = ::leave, listening = listening, hidden = lock.isLocked.collectAsState().value,
                         // The other app shows nothing of it.
                         onSaved = { saved -> Toast.makeText(this, getString(R.string.quick_saved, money.of(store.book.value!!.currencyOf(saved)).format(saved.amount)), Toast.LENGTH_SHORT).show() },
                     )
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lock.check()
     }
 
     override fun onNewIntent(intent: Intent) {

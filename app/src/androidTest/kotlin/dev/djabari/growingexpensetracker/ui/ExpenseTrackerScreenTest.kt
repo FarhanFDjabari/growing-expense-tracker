@@ -22,15 +22,17 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -666,6 +668,58 @@ class ExpenseTrackerScreenTest {
         waitFor("Due Jan 3, 2027 · Every month")
         screen.onNodeWithText("Mark paid").performClick()
         waitFor("Due Feb 3, 2027 · Every month")
+    }
+
+    @Test
+    fun aBillAndARepeatAreSkipped() {
+        start {
+            val bank = store.addSource("Bank").id()
+            store.addTransaction(
+                Transaction(0, 1_299, Direction.EXPENSE, bank, today, Kind.SUBSCRIPTION, dueDate = today, paid = false),
+                Details(notes = "Films", repeat = Repeat.startingOn(today, RepeatEvery.MONTH)),
+            )
+            store.addTransaction(
+                Transaction(0, 900, Direction.INCOME, bank, today, Kind.REPEATING),
+                Details(repeat = Repeat.startingOn(today, RepeatEvery.MONTH)),
+            )
+        }
+        // In the list of bills. Cancelling keeps it.
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Recent"))
+        waitFor("Due Jan 3, 2027 · Every month · Films")
+        screen.onNodeWithText("Skip").performClick()
+        screen.onNodeWithText("Jan 3, 2027 stays in the history as skipped", substring = true).assertIsDisplayed()
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithText("Skip").performClick()
+        screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Due Feb 3, 2027 · Every month · Films")
+
+        // In its form, which closes.
+        screen.onNodeWithText("Due Feb 3, 2027 · Every month · Films").performClick()
+        waitFor("Edit transaction")
+        screen.onNodeWithText("Skip Feb 3, 2027").performScrollTo().performClick()
+        screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Due Mar 3, 2027 · Every month · Films")
+        assertEquals(listOf("2027-03-03"), book.openBills.map { "${it.dueDate}" })
+
+        // A repeating one stays open and says what is next.
+        screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
+        screen.onAllNodes(hasText("+$9.00") and hasClickAction()).onFirst().performClick()
+        waitFor("Edit transaction")
+        screen.onNodeWithText("Skip Feb 3, 2027").performScrollTo().performClick()
+        screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Skip Mar 3, 2027")
+        assertEquals(1, book.ledger.transactions.count { it.kind == Kind.REPEATING })
+
+        // All three are in the history, and one of them is paid after all.
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Skipped · Bank")
+        screen.onAllNodes(hasText("Skipped", substring = true)).assertCountEquals(3)
+        screen.onAllNodesWithText("Skipped · Bank · Films").onFirst().performClick()
+        waitFor("This was skipped, so it counts in no total.")
+        screen.onNodeWithText("Pay it after all").performScrollTo().performClick()
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Pay it after all").fetchSemanticsNodes().isEmpty() }
+        assertEquals(2, book.openBills.size)
+        screen.onNodeWithText("open the newest transaction", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -1765,12 +1819,12 @@ class ExpenseTrackerScreenTest {
         assertEquals(CategoryRule.Every, book.ledger.budgets.single().rule)
     }
 
-    /** Cashew's own backup says more than its CSV, so there is nothing to match. */
+    /** The backup of another app says more than its CSV, so there is nothing to match. */
     @Test
-    fun aCashewBackupIsImportedAsItIs() {
+    fun theBackupOfAnotherAppIsImportedAsItIs() {
         start(ReadyLayout.BASIC) { store.addSource("Old bank") }
         val folder = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-        val file = File.createTempFile("cashew", ".sql", folder).also { it.delete() }
+        val file = File.createTempFile("other", ".sql", folder).also { it.delete() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
             listOf(
                 "CREATE TABLE wallets (wallet_pk TEXT, name TEXT, \"order\" INTEGER, currency TEXT, decimals INTEGER)",
@@ -1789,12 +1843,14 @@ class ExpenseTrackerScreenTest {
         file.delete()
         openSettings()
         screen.onNodeWithText("Import a file").performScrollTo().performClick()
-        waitFor("The same as in Cashew.")
-        waitFor("Left out: skipped payments (1)")
+        waitFor("The same as in the app it comes from.")
         assertEquals(listOf("Old bank"), book.sourceNames.values.toList())
         screen.onNodeWithText("Delete and replace").performScrollTo().performClick()
         waitFor("Spent this month")
         assertEquals(listOf(77_499_950L, 20_000_000L), book.ledger.sources.map { book.ledger.balance(it.id) })
+        // The payment that was skipped there is skipped here, too.
+        assertEquals("Gym", book.details.values.single { it.skipped }.notes)
+        assertTrue(book.openBills.isEmpty())
         assertEquals("IDR", book.settings!!.currency)
         // The layout stays as it was.
         assertEquals(spec(ReadyLayout.BASIC), interfaces.saved.value!!.spec)

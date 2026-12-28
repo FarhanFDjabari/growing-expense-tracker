@@ -97,6 +97,18 @@ class BillRemindersTest {
         assertEquals(at("2027-02-28T09:00"), alarm)
     }
 
+    @Test
+    fun `a skipped bill is announced no more`() {
+        val bill = bill(1, "2027-01-10")
+        val reminders = reminders().also { it.change(on, book(bill), at("2027-01-01T12:00")) }
+        val skipped = book(bill, bill(2, "2027-02-10"), details = mapOf(1L to Details(skipped = true)))
+        reminders.follow(skipped, at("2027-01-09T09:01"))
+        assertEquals(setOf(2L), kept)
+        reminders.check(skipped, at("2027-01-10T09:00"))
+        assertEquals(emptyList(), shown)
+        assertEquals(at("2027-02-09T09:00"), alarm)
+    }
+
     /** The user has just typed them in, so they know. */
     @Test
     fun `what was entered or chosen after its time is no news`() {
@@ -159,6 +171,16 @@ class BillRemindersTest {
             assertEquals(expected.map { it.first }.sorted(), told.map { it.first }.sorted(), "seed $seed")
             assertEquals(emptyList(), told.filter { (id, at) -> expected.none { it.first == id && at >= it.second && at < it.second.plusHours(1) } }, "seed $seed")
         }
+    }
+
+    @Test
+    fun `with the lock on, a notification says only that there is a bill`() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        PhoneNotifier(context) { true }.show(book(bill(1, "2027-01-11"), details = mapOf(1L to Details("Internet"))).ledger.transactions, book(bill(1, "2027-01-11")), LocalDate.parse("2027-01-10"))
+        val told = context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+        assertEquals("A bill is due", told.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertNull(told.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertNull(told.actions)
     }
 
     @Test

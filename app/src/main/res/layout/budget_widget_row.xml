@@ -1,6 +1,7 @@
 <!-- For a single row. It has no button, because the texts need the room. The name gets the height that the rest leaves, up to
-     its full size. BudgetWidget sets the space around the texts. -->
+     its full size. That needs a weight in a weight, which is fine for two short texts. BudgetWidget sets the space around the texts. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -25,7 +26,8 @@
             android:autoSizeMinTextSize="13sp"
             android:autoSizeTextType="uniform"
             android:gravity="bottom"
-            android:includeFontPadding="false" />
+            android:includeFontPadding="false"
+            tools:ignore="NestedWeights" />
 
         <TextView
             android:id="@+id/widget_dates"

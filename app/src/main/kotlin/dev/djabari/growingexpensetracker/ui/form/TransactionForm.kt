@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,11 +47,13 @@ import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.data.Skip
 import dev.djabari.growingexpensetracker.data.timeNow
 import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.RateLine
 import dev.djabari.growingexpensetracker.ui.SectionHeader
+import dev.djabari.growingexpensetracker.ui.SkipDialog
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
@@ -195,7 +199,9 @@ fun TransactionForm(
                     entry.asking, entry.trouble(), hint = lineHint, readBy = entry.reader(),
                 )
             }
-            draft.visible(shown, book).forEach { item ->
+            // What was skipped counts in no budget, so there is nothing to choose.
+            val isSkipped = book.details[draft.id]?.skipped == true
+            draft.visible(shown, book).filterNot { isSkipped && (it as? FormItem.Input)?.field == Field.BUDGET }.forEach { item ->
                 when (item) {
                     is FormItem.Header -> Box(Modifier.padding(horizontal = Space.edge)) { SectionHeader(item.label) }
                     // Fields come and go, and each keeps its own open menu or dialog.
@@ -203,6 +209,9 @@ fun TransactionForm(
                         TransactionField(
                             item.field, item.label ?: if (item.field == Field.SOURCE && draft.direction == Direction.TRANSFER) stringResource(R.string.from) else item.field.usualLabel(), draft, { draft = it }, finished, money, book, store, today, saver.wrong(item.field), direction,
                         )
+                        // Not with unsaved changes: the form of a skipped bill closes, and they would be lost.
+                        if (item.field == Field.DUE_DATE && id != null) Reopen(id, book, store, enabled = draft == empty)
+                        if (item.field == Field.REPEAT && id != null) SkipNext(id, book, store, isBill = draft.isBill, enabled = draft == empty, onSkippedBill = onSaved)
                     }
                 }
             }
@@ -365,13 +374,47 @@ private fun Repeats(draft: TransactionDraft, book: Book, onChange: (RepeatEvery?
     val saved = book.ledger.transactions.find { it.id == draft.id && it.kind == draft.kind }
     val hasSchedule = book.details[draft.id]?.repeat != null
     // The schedule is with a newer one. An unpaid subscription without a schedule can still get one.
-    if (saved != null && !hasSchedule && saved.paid) {
+    if (saved != null && !hasSchedule && (saved.paid || book.isSkipped(saved) || book.goesOnElsewhere(saved.id))) {
         Text(stringResource(R.string.not_newest), Modifier.padding(horizontal = Space.edge + 4.dp))
         return
     }
     ChipRow {
         RepeatEvery.entries.forEach { every -> Chip(every.text(), every == draft.repeatEvery) { onChange(every) } }
         if (saved != null) Chip(stringResource(if (hasSchedule) R.string.stop_repeating else R.string.does_not_repeat), draft.repeatEvery == null) { onChange(null) }
+    }
+}
+
+/** Says that the bill was skipped, and takes that back. */
+@Composable
+private fun Reopen(id: Long, book: Book, store: LedgerStore, enabled: Boolean) {
+    if (book.details[id]?.skipped != true) return
+    val scope = rememberCoroutineScope()
+    val touch = rememberTouch()
+    Text(stringResource(R.string.skipped_text), Modifier.padding(horizontal = Space.edge + 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodyMedium)
+    TextButton({ scope.launch { touch(if (store.reopen(id) is SaveResult.Saved) Touch.DONE else Touch.REFUSED) } }, Modifier.padding(horizontal = Space.edge - 8.dp), enabled) {
+        Text(stringResource(R.string.reopen))
+    }
+}
+
+/** After skipping a bill, the open one is another transaction. A repeating one stays the newest, with a later next date. */
+@Composable
+private fun SkipNext(id: Long, book: Book, store: LedgerStore, isBill: Boolean, enabled: Boolean, onSkippedBill: () -> Unit) {
+    var asked by rememberSaveable { mutableStateOf<Skip?>(null) }
+    val skip = book.skip(id)
+    if (skip != null) TextButton({ asked = skip }, Modifier.padding(horizontal = Space.edge - 8.dp), enabled) {
+        Icon(painterResource(R.drawable.ic_skip), null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+        Text(stringResource(R.string.skip_date, skip.date.formatted()))
+    }
+    asked?.let {
+        SkipDialog(
+            id, it, store,
+            onSkipped = {
+                asked = null
+                if (isBill) onSkippedBill()
+            },
+            onDismiss = { asked = null },
+        )
     }
 }
 

@@ -73,7 +73,7 @@ fun FilterBar(
             when (type) {
                 FilterType.DATE -> PeriodChip(filter.span) { onChange(filter.within(it)) }
                 // Not there while there is nothing to pay.
-                FilterType.UNPAID -> if (filter.unpaid || book.ledger.transactions.any { !it.paid }) {
+                FilterType.UNPAID -> if (filter.unpaid || book.openBills.isNotEmpty()) {
                     Chip(stringResource(R.string.unpaid), filter.unpaid) { onChange(filter.copy(unpaid = !filter.unpaid, onlyCounted = filter.onlyCounted && filter.unpaid)) }
                 }
                 FilterType.DIRECTION -> FilterMenu(

@@ -567,7 +567,7 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
         val answer = yes(text)
         return when {
             answer != null -> answer != header[column].has("unpaid")
-            text.has("unpaid", "not paid", "pending", "overdue", "upcoming", "open") -> false
+            text.has("unpaid", "not paid", "pending", "overdue", "upcoming", "open", "skipped") -> false
             text.has("paid", "cleared", "completed", "done") -> true
             else -> null
         }
@@ -595,7 +595,7 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
         private val REPEAT_WORDS = listOf("repeat", "recurrence", "recurring", "frequency", "interval")
         private val PAID_WORDS = listOf("paid", "status")
 
-        /** The last ones are Cashew's, in English and Indonesian. It writes the first balance of an account as a correction. */
+        /** The last ones are from an app that has them in English and Indonesian. It writes the first balance of an account as a correction. */
         private val BALANCE_WORDS = listOf(
             "starting balance", "opening balance", "initial balance", "saldo awal",
             "balance correction", "updated total balance", "koreksi keseimbangan", "saldo total yang diperbarui",

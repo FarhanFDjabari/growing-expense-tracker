@@ -83,6 +83,8 @@ class BackupTest {
             Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
         ).id()
         store.payBill(films, day)
+        val next = store.book.value!!.openBills.single()
+        store.skip(next.id, next.dueDate!!)
     }
 
     @Test
@@ -102,8 +104,8 @@ class BackupTest {
         val sqlite = SqliteFile(ApplicationProvider.getApplicationContext<Context>().cacheDir)
         val bytes = sqlite.write(Backup.tables(old, spec))
         assertTrue(SqliteFile.isOne(bytes))
-        val tables = sqlite.read(bytes, CashewFile.TABLES + Backup.TABLES)!!
-        assertFalse(CashewFile.isOne(tables))
+        val tables = sqlite.read(bytes, ForeignDatabase.TABLES + Backup.TABLES)!!
+        assertFalse(ForeignDatabase.isOne(tables))
         assertEquals("=SUM(A1:A9)", tables.getValue("sources").first()["name"])
         val again = assertIs<BackupResult.Ready>(Backup.read(Backup.fromTables(tables)!!)).import
         assertEquals(old.content(), again.book.content())
@@ -134,6 +136,12 @@ class BackupTest {
         assertEquals("2", version())
         store.updateTransaction(store.book.value!!.ledger.transactions.first { it.id == lunch }.copy(outsideBudgets = setOf(life)), Details())
         assertEquals("3", version())
+        val gym = store.addTransaction(
+            Transaction(0, 9, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false), Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        assertEquals("3", version())
+        store.skip(gym, day)
+        assertEquals("4", version())
     }
 
     @Test
@@ -205,7 +213,7 @@ class BackupTest {
         }
         assertEquals(BackupResult.Problem.BREAKS_RULE, broken("transaction", "source_id", "999").problem)
         assertEquals(BackupResult.Problem.BREAKS_RULE, broken("transaction", "id", good.first { it[0] == "transaction" }[1]).problem)
-        assertEquals(BackupResult.Problem.TOO_NEW, broken("settings", "id", "4").problem)
+        assertEquals(BackupResult.Problem.TOO_NEW, broken("settings", "id", "5").problem)
         assertEquals(BackupResult.Problem.MISSING_SETTINGS, (read(Csv.write(good.filter { it[0] != "settings" })) as BackupResult.Broken).problem)
         assertFalse(Backup.isBackup(Csv.read("date,amount\n1,2")!!))
         assertNotEquals(0, good.size)

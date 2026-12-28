@@ -94,11 +94,11 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 17. The app sets a repayment's direction from its loan: income for money lent, expense for money borrowed.
 18. A loan with repayments, or a source with transactions, can't be deleted until those are removed.
 19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
-20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. Dates follow rule 19.
+20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. The next date can be skipped, see rule 47. Dates follow rule 19.
 21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
 22. Every source has one currency, and a transaction is in the currency of its source. Every budget post has one, too. The main currency is chosen before anything else, is what everything is added up in, and can be changed at any time. That changes no recorded amount.
 23. Marking a bill as paid from the bills list sets its date and time to that moment, so it counts in the month and budget period it was paid in.
-24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Deleting that bill can skip it or end the subscription.
+24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Skipping that bill adds the next one, too. Deleting it can keep the subscription going or end it.
 25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes. A file from another app can bring budgets, bills, series and loans too, but the app never makes up what is missing: a budget needs a limit from the user, and a series that has ended stays ended.
 26. With automatic backup on, every change updates the newest file, in the folder the user chose. A new one starts each day, week, month or year, as the user chooses. The last 3 are kept, and the fourth deletes the earliest. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
 27. A transaction the AI filled in is a suggestion. It becomes a transaction only when the user saves it, and is checked like any other.
@@ -121,6 +121,9 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 44. A budget post can count only what is paid from certain sources. Without any chosen, it counts all of them.
 45. An expense can be taken out of any budget post that would count it. It stays spending everywhere else. The form for an expense shows every post that counts it, so this is also where to see which ones do.
 46. If a budget post's last source is deleted, it counts nothing. It never starts to count everything by itself.
+47. A skipped payment stays in the history as an unpaid bill that is marked as skipped. Like every unpaid bill, it counts in no balance, total or budget. Unlike others, it isn't upcoming or overdue, and nobody is reminded of it. It can be paid after all.
+48. The app can be locked with the fingerprint, the face or the phone's own PIN. It is off until the user turns it on, and turning it on or off asks for the same. It locks when the app starts and a minute after it was left. It protects from someone who holds the unlocked phone and encrypts nothing. Without a screen lock on the phone it stays open, because nobody could open it any more.
+49. With the lock on, widgets, reminders and the list of recent apps show no amounts, also while the app is unlocked. While it is locked, the quick entry still records, but shows no account, category or balance. If there is no account to choose by itself, it asks to unlock the app.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -227,13 +230,11 @@ In this order. What is done is described in the documents above.
 8. **Describing a transaction where transactions are added,** apart from the chat. The form starts with a line such as "lunch 45k from cash", which fills it in for the user to check. The phone reads it, or the connected AI if the user asks for it. The chat is then only for the layout and for questions about the app. Built. See [AI_FLOW.md](AI_FLOW.md#adding-a-transaction).
 9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Off until the user turns it on. Layouts stay with the connected AI, because the instructions for them are long. Built. See [AI_FLOW.md](AI_FLOW.md#gemini-nano).
 
-## Version 3, ideas
+## Version 3
 
-- **A lock for the app,** with the fingerprint, the face or the phone's own PIN. A setting, off by default. It protects from someone holding the unlocked phone and doesn't encrypt anything. While it is locked, nothing shows amounts, also not the preview in the list of recent apps. Decided:
-  - It locks again after about a minute in the background, so a look at another app doesn't need a new unlock.
-  - With the lock on, the widgets hide their amounts.
-  - The quick entry still records without unlocking, but shows nothing that is already in the app, such as the names of accounts or balances.
-- **One description for the whole app.** The layout is JSON already. Settings, and later what is fixed now, such as the complete screens of the app itself, could become parts of the same description, with one catalog, one check, one list of changes and one undo. What needs the user, such as a permission or an account, stays outside: a description can only ask for it. To be decided before building it.
+A major version is only for a large change. This one is **one description for the whole app:** the settings and the pages of a budget, a source and a category become part of the same JSON as the layout, so all of them can be changed in the chat, with one check and one undo. The lock, permissions and accounts stay outside. The design and the order are in [PAGES.md](PAGES.md).
+
+It is built after version 2.3 is released, because both use the same branch.
 
 ## Build order
 

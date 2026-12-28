@@ -112,6 +112,8 @@ internal fun QuickEntry(
     book: Book, money: Money, store: LedgerStore, today: LocalDate, start: TransactionDraft, onAll: (Filled) -> Unit, onDismiss: () -> Unit,
     /** Starts listening each time it grows. */
     listening: Int = 0,
+    /** While the app is locked: it takes what the user writes, and shows nothing that was there before. */
+    hidden: Boolean = false,
     onSaved: (Transaction) -> Unit = {},
 ) {
     val talk = rememberTalk(book, money, today, start)
@@ -196,7 +198,7 @@ internal fun QuickEntry(
                         )
                         Appearing {
                             Understood(
-                                talk, book, money, store, today, changing, { changing = it }, saving,
+                                talk, book, money, store, today, changing, { changing = it }, saving, hidden,
                                 onAsk = assistant?.takeIf { !it.isOnPhone && talk.readBy == null }?.let { { scope.launch { talk.ask(it, currency) } } },
                                 onRevise = {
                                     changing = null
@@ -235,7 +237,7 @@ private fun Appearing(content: @Composable () -> Unit) {
 /** What the app made of the words: one card for each payment, and what to do with them. */
 @Composable
 private fun Understood(
-    talk: Talk, book: Book, money: Money, store: LedgerStore, today: LocalDate, changing: Field?, onChanging: (Field?) -> Unit, saving: Boolean,
+    talk: Talk, book: Book, money: Money, store: LedgerStore, today: LocalDate, changing: Field?, onChanging: (Field?) -> Unit, saving: Boolean, hidden: Boolean,
     onAsk: (() -> Unit)?, onRevise: () -> Unit, onAll: () -> Unit, onAdd: () -> Unit,
 ) {
     Column(
@@ -245,8 +247,8 @@ private fun Understood(
     ) {
         talk.cards.forEachIndexed { index, card ->
             key(index) {
-                if (index == talk.current) Card(card, book, money, store, today, changing, onChanging, if (talk.cards.size > 1) ({ talk.remove(index) }) else null) { talk.change(it, index) }
-                else Collapsed(card, book, money) {
+                if (index == talk.current) Card(card, book, money, store, today, changing, onChanging, hidden, if (talk.cards.size > 1) ({ talk.remove(index) }) else null) { talk.change(it, index) }
+                else Collapsed(card, book, money, hidden) {
                     onChanging(null)
                     talk.current = index
                 }
@@ -267,8 +269,8 @@ private fun Understood(
 }
 
 @Composable
-private fun TransactionDraft.tile(book: Book) {
-    val category = categoryId
+private fun TransactionDraft.Tile(book: Book, hidden: Boolean) {
+    val category = categoryId.takeIf { !hidden }
     if (category != null && category in book.categoryNames) LetterTile(book.categoryNames.getValue(category), category)
     else IconTile(when (direction) { Direction.TRANSFER -> R.drawable.ic_loan; Direction.INCOME -> R.drawable.ic_money_in; Direction.EXPENSE -> R.drawable.ic_money_out })
 }
@@ -282,9 +284,9 @@ private fun TransactionDraft.written(book: Book, money: Money): String {
 
 /** One that isn't being looked at. */
 @Composable
-private fun Collapsed(card: TransactionDraft, book: Book, money: Money, onClick: () -> Unit) {
+private fun Collapsed(card: TransactionDraft, book: Book, money: Money, hidden: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.edge, vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        card.tile(book)
+        card.Tile(book, hidden)
         Text(card.notes.ifBlank { card.direction.text() }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(card.written(book, money), style = MaterialTheme.typography.titleMedium)
     }
@@ -292,12 +294,13 @@ private fun Collapsed(card: TransactionDraft, book: Book, money: Money, onClick:
 
 @Composable
 private fun Card(
-    draft: TransactionDraft, book: Book, money: Money, store: LedgerStore, today: LocalDate, changing: Field?, onChanging: (Field?) -> Unit, onRemove: (() -> Unit)?,
+    draft: TransactionDraft, book: Book, money: Money, store: LedgerStore, today: LocalDate, changing: Field?, onChanging: (Field?) -> Unit, hidden: Boolean, onRemove: (() -> Unit)?,
     onChange: (TransactionDraft) -> Unit,
 ) {
     val amount = money.parse(draft.amount)
     // Nothing can be saved without a source, so it asks for one.
-    val open = changing ?: when {
+    val lacksSource = draft.sourceId == null || (draft.direction == Direction.TRANSFER && draft.toSourceId == null)
+    val open = if (hidden) changing.takeIf { it == Field.DATE } else changing ?: when {
         draft.sourceId == null -> Field.SOURCE
         draft.direction == Direction.TRANSFER && draft.toSourceId == null -> Field.DESTINATION
         else -> null
@@ -305,7 +308,7 @@ private fun Card(
     fun toggle(field: Field): () -> Unit = { onChanging(field.takeIf { changing != it }) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = Space.edge, end = if (onRemove == null) Space.edge else 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            draft.tile(book)
+            draft.Tile(book, hidden)
             Column(Modifier.weight(1f)) {
                 // Whether it is an expense is easily understood wrong, so it is said in words.
                 Text(
@@ -320,13 +323,12 @@ private fun Card(
             if (onRemove != null) IconButton(onRemove) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.remove_card), Modifier.size(20.dp), palette.mutedInk) }
         }
         ChipRow {
-            if (draft.direction != Direction.TRANSFER) {
+            if (!hidden && draft.direction != Direction.TRANSFER) {
                 val name = book.categoryNames[draft.categoryId]
                 Chip(name ?: stringResource(R.string.category), open == Field.CATEGORY, role = Role.DropdownList, onClick = toggle(Field.CATEGORY))
             }
-            val from = book.sourceNames[draft.sourceId]
-            Chip(from ?: stringResource(R.string.source), open == Field.SOURCE, role = Role.DropdownList, onClick = toggle(Field.SOURCE))
-            if (draft.direction == Direction.TRANSFER) {
+            if (!hidden) Chip(book.sourceNames[draft.sourceId] ?: stringResource(R.string.source), open == Field.SOURCE, role = Role.DropdownList, onClick = toggle(Field.SOURCE))
+            if (!hidden && draft.direction == Direction.TRANSFER) {
                 Chip("→ " + (book.sourceNames[draft.toSourceId] ?: stringResource(R.string.destination)), open == Field.DESTINATION, role = Role.DropdownList, onClick = toggle(Field.DESTINATION))
             }
             val day = if (draft.isBill) draft.dueDate else draft.date
@@ -338,6 +340,10 @@ private fun Card(
             }
             Chip(listOfNotNull(near?.let { stringResource(it) } ?: day.formatted(), draft.time?.takeIf { !draft.isBill }?.formatted()).joinToString(), open == Field.DATE, role = Role.DropdownList, onClick = toggle(Field.DATE))
         }
+        if (hidden) Text(
+            stringResource(if (lacksSource) R.string.quick_locked_source else R.string.quick_locked), Modifier.padding(horizontal = Space.edge),
+            palette.mutedInk, style = MaterialTheme.typography.bodySmall,
+        )
         when (open) {
             Field.CATEGORY -> Categories(book, draft.direction, draft.categoryId, store) { onChange(draft.copy(categoryId = it)) }
             Field.SOURCE -> Sources(book.sourceNames, draft.sourceId, store) { onChange(draft.copy(sourceId = it, arrived = "")) }

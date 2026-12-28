@@ -172,6 +172,7 @@ fun SettingsScreen(
             ItemRow(stringResource(R.string.example_what), details = stringResource(R.string.about_overview), onClick = onOverview) { IconTile(R.drawable.ic_help) }
         }
         LanguagePanel()
+        LocalAppLock.current?.let { LockPanel(it) }
         Panel(stringResource(R.string.quick_entry)) {
             val quick by quickEntry.state.collectAsState()
             Text(stringResource(R.string.quick_entry_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)

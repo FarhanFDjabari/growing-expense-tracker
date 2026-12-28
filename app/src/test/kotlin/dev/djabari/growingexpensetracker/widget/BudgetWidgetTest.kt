@@ -53,12 +53,12 @@ class BudgetWidgetTest {
         settings = Settings("USD", 2),
     )
 
-    private fun view(book: Book, chosen: Long, size: WidgetSize): View =
-        BudgetWidget.views(context, book, chosen, today, size).apply(context, FrameLayout(context))
+    private fun view(book: Book, chosen: Long, size: WidgetSize, hidden: Boolean = false): View =
+        BudgetWidget.views(context, book, chosen, today, size, hidden).apply(context, FrameLayout(context))
 
     /** What someone would read on the home screen. */
-    private fun shown(book: Book, chosen: Long, size: WidgetSize = full): List<String> {
-        val view = view(book, chosen, size)
+    private fun shown(book: Book, chosen: Long, size: WidgetSize = full, hidden: Boolean = false): List<String> {
+        val view = view(book, chosen, size, hidden)
         return listOf(R.id.widget_name, R.id.widget_dates, R.id.widget_percent, R.id.widget_amount, R.id.widget_details).mapNotNull { view.findViewById<TextView>(it) }
             .filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }.map { "${it.text}".plain() }
     }
@@ -74,6 +74,17 @@ class BudgetWidgetTest {
         assertEquals(listOf("Fun", "Jun 1 – 30", "120%", "$2.00 over", "$12.00 of $10.00"), shown(book, 2))
         assertEquals(listOf("Ended", "Not active today"), shown(book, 3))
         assertEquals(listOf("Spent this month", "$412.00", "Income $0.00"), shown(book, BudgetWidget.MONTH))
+    }
+
+    /** Neither an amount nor what gives it away, such as the bar, the percentage or a warning color. */
+    @Test
+    fun `with the lock on it says only what it is about`() {
+        listOf(1L to "Life", 2L to "Fun", BudgetWidget.MONTH to "Spent this month").forEach { (chosen, name) ->
+            assertEquals(listOf(name, "Locked", "Tap to open"), shown(book, chosen, hidden = true))
+            val view = view(book, chosen, full, hidden = true)
+            assertEquals(View.GONE, view.findViewById<View>(R.id.widget_bar).visibility)
+            assertEquals(context.getColor(R.color.widget_ink), view.findViewById<TextView>(R.id.widget_amount).currentTextColor)
+        }
     }
 
     @Test
