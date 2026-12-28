@@ -719,6 +719,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Pay it after all").performScrollTo().performClick()
         screen.waitUntil(30_000) { screen.onAllNodesWithText("Pay it after all").fetchSemanticsNodes().isEmpty() }
         assertEquals(2, book.openBills.size)
+        screen.onNodeWithText("open the newest transaction", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test

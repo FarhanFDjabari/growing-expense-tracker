@@ -633,7 +633,11 @@ class LedgerStoreTest {
             return bill
         }
         val opened = skipped()
+        assertTrue(book.goesOnElsewhere(opened))
         store.reopen(opened)
+        // The next bill has the schedule, and a second one would bill everything twice.
+        assertTrue(book.goesOnElsewhere(opened))
+        assertEquals(listOf(false), book.details.filter { it.value.repeat != null }.map { book.goesOnElsewhere(it.key) })
         assertEquals(listOf(day, LocalDate.parse("2027-02-28")), book.openBills.map { it.dueDate })
         assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.reopen(opened))
         store.payBill(opened, day)

@@ -104,6 +104,12 @@ data class Book(
         }
     }
 
+    /** Whether the series of [id] goes on with another transaction. Giving [id] a schedule would start a second one next to it. */
+    fun goesOnElsewhere(id: Long): Boolean {
+        val series = details[id]?.series ?: id
+        return details.any { (other, it) -> other != id && it.repeat != null && (it.series ?: other) == series }
+    }
+
     /** The transaction that would carry on the series if [id] were deleted. Null if [id] has no schedule or is alone. */
     fun successorOf(id: Long): Long? {
         val deleted = details[id]?.takeIf { it.repeat != null } ?: return null

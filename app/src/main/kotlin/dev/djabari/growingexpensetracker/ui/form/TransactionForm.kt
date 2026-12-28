@@ -199,7 +199,9 @@ fun TransactionForm(
                     entry.asking, entry.trouble(), hint = lineHint, readBy = entry.reader(),
                 )
             }
-            draft.visible(shown, book).forEach { item ->
+            // What was skipped counts in no budget, so there is nothing to choose.
+            val isSkipped = book.details[draft.id]?.skipped == true
+            draft.visible(shown, book).filterNot { isSkipped && (it as? FormItem.Input)?.field == Field.BUDGET }.forEach { item ->
                 when (item) {
                     is FormItem.Header -> Box(Modifier.padding(horizontal = Space.edge)) { SectionHeader(item.label) }
                     // Fields come and go, and each keeps its own open menu or dialog.
@@ -372,7 +374,7 @@ private fun Repeats(draft: TransactionDraft, book: Book, onChange: (RepeatEvery?
     val saved = book.ledger.transactions.find { it.id == draft.id && it.kind == draft.kind }
     val hasSchedule = book.details[draft.id]?.repeat != null
     // The schedule is with a newer one. An unpaid subscription without a schedule can still get one.
-    if (saved != null && !hasSchedule && (saved.paid || book.isSkipped(saved))) {
+    if (saved != null && !hasSchedule && (saved.paid || book.isSkipped(saved) || book.goesOnElsewhere(saved.id))) {
         Text(stringResource(R.string.not_newest), Modifier.padding(horizontal = Space.edge + 4.dp))
         return
     }
