@@ -1686,7 +1686,7 @@ class ExpenseTrackerScreenTest {
         waitFor("Old phone", substring = true)
         screen.onNodeWithText("Old phone", substring = true).performClick()
         waitFor("In this file")
-        screen.onNode(hasText("Import") and hasClickAction()).performClick()
+        screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
         waitFor("Bank")
         assertEquals(123_45, book.ledger.balance(book.ledger.sources.single().id))
     }
@@ -1877,7 +1877,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Turn these on yourself afterwards", substring = true).assertTextContains("Bill reminders", substring = true)
         screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
         // So it leads to where they are.
-        waitFor("Shake the phone to open it")
+        waitFor("Language")
         assertEquals(listOf(true, false), listOf(quickEntry.state.value.shake, reminders.settings.value.on))
         screen.onNodeWithContentDescription("Back").performClick()
         waitFor("$12.50")
