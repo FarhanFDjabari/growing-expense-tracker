@@ -1850,7 +1850,7 @@ class ExpenseTrackerScreenTest {
         assertEquals(listOf(77_499_950L, 20_000_000L), book.ledger.sources.map { book.ledger.balance(it.id) })
         // The payment that was skipped there is skipped here, too.
         assertEquals("Gym", book.details.values.single { it.skipped }.notes)
-        assertEquals(emptyList(), book.openBills)
+        assertTrue(book.openBills.isEmpty())
         assertEquals("IDR", book.settings!!.currency)
         // The layout stays as it was.
         assertEquals(spec(ReadyLayout.BASIC), interfaces.saved.value!!.spec)
