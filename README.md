@@ -21,6 +21,7 @@ The same app with the same data. Only the interface is different. A fourth layou
 - **Charts** of spending, balances and budgets, for any period.
 - **Payments from notifications** of the apps you choose, such as a bank. They are read only on the phone, and saved only after a tap.
 - **Reminders** for unpaid bills.
+- **A lock** with the fingerprint, the face or the phone's PIN.
 - **Backups** into a folder or the user's own Google Drive, and import from the CSV files of other apps. A backup from Cashew can be imported, too: choose its data file, which ends in `.sql`, not its CSV. See [CSV_FORMAT.md](CSV_FORMAT.md).
 - **An AI chat** that changes the interface and the settings, with the user's own API key. On phones that have it, Gemini Nano reads payments without a key.
 
@@ -174,7 +175,7 @@ There is no server and no account, so the risk is on the phone and in what comes
 - **Keys stay where they belong.** The API key is encrypted, only sent to the address it was entered for, only over HTTPS, and never part of a backup. The app never stores Google's access token.
 - **Other apps can't reach the data.** They can only open the app and the screen for setting up a widget. The quick settings tile asks to unlock the phone first, and reminders hide their details on the lock screen.
 - **Exports aren't encrypted,** so they are as safe as the place they are saved in. Text that a spreadsheet would run as a formula is made harmless.
-- There is no lock of its own yet, so whoever can use the unlocked phone can open the app.
+- **A lock of its own,** if turned on: the app opens with the fingerprint, the face or the PIN of the phone, and widgets, reminders and the list of recent apps show no amounts. It hides the data and doesn't encrypt it.
 
 ## Adding a component
 

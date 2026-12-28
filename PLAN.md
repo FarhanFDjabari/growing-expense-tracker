@@ -122,6 +122,8 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 45. An expense can be taken out of any budget post that would count it. It stays spending everywhere else. The form for an expense shows every post that counts it, so this is also where to see which ones do.
 46. If a budget post's last source is deleted, it counts nothing. It never starts to count everything by itself.
 47. A skipped payment stays in the history as an unpaid bill that is marked as skipped. Like every unpaid bill, it counts in no balance, total or budget. Unlike others, it isn't upcoming or overdue, and nobody is reminded of it. It can be paid after all.
+48. The app can be locked with the fingerprint, the face or the phone's own PIN. It is off until the user turns it on, and turning it on or off asks for the same. It locks when the app starts and a minute after it was left. It protects from someone who holds the unlocked phone and encrypts nothing. Without a screen lock on the phone it stays open, because nobody could open it any more.
+49. With the lock on, widgets, reminders and the list of recent apps show no amounts, also while the app is unlocked. While it is locked, the quick entry still records, but shows no account, category or balance. If there is no account to choose by itself, it asks to unlock the app.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -230,10 +232,6 @@ In this order. What is done is described in the documents above.
 
 ## Version 3, ideas
 
-- **A lock for the app,** with the fingerprint, the face or the phone's own PIN. A setting, off by default. It protects from someone holding the unlocked phone and doesn't encrypt anything. While it is locked, nothing shows amounts, also not the preview in the list of recent apps. Decided:
-  - It locks again after about a minute in the background, so a look at another app doesn't need a new unlock.
-  - With the lock on, the widgets hide their amounts.
-  - The quick entry still records without unlocking, but shows nothing that is already in the app, such as the names of accounts or balances.
 - **One description for the whole app.** The layout is JSON already. Settings, and later what is fixed now, such as the complete screens of the app itself, could become parts of the same description, with one catalog, one check, one list of changes and one undo. What needs the user, such as a permission or an account, stays outside: a description can only ask for it. To be decided before building it.
 
 ## Build order

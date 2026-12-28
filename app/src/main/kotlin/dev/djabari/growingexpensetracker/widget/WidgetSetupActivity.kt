@@ -15,7 +15,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.lock.AppLock
+import dev.djabari.growingexpensetracker.lock.hideInRecents
 import dev.djabari.growingexpensetracker.ui.BuiltInScreen
+import dev.djabari.growingexpensetracker.ui.LockGate
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
@@ -28,15 +31,22 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class WidgetSetupActivity : ComponentActivity() {
     @Inject lateinit var store: LedgerStore
+    @Inject lateinit var lock: AppLock
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         Language.attach(this)
     }
 
+    override fun onStart() {
+        super.onStart()
+        lock.check()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        hideInRecents(lock.isOn.value)
         val widget = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
         // Unless something is chosen, Android doesn't add the widget.
@@ -46,12 +56,12 @@ class WidgetSetupActivity : ComponentActivity() {
         lifecycleScope.launch { store.load() }
         fun choose(budgetPostId: Long) {
             BudgetWidget.choose(this, widget, budgetPostId)
-            store.book.value?.let { BudgetWidget.draw(this, it, intArrayOf(widget)) }
+            store.book.value?.let { BudgetWidget.draw(this, it, intArrayOf(widget), lock.isOn.value) }
             setResult(RESULT_OK, result)
             finish()
         }
         setContent {
-            ExpenseTrackerTheme {
+            ExpenseTrackerTheme { LockGate(lock) {
                 val book by store.book.collectAsState()
                 BuiltInScreen(stringResource(R.string.widget_setup), onBack = ::finish) {
                     Panel(label = null) {
@@ -63,7 +73,7 @@ class WidgetSetupActivity : ComponentActivity() {
                         }
                     }
                 }
-            }
+            } }
         }
     }
 }

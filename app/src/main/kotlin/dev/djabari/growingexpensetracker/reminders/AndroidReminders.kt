@@ -44,7 +44,7 @@ class PhoneAlarm(private val context: Context) : Alarm {
     }
 }
 
-class PhoneNotifier(private val app: Context) : BillNotifier {
+class PhoneNotifier(private val app: Context, /** Says only that there is a bill, also on the unlocked phone. */ private val hides: () -> Boolean = { false }) : BillNotifier {
     /** Asked for each time, because the language may have changed. */
     private val context get() = Language.localized(app)
     private val manager = NotificationManagerCompat.from(app)
@@ -61,6 +61,8 @@ class PhoneNotifier(private val app: Context) : BillNotifier {
     }
 
     private fun notification(bill: Transaction, book: Book, money: Money, today: LocalDate): Notification {
+        // Without a button: nobody should pay a bill they can't see.
+        if (hides()) return base().setContentTitle(context.getString(R.string.reminder_hidden)).build()
         val notes = book.details[bill.id]?.notes?.takeIf { it.isNotBlank() }
         val name = notes ?: bill.categoryId?.let { book.categoryNames[it] } ?: context.getString(R.string.a_bill)
         val days = ChronoUnit.DAYS.between(today, bill.dueDate).toInt()

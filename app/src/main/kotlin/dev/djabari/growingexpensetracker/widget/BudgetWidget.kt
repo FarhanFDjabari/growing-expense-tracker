@@ -27,6 +27,7 @@ import dev.djabari.growingexpensetracker.MainActivity
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.lock.AppLock
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.ui.BudgetPace
 import dev.djabari.growingexpensetracker.ui.Money
@@ -80,6 +81,7 @@ data class WidgetSize(val width: Int, val height: Int, val fontScale: Float = 1f
 @AndroidEntryPoint
 class BudgetWidget : AppWidgetProvider() {
     @Inject lateinit var store: LedgerStore
+    @Inject lateinit var lock: AppLock
     @Inject @AppScope lateinit var scope: CoroutineScope
 
     /** When a widget is added, and every few hours, because a new day changes what can be spent per day. */
@@ -88,7 +90,7 @@ class BudgetWidget : AppWidgetProvider() {
         scope.launch {
             try {
                 store.addDueRepeats(LocalDate.now())
-                draw(context, store.book.value!!, ids)
+                draw(context, store.book.value!!, ids, lock.isOn.value)
             } finally {
                 done.finish()
             }
@@ -113,22 +115,25 @@ class BudgetWidget : AppWidgetProvider() {
         fun choose(context: Context, widget: Int, budgetPostId: Long) =
             choices(context).edit(commit = true) { putLong(widget.toString(), budgetPostId) }
 
-        fun drawAll(context: Context, book: Book) {
+        fun drawAll(context: Context, book: Book, hidden: Boolean) {
             val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, BudgetWidget::class.java))
-            if (ids.isNotEmpty()) draw(context, book, ids)
+            if (ids.isNotEmpty()) draw(context, book, ids, hidden)
         }
 
-        fun draw(context: Context, book: Book, ids: IntArray) = ids.forEach { id ->
+        fun draw(context: Context, book: Book, ids: IntArray, hidden: Boolean) = ids.forEach { id ->
             val manager = AppWidgetManager.getInstance(context)
             val chosen = choices(context).getLong(id.toString(), -1)
-            manager.updateAppWidget(id, views(context, book, chosen, LocalDate.now(), WidgetSize.of(manager.getAppWidgetOptions(id), context.resources.configuration.fontScale)))
+            manager.updateAppWidget(id, views(context, book, chosen, LocalDate.now(), WidgetSize.of(manager.getAppWidgetOptions(id), context.resources.configuration.fontScale), hidden))
         }
 
-        /** [chosen] may be a post that was deleted, or none. Then it is the first active post, or else the month. */
-        fun views(from: Context, book: Book, chosen: Long, today: LocalDate, size: WidgetSize): RemoteViews {
+        /**
+         * [chosen] may be a post that was deleted, or none. Then it is the first active post, or else the month. With
+         * [hidden] it says what it is about, but no amount, and nothing that lets anyone guess it.
+         */
+        fun views(from: Context, book: Book, chosen: Long, today: LocalDate, size: WidgetSize, hidden: Boolean = false): RemoteViews {
             val context = Language.localized(from)
             val views = RemoteViews(context.packageName, size.shape.layout)
-            val content = content(context, book, chosen, today)
+            val content = content(context, book, chosen, today, hidden)
             // To what the widget is about. A single cell shows no budget, only the button.
             val budget = content.budget.takeIf { size.shape != WidgetShape.ADD }
             views.setOnClickPendingIntent(android.R.id.background, if (budget == null) open(context, Intent.ACTION_MAIN) else open(context, MainActivity.BUDGET, budget))
@@ -140,7 +145,7 @@ class BudgetWidget : AppWidgetProvider() {
         /** What the widget says. [pace] is null if there is no limit to compare with, and [budget] if it isn't about one. */
         private class Content(val name: String, val amount: String, val details: String? = null, val pace: BudgetPace? = null, val dates: String? = null, val budget: Long? = null)
 
-        private fun content(context: Context, book: Book, chosen: Long, today: LocalDate): Content {
+        private fun content(context: Context, book: Book, chosen: Long, today: LocalDate, hidden: Boolean): Content {
             if (book.settings == null) return Content(context.getString(R.string.app_name), context.getString(R.string.widget_empty))
             val main = Money.of(book)
             val post = when {
@@ -148,6 +153,7 @@ class BudgetWidget : AppWidgetProvider() {
                 chosen in book.budgetPostNames -> chosen
                 else -> book.ledger.budgets.find { it.periodOn(today) != null }?.id
             }
+            if (hidden) return Content(book.budgetPostNames[post] ?: context.getString(R.string.widget_month), context.getString(R.string.widget_locked), context.getString(R.string.widget_locked_text), budget = post)
             if (post == null) {
                 fun total(direction: Direction) =
                     main.format(book.sum { it.total(direction, Period.THIS_MONTH.range(today), book.countLoans) })

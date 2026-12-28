@@ -174,6 +174,16 @@ class BillRemindersTest {
     }
 
     @Test
+    fun `with the lock on, a notification says only that there is a bill`() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        PhoneNotifier(context) { true }.show(book(bill(1, "2027-01-11"), details = mapOf(1L to Details("Internet"))).ledger.transactions, book(bill(1, "2027-01-11")), LocalDate.parse("2027-01-10"))
+        val told = context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+        assertEquals("A bill is due", told.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertNull(told.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertNull(told.actions)
+    }
+
+    @Test
     fun `the notification says which bill, and nothing of it on a locked screen`() {
         val phone = PhoneNotifier(context)
         val manager = context.getSystemService(NotificationManager::class.java)

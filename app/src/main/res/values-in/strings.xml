@@ -691,4 +691,15 @@
     <plurals name="payments_kept">
         <item quantity="other">Yang tidak kamu simpan dihapus setelah %1$d hari.</item>
     </plurals>
+    <string name="lock">Kunci aplikasi</string>
+    <string name="lock_use">Kunci aplikasi ini</string>
+    <string name="lock_text">Dibuka dengan sidik jari, wajah, atau PIN ponselmu. Terkunci lagi satu menit setelah kamu keluar. Widget, pengingat, dan daftar aplikasi terbaru tidak menampilkan jumlah. Ini menyembunyikan datamu dari orang yang memegang ponselmu saat tidak terkunci, tetapi tidak mengenkripsinya.</string>
+    <string name="lock_missing">Ponselmu belum punya kunci layar. Atur dulu di pengaturan ponsel.</string>
+    <string name="locked">Expense Tracker terkunci</string>
+    <string name="unlock">Buka kunci</string>
+    <string name="unlock_title">Buka kunci Expense Tracker</string>
+    <string name="widget_locked">Terkunci</string>
+    <string name="widget_locked_text">Ketuk untuk membuka</string>
+    <string name="quick_locked">Aplikasi terkunci. Akun dan kategori dipilih seperti biasa, tetapi tidak ditampilkan.</string>
+    <string name="quick_locked_source">Aplikasi terkunci. Ketuk Semua isian dan buka kuncinya untuk memilih akun.</string>
 </resources>

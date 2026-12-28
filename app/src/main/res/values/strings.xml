@@ -715,4 +715,15 @@
         <item quantity="one">Anything you don\'t save is deleted after %1$d day.</item>
         <item quantity="other">Anything you don\'t save is deleted after %1$d days.</item>
     </plurals>
+    <string name="lock">App lock</string>
+    <string name="lock_use">Lock the app</string>
+    <string name="lock_text">Opens with your fingerprint, face, or the PIN of your phone. It locks again a minute after you leave. Widgets, reminders and the list of recent apps show no amounts. It hides your data from someone who holds your unlocked phone, but doesn\'t encrypt it.</string>
+    <string name="lock_missing">Your phone has no screen lock yet. Set one in the phone\'s settings first.</string>
+    <string name="locked">Expense Tracker is locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_title">Unlock Expense Tracker</string>
+    <string name="widget_locked">Locked</string>
+    <string name="widget_locked_text">Tap to open</string>
+    <string name="quick_locked">The app is locked. The account and category are chosen as usual, but not shown.</string>
+    <string name="quick_locked_source">The app is locked. Tap All fields and unlock it to choose the account.</string>
 </resources>

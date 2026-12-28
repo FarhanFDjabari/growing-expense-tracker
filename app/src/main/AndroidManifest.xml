@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Reminders of bills. Android asks the user, and only after they turned them on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- To ask for the fingerprint or face, if the user turned on the lock. Only Android sees them, and only says whether they fit. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- A restart loses the alarm for the next reminder. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
