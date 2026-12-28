@@ -55,6 +55,10 @@
     <string name="due_on">Due %1$s</string>
     <string name="overdue_since">Overdue since %1$s</string>
     <string name="mark_paid">Mark paid</string>
+    <string name="skip">Skip</string>
+    <string name="skip_date">Skip %1$s</string>
+    <string name="skip_title">Skip this one?</string>
+    <string name="skip_text">Nothing is recorded for %1$s. After that it goes on as usual, next on %2$s.</string>
     <string name="paid">Paid</string>
     <string name="unpaid">Unpaid</string>
     <string name="loans">Lent and borrowed</string>

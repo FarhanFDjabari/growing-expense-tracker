@@ -6,6 +6,7 @@ import calculation.Direction
 import calculation.Kind
 import calculation.Ledger
 import calculation.Transaction
+import java.io.Serializable
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -80,6 +81,20 @@ data class Book(
     fun canKeepRepeating(id: Long): Boolean =
         successorOf(id) != null || (details[id]?.repeat != null && ledger.transactions.any { it.id == id && it.kind == Kind.SUBSCRIPTION })
 
+    /**
+     * What can be left out of the series of [id] while it goes on: an open subscription bill, or the next date of a
+     * repeating transaction, which has nothing to pay until then. Null for anything without a schedule.
+     */
+    fun skip(id: Long): Skip? {
+        val repeat = details[id]?.repeat ?: return null
+        val transaction = ledger.transactions.find { it.id == id } ?: return null
+        return when {
+            transaction.kind == Kind.SUBSCRIPTION && !transaction.paid -> Skip(transaction.dueDate!!, repeat.next)
+            transaction.kind == Kind.REPEATING -> Skip(repeat.next, repeat.afterNext().next)
+            else -> null
+        }
+    }
+
     /** The transaction that would carry on the series if [id] were deleted. Null if [id] has no schedule or is alone. */
     fun successorOf(id: Long): Long? {
         val deleted = details[id]?.takeIf { it.repeat != null } ?: return null
@@ -126,6 +141,9 @@ data class Details(
 
 /** Without seconds, which nobody enters. */
 fun timeNow(): LocalTime = LocalTime.now().truncatedTo(ChronoUnit.MINUTES)
+
+/** [date] is left out, and the series goes on at [next]. Serializable, so an open question survives turning the phone. */
+data class Skip(val date: LocalDate, val next: LocalDate) : Serializable
 
 enum class RepeatEvery(internal val unit: ChronoUnit) {
     DAY(ChronoUnit.DAYS),

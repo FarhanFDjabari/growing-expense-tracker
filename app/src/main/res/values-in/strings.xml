@@ -52,6 +52,10 @@
     <string name="due_on">Jatuh tempo %1$s</string>
     <string name="overdue_since">Terlambat sejak %1$s</string>
     <string name="mark_paid">Tandai lunas</string>
+    <string name="skip">Lewati</string>
+    <string name="skip_date">Lewati %1$s</string>
+    <string name="skip_title">Lewati yang ini?</string>
+    <string name="skip_text">Tidak ada yang dicatat untuk %1$s. Setelah itu berjalan seperti biasa, berikutnya pada %2$s.</string>
     <string name="paid">Lunas</string>
     <string name="unpaid">Belum dibayar</string>
     <string name="loans">Utang piutang</string>

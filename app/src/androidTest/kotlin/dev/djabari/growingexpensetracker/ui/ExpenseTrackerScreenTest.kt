@@ -22,15 +22,17 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -666,6 +668,47 @@ class ExpenseTrackerScreenTest {
         waitFor("Due Jan 3, 2027 · Every month")
         screen.onNodeWithText("Mark paid").performClick()
         waitFor("Due Feb 3, 2027 · Every month")
+    }
+
+    @Test
+    fun aBillAndARepeatAreSkipped() {
+        start {
+            val bank = store.addSource("Bank").id()
+            store.addTransaction(
+                Transaction(0, 1_299, Direction.EXPENSE, bank, today, Kind.SUBSCRIPTION, dueDate = today, paid = false),
+                Details(notes = "Films", repeat = Repeat.startingOn(today, RepeatEvery.MONTH)),
+            )
+            store.addTransaction(
+                Transaction(0, 900, Direction.INCOME, bank, today, Kind.REPEATING),
+                Details(repeat = Repeat.startingOn(today, RepeatEvery.MONTH)),
+            )
+        }
+        // In the list of bills. Cancelling keeps it.
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Recent"))
+        waitFor("Due Jan 3, 2027 · Every month · Films")
+        screen.onNodeWithText("Skip").performClick()
+        screen.onNodeWithText("Nothing is recorded for Jan 3, 2027", substring = true).assertIsDisplayed()
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithText("Skip").performClick()
+        screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Due Feb 3, 2027 · Every month · Films")
+
+        // In its form, which closes.
+        screen.onNodeWithText("Due Feb 3, 2027 · Every month · Films").performClick()
+        waitFor("Edit transaction")
+        screen.onNodeWithText("Skip Feb 3, 2027").performScrollTo().performClick()
+        screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Due Mar 3, 2027 · Every month · Films")
+        assertEquals(1, book.ledger.transactions.count { it.kind == Kind.SUBSCRIPTION })
+
+        // A repeating one stays open and says what is next.
+        screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
+        screen.onAllNodes(hasText("+$9.00") and hasClickAction()).onFirst().performClick()
+        waitFor("Edit transaction")
+        screen.onNodeWithText("Skip Feb 3, 2027").performScrollTo().performClick()
+        screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Skip Mar 3, 2027")
+        assertEquals(1, book.ledger.transactions.count { it.kind == Kind.REPEATING })
     }
 
     @Test

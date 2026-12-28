@@ -315,6 +315,7 @@ fun BillList(
     limit: Int? = null,
     onOpen: (Long) -> Unit,
     onPay: (Long) -> Unit,
+    onSkip: (Long) -> Unit,
     onRemind: (() -> Unit)?,
 ) {
     val bills = book.ledger.transactions
@@ -338,7 +339,10 @@ fun BillList(
                 detailsColor = if (overdue) palette.danger.content else palette.mutedInk,
                 onClick = { onOpen(bill.id) },
             ) { DateTile(due, if (overdue) palette.danger else palette.tints[0]) }
-            RowButton(stringResource(R.string.mark_paid), R.drawable.ic_check, 72.dp) { onPay(bill.id) }
+            FlowRow(Modifier.padding(start = 72.dp, end = Space.edge), Arrangement.spacedBy(8.dp)) {
+                RowButton(stringResource(R.string.mark_paid), R.drawable.ic_check, 0.dp) { onPay(bill.id) }
+                if (book.skip(bill.id) != null) RowButton(stringResource(R.string.skip), R.drawable.ic_skip, 0.dp) { onSkip(bill.id) }
+            }
         }
         // Found here, because this is where someone thinks of it.
         if (onRemind != null && bills.isNotEmpty()) TextButton(onRemind, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.remind_me)) }

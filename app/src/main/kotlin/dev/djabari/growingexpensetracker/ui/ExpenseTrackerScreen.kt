@@ -70,6 +70,7 @@ import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.data.Skip
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.payments.Currencies
@@ -632,6 +633,7 @@ private fun PersonalInterface(
     val titles = Feature.entries.associateWith { it.title() }
     val seeAll = stringResource(R.string.see_all)
     val quickName = stringResource(R.string.quick_entry)
+    var skipping by rememberSaveable { mutableStateOf<Pair<Long, Skip>?>(null) }
     val actions = ScreenActions(
         link = { id ->
             val target = spec.screen(id)!!
@@ -652,6 +654,7 @@ private fun PersonalInterface(
         form = { spec.screen(it)?.form },
         history = { filter, about -> open(Place.History(filter, about)) },
         payBill = { scope.launch { touch(if (store.payBill(it, today) is SaveResult.Saved) Touch.DONE else Touch.REFUSED) } },
+        skipBill = { id -> skipping = store.book.value?.skip(id)?.let { id to it } },
         repay = { loan, left ->
             val draft = TransactionDraft.startingWith(book, today).withLoan(loan.id, book).copy(sourceId = loan.sourceId, amount = money.toInput(left))
             open(Place.Edit(Entity.TRANSACTION, null, draft = draft, kind = Kind.REPAYMENT))
@@ -837,6 +840,7 @@ private fun PersonalInterface(
             onDismiss = { deletingSelected = false },
         )
     }
+    skipping?.let { (id, skip) -> SkipDialog(id, skip, store, onSkipped = { skipping = null }, onDismiss = { skipping = null }) }
     if (deleting && place is Place.Edit && place.id != null) {
         DeleteDialog(place.entity, place.id, book, store, onDeleted = { leaveDeleted(Subject(place.entity, place.id)) }, onDismiss = { deleting = false })
     }

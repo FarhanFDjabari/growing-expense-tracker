@@ -567,6 +567,64 @@ class LedgerStoreTest {
     }
 
     @Test
+    fun `a skipped subscription bill is replaced by the next one, and never two at once`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val january = store.addTransaction(
+            Transaction(0, 1_299, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
+            Details(notes = "Films", repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        val skip = book.skip(january)!!
+        assertEquals(Skip(day, LocalDate.parse("2027-02-28")), skip)
+        val february = store.skip(january, skip.date).id()
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.skip(january, skip.date))
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.skip(february, skip.date))
+
+        val bill = book.ledger.transactions.single()
+        assertEquals("2027-02-28", bill.dueDate.toString())
+        assertEquals(false, bill.paid)
+        assertEquals("Films", book.details.getValue(bill.id).notes)
+        assertEquals(0, book.ledger.balance(bank))
+        // Back on the original day, and paying goes on as before.
+        assertEquals("2027-03-31", book.skip(february)!!.next.toString())
+        store.payBill(february, LocalDate.parse("2027-02-28"))
+        assertEquals("2027-03-31", book.ledger.transactions.last().dueDate.toString())
+        assertNull(book.skip(february))
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `the next date of a repeating transaction is skipped, and what was recorded stays`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val january = store.addTransaction(
+            Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING), Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)),
+        ).id()
+        val skip = book.skip(january)!!
+        assertEquals(Skip(LocalDate.parse("2027-02-28"), LocalDate.parse("2027-03-31")), skip)
+        store.skip(january, skip.date)
+        // A second tap on the same question changes nothing.
+        assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.skip(january, skip.date))
+        store.addDueRepeats(LocalDate.parse("2027-03-30"))
+        assertEquals(listOf(day), book.ledger.transactions.map { it.date })
+        store.addDueRepeats(LocalDate.parse("2027-03-31"))
+        assertEquals(listOf(day, LocalDate.parse("2027-03-31")), book.ledger.transactions.map { it.date })
+        // Only the newest one has a next date.
+        assertNull(book.skip(january))
+        assertSame(book, reloaded())
+    }
+
+    @Test
+    fun `only what goes on by itself can be skipped`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val once = store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.UPCOMING, dueDate = day, paid = false)).id()
+        val ended = store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false)).id()
+        listOf(once, ended, 99L).forEach {
+            assertNull(book.skip(it))
+            assertEquals(SaveResult.Refused(Refusal.NOT_FOUND), store.skip(it, day))
+        }
+        assertEquals(2, book.ledger.transactions.size)
+    }
+
+    @Test
     fun `ids are not used again after a delete`() = runBlocking {
         val first = store.addSource("Old").id()
         store.deleteSource(first)

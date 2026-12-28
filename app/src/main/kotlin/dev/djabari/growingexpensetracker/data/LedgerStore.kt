@@ -345,6 +345,22 @@ class LedgerStore(private val database: AppDatabase) {
     }
 
     /**
+     * Leaves out what is due on [date], and nothing is recorded for it. The series of [id] goes on after that. Refused if
+     * that isn't what comes next any more, so asking twice doesn't skip two.
+     */
+    suspend fun skip(id: Long, date: LocalDate): SaveResult = change {
+        if (book.skip(id)?.date != date) throw RefusedException(Refusal.NOT_FOUND)
+        val transaction = ledger.transactions.first { it.id == id }
+        if (transaction.kind == Kind.SUBSCRIPTION) {
+            addNextOf(id).also { remove(id) }
+        } else {
+            val details = book.details.getValue(id)
+            save(transaction, details.copy(repeat = details.repeat!!.afterNext()))
+            id
+        }
+    }
+
+    /**
      * The newest transaction of a repeating series holds its schedule. Deleting it ends the series, unless
      * [keepRepeating] passes the schedule on to [Book.successorOf]. The deleted one isn't added again. For a
      * subscription, [keepRepeating] skips this bill and adds the next one.
@@ -359,20 +375,14 @@ class LedgerStore(private val database: AppDatabase) {
                 book.details.getValue(successor).copy(repeat = book.details.getValue(id).repeat),
             )
         }
-        apply(ledger.delete(id))
-        dao.deleteTransaction(id)
-        book = book.copy(details = book.details - id)
+        remove(id)
         id
     }
 
     /** All of them or, if one is refused, none. A loan can go together with its repayments. A series that loses its newest one ends. */
     suspend fun deleteTransactions(ids: Set<Long>): SaveResult = change {
         val (repayments, others) = ledger.transactions.filter { it.id in ids }.partition { it.loanId != null }
-        (repayments + others).forEach {
-            apply(ledger.delete(it.id))
-            dao.deleteTransaction(it.id)
-            book = book.copy(details = book.details - it.id)
-        }
+        (repayments + others).forEach { remove(it.id) }
         0
     }
 
@@ -392,6 +402,12 @@ class LedgerStore(private val database: AppDatabase) {
         }
         // A copy of a valid repeating transaction is valid, so this would be a bug.
         check(result is SaveResult.Saved) { "Repeating transactions could not be added: $result" }
+    }
+
+    private suspend fun Edit.remove(id: Long) {
+        apply(ledger.delete(id))
+        dao.deleteTransaction(id)
+        book = book.copy(details = book.details - id)
     }
 
     /** Not subscriptions: those wait until the user has paid. */

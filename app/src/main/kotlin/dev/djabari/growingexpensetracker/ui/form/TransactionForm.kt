@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,11 +47,13 @@ import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.data.Skip
 import dev.djabari.growingexpensetracker.data.timeNow
 import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.RateLine
 import dev.djabari.growingexpensetracker.ui.SectionHeader
+import dev.djabari.growingexpensetracker.ui.SkipDialog
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
@@ -203,6 +207,8 @@ fun TransactionForm(
                         TransactionField(
                             item.field, item.label ?: if (item.field == Field.SOURCE && draft.direction == Direction.TRANSFER) stringResource(R.string.from) else item.field.usualLabel(), draft, { draft = it }, finished, money, book, store, today, saver.wrong(item.field), direction,
                         )
+                        // Not with unsaved changes: the form of a skipped bill closes, and they would be lost.
+                        if (item.field == Field.REPEAT && id != null) SkipNext(id, book, store, isBill = draft.isBill, enabled = draft == empty, onSkippedBill = onSaved)
                     }
                 }
             }
@@ -372,6 +378,28 @@ private fun Repeats(draft: TransactionDraft, book: Book, onChange: (RepeatEvery?
     ChipRow {
         RepeatEvery.entries.forEach { every -> Chip(every.text(), every == draft.repeatEvery) { onChange(every) } }
         if (saved != null) Chip(stringResource(if (hasSchedule) R.string.stop_repeating else R.string.does_not_repeat), draft.repeatEvery == null) { onChange(null) }
+    }
+}
+
+/** A skipped bill is gone, and the next one is another transaction. A repeating one stays, with a later next date. */
+@Composable
+private fun SkipNext(id: Long, book: Book, store: LedgerStore, isBill: Boolean, enabled: Boolean, onSkippedBill: () -> Unit) {
+    var asked by rememberSaveable { mutableStateOf<Skip?>(null) }
+    val skip = book.skip(id)
+    if (skip != null) TextButton({ asked = skip }, Modifier.padding(horizontal = Space.edge - 8.dp), enabled) {
+        Icon(painterResource(R.drawable.ic_skip), null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+        Text(stringResource(R.string.skip_date, skip.date.formatted()))
+    }
+    asked?.let {
+        SkipDialog(
+            id, it, store,
+            onSkipped = {
+                asked = null
+                if (isBill) onSkippedBill()
+            },
+            onDismiss = { asked = null },
+        )
     }
 }
 
