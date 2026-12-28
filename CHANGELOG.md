@@ -2,6 +2,14 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 2.3
+
+- **Lock the app** with your fingerprint, your face or the PIN of your phone. It is in the settings, and off until you turn it on. The app locks again a minute after you leave it. While the lock is on, widgets, reminders and the list of recent apps show no amounts. The quick entry still works without unlocking, but doesn't show your accounts and categories. The lock hides your data and doesn't encrypt it.
+- **Skip a payment.** If you pause a subscription for a month, tap Skip next to its bill. The next bill comes as usual. The form of a subscription has it too, and so does the form of a repeating transaction, for its next date.
+- **Skipped payments stay in the history,** marked as skipped, and count in no total. If you skipped one by mistake, open it and tap "Pay it after all".
+- The import of another app's backup brings its skipped payments, too. Until now they were left out.
+- A backup with a skipped payment can't be read by older versions, which would show it as an overdue bill.
+
 ## 2.2
 
 - **Budgets from Cashew are right now.** Until this version, the import ignored expenses that you had excluded from a budget, that belonged to another budget, or that were paid from an account the budget doesn't count. So some budgets looked overspent although they weren't. Balances were always right.

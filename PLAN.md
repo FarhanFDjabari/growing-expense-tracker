@@ -232,7 +232,14 @@ In this order. What is done is described in the documents above.
 
 ## Version 3, ideas
 
-- **One description for the whole app.** The layout is JSON already. Settings, and later what is fixed now, such as the complete screens of the app itself, could become parts of the same description, with one catalog, one check, one list of changes and one undo. What needs the user, such as a permission or an account, stays outside: a description can only ask for it. To be decided before building it.
+A major version is only for a large change. For this one, that is:
+
+- **One description for the whole app.** The layout is JSON already. Settings, and what is fixed now, such as the page of a budget, could become parts of the same description, with one catalog, one check, one list of changes and one undo. To be decided before building it. Proposed order:
+  1. Layout and settings in one document. A backup then restores the settings, too.
+  2. The page of a budget, built from components, so it can be changed in the chat.
+  3. The pages of an account and a category, if the page of a budget turns out to be worth it.
+
+  What needs the user, such as a permission or an account, stays outside: a description can only ask for it. The same goes for the lock. The button to edit and the list of transactions can't be removed from a page. A layout from before keeps working.
 
 ## Build order
 

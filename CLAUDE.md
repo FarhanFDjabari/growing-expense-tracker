@@ -10,6 +10,7 @@
 
 - Every new version gets a section `## <version>` in `CHANGELOG.md`, for people who use the app, before it is merged. The release workflow uses it as the text of the release and stops without it.
 - `versionCode` and `versionName` in `app/build.gradle.kts` go up in the same change. The tag is `v` and the `versionName`, such as `v2.2`.
+- A new major version, such as 3.0, is only for a large change of the app. New or better features that fit what is there are a minor version, such as 2.3, also if they were built on `development-v3`.
 
 ## Other apps
 
