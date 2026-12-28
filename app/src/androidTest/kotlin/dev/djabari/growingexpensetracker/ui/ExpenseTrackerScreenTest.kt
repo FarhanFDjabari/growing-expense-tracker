@@ -824,7 +824,10 @@ class ExpenseTrackerScreenTest {
         waitFor("$66.00 left")
         open("Life")
         waitFor("Spending")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Repair", substring = true))
+        val list = screen.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText("Repair", substring = true))
+        // To the very end, so the row isn't under the tabs.
+        repeat(2) { list.performTouchInput { swipeUp() } }
         screen.onNodeWithText("Repair", substring = true).performClick()
         waitFor("Counts in these budgets. Tap one to leave it out")
         val life = screen.onNode(hasText("Life") and isSelectable())
