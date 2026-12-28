@@ -97,8 +97,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(
             navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
         )
-        // Not after turning the phone: that request was already followed.
-        if (savedInstanceState == null) follow(intent)
+        // Not after turning the phone, unless the request was still waiting behind the lock.
+        if (savedInstanceState == null || savedInstanceState.getBoolean(WAITING)) follow(intent)
         lifecycleScope.launch {
             interfaces.load()
             // Changing the language starts this activity again.
@@ -166,7 +166,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         follow(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(WAITING, adding || showingBills || showingBudget != null)
+    }
+
+    override fun onDestroy() {
+        // To the one that takes its place. Only then, or a later request would find it.
+        if (isChangingConfigurations && adding) HandedOver.entry = addingWith
+        super.onDestroy()
     }
 
     private fun follow(intent: Intent) {
@@ -183,5 +195,6 @@ class MainActivity : ComponentActivity() {
         const val BILLS = "dev.djabari.growingexpensetracker.BILLS"
         const val BUDGET = "dev.djabari.growingexpensetracker.BUDGET"
         const val BUDGET_ID = "budget"
+        private const val WAITING = "waiting"
     }
 }
