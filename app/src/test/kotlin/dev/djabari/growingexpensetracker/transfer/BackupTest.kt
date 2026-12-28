@@ -104,8 +104,8 @@ class BackupTest {
         val sqlite = SqliteFile(ApplicationProvider.getApplicationContext<Context>().cacheDir)
         val bytes = sqlite.write(Backup.tables(old, spec))
         assertTrue(SqliteFile.isOne(bytes))
-        val tables = sqlite.read(bytes, CashewFile.TABLES + Backup.TABLES)!!
-        assertFalse(CashewFile.isOne(tables))
+        val tables = sqlite.read(bytes, ForeignDatabase.TABLES + Backup.TABLES)!!
+        assertFalse(ForeignDatabase.isOne(tables))
         assertEquals("=SUM(A1:A9)", tables.getValue("sources").first()["name"])
         val again = assertIs<BackupResult.Ready>(Backup.read(Backup.fromTables(tables)!!)).import
         assertEquals(old.content(), again.book.content())

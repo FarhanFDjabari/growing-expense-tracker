@@ -11,4 +11,8 @@
 - Every new version gets a section `## <version>` in `CHANGELOG.md`, for people who use the app, before it is merged. The release workflow uses it as the text of the release and stops without it.
 - `versionCode` and `versionName` in `app/build.gradle.kts` go up in the same change. The tag is `v` and the `versionName`, such as `v2.2`.
 
+## Other apps
+
+Don't name other expense apps in anything under `app/`: not in texts, names, comments or tests. The documents may name them, such as [CSV_FORMAT.md](CSV_FORMAT.md) for the backups that can be imported.
+
 What the app does and what is planned is in [PLAN.md](PLAN.md).

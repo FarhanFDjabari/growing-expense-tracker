@@ -32,7 +32,7 @@ Transactions that are picked in a list can be exported alone (`transfer/Selectio
 
 ## A backup from Cashew
 
-Cashew can save its data as a file that ends in `.sql`, which is a SQLite database. It says more than Cashew's CSV, so the app has nothing to ask. The code is in `transfer/CashewFile.kt`, written from the tables of Cashew's version 46 and not from its code.
+Cashew can save its data as a file that ends in `.sql`, which is a SQLite database. It says more than Cashew's CSV, so the app has nothing to ask. The code is in `transfer/ForeignDatabase.kt`, written from the tables of Cashew's version 46 and not from its code.
 
 | In Cashew | Here |
 |---|---|

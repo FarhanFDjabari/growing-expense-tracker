@@ -23,9 +23,9 @@ import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The files are real databases with the tables and columns of Cashew's version 46, as far as they are read. */
+/** The files are real databases with the tables and columns of the app in CSV_FORMAT.md, as far as they are read. */
 @RunWith(RobolectricTestRunner::class)
-class CashewFileTest {
+class ForeignDatabaseTest {
     private val folder = ApplicationProvider.getApplicationContext<Context>().cacheDir
 
     private class File46(val database: SQLiteDatabase) {
@@ -61,17 +61,17 @@ class CashewFileTest {
     }
 
     private fun file(fill: File46.() -> Unit): ByteArray {
-        val file = File.createTempFile("cashew", ".sql", folder).also { it.delete() }
+        val file = File.createTempFile("other", ".sql", folder).also { it.delete() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { File46(it).fill() }
         return file.readBytes().also { file.delete() }
     }
 
-    private fun read(zone: ZoneId = ZoneOffset.UTC, fill: File46.() -> Unit): CashewResult {
+    private fun read(zone: ZoneId = ZoneOffset.UTC, fill: File46.() -> Unit): ForeignDatabaseResult {
         val bytes = file(fill)
         assertTrue(SqliteFile.isOne(bytes))
-        val tables = SqliteFile(folder).read(bytes, CashewFile.TABLES + Backup.TABLES)!!
-        assertTrue(CashewFile.isOne(tables))
-        return CashewFile(tables, zone).read(null)!!
+        val tables = SqliteFile(folder).read(bytes, ForeignDatabase.TABLES + Backup.TABLES)!!
+        assertTrue(ForeignDatabase.isOne(tables))
+        return ForeignDatabase(tables, zone).read(null)!!
     }
 
     private fun File46.basics() {
@@ -82,8 +82,8 @@ class CashewFileTest {
         category("2", "Salary")
     }
 
-    private val CashewResult.book get() = import.book
-    private fun CashewResult.balances() = book.sourceNames.entries.associate { it.value to book.ledger.balance(it.key) }
+    private val ForeignDatabaseResult.book get() = import.book
+    private fun ForeignDatabaseResult.balances() = book.sourceNames.entries.associate { it.value to book.ledger.balance(it.key) }
 
     @Test
     fun `accounts, categories, notes and starting balances`() {
@@ -103,7 +103,7 @@ class CashewFileTest {
         assertEquals(listOf("Food", "Food · Coffee", null), ledger.transactions.map { book.categoryNames[it.categoryId] })
         assertEquals("Lunch · with Sam", book.details.getValue(1).notes)
         assertEquals(setOf("Food", "Food · Coffee", "Salary"), book.categoryNames.values.toSet())
-        assertEquals(mapOf(CashewRemark.SUBCATEGORIES to listOf("Coffee")), result.remarks)
+        assertEquals(mapOf(ForeignRemark.SUBCATEGORIES to listOf("Coffee")), result.remarks)
         assertEquals(emptyList(), result.different)
     }
 
@@ -144,7 +144,7 @@ class CashewFileTest {
             basics()
             add("objectives", "objective_pk" to "g", "type" to 1, "name" to "Sam", "amount" to 100.0, "income" to 1)
             transaction("lent", -10.0, "2026-01-01", name = "Ann", more = arrayOf("type" to 3))
-            // Cashew marks it as unpaid once it is settled.
+            // There, it is marked as unpaid once it is settled.
             transaction("settled", 20.0, "2026-01-02", name = "Ben", paid = false, more = arrayOf("type" to 4))
             transaction("one", -60.0, "2026-01-03", more = arrayOf("objective_loan_fk" to "g"))
             transaction("two", -40.0, "2026-01-04", more = arrayOf("objective_loan_fk" to "g"))
@@ -183,7 +183,7 @@ class CashewFileTest {
         assertEquals(gym.dueDate, gym.date)
         assertEquals(Details("Gym", skipped = true), result.book.details.getValue(gym.id))
         assertEquals(4, result.book.openBills.size)
-        assertEquals(mapOf(CashewRemark.INTERVALS to listOf("Insurance")), result.remarks)
+        assertEquals(mapOf(ForeignRemark.INTERVALS to listOf("Insurance")), result.remarks)
         assertEquals(-5_000, result.balances()["Bank"])
     }
 
@@ -215,16 +215,16 @@ class CashewFileTest {
         assertEquals(budgets.getValue("Trip").id, result.book.ledger.transactions.single().budgetPostId)
         assertEquals(
             mapOf(
-                CashewRemark.BUDGET_PERIODS to listOf("Weekly"), CashewRemark.ARCHIVED_BUDGETS to listOf("Old"), CashewRemark.INCOME_BUDGETS to listOf("Earn"),
-                CashewRemark.CATEGORY_LIMITS to listOf(""), CashewRemark.SUBCATEGORIES to listOf("Coffee"),
+                ForeignRemark.BUDGET_PERIODS to listOf("Weekly"), ForeignRemark.ARCHIVED_BUDGETS to listOf("Old"), ForeignRemark.INCOME_BUDGETS to listOf("Earn"),
+                ForeignRemark.CATEGORY_LIMITS to listOf(""), ForeignRemark.SUBCATEGORIES to listOf("Coffee"),
             ),
             result.remarks,
         )
     }
 
-    /** Every way in which Cashew keeps an expense out of a budget. */
+    /** Every way in which the other app keeps an expense out of a budget. */
     @Test
-    fun `a budget leaves out what it leaves out in Cashew`() {
+    fun `a budget leaves out what it left out in the other app`() {
         val result = read {
             basics()
             wallet("9", "Savings")
@@ -256,7 +256,7 @@ class CashewFileTest {
         )
         assertEquals(listOf(0L, 32L), listOf("Usual", "Food").map { spent(it, "2026-02-10") })
         assertEquals(63_00L, ledger.total(Direction.EXPENSE))
-        assertEquals(listOf("With income"), result.remarks[CashewRemark.BUDGET_FILTERS])
+        assertEquals(listOf("With income"), result.remarks[ForeignRemark.BUDGET_FILTERS])
         assertEquals(emptyList(), result.differentBudgets)
     }
 
@@ -273,7 +273,7 @@ class CashewFileTest {
             transaction("a", -10.0, "2026-01-05")
             transaction("b", 4.0, "2026-02-05")
         }
-        // In February, Cashew shows less than nothing spent.
+        // In February, the other app shows less than nothing spent.
         assertEquals(listOf("Net"), result.differentBudgets)
         assertEquals(emptyList(), result.different)
     }
@@ -298,9 +298,9 @@ class CashewFileTest {
         assertEquals(listOf("IDR", "USD", "EUR"), book.currencies)
         assertEquals(emptyList(), result.different)
         assertEquals(1_000L, book.ledger.transactions.single { it.direction == Direction.TRANSFER }.arrived)
-        assertEquals(mapOf(CashewRemark.UNKNOWN_CURRENCY to listOf("Coins")), result.remarks)
+        assertEquals(mapOf(ForeignRemark.UNKNOWN_CURRENCY to listOf("Coins")), result.remarks)
         assertEquals("16000.5", book.rates.rate("USD", "IDR")!!.toPlainString())
-        // Someone entered this one in Cashew, so it stays when newer rates come.
+        // Someone entered this one there, so it stays when newer rates come.
         assertEquals(listOf("USD" to "EUR"), book.rates.own.map { it.from to it.to })
         assertEquals(-16_000_000L + 12_800_400 - 3_555_667, book.sum { it.netWorth() })
     }
@@ -313,12 +313,12 @@ class CashewFileTest {
             transaction("b", -1.0, "2026-01-02")
         }
         assertEquals(listOf(100L), result.book.ledger.transactions.map { it.amount })
-        assertEquals(listOf("Typo"), result.remarks[CashewRemark.NOT_ACCEPTED])
+        assertEquals(listOf("Typo"), result.remarks[ForeignRemark.NOT_ACCEPTED])
         // The user is told that this balance isn't the same.
         assertEquals(listOf("Bank"), result.different)
     }
 
-    /** Whatever is in the file, every account ends with what Cashew shows: the sum of everything marked as paid. */
+    /** Whatever is in the file, every account ends with what the other app shows: the sum of everything marked as paid. */
     @Test
     fun `absurd numbers and dates in a prepared file do no harm`() {
         val result = read {
@@ -341,7 +341,7 @@ class CashewFileTest {
     }
 
     @Test
-    fun `balances are always those of Cashew`() {
+    fun `balances are always those of the other app`() {
         repeat(150) { seed ->
             val random = Random(seed)
             val expected = mutableMapOf("0" to 0L, "1" to 0L, "2" to 0L)
@@ -375,7 +375,7 @@ class CashewFileTest {
             }
             assertEquals(listOf("0", "1", "2").map(expected::get), result.balances().values.toList(), "seed $seed")
             assertEquals(emptyList(), result.different, "seed $seed")
-            assertNull(result.remarks[CashewRemark.NOT_ACCEPTED], "seed $seed")
+            assertNull(result.remarks[ForeignRemark.NOT_ACCEPTED], "seed $seed")
             // What was imported can be exported and imported again.
             val again = Backup.read(Csv.read(Backup.export(result.book, null))!!)
             assertEquals(result.book.ledger.transactions, assertNotNull(again as? BackupResult.Ready, "seed $seed: $again").import.book.ledger.transactions)
@@ -386,8 +386,8 @@ class CashewFileTest {
     fun `a broken file is refused and nothing stays in the cache`() {
         val good = file { basics() }
         val broken = good.copyOf().also { for (i in 100 until it.size) it[i] = 7 }
-        assertNull(SqliteFile(folder).read(broken, CashewFile.TABLES))
-        assertNull(SqliteFile(folder).read("SQLite format 3".toByteArray(), CashewFile.TABLES))
+        assertNull(SqliteFile(folder).read(broken, ForeignDatabase.TABLES))
+        assertNull(SqliteFile(folder).read("SQLite format 3".toByteArray(), ForeignDatabase.TABLES))
         assertEquals(emptyList(), folder.listFiles().orEmpty().filter { it.name.startsWith("transfer") }.map { it.name })
     }
 

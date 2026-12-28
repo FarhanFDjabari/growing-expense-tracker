@@ -21,7 +21,7 @@ The same app with the same data. Only the interface is different. A fourth layou
 - **Charts** of spending, balances and budgets, for any period.
 - **Payments from notifications** of the apps you choose, such as a bank. They are read only on the phone, and saved only after a tap.
 - **Reminders** for unpaid bills.
-- **Backups** into a folder or the user's own Google Drive, and import from Cashew and from the CSV files of other apps.
+- **Backups** into a folder or the user's own Google Drive, and import from the CSV files of other apps. A backup from Cashew can be imported, too: choose its data file, which ends in `.sql`, not its CSV. See [CSV_FORMAT.md](CSV_FORMAT.md).
 - **An AI chat** that changes the interface and the settings, with the user's own API key. On phones that have it, Gemini Nano reads payments without a key.
 
 [CHANGELOG.md](CHANGELOG.md) says what is new. The APK is on the [releases page](https://github.com/FarhanFDjabari/growing-expense-tracker/releases).

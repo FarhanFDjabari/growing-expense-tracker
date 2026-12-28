@@ -1819,12 +1819,12 @@ class ExpenseTrackerScreenTest {
         assertEquals(CategoryRule.Every, book.ledger.budgets.single().rule)
     }
 
-    /** Cashew's own backup says more than its CSV, so there is nothing to match. */
+    /** The backup of another app says more than its CSV, so there is nothing to match. */
     @Test
-    fun aCashewBackupIsImportedAsItIs() {
+    fun theBackupOfAnotherAppIsImportedAsItIs() {
         start(ReadyLayout.BASIC) { store.addSource("Old bank") }
         val folder = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-        val file = File.createTempFile("cashew", ".sql", folder).also { it.delete() }
+        val file = File.createTempFile("other", ".sql", folder).also { it.delete() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
             listOf(
                 "CREATE TABLE wallets (wallet_pk TEXT, name TEXT, \"order\" INTEGER, currency TEXT, decimals INTEGER)",
@@ -1843,7 +1843,7 @@ class ExpenseTrackerScreenTest {
         file.delete()
         openSettings()
         screen.onNodeWithText("Import a file").performScrollTo().performClick()
-        waitFor("The same as in Cashew.")
+        waitFor("The same as in the app it comes from.")
         assertEquals(listOf("Old bank"), book.sourceNames.values.toList())
         screen.onNodeWithText("Delete and replace").performScrollTo().performClick()
         waitFor("Spent this month")

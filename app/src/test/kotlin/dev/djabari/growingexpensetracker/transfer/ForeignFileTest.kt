@@ -143,9 +143,9 @@ class ForeignFileTest {
 
     private val today = LocalDate.of(2026, 12, 25)
 
-    /** The columns and values are those of Cashew's own export. */
+    /** The columns and values are those of a real app's own export. */
     @Test
-    fun `an export of Cashew needs only the budget limits`() {
+    fun `the export of a known app needs only the budget limits`() {
         val file = file(
             """
             account,amount,currency,title,note,date,income,type,category name,subcategory name,color,icon,emoji,budget,objective
@@ -248,7 +248,7 @@ class ForeignFileTest {
         assertNull(file.withColumns(answered.columns + (ForeignField.DATE to 3), before = answered).dateOrder)
     }
 
-    /** How Cashew writes balances: the first one, a correction and both sides of a transfer are all "corrections". */
+    /** How one app writes balances: the first one, a correction and both sides of a transfer are all "corrections". */
     @Test
     fun `balances and transfers don't count as income or spending`() {
         val file = file(

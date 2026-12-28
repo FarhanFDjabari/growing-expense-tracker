@@ -17,7 +17,7 @@
         <item name="android:windowIsTranslucent">true</item>
     </style>
 
-    <!-- A widget can't use the app's own font. The sizes are those of a budget in Cashew, with a smaller name. -->
+    <!-- A widget can't use the app's own font. The amount is what matters, so the name is smaller. -->
     <style name="WidgetName">
         <item name="android:ellipsize">end</item>
         <item name="android:fontFamily">sans-serif-medium</item>

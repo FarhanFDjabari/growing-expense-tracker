@@ -36,7 +36,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
 /** Something in the file that this app can't hold the way it was. */
-enum class CashewRemark {
+enum class ForeignRemark {
     /** Left out. */
     WITHOUT_AMOUNT, INCOME_BUDGETS, ARCHIVED_BUDGETS, BUDGET_PERIODS, CATEGORY_LIMITS, UNKNOWN_CURRENCY, NOT_ACCEPTED,
 
@@ -44,23 +44,23 @@ enum class CashewRemark {
     SUBCATEGORIES, GOALS, INTERVALS, BUDGET_FILTERS, LOAN_CURRENCIES,
 }
 
-class CashewResult(
+class ForeignDatabaseResult(
     val import: Import,
     /** The names of what each remark is about, or how many if they have none. */
-    val remarks: Map<CashewRemark, List<String>>,
-    /** Accounts whose balance isn't what it was in Cashew. Should be empty, and is shown if it isn't. */
+    val remarks: Map<ForeignRemark, List<String>>,
+    /** Accounts whose balance isn't what it was in the other app. Should be empty, and is shown if it isn't. */
     val different: List<String>,
-    /** Budgets that show other spending than in Cashew, in any period. Should be empty as well. */
+    /** Budgets that show other spending than in the other app, in any period. Should be empty as well. */
     val differentBudgets: List<String> = emptyList(),
 )
 
 /**
- * Reads the database that Cashew saves as a backup. Unlike its CSV, it says which transactions are a transfer, what is
+ * Reads the database that another expense app saves as a backup. Unlike its CSV, it says which transactions are a transfer, what is
  * still owed, how often something repeats and what a budget counts.
  *
- * Written from the tables of Cashew's version 46. Its own code isn't used.
+ * Which app and version that is, and what becomes of its data, is in CSV_FORMAT.md. Written from its tables, not from its code.
  */
-class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, private val zone: ZoneId = ZoneId.systemDefault()) {
+class ForeignDatabase(private val tables: Map<String, List<Map<String, Any?>>>, private val zone: ZoneId = ZoneId.systemDefault()) {
     private class Row(private val values: Map<String, Any?>) {
         fun text(name: String): String = values[name]?.toString()?.trim().orEmpty()
         fun textOrNull(name: String): String? = text(name).takeIf { it.isNotEmpty() }
@@ -80,19 +80,19 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
     private val wallets = rows("wallets").sortedBy { it.number("order") ?: 0 }
     private val options = (rows("app_settings").firstNotNullOfOrNull { json(it.text("settings_j_s_o_n")) } as? JsonObject).orEmpty()
 
-    private val remarks = mutableMapOf<CashewRemark, MutableList<String>>()
-    private fun remark(about: CashewRemark, name: String) {
+    private val remarks = mutableMapOf<ForeignRemark, MutableList<String>>()
+    private fun remark(about: ForeignRemark, name: String) {
         remarks.getOrPut(about) { mutableListOf() } += name
     }
 
     /** Null if no account has a currency this app knows. Every account keeps its own. [current] is what the app uses now. */
-    fun read(current: Settings?): CashewResult? {
+    fun read(current: Settings?): ForeignDatabaseResult? {
         val main = mainCurrency() ?: current?.currency ?: return null
         val decimals = wallets.maxOfOrNull { it.number("decimals") ?: 2 } ?: 2
         val settings = Settings(main, decimals.coerceIn(Settings.LEAST_DECIMALS, Settings.DECIMALS.last), current?.countLoansInTotals == true)
         val currencies = wallets.associate { it.text("wallet_pk") to currency(it.text("currency"), main) }
         val known = wallets.filter { wallet ->
-            (currencies[wallet.text("wallet_pk")] != null).also { if (!it) remark(CashewRemark.UNKNOWN_CURRENCY, wallet.text("name")) }
+            (currencies[wallet.text("wallet_pk")] != null).also { if (!it) remark(ForeignRemark.UNKNOWN_CURRENCY, wallet.text("name")) }
         }
         fun minor(amount: BigDecimal): Long = if (amount.wholeDigits > 14) (Ledger.MAX_AMOUNT + 1) * amount.signum() else amount.setScale(settings.decimals, RoundingMode.HALF_UP).movePointRight(settings.decimals).toLong()
 
@@ -139,10 +139,10 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
             val isLoan = type == LENT || type == BORROWED
             val paid = row.flag("paid") || isLoan
             val goal = goals[row.textOrNull("objective_fk")]?.text("name")
-            if (goal != null) remark(CashewRemark.GOALS, goal)
+            if (goal != null) remark(ForeignRemark.GOALS, goal)
             val notes = listOfNotNull(row.textOrNull("name"), row.textOrNull("note"), goal).distinct().joinToString(" · ")
             if (amount == 0L) {
-                remark(CashewRemark.WITHOUT_AMOUNT, row.text("name"))
+                remark(ForeignRemark.WITHOUT_AMOUNT, row.text("name"))
                 continue
             }
             val skipped = !paid && row.flag("skip_paid")
@@ -162,7 +162,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 // Money that was exchanged is known on both sides.
                 val exchanged = currencies[arrival.text("wallet_fk")] != currency
                 if (exchanged && came == 0L) {
-                    remark(CashewRemark.WITHOUT_AMOUNT, row.text("name"))
+                    remark(ForeignRemark.WITHOUT_AMOUNT, row.text("name"))
                     continue
                 }
                 add(
@@ -202,8 +202,8 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                     }
                     open[key] = loans
                     // A loan is only repaid in its own currency here.
-                    if (left > 0 && open.any { (other, some) -> other.first == key.first && other != key && some.isNotEmpty() }) remark(CashewRemark.LOAN_CURRENCIES, person)
-                    // More than was owed is neither income nor spending in Cashew.
+                    if (left > 0 && open.any { (other, some) -> other.first == key.first && other != key && some.isNotEmpty() }) remark(ForeignRemark.LOAN_CURRENCIES, person)
+                    // More than was owed is neither income nor spending there.
                     if (left > 0) add(row, left, direction, Kind.CORRECTION, Details(notes))
                 }
                 continue
@@ -212,12 +212,12 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 val lends = type == LENT
                 val person = row.textOrNull("name") ?: row.textOrNull("note") ?: categories.nameOf(row)
                 val loan = add(row, amount, if (lends) Direction.EXPENSE else Direction.INCOME, if (lends) Kind.LENT else Kind.BORROWED, Details(row.text("note"), person))
-                // Cashew marks a settled loan as unpaid, so that it counts for nothing. Here it was paid back.
+                // There, a settled loan is marked as unpaid, so that it counts for nothing. Here it was paid back.
                 if (!row.flag("paid")) add(row, amount, if (lends) Direction.INCOME else Direction.EXPENSE, Kind.REPAYMENT, Details(), loan = loan)
                 continue
             }
             val every = if (!paid && !skipped && kind == Kind.SUBSCRIPTION) interval(row) else null
-            if (!paid && !skipped && kind == Kind.SUBSCRIPTION && every == null) remark(CashewRemark.INTERVALS, row.textOrNull("name") ?: categories.nameOf(row))
+            if (!paid && !skipped && kind == Kind.SUBSCRIPTION && every == null) remark(ForeignRemark.INTERVALS, row.textOrNull("name") ?: categories.nameOf(row))
             add(
                 row, amount, direction, kind, Details(notes, repeat = every?.let { Repeat.startingOn(due, it) }, skipped = skipped), paid = paid, due = due.takeIf { isBill },
             )
@@ -226,14 +226,14 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         categories.addUnused()
         val posts = budgetRows.map { row -> post(row, budgetIds.getValue(row.text("budget_pk")), minor(row.amount("amount").abs()), categories).copy(currency = currencies[row.text("wallet_fk")] ?: main, sourceIds = row.wallets()?.mapNotNull(sources::get)?.toSet()) }
         val accounts = sources.map { (key, id) -> Source(id, openings[id] ?: 0, currencies.getValue(key)!!) }
-        val ledger = load(accounts, categories.names.keys.toList(), posts, transactions) { remark(CashewRemark.NOT_ACCEPTED, details[it.id]?.notes.orEmpty()) }
+        val ledger = load(accounts, categories.names.keys.toList(), posts, transactions) { remark(ForeignRemark.NOT_ACCEPTED, details[it.id]?.notes.orEmpty()) }
             ?: return null
         details.keys.retainAll(ledger.transactions.map { it.id }.toSet())
         val book = Book(
             ledger, known.associate { sources.getValue(it.text("wallet_pk")) to it.text("name") }, categories.names,
             budgetRows.associate { budgetIds.getValue(it.text("budget_pk")) to it.text("name") }, details, settings, rates(main),
         )
-        // Cashew's own balance: everything that is marked as paid. Each amount may have been rounded.
+        // The other app's own balance: everything that is marked as paid. Each amount may have been rounded.
         val different = known.filter { wallet ->
             val key = wallet.text("wallet_pk")
             val own = all.filter { it.text("wallet_fk") == key && it.flag("paid") }
@@ -250,7 +250,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 }
             }
         }.map { it.text("name") }
-        return CashewResult(Import(book, null), remarks.mapValues { it.value.toList() }, different, differentBudgets)
+        return ForeignDatabaseResult(Import(book, null), remarks.mapValues { it.value.toList() }, different, differentBudgets)
     }
 
     /** If something is refused, such as an amount that is too large, only that is left out. */
@@ -269,7 +269,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
 
     // ---------- Currencies ----------
 
-    /** That of the account the user had selected, because Cashew counts everything in it. */
+    /** That of the account the user had selected, because the other app counts everything in it. */
     private fun mainCurrency(): String? {
         val selected = (options["selectedWalletPk"] as? JsonPrimitive)?.contentOrNull
         val order = wallets.sortedBy { it.text("wallet_pk") != selected }.map { it.text("currency").uppercase() }
@@ -280,7 +280,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
     private fun currency(code: String, main: String): String? =
         code.uppercase().ifEmpty { main }.takeIf { runCatching { Currency.getInstance(it) }.isSuccess }
 
-    /** The rates in the file, in case there is no connection. The ones the user entered in Cashew stay the user's own. */
+    /** The rates in the file, in case there is no connection. The ones the user entered there stay the user's own. */
     private fun rates(main: String): Rates {
         fun table(name: String) = (options[name] as? JsonObject).orEmpty().mapNotNull { (code, value) ->
             val rate = (value as? JsonPrimitive)?.contentOrNull?.toRateOrNull()
@@ -294,7 +294,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
 
     // ---------- Transfers ----------
 
-    /** From the line where money leaves to the one where it arrives. Older versions of Cashew only wrote them at the same moment. */
+    /** From the line where money leaves to the one where it arrives. Older versions of that app only wrote them at the same moment. */
     private fun transfers(all: List<Row>): Map<String, Row> {
         val lines = all.filter { it.text("category_fk") == BALANCE }
         val byKey = lines.associateBy { it.text("transaction_pk") }
@@ -330,7 +330,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
             val row = byKey[key]?.takeIf { key != BALANCE } ?: return null
             return ids.getOrPut(key) {
                 val parent = byKey[row.textOrNull("main_category_pk")]
-                if (parent != null) remark(CashewRemark.SUBCATEGORIES, row.text("name"))
+                if (parent != null) remark(ForeignRemark.SUBCATEGORIES, row.text("name"))
                 (names.size + 1L).also { names[it] = listOfNotNull(parent?.text("name"), row.text("name")).joinToString(" · ") }
             }
         }
@@ -347,22 +347,22 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
     // ---------- Budgets ----------
 
     private fun budgets(): List<Row> {
-        rows("category_budget_limits").forEach { _ -> remark(CashewRemark.CATEGORY_LIMITS, "") }
+        rows("category_budget_limits").forEach { _ -> remark(ForeignRemark.CATEGORY_LIMITS, "") }
         return rows("budgets").sortedBy { it.number("order") ?: 0 }.filter { row ->
             val problem = when {
-                row.flag("archived") -> CashewRemark.ARCHIVED_BUDGETS
-                row.flag("income") -> CashewRemark.INCOME_BUDGETS
-                row.amount("amount").signum() == 0 -> CashewRemark.WITHOUT_AMOUNT
-                cycle(row) == null || (cycle(row) == BudgetCycle.ONCE && row.date("end_date")!! < row.date("start_date")!!) -> CashewRemark.BUDGET_PERIODS
+                row.flag("archived") -> ForeignRemark.ARCHIVED_BUDGETS
+                row.flag("income") -> ForeignRemark.INCOME_BUDGETS
+                row.amount("amount").signum() == 0 -> ForeignRemark.WITHOUT_AMOUNT
+                cycle(row) == null || (cycle(row) == BudgetCycle.ONCE && row.date("end_date")!! < row.date("start_date")!!) -> ForeignRemark.BUDGET_PERIODS
                 else -> null
             }
             if (problem != null) remark(problem, row.text("name"))
-            else if (listOf(INCOME, LOANS, CORRECTIONS).any { row.includes(it) }) remark(CashewRemark.BUDGET_FILTERS, row.text("name"))
+            else if (listOf(INCOME, LOANS, CORRECTIONS).any { row.includes(it) }) remark(ForeignRemark.BUDGET_FILTERS, row.text("name"))
             problem == null
         }
     }
 
-    /** Whether this budget counts what [filter] stands for. Without a list, or with the usual one, it is what Cashew does by itself. */
+    /** Whether this budget counts what [filter] stands for. Without a list, or with the usual one, it is what that app does by itself. */
     private fun Row.includes(filter: Int): Boolean {
         val chosen = (json(text("budget_transaction_filters")) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
         val isUsual = filter == OF_OTHER_BUDGETS || filter == OF_GOALS
@@ -382,7 +382,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
             (line.textOrNull("objective_fk") != null && !includes(OF_GOALS))
     }
 
-    /** What Cashew itself counts in this budget. Only to compare the result with it, so it doesn't use what was made of the budget here. */
+    /** What the other app itself counts in this budget. Only to compare the result with it, so it doesn't use what was made of the budget here. */
     private fun Row.counts(line: Row): Boolean {
         if (!line.flag("paid") || line.flag("income") && !includes(INCOME) || leavesOut(line)) return false
         val type = line.number("type")

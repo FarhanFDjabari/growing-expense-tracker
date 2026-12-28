@@ -50,7 +50,7 @@ class InterfaceStore(database: AppDatabase) {
     suspend fun replaceWith(new: Import, store: LedgerStore) {
         val fromFile = new.spec?.tidied()?.takeIf { it.validate(new.book).isEmpty() }
         val spec = fromFile ?: current.value?.spec?.withoutItems()?.run {
-            // Such as from Cashew. Someone who had several there expects to see them.
+            // Such as from another app. Someone who had several there expects to see them.
             if (new.book.currencies.size > 1) copy(currencies = CurrencyMode.SEVERAL) else this
         }
         store.replaceEverything(new.book) {

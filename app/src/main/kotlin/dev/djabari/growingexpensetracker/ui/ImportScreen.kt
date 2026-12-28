@@ -34,14 +34,14 @@ import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import dev.djabari.growingexpensetracker.transfer.Backup
 import dev.djabari.growingexpensetracker.transfer.BackupResult
-import dev.djabari.growingexpensetracker.transfer.CashewFile
-import dev.djabari.growingexpensetracker.transfer.CashewRemark
-import dev.djabari.growingexpensetracker.transfer.CashewResult
 import dev.djabari.growingexpensetracker.transfer.Csv
+import dev.djabari.growingexpensetracker.transfer.ForeignDatabase
+import dev.djabari.growingexpensetracker.transfer.ForeignDatabaseResult
 import dev.djabari.growingexpensetracker.transfer.ForeignField
 import dev.djabari.growingexpensetracker.transfer.ForeignFile
 import dev.djabari.growingexpensetracker.transfer.ForeignMapping
 import dev.djabari.growingexpensetracker.transfer.ForeignQuestions
+import dev.djabari.growingexpensetracker.transfer.ForeignRemark
 import dev.djabari.growingexpensetracker.transfer.ForeignResult
 import dev.djabari.growingexpensetracker.transfer.Import
 import dev.djabari.growingexpensetracker.transfer.LeftOut
@@ -66,7 +66,7 @@ private sealed interface Opened {
     data class Failed(val result: BackupResult.Broken) : Opened
     data class Restore(val import: Import) : Opened
     data class Foreign(val file: ForeignFile, val questions: ForeignQuestions, val settings: Settings) : Opened
-    data class Cashew(val result: CashewResult) : Opened
+    data class Database(val result: ForeignDatabaseResult) : Opened
     data object NeedsCurrency : Opened
 }
 
@@ -149,7 +149,7 @@ fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImpor
                 is Opened.Failed -> Failed(file.result)
                 Opened.NeedsCurrency -> Message(stringResource(R.string.import_needs_currency))
                 is Opened.Restore -> Summary(file.import, emptyList(), current, onExport, onImport)
-                is Opened.Cashew -> Summary(file.result.import, emptyList(), current, onExport, onImport) { CashewNotes(file.result) }
+                is Opened.Database -> Summary(file.result.import, emptyList(), current, onExport, onImport) { DatabaseNotes(file.result) }
                 is Opened.Foreign -> {
                     val result = foreign
                     if (result == null) MatchingQuestions(matching!!) { foreign = it }
@@ -164,8 +164,8 @@ private fun open(bytes: ByteArray?, current: Book, folder: File): Opened {
     val unreadable = Opened.Failed(BackupResult.Broken(BackupResult.Problem.UNREADABLE))
     if (bytes == null) return unreadable
     val table = if (SqliteFile.isOne(bytes)) {
-        val tables = SqliteFile(folder).read(bytes, CashewFile.TABLES + Backup.TABLES) ?: return unreadable
-        if (CashewFile.isOne(tables)) return CashewFile(tables).read(current.settings)?.let { Opened.Cashew(it) } ?: Opened.NeedsCurrency
+        val tables = SqliteFile(folder).read(bytes, ForeignDatabase.TABLES + Backup.TABLES) ?: return unreadable
+        if (ForeignDatabase.isOne(tables)) return ForeignDatabase(tables).read(current.settings)?.let { Opened.Database(it) } ?: Opened.NeedsCurrency
         Backup.fromTables(tables) ?: return unreadable
     } else {
         Csv.read(Csv.decode(bytes)) ?: return unreadable
@@ -403,7 +403,7 @@ private fun StartingBalances(result: ForeignResult, money: Money) {
 
 /** What isn't exactly as it was, so nothing gets lost without the user knowing. */
 @Composable
-private fun CashewNotes(result: CashewResult) {
+private fun DatabaseNotes(result: ForeignDatabaseResult) {
     val money = Money.of(result.import.book)
     Panel(stringResource(R.string.balances_after)) {
         val book = result.import.book
@@ -420,7 +420,7 @@ private fun CashewNotes(result: CashewResult) {
     if (result.remarks.isEmpty()) return
     Panel(stringResource(R.string.not_the_same)) {
         Column(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(12.dp)) {
-            CashewRemark.entries.forEach { remark ->
+            ForeignRemark.entries.forEach { remark ->
                 val about = result.remarks[remark] ?: return@forEach
                 val names = about.filter { it.isNotBlank() }.distinct()
                 Column {
@@ -435,19 +435,19 @@ private fun CashewNotes(result: CashewResult) {
     }
 }
 
-private fun CashewRemark.text(): Int = when (this) {
-    CashewRemark.WITHOUT_AMOUNT -> R.string.cashew_no_amount
-    CashewRemark.INCOME_BUDGETS -> R.string.cashew_income_budgets
-    CashewRemark.ARCHIVED_BUDGETS -> R.string.cashew_archived
-    CashewRemark.BUDGET_PERIODS -> R.string.cashew_periods
-    CashewRemark.CATEGORY_LIMITS -> R.string.cashew_limits
-    CashewRemark.UNKNOWN_CURRENCY -> R.string.cashew_no_currency
-    CashewRemark.NOT_ACCEPTED -> R.string.cashew_refused
-    CashewRemark.SUBCATEGORIES -> R.string.cashew_subcategories
-    CashewRemark.GOALS -> R.string.cashew_goals
-    CashewRemark.INTERVALS -> R.string.cashew_intervals
-    CashewRemark.BUDGET_FILTERS -> R.string.cashew_budget_filters
-    CashewRemark.LOAN_CURRENCIES -> R.string.cashew_loan_currencies
+private fun ForeignRemark.text(): Int = when (this) {
+    ForeignRemark.WITHOUT_AMOUNT -> R.string.remark_no_amount
+    ForeignRemark.INCOME_BUDGETS -> R.string.remark_income_budgets
+    ForeignRemark.ARCHIVED_BUDGETS -> R.string.remark_archived
+    ForeignRemark.BUDGET_PERIODS -> R.string.remark_periods
+    ForeignRemark.CATEGORY_LIMITS -> R.string.remark_limits
+    ForeignRemark.UNKNOWN_CURRENCY -> R.string.remark_no_currency
+    ForeignRemark.NOT_ACCEPTED -> R.string.remark_refused
+    ForeignRemark.SUBCATEGORIES -> R.string.remark_subcategories
+    ForeignRemark.GOALS -> R.string.remark_goals
+    ForeignRemark.INTERVALS -> R.string.remark_intervals
+    ForeignRemark.BUDGET_FILTERS -> R.string.remark_budget_filters
+    ForeignRemark.LOAN_CURRENCIES -> R.string.remark_loan_currencies
 }
 
 private const val SHOWN = 10
