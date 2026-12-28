@@ -436,7 +436,6 @@ private fun CashewNotes(result: CashewResult) {
 }
 
 private fun CashewRemark.text(): Int = when (this) {
-    CashewRemark.SKIPPED_PAYMENTS -> R.string.cashew_skipped
     CashewRemark.WITHOUT_AMOUNT -> R.string.cashew_no_amount
     CashewRemark.INCOME_BUDGETS -> R.string.cashew_income_budgets
     CashewRemark.ARCHIVED_BUDGETS -> R.string.cashew_archived

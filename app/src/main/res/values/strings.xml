@@ -58,7 +58,10 @@
     <string name="skip">Skip</string>
     <string name="skip_date">Skip %1$s</string>
     <string name="skip_title">Skip this one?</string>
-    <string name="skip_text">Nothing is recorded for %1$s. After that it goes on as usual, next on %2$s.</string>
+    <string name="skip_text">%1$s stays in the history as skipped and counts in no total. After that it goes on as usual, next on %2$s.</string>
+    <string name="skipped">Skipped</string>
+    <string name="skipped_text">This was skipped, so it counts in no total.</string>
+    <string name="reopen">Pay it after all</string>
     <string name="paid">Paid</string>
     <string name="unpaid">Unpaid</string>
     <string name="loans">Lent and borrowed</string>
@@ -505,7 +508,6 @@
     <string name="balances_match">The same as in Cashew.</string>
     <string name="balances_differ">Not the same as in Cashew: %1$s. Compare them before you go on.</string>
     <string name="not_the_same">What is different from Cashew</string>
-    <string name="cashew_skipped">Left out: skipped payments (%1$d)</string>
     <string name="cashew_no_amount">Left out: entries and budgets with an amount of 0 (%1$d)</string>
     <string name="cashew_income_budgets">Left out: budgets for income (%1$d)</string>
     <string name="cashew_archived">Left out: archived budgets (%1$d)</string>

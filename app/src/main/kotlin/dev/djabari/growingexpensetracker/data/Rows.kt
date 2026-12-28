@@ -15,6 +15,7 @@ internal fun Details.fittingTo(transaction: Transaction) = copy(
     series = series.takeIf { transaction.kind.repeats },
     // A bill has none before it was paid.
     time = time.takeIf { transaction.paid },
+    skipped = skipped && !transaction.paid,
 )
 
 internal fun Set<Long>.toIds(): String = sorted().joinToString(" ")
@@ -41,6 +42,7 @@ internal fun Transaction.toRow(details: Details) = TransactionRow(
     repeatSeries = details.series,
     arrived = arrived,
     time = details.time,
+    skipped = details.skipped,
     outsideBudgets = outsideBudgets.toIds(),
 )
 
@@ -71,6 +73,7 @@ internal fun TransactionRow.toDetails() = Details(
     },
     series = repeatSeries,
     time = time,
+    skipped = skipped,
 )
 
 internal fun BudgetPost.toRow(name: String) = BudgetPostRow(

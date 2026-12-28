@@ -55,7 +55,10 @@
     <string name="skip">Lewati</string>
     <string name="skip_date">Lewati %1$s</string>
     <string name="skip_title">Lewati yang ini?</string>
-    <string name="skip_text">Tidak ada yang dicatat untuk %1$s. Setelah itu berjalan seperti biasa, berikutnya pada %2$s.</string>
+    <string name="skip_text">%1$s tetap ada di riwayat sebagai dilewati dan tidak dihitung dalam total mana pun. Setelah itu berjalan seperti biasa, berikutnya pada %2$s.</string>
+    <string name="skipped">Dilewati</string>
+    <string name="skipped_text">Ini dilewati, jadi tidak dihitung dalam total mana pun.</string>
+    <string name="reopen">Tetap akan dibayar</string>
     <string name="paid">Lunas</string>
     <string name="unpaid">Belum dibayar</string>
     <string name="loans">Utang piutang</string>
@@ -500,7 +503,6 @@
     <string name="balances_match">Sama seperti di Cashew.</string>
     <string name="balances_differ">Tidak sama dengan di Cashew: %1$s. Bandingkan dulu sebelum melanjutkan.</string>
     <string name="not_the_same">Yang berbeda dari Cashew</string>
-    <string name="cashew_skipped">Tidak diimpor: pembayaran yang dilewati (%1$d)</string>
     <string name="cashew_no_amount">Tidak diimpor: catatan dan anggaran dengan jumlah 0 (%1$d)</string>
     <string name="cashew_income_budgets">Tidak diimpor: anggaran untuk pemasukan (%1$d)</string>
     <string name="cashew_archived">Tidak diimpor: anggaran yang diarsipkan (%1$d)</string>

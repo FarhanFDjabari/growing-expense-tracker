@@ -127,7 +127,7 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 store.load()
                 // Only if it still is one: the reminder may be older than the last change in the app.
-                if (paid != null && store.book.value!!.ledger.transactions.any { it.id == paid && !it.paid }) store.payBill(paid, LocalDate.now())
+                if (paid != null && store.book.value!!.openBills.any { it.id == paid }) store.payBill(paid, LocalDate.now())
                 reminders.check(store.book.value!!, LocalDateTime.now())
             } finally {
                 done.finish()

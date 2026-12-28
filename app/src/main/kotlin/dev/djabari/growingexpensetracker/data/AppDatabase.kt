@@ -91,6 +91,8 @@ data class TransactionRow(
     val time: LocalTime?,
     /** The IDs of the budget posts that don't count it, with spaces between them. Added in version 13. */
     @ColumnInfo(defaultValue = "") val outsideBudgets: String,
+    /** Added in version 14. */
+    @ColumnInfo(defaultValue = "0") val skipped: Boolean,
 )
 
 /** App-wide settings. There is one row, created when the currency is chosen. Added in version 2. */
@@ -329,7 +331,7 @@ class ToVersion9 : AutoMigrationSpec {
 class ToVersion10 : AutoMigrationSpec
 
 @Database(
-    version = 13,
+    version = 14,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -343,6 +345,7 @@ class ToVersion10 : AutoMigrationSpec
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13),
+        AutoMigration(from = 13, to = 14),
     ],
     entities = [
         SourceRow::class,

@@ -7,6 +7,7 @@ import calculation.BudgetCycle
 import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
+import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
 import java.io.File
@@ -166,18 +167,23 @@ class CashewFileTest {
             transaction("b", -50.0, "2026-02-07", name = "Films", more = arrayOf("type" to 1, "reoccurrence" to 3, "period_length" to 1, "original_date_due" to seconds("2026-02-05")))
             transaction("c", -70.0, "2026-04-01", name = "Insurance", paid = false, more = arrayOf("type" to 2, "reoccurrence" to 3, "period_length" to 3))
             transaction("d", -9.0, "2026-04-02", paid = false, more = arrayOf("type" to 0))
-            transaction("e", -8.0, "2026-04-03", name = "Gym", paid = false, more = arrayOf("type" to 1, "skip_paid" to 1))
+            transaction("e", -8.0, "2026-04-01", name = "Gym", paid = false, more = arrayOf("type" to 1, "reoccurrence" to 3, "period_length" to 1, "skip_paid" to 1, "original_date_due" to seconds("2026-04-03")))
             transaction("f", 900.0, "2026-04-04", category = "2", paid = false, more = arrayOf("type" to 2, "reoccurrence" to 2, "period_length" to 1))
         }
         val bills = result.book.ledger.transactions.associateBy { "${it.dueDate}" }
-        assertEquals(setOf("2026-02-05", "2026-03-05", "2026-04-01", "2026-04-02", "2026-04-04"), bills.keys)
+        assertEquals(setOf("2026-02-05", "2026-03-05", "2026-04-01", "2026-04-02", "2026-04-03", "2026-04-04"), bills.keys)
         assertEquals(LocalDate.parse("2026-02-07"), bills.getValue("2026-02-05").date)
         assertEquals(listOf(true, false), listOf("2026-02-05", "2026-03-05").map { bills.getValue(it).paid })
         fun repeat(due: String) = result.book.details.getValue(bills.getValue(due).id).repeat
         assertEquals(RepeatEvery.MONTH to LocalDate.parse("2026-04-05"), repeat("2026-03-05")!!.let { it.every to it.next })
         assertEquals(RepeatEvery.WEEK, repeat("2026-04-04")!!.every)
         assertNull(repeat("2026-04-01"))
-        assertEquals(mapOf(CashewRemark.INTERVALS to listOf("Insurance"), CashewRemark.SKIPPED_PAYMENTS to listOf("Gym")), result.remarks)
+        // Skipped on the 1st, and listed when it was due.
+        val gym = bills.getValue("2026-04-03")
+        assertEquals(gym.dueDate, gym.date)
+        assertEquals(Details("Gym", skipped = true), result.book.details.getValue(gym.id))
+        assertEquals(4, result.book.openBills.size)
+        assertEquals(mapOf(CashewRemark.INTERVALS to listOf("Insurance")), result.remarks)
         assertEquals(-5_000, result.balances()["Bank"])
     }
 

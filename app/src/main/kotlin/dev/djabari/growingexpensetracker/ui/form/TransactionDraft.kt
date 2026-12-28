@@ -163,7 +163,7 @@ data class TransactionDraft(
         )
         val stored = book.details[id]
         return Built.Ready(
-            transaction to Details(notes.trim(), person.trim(), repeat(book), stored?.series, time),
+            transaction to Details(notes.trim(), person.trim(), repeat(book), stored?.series, time, stored?.skipped == true),
         )
     }
 

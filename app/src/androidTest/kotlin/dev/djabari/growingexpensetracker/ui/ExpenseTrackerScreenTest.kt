@@ -687,7 +687,7 @@ class ExpenseTrackerScreenTest {
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Recent"))
         waitFor("Due Jan 3, 2027 · Every month · Films")
         screen.onNodeWithText("Skip").performClick()
-        screen.onNodeWithText("Nothing is recorded for Jan 3, 2027", substring = true).assertIsDisplayed()
+        screen.onNodeWithText("Jan 3, 2027 stays in the history as skipped", substring = true).assertIsDisplayed()
         screen.onNodeWithText("Cancel").performClick()
         screen.onNodeWithText("Skip").performClick()
         screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
@@ -699,7 +699,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Skip Feb 3, 2027").performScrollTo().performClick()
         screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
         waitFor("Due Mar 3, 2027 · Every month · Films")
-        assertEquals(1, book.ledger.transactions.count { it.kind == Kind.SUBSCRIPTION })
+        assertEquals(listOf("2027-03-03"), book.openBills.map { "${it.dueDate}" })
 
         // A repeating one stays open and says what is next.
         screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
@@ -709,6 +709,16 @@ class ExpenseTrackerScreenTest {
         screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
         waitFor("Skip Mar 3, 2027")
         assertEquals(1, book.ledger.transactions.count { it.kind == Kind.REPEATING })
+
+        // All three are in the history, and one of them is paid after all.
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Skipped · Bank")
+        screen.onAllNodes(hasText("Skipped", substring = true)).assertCountEquals(3)
+        screen.onAllNodesWithText("Skipped · Bank · Films").onFirst().performClick()
+        waitFor("This was skipped, so it counts in no total.")
+        screen.onNodeWithText("Pay it after all").performScrollTo().performClick()
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Pay it after all").fetchSemanticsNodes().isEmpty() }
+        assertEquals(2, book.openBills.size)
     }
 
     @Test

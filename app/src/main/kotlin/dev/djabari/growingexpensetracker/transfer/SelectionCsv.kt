@@ -24,7 +24,7 @@ object SelectionCsv {
                     amount(if (it.direction == Direction.EXPENSE) -it.amount else it.amount), book.currencyOf(it),
                     safe(book.sourceNames[it.sourceId]), safe(book.sourceNames[it.toSourceId]),
                     it.arrived?.let(::amount), it.arrived?.let { _ -> book.currencyOf(it.toSourceId) },
-                    safe(book.categoryNames[it.categoryId]), safe(details?.person), if (it.paid) "yes" else "no", safe(details?.notes),
+                    safe(book.categoryNames[it.categoryId]), safe(details?.person), if (it.paid) "yes" else if (book.isSkipped(it)) "skipped" else "no", safe(details?.notes),
                 ).map { cell -> cell.orEmpty() }
             }
         return Csv.write(listOf(HEADER) + rows)

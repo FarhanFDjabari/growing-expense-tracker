@@ -62,10 +62,19 @@ data class Book(
     /** 0 without a rate. [withoutRate] says so. */
     private fun converted(amount: Long, from: String, into: String): Long = rates.convert(amount, from, into) ?: 0
 
+    // ---------- Bills ----------
+
+    fun isSkipped(transaction: Transaction): Boolean = details[transaction.id]?.skipped == true
+
+    /** Whether it still has to be paid. Not being paid isn't enough: it may have been skipped. */
+    fun isOpen(transaction: Transaction): Boolean = !transaction.paid && !isSkipped(transaction)
+
+    val openBills: List<Transaction> by lazy { ledger.transactions.filter(::isOpen) }
+
     // ---------- What the user does most ----------
 
     /** Repeats add themselves, so they say nothing about what the user does next. */
-    private val enteredNewestFirst get() = ledger.transactions.filter { details[it.id]?.series == null }.sortedByDescending { it.id }
+    private val enteredNewestFirst get() = ledger.transactions.filter { details[it.id]?.series == null && !isSkipped(it) }.sortedByDescending { it.id }
 
     /** The source of the newest transaction the user entered. Without any, the only source, or null if there are several. */
     fun usualSource(): Long? = enteredNewestFirst.firstOrNull()?.sourceId ?: ledger.sources.singleOrNull()?.id
@@ -89,7 +98,7 @@ data class Book(
         val repeat = details[id]?.repeat ?: return null
         val transaction = ledger.transactions.find { it.id == id } ?: return null
         return when {
-            transaction.kind == Kind.SUBSCRIPTION && !transaction.paid -> Skip(transaction.dueDate!!, repeat.next)
+            transaction.kind == Kind.SUBSCRIPTION && isOpen(transaction) -> Skip(transaction.dueDate!!, repeat.next)
             transaction.kind == Kind.REPEATING -> Skip(repeat.next, repeat.afterNext().next)
             else -> null
         }
@@ -137,6 +146,8 @@ data class Details(
     val series: Long? = null,
     /** When it was, to the minute. Null if nobody knows, such as for something entered days later. It changes no number. */
     val time: LocalTime? = null,
+    /** An unpaid bill that nobody has to pay any more. It stays in the history, and like every unpaid bill it counts nowhere. */
+    val skipped: Boolean = false,
 )
 
 /** Without seconds, which nobody enters. */

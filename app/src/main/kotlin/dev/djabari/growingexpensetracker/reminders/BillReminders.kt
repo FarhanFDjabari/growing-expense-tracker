@@ -68,7 +68,7 @@ class BillReminders(private val stored: SharedPreferences, private val alarm: Al
     /** After the bills changed: takes away reminders of paid ones, and sets the alarm for the next one. */
     @Synchronized
     fun follow(book: Book, now: LocalDateTime) {
-        notifier.keepOnly(book.ledger.transactions.filter { !it.paid }.map { it.id }.toSet())
+        notifier.keepOnly(book.openBills.map { it.id }.toSet())
         if (!current.value.on) return alarm.set(null)
         // Nothing was missed until now, so a bill that is entered after its time isn't news. But an alarm that has passed is
         // set again, and then comes at once.
@@ -99,7 +99,7 @@ class BillReminders(private val stored: SharedPreferences, private val alarm: Al
      */
     private fun since(now: LocalDateTime): LocalDateTime = checked?.takeIf { it < now.plusDays(1) } ?: now
 
-    private fun moments(book: Book): List<Pair<Transaction, LocalDateTime>> = book.ledger.transactions.filter { !it.paid }.flatMap { bill ->
+    private fun moments(book: Book): List<Pair<Transaction, LocalDateTime>> = book.openBills.flatMap { bill ->
         val due = bill.dueDate!!
         setOf(due.minusDays(current.value.daysBefore.toLong()), due).map { bill to it.atTime(current.value.time) }
     }

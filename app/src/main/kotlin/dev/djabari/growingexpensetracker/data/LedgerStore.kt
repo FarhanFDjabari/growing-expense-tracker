@@ -345,19 +345,31 @@ class LedgerStore(private val database: AppDatabase) {
     }
 
     /**
-     * Leaves out what is due on [date], and nothing is recorded for it. The series of [id] goes on after that. Refused if
-     * that isn't what comes next any more, so asking twice doesn't skip two.
+     * Leaves out what is due on [date]. It stays in the history as a skipped bill, which counts nowhere, and the series of
+     * [id] goes on after that. Refused if that isn't what comes next any more, so asking twice doesn't skip two.
      */
     suspend fun skip(id: Long, date: LocalDate): SaveResult = change {
         if (book.skip(id)?.date != date) throw RefusedException(Refusal.NOT_FOUND)
         val transaction = ledger.transactions.first { it.id == id }
         if (transaction.kind == Kind.SUBSCRIPTION) {
-            addNextOf(id).also { remove(id) }
+            val next = addNextOf(id)
+            // Listed on the day it was due, not when it was entered.
+            save(transaction.copy(date = date), book.details.getValue(id).copy(skipped = true))
+            next
         } else {
             val details = book.details.getValue(id)
             save(transaction, details.copy(repeat = details.repeat!!.afterNext()))
+            // It would have added itself, and only a bill can be unpaid.
+            add(transaction.copy(date = date, kind = Kind.UPCOMING, dueDate = date, paid = false), details.copy(skipped = true))
             id
         }
+    }
+
+    /** What was skipped has to be paid after all. The rest of its series stays as it is. */
+    suspend fun reopen(id: Long): SaveResult = change {
+        val bill = ledger.transactions.find { it.id == id && book.isSkipped(it) } ?: throw RefusedException(Refusal.NOT_FOUND)
+        save(bill, book.details.getValue(id).copy(skipped = false))
+        id
     }
 
     /**

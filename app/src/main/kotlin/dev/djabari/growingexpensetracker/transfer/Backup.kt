@@ -53,11 +53,12 @@ sealed interface BackupResult {
  * Items refer to each other by ID. The columns with names are only for people reading the file.
  */
 object Backup {
-    private const val VERSION = 3
+    private const val VERSION = 4
 
     /** Enough for a file that needs nothing newer, so older versions of the app can still read it. They would ignore what they don't know, and show other totals. */
     private const val WITH_ONE_CURRENCY = 1
     private const val WITH_SEVERAL_CURRENCIES = 2
+    private const val WITH_LEFT_OUT = 3
 
     /** For a budget that counts no source at all, because nothing means all of them. */
     private const val NONE = "none"
@@ -67,7 +68,7 @@ object Backup {
         "due_date", "paid", "person", "notes", "repeat_every", "repeat_start", "repeat_next",
         "source_id", "to_source_id", "category_id", "budget_id", "repays_id", "series_id",
         "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans",
-        "currency", "arrived", "rate", "time", "budget_source_ids", "not_in_budget_ids",
+        "currency", "arrived", "rate", "time", "budget_source_ids", "not_in_budget_ids", "skipped",
     )
 
     fun isBackup(table: CsvTable): Boolean = table.rows.firstOrNull()?.map { it.trim() }?.take(3) == COLUMNS.take(3)
@@ -77,7 +78,9 @@ object Backup {
     fun export(book: Book, spec: InterfaceSpec?): String = Csv.write(rows(book, spec))
 
     private fun versionFor(book: Book): Int = when {
-        book.ledger.budgets.any { it.sourceIds != null } || book.ledger.transactions.any { it.outsideBudgets.isNotEmpty() } -> VERSION
+        // To an older version it would be a bill that still has to be paid.
+        book.details.values.any { it.skipped } -> VERSION
+        book.ledger.budgets.any { it.sourceIds != null } || book.ledger.transactions.any { it.outsideBudgets.isNotEmpty() } -> WITH_LEFT_OUT
         book.currencies.size > 1 -> WITH_SEVERAL_CURRENCIES
         else -> WITH_ONE_CURRENCY
     }
@@ -140,6 +143,7 @@ object Backup {
                 "repeat_next" to details.repeat?.next, "series_id" to details.series,
                 "currency" to book.currencyOf(it), "arrived" to it.arrived?.let(::amount), "time" to details.time,
                 "not_in_budget_ids" to it.outsideBudgets.sorted().joinToString(" "),
+                "skipped" to true.takeIf { _ -> details.skipped },
             )
         }
         return rows
@@ -305,7 +309,7 @@ object Backup {
                         if (transaction.kind == Kind.REPEATING && !it.canCatchUp(LocalDate.now())) throw BadValue("repeat_next")
                     }
                 }
-                val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"), row.optional("time", ::clockTime))
+                val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"), row.optional("time", ::clockTime), row.optional("skipped") { it.lowercase().toBooleanStrictOrNull() } == true)
                 Triple(transaction, details.fittingTo(transaction), row)
             }
 

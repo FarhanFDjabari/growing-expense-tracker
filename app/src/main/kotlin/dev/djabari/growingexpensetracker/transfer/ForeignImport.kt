@@ -567,7 +567,7 @@ class ForeignFile(private val table: CsvTable, private val settings: Settings) {
         val answer = yes(text)
         return when {
             answer != null -> answer != header[column].has("unpaid")
-            text.has("unpaid", "not paid", "pending", "overdue", "upcoming", "open") -> false
+            text.has("unpaid", "not paid", "pending", "overdue", "upcoming", "open", "skipped") -> false
             text.has("paid", "cleared", "completed", "done") -> true
             else -> null
         }

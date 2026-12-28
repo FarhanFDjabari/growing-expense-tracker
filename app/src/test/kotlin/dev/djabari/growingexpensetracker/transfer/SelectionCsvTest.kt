@@ -46,6 +46,12 @@ class SelectionCsvTest {
         )
     }
 
+    @Test
+    fun `a skipped bill says so`() {
+        val bill = book.ledger.transactions.single { !it.paid }.id
+        assertEquals("skipped", Csv.read(SelectionCsv.write(book.copy(details = mapOf(bill to Details(skipped = true))), setOf(bill)))!!.rows[1][12])
+    }
+
     /** That format replaces everything, and this file is only a part. */
     @Test
     fun `it can't be taken for a backup`() = assertFalse(Backup.isBackup(Csv.read(SelectionCsv.write(book, setOf(1)))!!))

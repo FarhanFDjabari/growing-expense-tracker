@@ -94,11 +94,11 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 17. The app sets a repayment's direction from its loan: income for money lent, expense for money borrowed.
 18. A loan with repayments, or a source with transactions, can't be deleted until those are removed.
 19. Monthly and yearly budget periods are counted from the post's start date. If a month is too short, the period starts on its last day, and the next one returns to the original day.
-20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. The next date can be skipped, which records nothing for it. Dates follow rule 19.
+20. When the app opens or its widget updates, it adds every repeating transaction that has come due, including missed ones. Each copies the newest one of its series, so a changed amount or category carries forward. Deleting the newest one asks whether the series continues, and its schedule can also be stopped by editing it. The next date can be skipped, see rule 47. Dates follow rule 19.
 21. A category or budget post in use can't be deleted directly. The app offers to move its transactions to Uncategorized or unassigned first. A category named in a budget post's rule stays until that rule is changed.
 22. Every source has one currency, and a transaction is in the currency of its source. Every budget post has one, too. The main currency is chosen before anything else, is what everything is added up in, and can be changed at any time. That changes no recorded amount.
 23. Marking a bill as paid from the bills list sets its date and time to that moment, so it counts in the month and budget period it was paid in.
-24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Skipping that bill replaces it with the next one and records nothing. Deleting it can do the same or end the subscription.
+24. A subscription is a bill that repeats. Paying it adds the next bill, unpaid, with the next due date. There is only one open bill per subscription. Skipping that bill adds the next one, too. Deleting it can keep the subscription going or end it.
 25. An import replaces everything, after showing what is in the file and what is deleted. It never adds to existing data, because the same file could then be imported twice. If a file can be read in more than one way, such as 03/04/2026 or 1.000, the user is asked. Lines that can't be used are listed before anything changes. A file from another app can bring budgets, bills, series and loans too, but the app never makes up what is missing: a budget needs a limit from the user, and a series that has ended stays ended.
 26. With automatic backup on, every change updates the newest file, in the folder the user chose. A new one starts each day, week, month or year, as the user chooses. The last 3 are kept, and the fourth deletes the earliest. The app only overwrites or deletes files it created itself since it was installed, so choosing the same folder after reinstalling can't destroy an older backup. If saving fails, every screen says so until it works again.
 27. A transaction the AI filled in is a suggestion. It becomes a transaction only when the user saves it, and is checked like any other.
@@ -121,6 +121,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 44. A budget post can count only what is paid from certain sources. Without any chosen, it counts all of them.
 45. An expense can be taken out of any budget post that would count it. It stays spending everywhere else. The form for an expense shows every post that counts it, so this is also where to see which ones do.
 46. If a budget post's last source is deleted, it counts nothing. It never starts to count everything by itself.
+47. A skipped payment stays in the history as an unpaid bill that is marked as skipped. Like every unpaid bill, it counts in no balance, total or budget. Unlike others, it isn't upcoming or overdue, and nobody is reminded of it. It can be paid after all.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
@@ -234,10 +235,6 @@ In this order. What is done is described in the documents above.
   - With the lock on, the widgets hide their amounts.
   - The quick entry still records without unlocking, but shows nothing that is already in the app, such as the names of accounts or balances.
 - **One description for the whole app.** The layout is JSON already. Settings, and later what is fixed now, such as the complete screens of the app itself, could become parts of the same description, with one catalog, one check, one list of changes and one undo. What needs the user, such as a permission or an account, stays outside: a description can only ask for it. To be decided before building it.
-
-- **Pausing a subscription.** Until version 3, a payment is skipped by deleting its bill and choosing "Delete, keep repeating".
-  - A Skip button next to the bill, and in the form of a subscription or repeating transaction. Written, but not checked on a phone yet.
-  - Skipped months stay visible in the history, marked as skipped, and count in no total. This has to be stored, so it needs a new version of the database and of the backup format. The Cashew import can then bring the skipped payments that it leaves out now.
 
 ## Build order
 

@@ -38,7 +38,7 @@ import kotlinx.serialization.json.intOrNull
 /** Something in the file that this app can't hold the way it was. */
 enum class CashewRemark {
     /** Left out. */
-    SKIPPED_PAYMENTS, WITHOUT_AMOUNT, INCOME_BUDGETS, ARCHIVED_BUDGETS, BUDGET_PERIODS, CATEGORY_LIMITS, UNKNOWN_CURRENCY, NOT_ACCEPTED,
+    WITHOUT_AMOUNT, INCOME_BUDGETS, ARCHIVED_BUDGETS, BUDGET_PERIODS, CATEGORY_LIMITS, UNKNOWN_CURRENCY, NOT_ACCEPTED,
 
     /** Imported in another way. */
     SUBCATEGORIES, GOALS, INTERVALS, BUDGET_FILTERS, LOAN_CURRENCIES,
@@ -118,7 +118,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
             val plain = direction != Direction.TRANSFER && kind != Kind.CORRECTION && kind != Kind.REPAYMENT
             val budget = row.textOrNull("shared_reference_budget_pk")?.takeIf { it in chosen && direction == Direction.EXPENSE && kind != Kind.CORRECTION }
             transactions += Transaction(
-                id, amount, direction, sources.getValue(row.text("wallet_fk")), row.date("date_created") ?: LocalDate.now(zone), kind,
+                id, amount, direction, sources.getValue(row.text("wallet_fk")), (if (detail.skipped) due else null) ?: row.date("date_created") ?: LocalDate.now(zone), kind,
                 categoryId = if (plain) categories.idOf(row) else null, toSourceId = to, arrived = arrived, loanId = loan, budgetPostId = budget?.let(budgetIds::get),
                 dueDate = due, paid = paid,
                 outsideBudgets = if (direction == Direction.EXPENSE && kind != Kind.CORRECTION) budgetRows.filter { it.leavesOut(row) }.map { budgetIds.getValue(it.text("budget_pk")) }.toSet() else emptySet(),
@@ -145,11 +145,9 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 remark(CashewRemark.WITHOUT_AMOUNT, row.text("name"))
                 continue
             }
-            if (!paid && row.flag("skip_paid")) {
-                remark(CashewRemark.SKIPPED_PAYMENTS, row.text("name"))
-                continue
-            }
-            val due = (if (paid) row.date("original_date_due") else null) ?: row.date("date_created") ?: LocalDate.now(zone)
+            val skipped = !paid && row.flag("skip_paid")
+            // Both change the other date to when it was done.
+            val due = (if (paid || skipped) row.date("original_date_due") else null) ?: row.date("date_created") ?: LocalDate.now(zone)
             val kind = when {
                 type == SUBSCRIPTION || (type == REPEATING && !paid) -> Kind.SUBSCRIPTION
                 type == REPEATING -> Kind.REPEATING
@@ -168,7 +166,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                     continue
                 }
                 add(
-                    row, amount, Direction.TRANSFER, kind, Details(notes), to = sources.getValue(arrival.text("wallet_fk")), paid = paid, due = due.takeIf { isBill },
+                    row, amount, Direction.TRANSFER, kind, Details(notes, skipped = skipped), to = sources.getValue(arrival.text("wallet_fk")), paid = paid, due = due.takeIf { isBill },
                     arrived = came.takeIf { exchanged },
                 )
                 seen += sources.getValue(arrival.text("wallet_fk"))
@@ -218,10 +216,10 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 if (!row.flag("paid")) add(row, amount, if (lends) Direction.INCOME else Direction.EXPENSE, Kind.REPAYMENT, Details(), loan = loan)
                 continue
             }
-            val every = if (!paid && kind == Kind.SUBSCRIPTION) interval(row) else null
-            if (!paid && kind == Kind.SUBSCRIPTION && every == null) remark(CashewRemark.INTERVALS, row.textOrNull("name") ?: categories.nameOf(row))
+            val every = if (!paid && !skipped && kind == Kind.SUBSCRIPTION) interval(row) else null
+            if (!paid && !skipped && kind == Kind.SUBSCRIPTION && every == null) remark(CashewRemark.INTERVALS, row.textOrNull("name") ?: categories.nameOf(row))
             add(
-                row, amount, direction, kind, Details(notes, repeat = every?.let { Repeat.startingOn(due, it) }), paid = paid, due = due.takeIf { isBill },
+                row, amount, direction, kind, Details(notes, repeat = every?.let { Repeat.startingOn(due, it) }, skipped = skipped), paid = paid, due = due.takeIf { isBill },
             )
         }
 

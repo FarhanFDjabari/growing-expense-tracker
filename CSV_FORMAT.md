@@ -14,9 +14,9 @@ One file that a spreadsheet can open, and that restores everything exactly: sett
 - Amounts are decimal numbers, such as `12.50`. Dates are `2026-12-25`. A transaction's `time` is `19:30`, or empty if nobody knows it. Older versions of the app ignore it.
 - Text that starts like a formula gets an apostrophe in front, so a spreadsheet doesn't run it. Reading removes it.
 - `currency` is what a source or budget is in. An empty one means the main currency, which is the `name` of the `settings` row. On a transaction it is only for people, because it follows from the source. `arrived` is what a transfer brought to a source in another currency.
-- `budget_source_ids` are the sources a budget counts. Empty means all, and `none` means that it counts none any more. `not_in_budget_ids` are the budgets an expense was taken out of.
+- `budget_source_ids` are the sources a budget counts. Empty means all, and `none` means that it counts none any more. `not_in_budget_ids` are the budgets an expense was taken out of. `skipped` is `true` for an unpaid bill that doesn't have to be paid any more.
 - A `rate` row says that 1 `name` is `rate` in `currency`. With a date it is from the public table, without one it is the user's own.
-- The `id` of the `settings` row is the version of the format, and always the lowest that is enough, so older versions of the app can read as many files as possible: 3 if a budget leaves something out, 2 with several currencies, and 1 otherwise. A newer version is refused, because an app that ignores what it doesn't know would show other totals.
+- The `id` of the `settings` row is the version of the format, and always the lowest that is enough, so older versions of the app can read as many files as possible: 4 if a payment was skipped, 3 if a budget leaves something out, 2 with several currencies, and 1 otherwise. A newer version is refused, because an app that ignores what it doesn't know would show other totals.
 
 Everything goes through `calculation.Ledger` before it replaces anything. A file with a mistake is refused as a whole, and the app names the line.
 
@@ -41,13 +41,14 @@ Cashew can save its data as a file that ends in `.sql`, which is a SQLite databa
 | Two lines of a transfer | One transfer. Between currencies it has both amounts. If they differ in one currency, a correction has the rest |
 | Lent and borrowed, also in parts | Loans and their repayments, the oldest loan first |
 | Upcoming, subscription, repeating and not paid | Bills with their due date and schedule |
+| Skipped payment | A skipped bill on the day it was due |
 | Budget by month, year or own dates | The same, with its categories and accounts, or with the expenses picked for it |
 | Expense excluded from a budget | The same |
 | Budget that ignores expenses of other budgets or of goals | Those expenses are taken out of it, one by one |
 | Goal | A note on its transactions |
 | Currency of an account or budget | The same. The selected account's is the main one, and rates the user entered stay theirs |
 
-Before anything changes, the app shows the balance of every account and says whether each is the same as in Cashew. It also compares what every budget shows in every period with what Cashew counts, and names the ones that differ. It also lists what is left out or different: skipped payments, archived budgets, budgets for income or for periods such as a week, limits for single categories, budgets that also count income, loans or corrections, intervals such as every 3 months, loans that were repaid in another currency, and accounts in something that isn't a currency.
+Before anything changes, the app shows the balance of every account and says whether each is the same as in Cashew. It also compares what every budget shows in every period with what Cashew counts, and names the ones that differ. It also lists what is left out or different: archived budgets, budgets for income or for periods such as a week, limits for single categories, budgets that also count income, loans or corrections, intervals such as every 3 months, loans that were repaid in another currency, and accounts in something that isn't a currency.
 
 ## Tables from other apps
 

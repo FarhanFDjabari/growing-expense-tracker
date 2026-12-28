@@ -208,6 +208,7 @@ fun TransactionForm(
                             item.field, item.label ?: if (item.field == Field.SOURCE && draft.direction == Direction.TRANSFER) stringResource(R.string.from) else item.field.usualLabel(), draft, { draft = it }, finished, money, book, store, today, saver.wrong(item.field), direction,
                         )
                         // Not with unsaved changes: the form of a skipped bill closes, and they would be lost.
+                        if (item.field == Field.DUE_DATE && id != null) Reopen(id, book, store, enabled = draft == empty)
                         if (item.field == Field.REPEAT && id != null) SkipNext(id, book, store, isBill = draft.isBill, enabled = draft == empty, onSkippedBill = onSaved)
                     }
                 }
@@ -371,7 +372,7 @@ private fun Repeats(draft: TransactionDraft, book: Book, onChange: (RepeatEvery?
     val saved = book.ledger.transactions.find { it.id == draft.id && it.kind == draft.kind }
     val hasSchedule = book.details[draft.id]?.repeat != null
     // The schedule is with a newer one. An unpaid subscription without a schedule can still get one.
-    if (saved != null && !hasSchedule && saved.paid) {
+    if (saved != null && !hasSchedule && (saved.paid || book.isSkipped(saved))) {
         Text(stringResource(R.string.not_newest), Modifier.padding(horizontal = Space.edge + 4.dp))
         return
     }
@@ -381,7 +382,19 @@ private fun Repeats(draft: TransactionDraft, book: Book, onChange: (RepeatEvery?
     }
 }
 
-/** A skipped bill is gone, and the next one is another transaction. A repeating one stays, with a later next date. */
+/** Says that the bill was skipped, and takes that back. */
+@Composable
+private fun Reopen(id: Long, book: Book, store: LedgerStore, enabled: Boolean) {
+    if (book.details[id]?.skipped != true) return
+    val scope = rememberCoroutineScope()
+    val touch = rememberTouch()
+    Text(stringResource(R.string.skipped_text), Modifier.padding(horizontal = Space.edge + 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodyMedium)
+    TextButton({ scope.launch { touch(if (store.reopen(id) is SaveResult.Saved) Touch.DONE else Touch.REFUSED) } }, Modifier.padding(horizontal = Space.edge - 8.dp), enabled) {
+        Text(stringResource(R.string.reopen))
+    }
+}
+
+/** After skipping a bill, the open one is another transaction. A repeating one stays the newest, with a later next date. */
 @Composable
 private fun SkipNext(id: Long, book: Book, store: LedgerStore, isBill: Boolean, enabled: Boolean, onSkippedBill: () -> Unit) {
     var asked by rememberSaveable { mutableStateOf<Skip?>(null) }
