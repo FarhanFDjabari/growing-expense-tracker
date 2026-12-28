@@ -147,5 +147,9 @@ fun ComponentType.text(): String = when (this) {
     ComponentType.ACTION_BUTTON -> stringResource(R.string.structure_button)
     ComponentType.SETTING_SWITCH -> stringResource(R.string.structure_setting)
     ComponentType.DATA_TOOLS -> stringResource(R.string.your_data)
+    ComponentType.BUDGET_PROGRESS -> stringResource(R.string.budget_progress)
+    ComponentType.BUDGET_SPENDING -> stringResource(R.string.spending)
+    ComponentType.BUDGET_CATEGORIES -> stringResource(R.string.by_category)
+    ComponentType.BUDGET_PERIODS -> stringResource(R.string.periods)
     else -> field().usualLabel()
 }

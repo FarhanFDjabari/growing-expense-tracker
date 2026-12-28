@@ -29,7 +29,7 @@ fun InterfaceSpec.validate(book: Book): List<String> = buildList {
     }
 
     // 4. Every screen can be reached
-    (ids - reachableScreens()).forEach { add("Screen '$it' can't be reached from a tab") }
+    (ids - reachableScreens() - screens.filter { it.isPage }.map { it.id }.toSet()).forEach { add("Screen '$it' can't be reached from a tab") }
 
     // 14. Without a form for transactions, nothing could be recorded
     if (screens.none { it.form?.entity == Entity.TRANSACTION }) {
@@ -40,6 +40,9 @@ fun InterfaceSpec.validate(book: Book): List<String> = buildList {
     screens.filter { it.components.lastOrNull()?.type == ComponentType.SECTION_HEADER }.forEach {
         add("Screen '${it.id}' ends with the section_header '${it.components.last().id}'. Put what it is about below it, or leave it out")
     }
+
+    // 15. A page is only opened by what it is about
+    addAll(problemsWithPages())
 
     screens.forEach { screen ->
         screen.components.forEach { addAll(problemsWith(it, book)) }

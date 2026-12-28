@@ -703,4 +703,5 @@
     <string name="widget_locked_text">Ketuk untuk membuka</string>
     <string name="quick_locked">Aplikasi terkunci. Akun dan kategori dipilih seperti biasa, tetapi tidak ditampilkan.</string>
     <string name="quick_locked_source">Aplikasi terkunci. Ketuk Semua isian dan buka kuncinya untuk memilih akun.</string>
+    <string name="budget_progress">Kemajuan</string>
 </resources>

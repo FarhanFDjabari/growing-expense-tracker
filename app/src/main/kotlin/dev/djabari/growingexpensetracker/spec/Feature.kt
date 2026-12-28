@@ -28,7 +28,7 @@ enum class Feature(
     ;
 
     /** The component of [screen] that shows all of this, if there is one. */
-    fun homeIn(screen: ScreenSpec): ComponentSpec? = if (screen.form != null) null else screen.components.find {
+    fun homeIn(screen: ScreenSpec): ComponentSpec? = if (screen.form != null || screen.isPage) null else screen.components.find {
         when (this) {
             // With a filter bar, the user can get from what it starts with to everything.
             HISTORY -> it.showsEverything || (it.type == ComponentType.TRANSACTION_LIST && it.limit == null && screen.components.any { bar -> bar.type == ComponentType.FILTER_BAR })

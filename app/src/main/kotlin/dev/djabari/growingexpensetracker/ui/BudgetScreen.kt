@@ -36,7 +36,10 @@ import calculation.DateRange
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.spec.ComponentSpec
+import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.USUAL_BUDGET_PAGE
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -52,6 +55,8 @@ internal fun BudgetContent(
     post: BudgetPost, book: Book, main: Money, today: LocalDate, modifier: Modifier,
     /** How much of the bottom is under the tabs. */
     covered: Dp, onOpen: (Long) -> Unit, onPay: (Long) -> Unit,
+    /** What the interface wants on it, in this order. The expenses are always there, at the end. */
+    parts: List<ComponentSpec> = USUAL_BUDGET_PAGE,
 ) {
     val money = main.of(post.currency)
     // Any day in the period, so it stays the right one when the budget is changed.
@@ -74,16 +79,17 @@ internal fun BudgetContent(
         fun part(key: String, content: @Composable () -> Unit) = item(key) {
             Column(Modifier.padding(start = Space.edge, end = Space.edge, bottom = Space.gap)) { content() }
         }
-        part("period") {
-            Panel(label = null) {
-                PeriodSwitch(post, period, today) { day = it.start }
-                BudgetProgress(book.budgetPace(post, period, today), money)
-            }
-        }
-        if (expenses.isNotEmpty()) {
-            part("spending") { SpendingPanel(post, period, expenses, shownCategory, book, money, today) }
-            if (totals.size > 1) {
-                part("categories") {
+        // Each is only there if it has something to show. The interface chooses the IDs, so they mustn't meet the ones of the list below.
+        parts.forEach { wanted ->
+            when (wanted.type) {
+                ComponentType.BUDGET_PROGRESS -> part("part-${wanted.id}") {
+                    Panel(label = null) {
+                        PeriodSwitch(post, period, today) { day = it.start }
+                        BudgetProgress(book.budgetPace(post, period, today), money)
+                    }
+                }
+                ComponentType.BUDGET_SPENDING -> if (expenses.isNotEmpty()) part("part-${wanted.id}") { SpendingPanel(post, period, expenses, shownCategory, book, money, today) }
+                ComponentType.BUDGET_CATEGORIES -> if (totals.size > 1) part("part-${wanted.id}") {
                     Panel(stringResource(R.string.by_category)) {
                         CategoryDonut(book, money, totals, shownCategory, { if (it >= 0) category = if (it == shownCategory) null else it }, onOpen = null)
                         CategoryBars(
@@ -92,15 +98,14 @@ internal fun BudgetContent(
                         )
                     }
                 }
-            }
-        }
-        if (post.cycle != BudgetCycle.ONCE) {
-            // Around the shown one, so going back in time moves them along only when needed.
-            val latest = post.currentPeriod(today)
-            val recent = post.periodsUntil(latest, 6)
-            val periods = if (period in recent) recent else post.periodsUntil(period, 6)
-            if (periods.size > 1) {
-                part("periods") { PeriodsPanel(post, periods, period, book, money) { day = it.start } }
+                ComponentType.BUDGET_PERIODS -> if (post.cycle != BudgetCycle.ONCE) {
+                    // Around the shown one, so going back in time moves them along only when needed.
+                    val latest = post.currentPeriod(today)
+                    val recent = post.periodsUntil(latest, 6)
+                    val periods = if (period in recent) recent else post.periodsUntil(period, 6)
+                    if (periods.size > 1) part("part-${wanted.id}") { PeriodsPanel(post, periods, period, book, money) { day = it.start } }
+                }
+                else -> wanted.label?.let { part("part-${wanted.id}") { SectionHeader(it) } }
             }
         }
         transactionList("list", book, main, null, today, listing, isLast = true, onPay = onPay, onOpen = onOpen)

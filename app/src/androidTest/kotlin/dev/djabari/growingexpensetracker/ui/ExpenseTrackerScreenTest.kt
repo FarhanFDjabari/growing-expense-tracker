@@ -1305,6 +1305,46 @@ class ExpenseTrackerScreenTest {
         waitFor("$0.00 of $10.00")
     }
 
+    /** The part that tells the page which budget it is for is picked like everything else. */
+    @Test
+    fun thePageOfOneBudgetIsChangedInTheChat() {
+        val budgets = spec(ReadyLayout.BUDGETS)
+        val page = ScreenSpec(
+            "trip_page", "Trip page", null,
+            // An ID that the app uses for its own list must not get in the way.
+            listOf(ComponentSpec("list", ComponentType.BUDGET_PERIODS), ComponentSpec("trip", ComponentType.BUDGET_PROGRESS, budget = ItemRef.AskUser)),
+        )
+        vault.hasKey.value = true
+        start(ReadyLayout.BUDGETS) {
+            val bank = store.addSource("Bank", 100_000).id()
+            val food = store.addCategory("Food").id()
+            store.addBudgetPost("Trip", BudgetPost(0, 10_000, today.minusMonths(1).withDayOfMonth(1)))
+            store.addTransaction(Transaction(0, 2_500, Direction.EXPENSE, bank, today, categoryId = food), Details("Ferry"))
+            store.addTransaction(Transaction(0, 1_500, Direction.EXPENSE, bank, today), Details("Map"))
+        }
+        // As it is without anything in the interface.
+        screen.onNodeWithText("Trip").performClick()
+        waitFor("Spending")
+        screen.onNodeWithContentDescription("Back").performClick()
+
+        answer("I changed the page of that budget.", budgets.copy(screens = budgets.screens + page))
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        say("For my trip budget I only need the earlier months and what is left")
+        waitFor("Added: Trip page")
+        screen.onNodeWithText("Choose a budget").performClick()
+        screen.onNodeWithText("Trip").performClick()
+        screen.onNodeWithText("Show me").performClick()
+        screen.onNodeWithText("Trip").performClick()
+        waitFor("$60.00 left")
+        screen.onNodeWithText("Spending").assertDoesNotExist()
+        screen.onNodeWithText("By category").assertDoesNotExist()
+        screen.onNodeWithText("Compare periods").assertIsDisplayed()
+        // What the interface says nothing about is still there.
+        screen.onNodeWithContentDescription("Edit budget").assertIsDisplayed()
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ferry", substring = true))
+        screen.onNodeWithText("Ferry", substring = true).assertIsDisplayed()
+    }
+
     /** On the phone, without a key. */
     @Test
     fun aLineFillsInTheFormWhileItIsWritten() {

@@ -10,38 +10,25 @@ Status: decided on 2026-12-28. Step 1 is built, 2026-12-28. How the description 
 
 ## Pages
 
-A new list `pages` in the spec. A page says what it is about, and has a flat list of components like a screen:
+A page is a screen like any other in the spec, with one part that says what it is about. So the format hardly grows, and picking, deleting and restoring items works as everywhere else.
 
-| Field | Meaning |
-|---|---|
-| `about` | `budget`, `source` or `category` |
-| `item` | One of them, or `null` for all that have no page of their own |
-| `components` | What is on it, from top to bottom |
+| Page | The part that makes it one | Other parts |
+|---|---|---|
+| Budget | `budget_progress`: the shown period, the ones before and after, the limit and what is left | `budget_spending` day by day against the limit, `budget_categories`, `budget_periods` next to each other |
+| Source, step 3 | Its balance | Balance over the last 6 months, buttons to transfer and to correct the balance, filters |
+| Category, step 3 | Its total | The last 6 months next to each other, filters |
 
-They are made of the parts these pages have today:
-
-| Part | Budget | Source | Category |
-|---|---|---|---|
-| The total or the balance | | yes | yes |
-| Progress in the shown period, with the periods before and after | yes | | |
-| Spending day by day against the limit | yes | | |
-| Spending by category | yes | | |
-| The last periods next to each other | yes | | |
-| Balance over the last 6 months | | yes | |
-| The last 6 months next to each other | | | yes |
-| Buttons to transfer and to correct the balance | | yes | |
-| Filters | | yes | yes |
-| **The list of transactions** | **always** | **always** | **always** |
+That part can name one item. Otherwise the page is for all that have none of their own.
 
 Parts on the same page go on working together: choosing a category or a period on the page of a budget still narrows the rest, whichever of them are there.
 
 ## Rules
 
-1. The list of transactions is on every page and comes last. The button to edit isn't part of the description, so nothing can remove it.
-2. The page of a budget keeps its progress, because without it nothing says which period is shown.
-3. A page that isn't in the spec is the one the app has today. So every layout from before keeps working and looks the same.
+1. The transactions are always at the end of a page, and the button to edit at its top. Neither is part of the description, so nothing can remove them.
+2. A page isn't a tab, and no button opens it. Tapping the item does.
+3. Without such a screen, the page is the one the app has. So every layout from before keeps working and looks the same.
 4. If an item with a page of its own is deleted, that page goes, too.
-5. A part that has nothing to show, such as a budget's earlier periods in its first month, isn't there, as today.
+5. A part that has nothing to show, such as a budget's earlier periods in its first month, isn't there.
 
 ## Settings
 
@@ -62,5 +49,5 @@ They don't become part of the JSON that the AI gets. It only names a setting and
 ## What can go wrong
 
 - **The answer of the AI gets longer,** because it always returns the full spec. Pages that are as usual are left out of it, so this only costs something once a page is changed.
-- **The schema gets larger,** and Gemini refuses schemas that are too large. That can only be tried with a real key, before anything else is built on it.
-- **An older version can't read a layout with pages.** A backup says so with a higher format version, but only if there is such a page.
+- **The schema gets a little larger,** by four names for step 2, and Gemini refuses schemas that are too large. Whether it still accepts this one can only be tried with a real key.
+- **An older version can't read a layout with pages.** It then keeps the layout it has. The data of a backup isn't affected.

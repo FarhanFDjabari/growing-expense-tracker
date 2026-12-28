@@ -727,4 +727,5 @@
     <string name="widget_locked_text">Tap to open</string>
     <string name="quick_locked">The app is locked. The account and category are chosen as usual, but not shown.</string>
     <string name="quick_locked_source">The app is locked. Tap All fields and unlock it to choose the account.</string>
+    <string name="budget_progress">Progress</string>
 </resources>

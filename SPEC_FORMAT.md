@@ -104,6 +104,19 @@ Several `action_button`s directly below each other are shown as tiles in a row, 
 | `setting_switch` | `setting` (required) |
 | `data_tools` | `label` |
 
+### The page of a budget
+
+Tapping a budget opens its page. A screen with a `budget_progress` replaces the one the app has. What each part shows is in [PAGES.md](PAGES.md).
+
+| Type | Parameters |
+|---|---|
+| `budget_progress` | `budget`. Without one, the page is for every budget that has none of its own |
+| `budget_spending` | none |
+| `budget_categories` | none |
+| `budget_periods` | none |
+
+Without such a screen, a page has all four in this order. The transactions of the budget are always at the end, and are no component, so nothing can remove them.
+
 ### Form fields
 
 Fields take only `label`. A field that isn't listed is hidden.
@@ -158,7 +171,7 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 1. The response matches the schema. `spec` is present for `interface` and `null` otherwise.
 2. Screen IDs and component IDs are unique.
 3. Every `screen` in `tabs` and every `opens` points to an existing screen. A screen has at most one tab.
-4. Every screen can be reached from a tab.
+4. Every screen can be reached from a tab, except the page of a budget.
 5. Each component has only the parameters its type allows, and all the ones it requires.
 6. Normal screens have display and structure components. Forms have fields and `section_header` only.
 7. A form has only its entity's fields, no field twice, and every field that must be shown.
@@ -175,6 +188,7 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
 14. At least one form saves a transaction. Otherwise nothing could be recorded.
+15. The page of a budget has one `budget_progress`, other parts of such a page at most once, and `section_header`, but nothing else. It is no tab, and no `opens` points to it. A budget has at most one page of its own, and there is at most one for all others. The parts are on no other screen.
 
 If a response fails, the app sends the errors back to the AI once. If the second response also fails, the current interface stays and the chat says the change didn't work.
 
@@ -291,6 +305,39 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
 }
 ```
 
+### The page of a budget
+
+*"For my trip budget I only need what is left and the categories"*, added to the interface above. The app asks which budget that is. Only the new screen is shown here, inside a small interface:
+
+```json
+{
+  "language": "English",
+  "plan": "Add a page for the trip budget",
+  "result": "interface",
+  "settings": [],
+  "message": "Your trip budget now shows only its progress and categories, and its transactions below. Please pick the budget.",
+  "spec": {
+    "version": 1,
+    "tabs": [{"screen": "home", "icon": "home"}],
+    "screens": [
+      {"id": "home", "title": "Home", "form": null, "components": [
+        {"id": "add", "type": "action_button", "label": "Add expense", "opens": "add_expense"},
+        {"id": "budgets", "type": "budget_card"}
+      ]},
+      {"id": "trip_page", "title": "Trip page", "form": null, "components": [
+        {"id": "trip_progress", "type": "budget_progress", "budget": "ask_user"},
+        {"id": "trip_categories", "type": "budget_categories"}
+      ]},
+      {"id": "add_expense", "title": "Add expense", "form": {"entity": "transaction", "direction": "expense"}, "components": [
+        {"id": "amount", "type": "amount_field"},
+        {"id": "source", "type": "source_field"}
+      ]}
+    ],
+    "currencies": "single"
+  }
+}
+```
+
 ## JSON Schema
 
 Sent to the provider with each request. It is generated from the catalog in `ai/Prompt.kt`, and a test keeps this copy the same. It uses only keywords Gemini's documentation covers. Limits on numbers and list sizes are left out, because they make the schema much more complex for Gemini. The app checks them.
@@ -359,7 +406,8 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                       "enum": [
                         "source_list", "net_worth_card", "income_expense_summary", "spending_summary", "budget_card", "net_worth_chart",
                         "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list", "section_header",
-                        "filter_bar", "action_button", "setting_switch", "data_tools", "amount_field", "source_field", "category_field",
+                        "filter_bar", "action_button", "setting_switch", "data_tools", "budget_progress", "budget_spending",
+                        "budget_categories", "budget_periods", "amount_field", "source_field", "category_field",
                         "date_field", "direction_field", "kind_field", "budget_field", "destination_field", "due_date_field",
                         "repeat_field", "person_field", "loan_field", "notes_field", "name_field", "starting_balance_field",
                         "spending_limit_field", "budget_period_field", "date_range_field", "category_rules_field"

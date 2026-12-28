@@ -39,6 +39,8 @@ enum class ComponentType(
     val fieldOf: Set<Entity> = emptySet(),
     /** A form for one of [fieldOf] that leaves this field out can't be saved. */
     val mustBeShown: Boolean = false,
+    /** Set for the parts of a page: what the page is about. They are nowhere else. */
+    val pageOf: Entity? = null,
 ) {
     // Display
     SOURCE_LIST(
@@ -109,6 +111,16 @@ enum class ComponentType(
         "Buttons to export everything to a file, import a file, and open the app's own settings with the automatic " +
             "backup. Use when the user wants to manage, back up, export or import their data, or wants a settings screen.",
     ),
+
+    // Parts of the page of a budget
+    BUDGET_PROGRESS(
+        "The shown period with buttons to the ones before and after, the limit, what is spent and what is left. It makes a screen the page of a budget. " +
+            "Without a budget: of every budget that has no page of its own.",
+        setOf(BUDGET), pageOf = Entity.BUDGET,
+    ),
+    BUDGET_SPENDING("A line with the spending day by day, against the limit and the period before.", emptySet(), pageOf = Entity.BUDGET),
+    BUDGET_CATEGORIES("A pie chart and bars with the spending by category. Tapping one narrows the page to it.", emptySet(), pageOf = Entity.BUDGET),
+    BUDGET_PERIODS("The last periods next to each other, to compare them and to go to one.", emptySet(), pageOf = Entity.BUDGET),
 
     // Form fields
     AMOUNT_FIELD("The amount.", fieldOf = setOf(Entity.TRANSACTION), mustBeShown = true),

@@ -28,11 +28,13 @@ import calculation.DateRange
 import calculation.Direction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
 import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
+import dev.djabari.growingexpensetracker.spec.USUAL_BUDGET_PAGE
 import dev.djabari.growingexpensetracker.spec.span
 import dev.djabari.growingexpensetracker.spec.sumOrNull
 import dev.djabari.growingexpensetracker.spec.within
@@ -71,11 +73,13 @@ internal fun HistoryContent(
     start: TransactionFilter, about: Subject?, book: Book, money: Money, today: LocalDate, modifier: Modifier,
     /** How much of the bottom is under the tabs. */
     covered: Dp, onOpen: (Long) -> Unit, onPay: (Long) -> Unit, onTransfer: (source: Long) -> Unit, onCorrect: (source: Long) -> Unit,
+    /** What is on the page of a budget. */
+    budgetPage: (budget: Long) -> List<ComponentSpec> = { USUAL_BUDGET_PAGE },
 ) {
     val budget = about?.takeIf { it.entity == Entity.BUDGET }
     if (budget != null) {
         // It is gone right after it was deleted, while this is still on its way out.
-        book.ledger.budgets.find { it.id == budget.id }?.let { BudgetContent(it, book, money, today, modifier, covered, onOpen, onPay) }
+        book.ledger.budgets.find { it.id == budget.id }?.let { BudgetContent(it, book, money, today, modifier, covered, onOpen, onPay, budgetPage(it.id)) }
         return
     }
     var filter by rememberSaveable { mutableStateOf(start) }
