@@ -572,8 +572,10 @@ private fun TransactionRow(
                 title(transaction, book), Modifier.weight(1f), shown.text, details,
                 valueColor = when {
                     !transaction.paid -> palette.mutedInk
-                    // Green is only for income, and a correction isn't.
-                    transaction.direction == Direction.INCOME && transaction.kind != Kind.CORRECTION -> palette.income.content
+                    // Gray while it is still to pay, so the colors are only for what has happened. A correction is neither.
+                    transaction.kind == Kind.CORRECTION -> palette.ink
+                    transaction.direction == Direction.INCOME -> palette.income.content
+                    transaction.direction == Direction.EXPENSE -> palette.expense
                     else -> palette.ink
                 },
                 detailsColor = if (isOverdue) palette.danger.content else palette.mutedInk,

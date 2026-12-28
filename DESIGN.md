@@ -11,7 +11,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 ## Rules
 
 1. **Amounts come first.** The amount is the largest or strongest text in every component. It gets smaller when it doesn't fit, and is never cut off.
-2. **Red means a problem.** Overdue, over the limit, below zero, or an error. Ordinary spending is ink-colored, because spending money isn't a mistake.
+2. **Red means a problem.** Overdue, over the limit, below zero, or an error. There is one exception, chosen by the owner on 2026-12-28 because it makes a list faster to read: the amount of an expense in a list of transactions is red, as income is green. It has a red of its own (`expense`), closer to pink than the one for problems. A bill that isn't paid yet stays gray, so the colors are only for what has happened. Transfers and corrections have no color, because they are neither. Everywhere else, spending is ink-colored.
 3. **Green means income.** Nothing else.
 4. **Marigold is rare.** The line on the net worth panel, the selected filter or choice. If everything is marigold, nothing is.
 5. **One dark panel.** Only net worth uses it, so a screen has one clear starting point. The widget has the same look, because on a home screen it is the app's only panel.
@@ -33,6 +33,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 | `accent` | `#FFB938` | `#FFB938` | Net worth line and its link |
 | `selected` | `#FFE2A6` | `#5A4000` | Selected filter, choice |
 | `income`, `warning`, `danger` | green, amber, red | same, adjusted | States |
+| `expense` | pinkish red | same, adjusted | The amount of an expense in a list |
 | `tints` | 6 soft pairs | 6 deep pairs | Items the user named |
 
 The colors don't follow the phone's wallpaper (Material You), because green, amber and red carry meaning here.

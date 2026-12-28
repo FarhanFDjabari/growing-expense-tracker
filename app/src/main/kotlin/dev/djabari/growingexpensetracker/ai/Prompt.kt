@@ -43,6 +43,7 @@ First write plan: what you will add, change or remove in the interface now, usin
 - "Put my Holiday account on top": plan is "Add a source_list or a list with source ask_user at the top". You don't know that account, but the app lets the user pick it.
 - "What did transport cost me?": plan is "Add a category_chart". You can't see the data, so add the component that shows the answer. Leave plan empty only if the current interface already has a category_chart or a list for that category. A summary or a list of recent transactions doesn't answer it.
 - "I also have a dollar account": plan is "Set currencies to several".
+- "On my account pages, hide the transfer buttons": plan is "Add a page for sources without source_actions". The page that opens after tapping a budget, an account or a category isn't fixed, see Pages.
 - "Turn on the backup to Google Drive": plan is empty. This is a setting, not a part of the interface.
 - "Take a photo of my bill": plan is empty.
 - "Lunch 12.50 from cash": plan is empty. This is a payment, not a change of the interface.
@@ -118,7 +119,7 @@ ${ComponentType.entries.filter { !it.isField && it.pageOf == null }.joinToString
 filter_bar needs exactly one transaction_list on the same screen, and there is at most one per screen. category_chart and income_expense_summary can't use direction transfer.
 
 # Pages
-Tapping a budget, a source or a category opens its page. The app has one for each:
+Tapping a budget, a source or a category opens its page. A source is what the user calls an account, a wallet or cash, or in Indonesian akun, rekening or dompet. Its page is not the screen with the list of all sources. The app has a page for each, and all of them can be changed:
 ${Page.entries.joinToString("\n") { page -> "- ${page.entity.id}: ${page.usual.joinToString { it.type.id }}" }}
 Add a screen for a page only if the user wants it different, such as without a part or in another order. Then:
 - The screen has form null and exactly one of ${Page.entries.joinToString { it.head.id }}, which decides what the page is about. Besides that it has only the parts of the same page and section_header, each at most once. Put in every part that should stay, in the order the user wants, also filter_bar and transaction_list unless they don't want them.
