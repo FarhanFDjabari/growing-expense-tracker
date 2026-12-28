@@ -9,6 +9,9 @@ import calculation.Kind
 import calculation.Ledger
 import calculation.Source
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.ai.AppSetting
+import dev.djabari.growingexpensetracker.ai.Wish
+import dev.djabari.growingexpensetracker.ai.canBeRestored
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.OwnRate
@@ -24,9 +27,13 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** Everything a file holds, ready to replace what is in the app. [spec] is null if the file has no usable layout. */
-data class Import(val book: Book, val spec: InterfaceSpec?)
+data class Import(val book: Book, val spec: InterfaceSpec?, /** How the app was set up. */ val settings: List<Wish> = emptyList())
 
 sealed interface BackupResult {
     data class Ready(val import: Import) : BackupResult
@@ -75,7 +82,7 @@ object Backup {
 
     // ---------- Export ----------
 
-    fun export(book: Book, spec: InterfaceSpec?): String = Csv.write(rows(book, spec))
+    fun export(book: Book, spec: InterfaceSpec?, settings: List<Wish> = emptyList()): String = Csv.write(rows(book, spec, settings))
 
     private fun versionFor(book: Book): Int = when {
         // To an older version it would be a bill that still has to be paid.
@@ -85,7 +92,7 @@ object Backup {
         else -> WITH_ONE_CURRENCY
     }
 
-    private fun rows(book: Book, spec: InterfaceSpec?): List<List<String>> {
+    private fun rows(book: Book, spec: InterfaceSpec?, wishes: List<Wish>): List<List<String>> {
         val settings = requireNotNull(book.settings) { "There is nothing to export before a currency is chosen" }
         fun amount(minor: Long) = BigDecimal.valueOf(minor, settings.decimals).toPlainString()
         fun row(vararg cells: Pair<String, Any?>): List<String> {
@@ -98,6 +105,8 @@ object Backup {
         rows += row(
             "record" to "settings", "id" to versionFor(book), "name" to settings.currency, "decimals" to settings.decimals,
             "count_loans" to settings.countLoansInTotals,
+            // Older versions of the app don't look at it, so they can still read the file.
+            "notes" to wishes.takeIf { it.isNotEmpty() }?.let { all -> JsonObject(all.associate { it.setting.id to JsonPrimitive(it.value) }) },
         )
         if (spec != null) rows += row("record" to "layout", "notes" to spec.toJson())
         // 1 of "name" is "rate" in "currency". A date means it is from the public table. Of that, only what is needed here.
@@ -153,7 +162,7 @@ object Backup {
 
     /** The table of each kind of row, with the columns such a row can fill. */
     private val TABLE_OF = mapOf(
-        "settings" to ("settings" to listOf("id", "name", "decimals", "count_loans")),
+        "settings" to ("settings" to listOf("id", "name", "decimals", "count_loans", "notes")),
         "layout" to ("layout" to listOf("notes")),
         "source" to ("sources" to listOf("id", "name", "amount", "currency")),
         "category" to ("categories" to listOf("id", "name")),
@@ -165,8 +174,8 @@ object Backup {
     private val WRITTEN_BY_USER = setOf("name", "source", "to_source", "category", "budget", "person", "notes")
 
     /** For [SqliteFile.write]: one table for each kind of row, so it can be queried. */
-    fun tables(book: Book, spec: InterfaceSpec?): Map<String, List<List<String>>> {
-        val ofType = rows(book, spec).drop(1).map { COLUMNS.zip(it).toMap() }.groupBy { it.getValue("record") }
+    fun tables(book: Book, spec: InterfaceSpec?, settings: List<Wish> = emptyList()): Map<String, List<List<String>>> {
+        val ofType = rows(book, spec, settings).drop(1).map { COLUMNS.zip(it).toMap() }.groupBy { it.getValue("record") }
         return TABLE_OF.entries.associate { (record, table) ->
             val (name, columns) = table
             // Only a spreadsheet needs the apostrophe.
@@ -352,7 +361,7 @@ object Backup {
                 settings,
                 Rates(table.associate { (rate, _) -> rate.to to rate.rate }, table.firstOrNull()?.second, own.map { it.first }),
             )
-            return BackupResult.Ready(Import(book, ofType["layout"]?.singleOrNull()?.let { layout(it.raw("notes")) }))
+            return BackupResult.Ready(Import(book, ofType["layout"]?.singleOrNull()?.let { layout(it.raw("notes")) }, setUp(settingsRow.raw("notes"))))
         } catch (bad: BadValue) {
             return BackupResult.Broken(BackupResult.Problem.BAD_VALUE, current?.line, bad.column)
         }
@@ -363,6 +372,15 @@ object Backup {
         InterfaceSpec.parse(json)
     } catch (_: SerializationException) {
         null
+    }
+
+    /** Whatever of it this version knows. */
+    private fun setUp(json: String): List<Wish> = try {
+        (Json.parseToJsonElement(json.ifBlank { "{}" }) as? JsonObject).orEmpty().mapNotNull { (id, value) ->
+            AppSetting.entries.byId(id)?.let { setting -> (value as? JsonPrimitive)?.contentOrNull?.let { Wish(setting, it) } }
+        }.filter { it.canBeRestored }
+    } catch (_: SerializationException) {
+        emptyList()
     }
 
     private fun isCurrency(code: String) = code.length == 3 && try {

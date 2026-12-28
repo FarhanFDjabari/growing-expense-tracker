@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -1864,7 +1865,7 @@ class ExpenseTrackerScreenTest {
         documents.toOpen = Csv.write(
             listOf(
                 listOf("record", "id", "name", "amount", "decimals", "count_loans", "notes"),
-                listOf("settings", "1", "USD", "", "2", "false", ""),
+                listOf("settings", "1", "USD", "", "2", "false", """{"shake":"on","reminders":"on"}"""),
                 listOf("layout", "", "", "", "", "", card),
                 listOf("source", "4", "Bank", "12.50", "", "", ""),
             ),
@@ -1872,7 +1873,13 @@ class ExpenseTrackerScreenTest {
         start(layout = null)
         screen.onNodeWithText("Restore from a file").performClick()
         waitFor("In this file")
+        // What needs a permission can't come along.
+        screen.onNodeWithText("Turn these on yourself afterwards", substring = true).assertTextContains("Bill reminders", substring = true)
         screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
+        // So it leads to where they are.
+        waitFor("Shake the phone to open it")
+        assertEquals(listOf(true, false), listOf(quickEntry.state.value.shake, reminders.settings.value.on))
+        screen.onNodeWithContentDescription("Back").performClick()
         waitFor("$12.50")
         assertEquals(setOf(4L), book.sourceNames.keys)
         screen.onNode(hasContentDescription("Mine") and isSelectable()).assertIsDisplayed()

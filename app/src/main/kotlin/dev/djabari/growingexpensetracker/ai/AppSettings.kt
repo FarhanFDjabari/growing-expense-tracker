@@ -81,6 +81,23 @@ private suspend fun SettingsDesk.follow(wish: Wish): SettingChange = wish.let { 
     }
 }
 
+/** Only what is still as [changes] left it. What the user has set differently since then is their own choice. */
 internal suspend fun SettingsDesk.undo(changes: List<SettingChange>) = changes.asReversed().forEach { change ->
-    if (change.result == SettingChange.Result.DONE && change.before != null) write(change.setting, change.before)
+    if (change.result == SettingChange.Result.DONE && change.before != null && read(change.setting) == change.value) write(change.setting, change.before)
 }
+
+/** For a backup, where the amounts already have those of [WITH_THE_DATA]. What is off is left out, because an import turns nothing off. */
+internal fun SettingsDesk.forBackup(): List<Wish> =
+    (AppSetting.entries - WITH_THE_DATA).mapNotNull { setting -> read(setting)?.takeIf { it != "off" }?.let { Wish(setting, it) } }
+
+/** Whether this is a setting that an import can bring. A file can say anything. */
+internal val Wish.canBeRestored get() = setting !in WITH_THE_DATA && value in setting.values && value != "off"
+
+/**
+ * Whether only the user can do it: it needs a folder, an account or a permission, and isn't like that already. How often a
+ * backup starts has no value as long as there is none, so that waits for the user, too.
+ */
+internal fun SettingsDesk.needsUser(wish: Wish) = read(wish.setting).let { now -> now == null || (now != wish.value && wish.value in wish.setting.needsUser) }
+
+// Not a stored value: the enum uses this file while it is created, and then its entries would still be missing in here.
+private val WITH_THE_DATA get() = setOf(AppSetting.DECIMALS, AppSetting.COUNT_LOANS)

@@ -3,7 +3,10 @@ package dev.djabari.growingexpensetracker
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.djabari.growingexpensetracker.ai.SettingsDesk
+import dev.djabari.growingexpensetracker.ai.forBackup
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.lock.AppLock
 import dev.djabari.growingexpensetracker.quick.QuickEntryWidget
 import dev.djabari.growingexpensetracker.reminders.BillReminders
@@ -36,6 +39,7 @@ class Upkeep @Inject constructor(
     @param:ApplicationContext private val context: Context, @param:AppScope private val scope: CoroutineScope,
     private val store: LedgerStore, private val interfaces: InterfaceStore, private val backup: AutoBackup,
     private val cloud: CloudBackup, private val reminders: BillReminders, private val lock: AppLock,
+    private val quickEntry: QuickEntrySettings, private val desk: SettingsDesk,
 ) {
     /** After the language changed. */
     fun redraw() {
@@ -48,18 +52,20 @@ class Upkeep @Inject constructor(
         // What a reminder said before the lock was on.
         scope.launch { lock.isOn.drop(1).filter { it }.collect { NotificationManagerCompat.from(context).cancelAll() } }
         scope.launch { store.book.filterNotNull().collectLatest { reminders.follow(it, LocalDateTime.now()) } }
+        // A backup has them as well.
+        val settings = combine(reminders.settings, quickEntry.state.map { it.shake }, ::Pair).distinctUntilChanged()
         scope.launch {
             // Also after a new folder was chosen. Several changes in a row become one file.
-            combine(store.book.filterNotNull(), interfaces.saved.filterNotNull(), backup.state.map { it.folderName }.distinctUntilChanged(), ::Triple)
+            combine(store.book.filterNotNull(), interfaces.saved.filterNotNull(), backup.state.map { it.folderName }.distinctUntilChanged(), settings) { book, saved, folder, _ -> Triple(book, saved, folder) }
                 .collectLatest { (book, saved, folder) ->
                     if (folder == null || !AutoBackup.isWorthSaving(book)) return@collectLatest
                     delay(3.seconds)
                     // A file that was started is also finished.
-                    withContext(NonCancellable) { backup.save(Backup.export(book, saved.spec), LocalDate.now()) }
+                    withContext(NonCancellable) { backup.save(Backup.export(book, saved.spec, desk.forBackup()), LocalDate.now()) }
                 }
         }
         scope.launch {
-            combine(store.book.filterNotNull(), interfaces.saved.filterNotNull(), cloud.state.map { it.folderName }.distinctUntilChanged(), ::Triple)
+            combine(store.book.filterNotNull(), interfaces.saved.filterNotNull(), cloud.state.map { it.folderName }.distinctUntilChanged(), settings) { book, saved, account, _ -> Triple(book, saved, account) }
                 .collectLatest { (book, _, account) ->
                     if (account == null) UploadService.cancel(context) else if (AutoBackup.isWorthSaving(book)) UploadService.schedule(context)
                 }
@@ -71,6 +77,6 @@ class Upkeep @Inject constructor(
         store.load()
         interfaces.load()
         val book = store.book.value ?: return null
-        return if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, interfaces.saved.value?.spec), LocalDate.now()) else null
+        return if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, interfaces.saved.value?.spec, desk.forBackup()), LocalDate.now()) else null
     }
 }

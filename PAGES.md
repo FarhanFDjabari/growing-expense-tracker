@@ -1,12 +1,12 @@
 # Version 3: the whole app in one description
 
-Status: decided on 2026-12-28, not built yet. How the description works today is in [SPEC_FORMAT.md](SPEC_FORMAT.md).
+Status: decided on 2026-12-28. Step 1 is built, 2026-12-28. How the description works today is in [SPEC_FORMAT.md](SPEC_FORMAT.md).
 
 ## What changes for the user
 
 - The pages of a budget, an account and a category can be changed in the chat, like the tabs and screens already can. "On the budget page, show the categories first and hide the chart."
 - One budget can have a page of its own: a simple one for daily spending, the full one for a trip.
-- Settings and layout are one thing. One undo takes back what the last message changed, whatever it was, and a backup restores both.
+- Settings and layout belong together. One undo takes back what the last message changed, whatever it was, and a backup restores both.
 
 ## Pages
 
@@ -45,14 +45,17 @@ Parts on the same page go on working together: choosing a category or a period o
 
 ## Settings
 
-The settings the chat can change today become part of the description. Two kinds stay different:
+One undo takes back what a message changed, in the layout and in the settings. A backup has both.
 
-- **What needs the user:** a folder, an account, a permission. The description can only ask for it, and the user turns it on with the real switch. A backup restored on another phone asks again.
+They don't become part of the JSON that the AI gets. It only names a setting and a value, and never learns how the app is set up, and that stays so. It would also mean that every switch in the app had to be written down in two places.
+
+- **What needs the user:** a folder, an account, a permission. The AI and a backup can only ask for it, and the user turns it on with the real switch.
+- **An import turns nothing off.** An old file could end reminders without anyone noticing.
 - **The app lock** isn't in it at all. Neither an AI nor a file can turn it on or off.
 
 ## Order
 
-1. **Settings and layout in one document,** with one undo.
+1. **Settings and layout together,** with one undo and in one backup.
 2. **The page of a budget.** Then it is used for a while. If nobody wants to change it, the rest is thought over again.
 3. **The pages of a source and a category.**
 

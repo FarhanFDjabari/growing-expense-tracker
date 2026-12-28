@@ -67,6 +67,9 @@ import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AppSetting
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
+import dev.djabari.growingexpensetracker.ai.SettingChange
+import dev.djabari.growingexpensetracker.ai.follow
+import dev.djabari.growingexpensetracker.ai.forBackup
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
@@ -201,10 +204,10 @@ fun ExpenseTracker(
     var importing by remember { mutableStateOf<OpenedFile?>(null) }
     var exported by remember { mutableStateOf<Boolean?>(null) }
     val openFile = documents.opener { importing = OpenedFile(it) }
-    val saveFile = documents.saver("text/csv", { Csv.encode(Backup.export(book, spec)) }) { exported = it }
+    val saveFile = documents.saver("text/csv", { Csv.encode(Backup.export(book, spec, chat.desk.forBackup())) }) { exported = it }
     val cache = LocalContext.current.cacheDir
     // Android has no type for it, and would add the ending of another one.
-    val saveDatabase = documents.saver("application/octet-stream", { SqliteFile(cache).write(Backup.tables(book, spec)) }) { exported = it }
+    val saveDatabase = documents.saver("application/octet-stream", { SqliteFile(cache).write(Backup.tables(book, spec, chat.desk.forBackup())) }) { exported = it }
     // Only some transactions. Android may close the app while the user chooses a place.
     var exportedIds by rememberSaveable { mutableStateOf(longArrayOf()) }
     var onSelectionSaved by remember { mutableStateOf({}) }
@@ -222,7 +225,7 @@ fun ExpenseTracker(
     val quickSettings by quickEntry.state.collectAsState()
     val cloudPanel = @Composable {
         CloudPanel(
-            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec), today) } },
+            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec, chat.desk.forBackup()), today) } },
             onRestore = { open(Cover.CLOUD) },
         )
     }
@@ -328,15 +331,17 @@ fun ExpenseTracker(
                     val file = remember { importing }
                     if (file != null) {
                         ImportScreen(
-                            file.bytes, book, onExport = export,
+                            file.bytes, book, chat.desk, onExport = export,
                             onImport = {
                                 scope.launch {
                                     interfaces.replaceWith(it, store)
                                     store.addDueRepeats(today)
+                                    val left = chat.desk.follow(it.settings).any { change -> change.result == SettingChange.Result.USER }
                                     touch(Touch.DONE)
                                     importing = null
                                     exported = null
-                                    covers = arrayListOf()
+                                    // Where the user can turn on what the file couldn't.
+                                    covers = if (left) arrayListOf(Cover.SETTINGS) else arrayListOf()
                                 }
                             },
                             onBack = { importing = null },

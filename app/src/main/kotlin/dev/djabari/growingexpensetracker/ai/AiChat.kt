@@ -54,7 +54,7 @@ class AiChat(
     /** Only used to check that IDs in an interface exist. */
     private val book: () -> Book,
     private val scope: CoroutineScope,
-    private val desk: SettingsDesk,
+    internal val desk: SettingsDesk,
 ) {
     private val dao = database.chatDao()
     private val current = MutableStateFlow(ChatState())
@@ -109,20 +109,13 @@ class AiChat(
         }
     }
 
-    /** Goes back to the interface before the last change. */
-    fun undo() {
+    /** Takes back everything this message changed, the interface and the settings. For the interface it has to be the last one that did. */
+    fun undo(message: ChatMessage) {
         scope.launch {
-            val last = current.value.messages.lastOrNull { it.changesInterface } ?: return@launch
-            if (interfaces.undo()) markUndone(last)
-        }
-    }
-
-    /** Puts the settings back that this message changed. */
-    fun undoSettings(message: ChatMessage) {
-        if (message.outcome != ChangeOutcome.APPLIED) return
-        scope.launch {
-            desk.undo(message.settings)
-            markUndone(message)
+            val now = current.value.messages.find { it.id == message.id }?.takeIf { it.outcome == ChangeOutcome.APPLIED } ?: return@launch
+            if (now.changesInterface && (current.value.messages.last { it.changesInterface }.id != now.id || !interfaces.undo())) return@launch
+            desk.undo(now.settings)
+            markUndone(now)
         }
     }
 
@@ -178,8 +171,10 @@ class AiChat(
     private suspend fun apply(proposal: Proposal) {
         val errors = interfaces.save(proposal.spec, book(), undoable = true)
         if (errors.isEmpty()) {
-            add(ChatMessage(0, fromUser = false, proposal.message, ChangeOutcome.APPLIED, proposal.changes))
-            change(proposal.settings)
+            // One message, so there is one undo for all of it. The first interface has nothing to go back to, only its settings have.
+            val together = proposal.changes.isNotEmpty() && proposal.settings.isNotEmpty()
+            add(ChatMessage(0, fromUser = false, proposal.message, ChangeOutcome.APPLIED, proposal.changes, settings = if (together) desk.follow(proposal.settings) else emptyList()))
+            if (!together) change(proposal.settings)
         } else {
             // An item it points to was deleted while the user was deciding.
             current.update { it.copy(failure = AiFailure.INVALID_ANSWER) }
@@ -202,8 +197,8 @@ class AiChat(
     }
 }
 
-/** Whether undoing it is about the interface. */
-internal val ChatMessage.changesInterface get() = outcome == ChangeOutcome.APPLIED && settings.isEmpty()
+/** Whether undoing it is about the interface, too. */
+internal val ChatMessage.changesInterface get() = outcome == ChangeOutcome.APPLIED && (settings.isEmpty() || changes.isNotEmpty())
 
 private fun ChatMessage.toTurn() = Turn(
     fromUser, text,
