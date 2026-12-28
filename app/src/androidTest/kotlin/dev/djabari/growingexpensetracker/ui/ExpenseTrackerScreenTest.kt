@@ -826,8 +826,9 @@ class ExpenseTrackerScreenTest {
         waitFor("Spending")
         val list = screen.onNode(hasScrollToNodeAction())
         list.performScrollToNode(hasText("Repair", substring = true))
-        // To the very end, so the row isn't under the tabs.
-        repeat(2) { list.performTouchInput { swipeUp() } }
+        // To the very end, so the row isn't under the tabs. From the middle, because the tabs would catch a swipe that starts on them.
+        repeat(2) { list.performTouchInput { swipeUp(startY = centerY, endY = top) } }
+        screen.waitForIdle()
         screen.onNodeWithText("Repair", substring = true).performClick()
         waitFor("Counts in these budgets. Tap one to leave it out")
         val life = screen.onNode(hasText("Life") and isSelectable())
