@@ -104,6 +104,11 @@
     <string name="destination">To</string>
     <string name="destination_error">Choose a different source to move the money to</string>
     <string name="budget_post">Budget</string>
+    <string name="counts_in">Counts in these budgets. Tap one to leave it out</string>
+    <string name="counted_accounts">Accounts that count</string>
+    <string name="all_accounts">All accounts</string>
+    <string name="budgets_match">Every budget shows the same spending as in Cashew, in every period.</string>
+    <string name="budgets_differ">These budgets don\'t show the same spending as in Cashew: %1$s</string>
     <string name="new_budget_post">Add budget</string>
     <string name="edit_budget_post">Edit budget</string>
     <string name="date">Date</string>
@@ -507,7 +512,7 @@
     <string name="cashew_subcategories">Subcategories become categories of their own (%1$d)</string>
     <string name="cashew_goals">Goals become a note on their transactions</string>
     <string name="cashew_intervals">Bills that repeat at an interval this app doesn\'t have don\'t repeat any more (%1$d)</string>
-    <string name="cashew_budget_accounts">Budgets for certain accounts now count every account (%1$d)</string>
+    <string name="cashew_budget_filters">Budgets that also count income, loans or corrections only count expenses here (%1$d)</string>
     <string name="cashew_loan_currencies">Repaid in another currency than the loan. The loan stays open here (%1$d)</string>
     <string name="this_is_lost">This is deleted</string>
     <string name="export_first">Export it first</string>

@@ -45,6 +45,8 @@ data class BudgetDraft(
     val end: LocalDate? = null,
     val rule: RuleType = RuleType.EVERY,
     val categoryIds: Set<Long> = emptySet(),
+    /** Null counts every source. */
+    val sourceIds: Set<Long>? = null,
 ) : Serializable {
     /** A new month or year counts from its first day, so what was already spent in it is included. */
     fun withCycle(new: BudgetCycle, today: LocalDate) = copy(
@@ -76,7 +78,7 @@ data class BudgetDraft(
             RuleType.EXCEPT -> CategoryRule.Except(categoryIds)
             RuleType.CHOSEN -> CategoryRule.Chosen
         }
-        return Built.Ready(name.trim() to BudgetPost(id, minor!!, start, end, cycle, categoryRule, currency))
+        return Built.Ready(name.trim() to BudgetPost(id, minor!!, start, end, cycle, categoryRule, currency, sourceIds))
     }
 
     companion object {
@@ -100,6 +102,7 @@ data class BudgetDraft(
                     CategoryRule.Chosen -> RuleType.CHOSEN
                 },
                 categoryIds = post.rule.mentioned,
+                sourceIds = post.sourceIds,
             )
         }
     }

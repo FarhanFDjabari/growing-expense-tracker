@@ -101,6 +101,11 @@
     <string name="destination">Ke</string>
     <string name="destination_error">Pilih akun lain sebagai tujuan</string>
     <string name="budget_post">Anggaran</string>
+    <string name="counts_in">Dihitung dalam anggaran ini. Ketuk untuk tidak menghitungnya</string>
+    <string name="counted_accounts">Akun yang dihitung</string>
+    <string name="all_accounts">Semua akun</string>
+    <string name="budgets_match">Setiap anggaran menunjukkan pengeluaran yang sama seperti di Cashew, di setiap periode.</string>
+    <string name="budgets_differ">Anggaran ini tidak menunjukkan pengeluaran yang sama seperti di Cashew: %1$s</string>
     <string name="new_budget_post">Tambah anggaran</string>
     <string name="edit_budget_post">Ubah anggaran</string>
     <string name="date">Tanggal</string>
@@ -502,7 +507,7 @@
     <string name="cashew_subcategories">Subkategori menjadi kategori tersendiri (%1$d)</string>
     <string name="cashew_goals">Target menjadi catatan pada transaksinya</string>
     <string name="cashew_intervals">Tagihan dengan jarak pengulangan yang tidak ada di aplikasi ini tidak lagi berulang (%1$d)</string>
-    <string name="cashew_budget_accounts">Anggaran untuk akun tertentu sekarang menghitung semua akun (%1$d)</string>
+    <string name="cashew_budget_filters">Anggaran yang juga menghitung pemasukan, pinjaman, atau koreksi hanya menghitung pengeluaran di sini (%1$d)</string>
     <string name="cashew_loan_currencies">Dibayar dalam mata uang yang berbeda dari pinjamannya. Di sini pinjamannya tetap terbuka (%1$d)</string>
     <string name="this_is_lost">Ini akan dihapus</string>
     <string name="export_first">Ekspor dulu</string>

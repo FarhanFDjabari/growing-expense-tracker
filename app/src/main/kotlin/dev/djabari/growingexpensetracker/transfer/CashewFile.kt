@@ -33,6 +33,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /** Something in the file that this app can't hold the way it was. */
 enum class CashewRemark {
@@ -40,7 +41,7 @@ enum class CashewRemark {
     SKIPPED_PAYMENTS, WITHOUT_AMOUNT, INCOME_BUDGETS, ARCHIVED_BUDGETS, BUDGET_PERIODS, CATEGORY_LIMITS, UNKNOWN_CURRENCY, NOT_ACCEPTED,
 
     /** Imported in another way. */
-    SUBCATEGORIES, GOALS, INTERVALS, BUDGET_ACCOUNTS, LOAN_CURRENCIES,
+    SUBCATEGORIES, GOALS, INTERVALS, BUDGET_FILTERS, LOAN_CURRENCIES,
 }
 
 class CashewResult(
@@ -49,6 +50,8 @@ class CashewResult(
     val remarks: Map<CashewRemark, List<String>>,
     /** Accounts whose balance isn't what it was in Cashew. Should be empty, and is shown if it isn't. */
     val different: List<String>,
+    /** Budgets that show other spending than in Cashew, in any period. Should be empty as well. */
+    val differentBudgets: List<String> = emptyList(),
 )
 
 /**
@@ -118,6 +121,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 id, amount, direction, sources.getValue(row.text("wallet_fk")), row.date("date_created") ?: LocalDate.now(zone), kind,
                 categoryId = if (plain) categories.idOf(row) else null, toSourceId = to, arrived = arrived, loanId = loan, budgetPostId = budget?.let(budgetIds::get),
                 dueDate = due, paid = paid,
+                outsideBudgets = if (direction == Direction.EXPENSE && kind != Kind.CORRECTION) budgetRows.filter { it.leavesOut(row) }.map { budgetIds.getValue(it.text("budget_pk")) }.toSet() else emptySet(),
             )
             details[id] = if (paid) detail.copy(time = row.time("date_created")) else detail
             return id
@@ -222,7 +226,7 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         }
 
         categories.addUnused()
-        val posts = budgetRows.map { row -> post(row, budgetIds.getValue(row.text("budget_pk")), minor(row.amount("amount").abs()), categories).copy(currency = currencies[row.text("wallet_fk")] ?: main) }
+        val posts = budgetRows.map { row -> post(row, budgetIds.getValue(row.text("budget_pk")), minor(row.amount("amount").abs()), categories).copy(currency = currencies[row.text("wallet_fk")] ?: main, sourceIds = row.wallets()?.mapNotNull(sources::get)?.toSet()) }
         val accounts = sources.map { (key, id) -> Source(id, openings[id] ?: 0, currencies.getValue(key)!!) }
         val ledger = load(accounts, categories.names.keys.toList(), posts, transactions) { remark(CashewRemark.NOT_ACCEPTED, details[it.id]?.notes.orEmpty()) }
             ?: return null
@@ -237,7 +241,18 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
             val own = all.filter { it.text("wallet_fk") == key && it.flag("paid") }
             abs(minor(own.sumOf { it.amount("amount") }) - ledger.balance(sources.getValue(key))) > own.size
         }.map { it.text("name") }
-        return CashewResult(Import(book, null), remarks.mapValues { it.value.toList() }, different)
+        val differentBudgets = budgetRows.filter { row ->
+            val post = ledger.budgets.first { it.id == budgetIds.getValue(row.text("budget_pk")) }
+            val own = all.filter { row.counts(it) }.groupBy { currencies.getValue(it.text("wallet_fk"))!! to it.date("date_created")?.let(post::periodOn) }
+            ledger.byCurrency.any { (currency, part) ->
+                val periods = (part.transactions.mapNotNull { post.periodOn(it.date) } + own.keys.mapNotNull { it.second }).distinct()
+                periods.any { period ->
+                    val counted = own[currency to period].orEmpty()
+                    abs(-minor(counted.sumOf { it.amount("amount") }) - part.budgetSpent(post.id, period, settings.countLoansInTotals)) > counted.size
+                }
+            }
+        }.map { it.text("name") }
+        return CashewResult(Import(book, null), remarks.mapValues { it.value.toList() }, different, differentBudgets)
     }
 
     /** If something is refused, such as an amount that is too large, only that is left out. */
@@ -344,9 +359,42 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
                 else -> null
             }
             if (problem != null) remark(problem, row.text("name"))
-            else if (row.keys("wallet_fks").isNotEmpty()) remark(CashewRemark.BUDGET_ACCOUNTS, row.text("name"))
+            else if (listOf(INCOME, LOANS, CORRECTIONS).any { row.includes(it) }) remark(CashewRemark.BUDGET_FILTERS, row.text("name"))
             problem == null
         }
+    }
+
+    /** Whether this budget counts what [filter] stands for. Without a list, or with the usual one, it is what Cashew does by itself. */
+    private fun Row.includes(filter: Int): Boolean {
+        val chosen = (json(text("budget_transaction_filters")) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+        val isUsual = filter == OF_OTHER_BUDGETS || filter == OF_GOALS
+        return if (chosen == null || USUAL in chosen) isUsual else filter in chosen
+    }
+
+    /** Null if it counts every account. */
+    private fun Row.wallets(): List<String>? = keys("wallet_fks").takeIf { it.isNotEmpty() }
+
+    /** Whether this budget doesn't count [line], although its category fits: the user took it out, or it belongs to something the budget ignores. */
+    private fun Row.leavesOut(line: Row): Boolean {
+        val key = text("budget_pk")
+        if (key in line.keys("budget_fks_exclude")) return true
+        if (flag("added_transactions_only")) return false
+        val other = line.textOrNull("shared_reference_budget_pk")
+        return (other != null && other != key && line.textOrNull("shared_key") == null && !includes(OF_OTHER_BUDGETS)) ||
+            (line.textOrNull("objective_fk") != null && !includes(OF_GOALS))
+    }
+
+    /** What Cashew itself counts in this budget. Only to compare the result with it, so it doesn't use what was made of the budget here. */
+    private fun Row.counts(line: Row): Boolean {
+        if (!line.flag("paid") || line.flag("income") && !includes(INCOME) || leavesOut(line)) return false
+        val type = line.number("type")
+        if ((type == LENT || type == BORROWED || line.textOrNull("objective_loan_fk") != null) && !includes(LOANS)) return false
+        if (line.text("category_fk") == BALANCE && !includes(CORRECTIONS)) return false
+        if (wallets()?.contains(line.text("wallet_fk")) == false) return false
+        if (flag("added_transactions_only")) return line.text("shared_reference_budget_pk") == text("budget_pk")
+        val own = setOfNotNull(line.textOrNull("category_fk"), line.textOrNull("sub_category_fk"))
+        val only = keys("category_fks")
+        return (only.isEmpty() || only.any { it in own }) && keys("category_fks_exclude").none { it in own }
     }
 
     private fun cycle(row: Row): BudgetCycle? {
@@ -395,6 +443,14 @@ class CashewFile(private val tables: Map<String, List<Map<String, Any?>>>, priva
         private const val UPCOMING = 0
         private const val SUBSCRIPTION = 1
         private const val REPEATING = 2
+
+        // The numbers of what a budget can count besides ordinary expenses.
+        private const val OF_OTHER_BUDGETS = 0
+        private const val INCOME = 2
+        private const val LOANS = 3
+        private const val OF_GOALS = 4
+        private const val USUAL = 5
+        private const val CORRECTIONS = 6
 
         /** Any amount that is too large. The ledger then refuses it. */
         private val ENDLESS = BigDecimal("1e300")

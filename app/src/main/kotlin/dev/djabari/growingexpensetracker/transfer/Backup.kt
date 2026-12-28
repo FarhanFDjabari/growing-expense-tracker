@@ -53,17 +53,21 @@ sealed interface BackupResult {
  * Items refer to each other by ID. The columns with names are only for people reading the file.
  */
 object Backup {
-    private const val VERSION = 2
+    private const val VERSION = 3
 
-    /** Enough for a file with a single currency, so versions of the app that know no other can still read it. */
+    /** Enough for a file that needs nothing newer, so older versions of the app can still read it. They would ignore what they don't know, and show other totals. */
     private const val WITH_ONE_CURRENCY = 1
+    private const val WITH_SEVERAL_CURRENCIES = 2
+
+    /** For a budget that counts no source at all, because nothing means all of them. */
+    private const val NONE = "none"
 
     private val COLUMNS = listOf(
         "record", "id", "name", "date", "amount", "direction", "kind", "source", "to_source", "category", "budget",
         "due_date", "paid", "person", "notes", "repeat_every", "repeat_start", "repeat_next",
         "source_id", "to_source_id", "category_id", "budget_id", "repays_id", "series_id",
         "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans",
-        "currency", "arrived", "rate", "time",
+        "currency", "arrived", "rate", "time", "budget_source_ids", "not_in_budget_ids",
     )
 
     fun isBackup(table: CsvTable): Boolean = table.rows.firstOrNull()?.map { it.trim() }?.take(3) == COLUMNS.take(3)
@@ -71,6 +75,12 @@ object Backup {
     // ---------- Export ----------
 
     fun export(book: Book, spec: InterfaceSpec?): String = Csv.write(rows(book, spec))
+
+    private fun versionFor(book: Book): Int = when {
+        book.ledger.budgets.any { it.sourceIds != null } || book.ledger.transactions.any { it.outsideBudgets.isNotEmpty() } -> VERSION
+        book.currencies.size > 1 -> WITH_SEVERAL_CURRENCIES
+        else -> WITH_ONE_CURRENCY
+    }
 
     private fun rows(book: Book, spec: InterfaceSpec?): List<List<String>> {
         val settings = requireNotNull(book.settings) { "There is nothing to export before a currency is chosen" }
@@ -83,7 +93,7 @@ object Backup {
 
         val rows = mutableListOf(COLUMNS)
         rows += row(
-            "record" to "settings", "id" to if (book.currencies.size > 1) VERSION else WITH_ONE_CURRENCY, "name" to settings.currency, "decimals" to settings.decimals,
+            "record" to "settings", "id" to versionFor(book), "name" to settings.currency, "decimals" to settings.decimals,
             "count_loans" to settings.countLoansInTotals,
         )
         if (spec != null) rows += row("record" to "layout", "notes" to spec.toJson())
@@ -112,6 +122,7 @@ object Backup {
                     CategoryRule.Chosen -> "chosen"
                 },
                 "rule_category_ids" to it.rule.mentioned.sorted().joinToString(" "), "currency" to it.currency,
+                "budget_source_ids" to it.sourceIds?.sorted()?.joinToString(" ")?.ifEmpty { NONE },
             )
         }
         book.ledger.transactions.forEach {
@@ -128,6 +139,7 @@ object Backup {
                 "repeat_every" to details.repeat?.every?.id, "repeat_start" to details.repeat?.start,
                 "repeat_next" to details.repeat?.next, "series_id" to details.series,
                 "currency" to book.currencyOf(it), "arrived" to it.arrived?.let(::amount), "time" to details.time,
+                "not_in_budget_ids" to it.outsideBudgets.sorted().joinToString(" "),
             )
         }
         return rows
@@ -141,9 +153,9 @@ object Backup {
         "layout" to ("layout" to listOf("notes")),
         "source" to ("sources" to listOf("id", "name", "amount", "currency")),
         "category" to ("categories" to listOf("id", "name")),
-        "budget" to ("budgets" to listOf("id", "name", "date", "amount", "end_date", "cycle", "rule", "rule_category_ids", "currency")),
+        "budget" to ("budgets" to listOf("id", "name", "date", "amount", "end_date", "cycle", "rule", "rule_category_ids", "currency", "budget_source_ids")),
         "rate" to ("rates" to listOf("name", "rate", "currency", "date")),
-        "transaction" to ("transactions" to COLUMNS - setOf("record", "name", "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans", "rate")),
+        "transaction" to ("transactions" to COLUMNS - setOf("record", "name", "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans", "rate", "budget_source_ids")),
     )
     val TABLES: Set<String> = TABLE_OF.values.map { it.first }.toSet()
     private val WRITTEN_BY_USER = setOf("name", "source", "to_source", "category", "budget", "person", "notes")
@@ -195,6 +207,7 @@ object Backup {
         fun <T : Any> need(column: String, read: (String) -> T?): T = optional(column, read) ?: throw BadValue(column)
 
         fun idOrNull(column: String) = optional(column) { it.toLongOrNull()?.takeIf { id -> id > 0 } }
+        fun ids(column: String): Set<Long> = raw(column).split(' ').filter { it.isNotBlank() }.map { it.toLongOrNull()?.takeIf { id -> id > 0 } ?: throw BadValue(column) }.toSet()
         fun id(column: String = "id") = idOrNull(column) ?: throw BadValue(column)
         fun dateOrNull(column: String) = optional(column, ::readDate)
         fun date(column: String) = need(column, ::readDate)
@@ -254,8 +267,7 @@ object Backup {
             val sources = each("source") { Source(it.id(), it.amount(settings.decimals), it.currencyOrNull() ?: settings.currency) to it.name() }
             val categories = each("category") { it.id() to it.name() }
             val budgets = each("budget") { row ->
-                val ids = row.raw("rule_category_ids").split(' ').filter { it.isNotBlank() }
-                    .map { it.toLongOrNull() ?: throw BadValue("rule_category_ids") }.toSet()
+                val ids = row.ids("rule_category_ids")
                 val rule = row.need("rule") {
                     when (it) {
                         "every" -> CategoryRule.Every
@@ -268,6 +280,11 @@ object Backup {
                 BudgetPost(
                     row.id(), row.amount(settings.decimals), row.date("date"), row.dateOrNull("end_date"),
                     row.need("cycle") { BudgetCycle.entries.byId(it) }, rule, row.currencyOrNull() ?: settings.currency,
+                    when (row.raw("budget_source_ids").trim()) {
+                        "" -> null
+                        NONE -> emptySet()
+                        else -> row.ids("budget_source_ids")
+                    },
                 ) to row.name()
             }
             // In files from before budgets counted by category, every expense names its budget.
@@ -278,6 +295,7 @@ object Backup {
                     row.id("source_id"), row.date("date"), row.need("kind") { Kind.entries.byId(it) },
                     row.idOrNull("category_id"), row.idOrNull("to_source_id"), row.amountOrNull(settings.decimals, "arrived"), row.idOrNull("repays_id"),
                     row.idOrNull("budget_id")?.takeIf { it !in byCategory }, row.dateOrNull("due_date"), row.flag("paid"),
+                    row.ids("not_in_budget_ids"),
                 )
                 val repeat = row.optional("repeat_every") { RepeatEvery.entries.byId(it) }?.let { every ->
                     Repeat(every, row.date("repeat_start"), row.date("repeat_next")).also {

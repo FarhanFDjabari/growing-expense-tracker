@@ -2,6 +2,15 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 2.2
+
+- **Budgets from Cashew are right now.** Until this version, the import ignored expenses that you had excluded from a budget, that belonged to another budget, or that were paid from an account the budget doesn't count. So some budgets looked overspent although they weren't. Balances were always right.
+- The import now compares every budget with Cashew, in every period, and names those that differ.
+- **Take an expense out of a budget.** An expense now shows the budgets it counts in. Tap one to leave it out.
+- **A budget for certain accounts.** Choose which accounts count when you add or edit a budget.
+
+If you imported a Cashew backup before: import a new one, which replaces everything in the app, or take the expenses out of the budget yourself.
+
 ## 2.1
 
 - **The small widget says more.** Also when it is only one row high, it shows what you can spend per day until the period ends, when the period starts and ends, and the percentage. The large one shows the dates, too. The add button is only on the large one and on one of a single cell. Sizes and distances are clearer.

@@ -204,7 +204,10 @@ fun BudgetForm(
                         onClear = if (draft.cycle == BudgetCycle.ONCE) null else ({ draft = draft.copy(end = null) }),
                     )
                 }
-                Field.CATEGORY_RULES -> CategoryRules(label, draft, { draft = it }, book, wrong(field))
+                Field.CATEGORY_RULES -> {
+                    CategoryRules(label, draft, { draft = it }, book, wrong(field))
+                    if (book.sourceNames.size > 1 || draft.sourceIds != null) CountedSources(draft, { draft = it }, book)
+                }
                 else -> error("$field is not a budget post field")
             }
         }
@@ -241,6 +244,22 @@ private fun CategoryRules(label: String, draft: BudgetDraft, onChange: (BudgetDr
                     label = { Text(name) },
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CountedSources(draft: BudgetDraft, onChange: (BudgetDraft) -> Unit, book: Book) {
+    @Composable
+    fun Option(name: String, chosen: Boolean, onClick: () -> Unit) = FilterChip(shape = CircleShape, selected = chosen, onClick = onClick, label = { Text(name) })
+    Text(stringResource(R.string.counted_accounts), Modifier.padding(horizontal = 4.dp), palette.mutedInk, style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Option(stringResource(R.string.all_accounts), draft.sourceIds == null) { onChange(draft.copy(sourceIds = null)) }
+        book.sourceNames.forEach { (id, name) ->
+            val chosen = id in draft.sourceIds.orEmpty()
+            // Without any left, it is all of them again.
+            Option(name, chosen) { onChange(draft.copy(sourceIds = (if (chosen) draft.sourceIds.orEmpty() - id else draft.sourceIds.orEmpty() + id).ifEmpty { null })) }
         }
     }
 }

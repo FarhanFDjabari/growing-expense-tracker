@@ -52,10 +52,14 @@ public data class BudgetPost(
     val rule: CategoryRule = CategoryRule.Every,
     /** Of the [limit]. Expenses in another one have to be converted before they are compared with it. */
     val currency: String = "",
+    /** Only what is paid from these sources counts. Null means all of them. */
+    val sourceIds: Set<Long>? = null,
 ) {
     /** Whether the post counts this transaction, if its date is right. Several posts can count the same expense. */
     public fun takes(transaction: Transaction): Boolean =
-        if (rule == CategoryRule.Chosen) transaction.budgetPostId == id else rule.accepts(transaction.categoryId)
+        id !in transaction.outsideBudgets &&
+            (sourceIds == null || transaction.sourceId in sourceIds) &&
+            (if (rule == CategoryRule.Chosen) transaction.budgetPostId == id else rule.accepts(transaction.categoryId))
 
     /**
      * The period [date] falls in, or null if the post isn't active then. Spending restarts

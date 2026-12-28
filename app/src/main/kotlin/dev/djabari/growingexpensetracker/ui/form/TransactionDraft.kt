@@ -1,5 +1,7 @@
 package dev.djabari.growingexpensetracker.ui.form
 
+import calculation.BudgetPost
+import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
@@ -35,6 +37,8 @@ data class TransactionDraft(
     val arrived: String = "",
     val loanId: Long? = null,
     val budgetPostId: Long? = null,
+    /** The budgets it was taken out of. */
+    val outsideBudgets: Set<Long> = emptySet(),
     val dueDate: LocalDate = date,
     val paid: Boolean = false,
     val repeatEvery: RepeatEvery? = RepeatEvery.MONTH,
@@ -44,6 +48,14 @@ data class TransactionDraft(
     val time: LocalTime? = null,
 ) : Serializable {
     val isBill get() = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
+
+    /** The budgets that count it by themselves, also those it was taken out of. */
+    fun countingBudgets(book: Book): List<BudgetPost> {
+        val isLoan = kind == Kind.LENT || kind == Kind.REPAYMENT
+        if (direction != Direction.EXPENSE || kind == Kind.CORRECTION || (isLoan && book.settings?.countLoansInTotals != true)) return emptyList()
+        val expense = Transaction(0, 1, direction, sourceId ?: 0, date, categoryId = categoryId)
+        return book.ledger.budgets.filter { it.rule != CategoryRule.Chosen && it.periodOn(date) != null && it.takes(expense) }
+    }
 
     /** For a new one, added while looking at what [filter] shows. */
     fun about(filter: TransactionFilter, book: Book): TransactionDraft = withDirection(filter.direction ?: direction).copy(
@@ -107,8 +119,7 @@ data class TransactionDraft(
         val shown = listed.filter {
             when ((it as? FormItem.Input)?.field) {
                 in dependent -> (it as FormItem.Input).field in needed
-                // Most budgets count by category, and then there is nothing to choose.
-                Field.BUDGET -> direction == Direction.EXPENSE && kind != Kind.CORRECTION && book.chosenBudgets.isNotEmpty()
+                Field.BUDGET -> direction == Direction.EXPENSE && kind != Kind.CORRECTION && (book.chosenBudgets.isNotEmpty() || countingBudgets(book).isNotEmpty())
                 Field.CATEGORY -> kind != Kind.CORRECTION && (direction != Direction.TRANSFER || categoryId != null)
                 else -> true
             }
@@ -148,6 +159,7 @@ data class TransactionDraft(
             budgetPostId = budgetPostId.takeIf { direction == Direction.EXPENSE && kind != Kind.CORRECTION },
             dueDate = dueDate.takeIf { isBill },
             paid = !isBill || paid,
+            outsideBudgets = if (direction == Direction.EXPENSE && kind != Kind.CORRECTION) outsideBudgets else emptySet(),
         )
         val stored = book.details[id]
         return Built.Ready(
@@ -188,6 +200,7 @@ data class TransactionDraft(
                 arrived = transaction.arrived?.let(money::toInput).orEmpty(),
                 loanId = transaction.loanId,
                 budgetPostId = transaction.budgetPostId,
+                outsideBudgets = transaction.outsideBudgets,
                 dueDate = transaction.dueDate ?: transaction.date,
                 paid = transaction.paid && transaction.dueDate != null,
                 // An older transaction of a series has no schedule, and saving it must not start one.

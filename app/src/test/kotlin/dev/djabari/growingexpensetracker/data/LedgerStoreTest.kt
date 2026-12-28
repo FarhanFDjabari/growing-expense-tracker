@@ -289,6 +289,25 @@ class LedgerStoreTest {
     }
 
     @Test
+    fun `what a budget leaves out follows when something is deleted or merged`() = runBlocking {
+        val (bank, cash, card) = listOf("Bank", "Cash", "Card").map { store.addSource(it).id() }
+        val some = store.addBudgetPost("Some", BudgetPost(0, 100, day, sourceIds = setOf(bank, cash), currency = "USD")).id()
+        val one = store.addBudgetPost("One", BudgetPost(0, 100, day, sourceIds = setOf(card), currency = "USD")).id()
+        val lunch = store.addTransaction(expense(bank).copy(outsideBudgets = setOf(some, one))).id()
+        fun sources(post: Long) = book.ledger.budgets.first { it.id == post }.sourceIds
+        assertSame(book, LedgerStore(database).run { load(); this.book.value!! })
+
+        assertIs<SaveResult.Saved>(store.mergeSource(cash, bank))
+        assertEquals(setOf(bank), sources(some))
+        // Not every source, which would be a surprise.
+        assertIs<SaveResult.Saved>(store.deleteSource(card))
+        assertEquals(emptySet(), sources(one))
+        assertIs<SaveResult.Saved>(store.deleteBudgetPost(one))
+        assertEquals(setOf(some), book.ledger.transactions.first { it.id == lunch }.outsideBudgets)
+        assertSame(book, LedgerStore(database).run { load(); this.book.value!! })
+    }
+
+    @Test
     fun `merging moves everything, and the balance is what was in both`() = runBlocking {
         val old = store.addSource("Old", 1_000).id()
         val bank = store.addSource("Bank", -300).id()
@@ -489,6 +508,18 @@ class LedgerStoreTest {
     fun `data of version 10 is kept and has no times`() = runBlocking {
         val migrated = updatedFrom(10) { it.addLunch() }
         assertEquals(Details("Lunch"), migrated.details[7])
+    }
+
+    @Test
+    fun `data of version 12 is kept, and budgets leave nothing out`() = runBlocking {
+        val migrated = updatedFrom(12) {
+            it.addLunch()
+            it.execSQL("INSERT INTO budget_posts (id, name, spendingLimit, startDate, cycle, rule, currency) VALUES (3, 'Life', 500, '2026-01-01', 'MONTHLY', 'EVERY', 'IDR')")
+        }
+        assertEquals(Details("Lunch"), migrated.details[7])
+        val life = migrated.ledger.budgets.single()
+        assertEquals(null, life.sourceIds)
+        assertTrue(migrated.ledger.transactions.all { it.outsideBudgets.isEmpty() && life.takes(it) })
     }
 
     @Test

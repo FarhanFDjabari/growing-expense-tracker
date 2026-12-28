@@ -203,7 +203,9 @@ class LedgerStore(private val database: AppDatabase) {
         id
     }
 
+    /** Budgets that counted it count one less. If it was their only one, they count nothing any more, instead of suddenly everything. */
     suspend fun deleteSource(id: Long): SaveResult = change {
+        replaceInBudgets(id, null)
         apply(ledger.deleteSource(id))
         dao.deleteSource(id)
         book = book.copy(sourceNames = book.sourceNames - id)
@@ -225,6 +227,7 @@ class LedgerStore(private val database: AppDatabase) {
         val changed = kept.toSet() - ledger.transactions.toSet()
         val sources = ledger.sources.filter { it.id != from }.map { if (it.id == into) both else it }
         // All at once, because checking them one by one would take long with a long history.
+        replaceInBudgets(from, into)
         apply(Ledger.load(sources, ledger.categories, ledger.budgets, kept))
         changed.forEach { dao.update(it.toRow(book.details[it.id] ?: Details())) }
         pointless.forEach { dao.deleteTransaction(it.id) }
@@ -232,6 +235,12 @@ class LedgerStore(private val database: AppDatabase) {
         dao.deleteSource(from)
         book = book.copy(sourceNames = book.sourceNames - from, details = book.details - pointless.map { it.id }.toSet())
         into
+    }
+
+    private suspend fun Edit.replaceInBudgets(from: Long, into: Long?) = ledger.budgets.filter { from in it.sourceIds.orEmpty() }.forEach {
+        val post = it.copy(sourceIds = it.sourceIds.orEmpty() - from + setOfNotNull(into))
+        apply(ledger.updateBudget(post))
+        dao.update(post.toRow(book.budgetPostNames.getValue(post.id)))
     }
 
     /** Records the difference to what is really in the source, if there is one. */
@@ -302,6 +311,7 @@ class LedgerStore(private val database: AppDatabase) {
      */
     suspend fun deleteBudgetPost(id: Long, moveTransactions: Boolean = false): SaveResult = change {
         if (moveTransactions) unassign(id)
+        ledger.transactions.filter { id in it.outsideBudgets }.forEach { save(it.copy(outsideBudgets = it.outsideBudgets - id)) }
         apply(ledger.deleteBudget(id))
         dao.deleteBudgetPost(id)
         dao.deleteBudgetPostCategories(id)

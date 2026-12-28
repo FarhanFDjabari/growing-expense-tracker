@@ -195,11 +195,7 @@ public class __default {
   }
   public static boolean Takes(Budget b, Tx t)
   {
-    if (java.util.Objects.equals((b).dtor_rule(), Rule.create_Chosen())) {
-      return java.util.Objects.equals((t).dtor_post(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (b).dtor_id()));
-    } else {
-      return __default.Accepts((b).dtor_rule(), (t).dtor_category());
-    }
+    return ((!((t).dtor_skips()).contains((b).dtor_id())) && (!(((b).dtor_accounts()).is_Some()) || ((((b).dtor_accounts()).dtor_value()).contains((t).dtor_source())))) && (((java.util.Objects.equals((b).dtor_rule(), Rule.create_Chosen())) ? (java.util.Objects.equals((t).dtor_post(), Option.<java.math.BigInteger>create_Some(dafny.TypeDescriptor.BIG_INTEGER, (b).dtor_id()))) : (__default.Accepts((b).dtor_rule(), (t).dtor_category()))));
   }
   public static java.math.BigInteger InBudget(Tx t, Budget post, Date start, Date end, boolean includeLoans)
   {
@@ -986,7 +982,7 @@ public class __default {
                         Direction _pat_let31_0 = ((Direction)(java.lang.Object)(boxed62));
                         return ((Tx)(java.lang.Object)(dafny.Helpers.<Direction, Tx>Let(_pat_let31_0, boxed63 -> {
                           Direction _4_dt__update_hdirection_h0 = ((Direction)(java.lang.Object)(boxed63));
-                          return Tx.create((_0_dt__update__tmp_h0).dtor_id(), (_0_dt__update__tmp_h0).dtor_amount(), _4_dt__update_hdirection_h0, _3_dt__update_hkind_h0, (_0_dt__update__tmp_h0).dtor_source(), _2_dt__update_htoSource_h0, (_0_dt__update__tmp_h0).dtor_loan(), (_0_dt__update__tmp_h0).dtor_category(), (_0_dt__update__tmp_h0).dtor_post(), _1_dt__update_hdue_h0, (_0_dt__update__tmp_h0).dtor_date(), (_0_dt__update__tmp_h0).dtor_paid());
+                          return Tx.create((_0_dt__update__tmp_h0).dtor_id(), (_0_dt__update__tmp_h0).dtor_amount(), _4_dt__update_hdirection_h0, _3_dt__update_hkind_h0, (_0_dt__update__tmp_h0).dtor_source(), _2_dt__update_htoSource_h0, (_0_dt__update__tmp_h0).dtor_loan(), (_0_dt__update__tmp_h0).dtor_category(), (_0_dt__update__tmp_h0).dtor_post(), (_0_dt__update__tmp_h0).dtor_skips(), _1_dt__update_hdue_h0, (_0_dt__update__tmp_h0).dtor_date(), (_0_dt__update__tmp_h0).dtor_paid());
                         }
                         )));
                       }
@@ -1036,7 +1032,7 @@ public class __default {
                                 java.math.BigInteger _pat_let38_0 = ((java.math.BigInteger)(java.lang.Object)(boxed76));
                                 return ((Tx)(java.lang.Object)(dafny.Helpers.<java.math.BigInteger, Tx>Let(_pat_let38_0, boxed77 -> {
                                   java.math.BigInteger _11_dt__update_hamount_h0 = ((java.math.BigInteger)(java.lang.Object)(boxed77));
-                                  return Tx.create((_5_dt__update__tmp_h1).dtor_id(), _11_dt__update_hamount_h0, _10_dt__update_hdirection_h1, _9_dt__update_hkind_h1, _8_dt__update_hsource_h0, _7_dt__update_htoSource_h1, (_5_dt__update__tmp_h1).dtor_loan(), (_5_dt__update__tmp_h1).dtor_category(), (_5_dt__update__tmp_h1).dtor_post(), _6_dt__update_hdue_h1, (_5_dt__update__tmp_h1).dtor_date(), (_5_dt__update__tmp_h1).dtor_paid());
+                                  return Tx.create((_5_dt__update__tmp_h1).dtor_id(), _11_dt__update_hamount_h0, _10_dt__update_hdirection_h1, _9_dt__update_hkind_h1, _8_dt__update_hsource_h0, _7_dt__update_htoSource_h1, (_5_dt__update__tmp_h1).dtor_loan(), (_5_dt__update__tmp_h1).dtor_category(), (_5_dt__update__tmp_h1).dtor_post(), (_5_dt__update__tmp_h1).dtor_skips(), _6_dt__update_hdue_h1, (_5_dt__update__tmp_h1).dtor_date(), (_5_dt__update__tmp_h1).dtor_paid());
                                 }
                                 )));
                               }

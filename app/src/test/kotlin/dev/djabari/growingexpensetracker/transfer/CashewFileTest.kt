@@ -35,10 +35,10 @@ class CashewFileTest {
                 "transactions (transaction_pk TEXT PRIMARY KEY, paired_transaction_fk TEXT, name TEXT, amount REAL, note TEXT, category_fk TEXT, " +
                     "sub_category_fk TEXT, wallet_fk TEXT, date_created INTEGER, original_date_due INTEGER, income INTEGER, period_length INTEGER, " +
                     "reoccurrence INTEGER, type INTEGER, paid INTEGER, skip_paid INTEGER DEFAULT 0, shared_reference_budget_pk TEXT, " +
-                    "objective_fk TEXT, objective_loan_fk TEXT)",
+                    "objective_fk TEXT, objective_loan_fk TEXT, shared_key TEXT, budget_fks_exclude TEXT)",
                 "budgets (budget_pk TEXT PRIMARY KEY, name TEXT, amount REAL, start_date INTEGER, end_date INTEGER, wallet_fks TEXT, category_fks TEXT, " +
                     "category_fks_exclude TEXT, income INTEGER DEFAULT 0, archived INTEGER DEFAULT 0, added_transactions_only INTEGER DEFAULT 0, " +
-                    "period_length INTEGER, reoccurrence INTEGER, \"order\" INTEGER, wallet_fk TEXT DEFAULT '0')",
+                    "period_length INTEGER, reoccurrence INTEGER, \"order\" INTEGER, wallet_fk TEXT DEFAULT '0', budget_transaction_filters TEXT)",
                 "category_budget_limits (category_limit_pk TEXT, category_fk TEXT, budget_fk TEXT, amount REAL)",
                 "objectives (objective_pk TEXT PRIMARY KEY, type INTEGER, name TEXT, amount REAL, income INTEGER)",
                 "app_settings (settings_pk INTEGER, settings_j_s_o_n TEXT)",
@@ -210,10 +210,66 @@ class CashewFileTest {
         assertEquals(
             mapOf(
                 CashewRemark.BUDGET_PERIODS to listOf("Weekly"), CashewRemark.ARCHIVED_BUDGETS to listOf("Old"), CashewRemark.INCOME_BUDGETS to listOf("Earn"),
-                CashewRemark.CATEGORY_LIMITS to listOf(""), CashewRemark.BUDGET_ACCOUNTS to listOf("Rest"), CashewRemark.SUBCATEGORIES to listOf("Coffee"),
+                CashewRemark.CATEGORY_LIMITS to listOf(""), CashewRemark.SUBCATEGORIES to listOf("Coffee"),
             ),
             result.remarks,
         )
+    }
+
+    /** Every way in which Cashew keeps an expense out of a budget. */
+    @Test
+    fun `a budget leaves out what it leaves out in Cashew`() {
+        val result = read {
+            basics()
+            wallet("9", "Savings")
+            category("3", "Coffee", main = "1")
+            fun budget(key: String, name: String, vararg more: Pair<String, Any?>) = add(
+                "budgets", "budget_pk" to key, "name" to name, "amount" to 100.0, "start_date" to seconds("2026-01-01"), "period_length" to 1, "reoccurrence" to 3,
+                "order" to key.toInt(), *more,
+            )
+            budget("1", "Usual")
+            budget("2", "Strict", "budget_transaction_filters" to "[]")
+            budget("3", "One account", "wallet_fks" to "[\"9\"]", "budget_transaction_filters" to "[5]")
+            budget("4", "Picked", "added_transactions_only" to 1)
+            budget("5", "With income", "budget_transaction_filters" to "[0,2,4]")
+            budget("6", "Food", "category_fks" to "[\"1\"]")
+            add("objectives", "objective_pk" to "g", "type" to 0, "name" to "Trip", "amount" to 500.0, "income" to 0)
+            transaction("a", -1.0, "2026-01-05")
+            transaction("b", -2.0, "2026-01-05", more = arrayOf("budget_fks_exclude" to "[\"1\",\"6\"]"))
+            transaction("c", -4.0, "2026-01-05", more = arrayOf("shared_reference_budget_pk" to "4"))
+            transaction("d", -8.0, "2026-01-05", more = arrayOf("objective_fk" to "g"))
+            transaction("e", -16.0, "2026-01-05", wallet = "9")
+            transaction("f", -32.0, "2026-02-05", category = "1", more = arrayOf("sub_category_fk" to "3", "budget_fks_exclude" to "[\"1\"]"))
+        }
+        val ledger = result.book.ledger
+        fun spent(name: String, day: String) = ledger.budgets.first { result.book.budgetPostNames.getValue(it.id) == name }
+            .let { ledger.budgetSpent(it.id, it.periodOn(LocalDate.parse(day))!!) / 100 }
+        assertEquals(
+            mapOf("Usual" to 29L, "Strict" to 19L, "One account" to 16L, "Picked" to 4L, "With income" to 31L, "Food" to 29L),
+            result.book.budgetPostNames.values.associateWith { spent(it, "2026-01-10") },
+        )
+        assertEquals(listOf(0L, 32L), listOf("Usual", "Food").map { spent(it, "2026-02-10") })
+        assertEquals(63_00L, ledger.total(Direction.EXPENSE))
+        assertEquals(listOf("With income"), result.remarks[CashewRemark.BUDGET_FILTERS])
+        assertEquals(emptyList(), result.differentBudgets)
+    }
+
+    @Test
+    fun `a budget that can't be the same is named`() {
+        val result = read {
+            basics()
+            fun budget(key: String, name: String, filters: String) = add(
+                "budgets", "budget_pk" to key, "name" to name, "amount" to 100.0, "start_date" to seconds("2026-01-01"), "period_length" to 1, "reoccurrence" to 3,
+                "order" to key.toInt(), "budget_transaction_filters" to filters,
+            )
+            budget("1", "Net", "[0,2,4]")
+            budget("2", "Usual", "[5]")
+            transaction("a", -10.0, "2026-01-05")
+            transaction("b", 4.0, "2026-02-05")
+        }
+        // In February, Cashew shows less than nothing spent.
+        assertEquals(listOf("Net"), result.differentBudgets)
+        assertEquals(emptyList(), result.different)
     }
 
     @Test
