@@ -1014,31 +1014,36 @@ class ExpenseTrackerScreenTest {
         waitFor("Automatic backup")
     }
 
-    /** Every screen of every layout, with and without data, opens and draws all of its components. */
+    /** All of its components are drawn. In two tests, because a slow emulator needs over ten minutes for both. */
+    private fun openEveryScreen() = ReadyLayout.entries.map(::spec).forEach { layout ->
+        layout.screens.forEach { target ->
+            shown.value = null
+            screen.waitForIdle()
+            // Both ways to show currencies, taking turns.
+            val currencies = CurrencyMode.entries[layout.screens.indexOf(target) % 2]
+            runBlocking { show(layout.startingAt(target).copy(currencies = currencies)) }
+            // A new start, because the app stays on the tab it is on.
+            shown.value = layout.toJson() + target.id
+            waitFor(target.title)
+            if (target.form == null) {
+                screen.onNode(hasScrollToNodeAction()).performTouchInput { repeat(3) { swipeUp() } }
+            }
+        }
+    }
+
     @Test
     fun everyScreenOfEveryLayoutCanBeShown() {
         start()
-        fun openAll() = ReadyLayout.entries.map(::spec).forEach { layout ->
-            layout.screens.forEach { target ->
-                shown.value = null
-                screen.waitForIdle()
-                // Both ways to show currencies, taking turns.
-                val currencies = CurrencyMode.entries[layout.screens.indexOf(target) % 2]
-                runBlocking { show(layout.startingAt(target).copy(currencies = currencies)) }
-                // A new start, because the app stays on the tab it is on.
-                shown.value = layout.toJson() + target.id
-                waitFor(target.title)
-                if (target.form == null) {
-                    screen.onNode(hasScrollToNodeAction()).performTouchInput { repeat(3) { swipeUp() } }
-                }
-            }
-        }
-        openAll()
-        runBlocking {
+        openEveryScreen()
+    }
+
+    @Test
+    fun everyScreenOfEveryLayoutCanBeShownWithData() {
+        start {
             addSomeOfEverything()
             addOtherCurrencies()
         }
-        openAll()
+        openEveryScreen()
     }
 
     /** Amounts in different currencies can't be added up, so anything that tries crashes. */
