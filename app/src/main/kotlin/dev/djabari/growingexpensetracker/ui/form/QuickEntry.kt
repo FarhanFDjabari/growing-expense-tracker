@@ -269,7 +269,7 @@ private fun Understood(
 }
 
 @Composable
-private fun TransactionDraft.tile(book: Book, hidden: Boolean) {
+private fun TransactionDraft.Tile(book: Book, hidden: Boolean) {
     val category = categoryId.takeIf { !hidden }
     if (category != null && category in book.categoryNames) LetterTile(book.categoryNames.getValue(category), category)
     else IconTile(when (direction) { Direction.TRANSFER -> R.drawable.ic_loan; Direction.INCOME -> R.drawable.ic_money_in; Direction.EXPENSE -> R.drawable.ic_money_out })
@@ -286,7 +286,7 @@ private fun TransactionDraft.written(book: Book, money: Money): String {
 @Composable
 private fun Collapsed(card: TransactionDraft, book: Book, money: Money, hidden: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.edge, vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        card.tile(book, hidden)
+        card.Tile(book, hidden)
         Text(card.notes.ifBlank { card.direction.text() }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(card.written(book, money), style = MaterialTheme.typography.titleMedium)
     }
@@ -308,7 +308,7 @@ private fun Card(
     fun toggle(field: Field): () -> Unit = { onChanging(field.takeIf { changing != it }) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = Space.edge, end = if (onRemove == null) Space.edge else 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            draft.tile(book, hidden)
+            draft.Tile(book, hidden)
             Column(Modifier.weight(1f)) {
                 // Whether it is an expense is easily understood wrong, so it is said in words.
                 Text(

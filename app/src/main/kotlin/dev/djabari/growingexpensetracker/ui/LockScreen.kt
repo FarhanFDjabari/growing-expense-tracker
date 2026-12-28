@@ -86,8 +86,9 @@ private fun isBehind(): Boolean {
     var isElsewhere by remember { mutableStateOf(false) }
     LaunchedEffect(hasFocus) {
         isElsewhere = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@LaunchedEffect
         // Nothing says when a dialog loses it. Between two windows of the app, nobody has it for a moment.
-        while (!hasFocus && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        while (!hasFocus) {
             delay(150)
             isElsewhere = WindowInspector.getGlobalWindowViews().none { it.hasWindowFocus() }
         }
