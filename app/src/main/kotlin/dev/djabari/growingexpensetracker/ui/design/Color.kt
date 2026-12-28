@@ -36,7 +36,7 @@ data class Palette(
     /** The selected filter or choice. */
     val selected: Tint,
     val income: Tint,
-    /** The amount of an expense in a list. Clearly another red than [danger], which says that something is wrong. */
+    /** The amount of an expense in a list, and what a transfer takes out of an account. Clearly another red than [danger], which says that something is wrong. */
     val expense: Color,
     /** Close to a limit. */
     val warning: Tint,

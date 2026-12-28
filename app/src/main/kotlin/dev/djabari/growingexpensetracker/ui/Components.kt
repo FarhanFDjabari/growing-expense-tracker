@@ -619,7 +619,7 @@ private fun TransferRow(transfer: Transaction, book: Book, main: Money, about: S
             }
             val from = main.of(book.currencyOf(transfer.sourceId))
             val to = main.of(book.currencyOf(transfer.toSourceId))
-            Lane(book.sourceNames[transfer.sourceId].orEmpty(), from.format(-transfer.amount), palette.ink)
+            Lane(book.sourceNames[transfer.sourceId].orEmpty(), from.format(-transfer.amount), palette.expense)
             Lane(book.sourceNames[transfer.toSourceId].orEmpty(), "+" + to.format(transfer.arrived ?: transfer.amount), palette.income.content)
         }
     }
