@@ -1,6 +1,6 @@
 # Version 3: the whole app in one description
 
-Status: decided on 2026-12-28. Step 1 is built, 2026-12-28. How the description works today is in [SPEC_FORMAT.md](SPEC_FORMAT.md).
+Status: decided on 2026-12-28. All three steps are built, 2026-12-28. The page of a budget was tried with Gemini by the owner. How the description works today is in [SPEC_FORMAT.md](SPEC_FORMAT.md).
 
 ## What changes for the user
 
@@ -15,8 +15,8 @@ A page is a screen like any other in the spec, with one part that says what it i
 | Page | The part that makes it one | Other parts |
 |---|---|---|
 | Budget | `budget_progress`: the shown period, the ones before and after, the limit and what is left | `budget_spending` day by day against the limit, `budget_categories`, `budget_periods` next to each other, `transaction_list` |
-| Source, step 3 | Its balance | Balance over the last 6 months, buttons to transfer and to correct the balance, filters |
-| Category, step 3 | Its total | The last 6 months next to each other, filters |
+| Source | `source_balance`: the balance and how many transactions there are | `source_actions` to transfer and to correct the balance, `source_chart` over the last 6 months, `filter_bar`, `transaction_list` |
+| Category | `category_total`: what its transactions add up to, and how many there are | `category_months` next to each other, `filter_bar`, `transaction_list` |
 
 That part can name one item. Otherwise the page is for all that have none of their own.
 
@@ -29,7 +29,9 @@ Parts on the same page go on working together: choosing a category or a period o
 3. A page isn't a tab, and no button opens it. Tapping the item does.
 4. Without such a screen, the page is the one the app has. So every layout from before keeps working and looks the same.
 5. If an item with a page of its own is deleted, that page goes, too.
-6. A part that has nothing to show, such as a budget's earlier periods in its first month, isn't there.
+6. A page without filters shows them anyway while its transactions are narrowed to something, such as the month of the chart that was tapped. Otherwise the amount at the top would look like all of it.
+7. If two sources with pages of their own are merged, the page of the one that is left stays.
+8. A part that has nothing to show, such as a budget's earlier periods in its first month, isn't there.
 
 ## Settings
 

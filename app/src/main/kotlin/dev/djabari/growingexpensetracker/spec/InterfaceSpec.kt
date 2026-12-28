@@ -41,12 +41,12 @@ data class InterfaceSpec(
     )
 
     /** Points to [new] wherever it pointed to [old]. */
-    fun replacing(old: ItemRef.Item, new: ItemRef.Item): InterfaceSpec = mapComponents { component ->
+    fun replacing(old: ItemRef.Item, new: ItemRef.Item): InterfaceSpec = withoutPageOf(old, into = new).mapComponents { component ->
         component.items().filterValues { it == old }.keys.fold(component) { result, parameter -> result.withItem(parameter, new) }
     }
 
     /** Asks again for items that were deleted. */
-    fun withoutDeletedItems(book: Book): InterfaceSpec = withoutPagesOf { !it.existsIn(book, Parameter.BUDGET) }.mapComponents { component ->
+    fun withoutDeletedItems(book: Book): InterfaceSpec = withoutPagesOf { it.id !in book.namesOf(it.type) }.mapComponents { component ->
         component.items().entries.fold(component) { result, (parameter, item) ->
             if (item.existsIn(book, parameter)) result else result.withItem(parameter, ItemRef.AskUser)
         }

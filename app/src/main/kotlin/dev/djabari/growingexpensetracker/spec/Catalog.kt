@@ -122,6 +122,21 @@ enum class ComponentType(
     BUDGET_CATEGORIES("A pie chart and bars with the spending by category. Tapping one narrows the page to it.", emptySet(), pageOf = Entity.BUDGET),
     BUDGET_PERIODS("The last periods next to each other, to compare them and to go to one.", emptySet(), pageOf = Entity.BUDGET),
 
+    // Parts of the page of a source
+    SOURCE_BALANCE(
+        "The balance, large, and how many transactions there are. It makes a screen the page of a source. Without a source: of every source that has no page of its own.",
+        setOf(SOURCE), pageOf = Entity.SOURCE,
+    ),
+    SOURCE_ACTIONS("Buttons to transfer from it and to correct its balance.", emptySet(), pageOf = Entity.SOURCE),
+    SOURCE_CHART("A line with its balance over the last 6 months.", emptySet(), pageOf = Entity.SOURCE),
+
+    // Parts of the page of a category
+    CATEGORY_TOTAL(
+        "What its transactions add up to, large, and how many there are. It makes a screen the page of a category. Without a category: of every category that has no page of its own.",
+        setOf(CATEGORY), pageOf = Entity.CATEGORY,
+    ),
+    CATEGORY_MONTHS("The last 6 months next to each other. Tapping one narrows the page to it.", emptySet(), pageOf = Entity.CATEGORY),
+
     // Form fields
     AMOUNT_FIELD("The amount.", fieldOf = setOf(Entity.TRANSACTION), mustBeShown = true),
     SOURCE_FIELD("The source paid from or into.", fieldOf = setOf(Entity.TRANSACTION), mustBeShown = true),

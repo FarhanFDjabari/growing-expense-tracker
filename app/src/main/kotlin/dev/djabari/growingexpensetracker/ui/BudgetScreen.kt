@@ -38,8 +38,8 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
+import dev.djabari.growingexpensetracker.spec.Page
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
-import dev.djabari.growingexpensetracker.spec.USUAL_BUDGET_PAGE
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -56,7 +56,7 @@ internal fun BudgetContent(
     /** How much of the bottom is under the tabs. */
     covered: Dp, onOpen: (Long) -> Unit, onPay: (Long) -> Unit,
     /** What the interface wants on it, in this order. A list of the expenses always comes last, or nobody would get to what is below it. */
-    parts: List<ComponentSpec> = USUAL_BUDGET_PAGE,
+    parts: List<ComponentSpec> = Page.BUDGET.usual,
 ) {
     val money = main.of(post.currency)
     // Any day in the period, so it stays the right one when the budget is changed.

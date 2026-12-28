@@ -88,7 +88,8 @@ private fun problemsWithNormalScreen(screen: ScreenSpec): List<String> = buildLi
     screen.components.filter { it.type.isField }.forEach {
         add("Component '${it.id}' (${it.type.name.lowercase()}) is a form field, but screen '${screen.id}' isn't a form")
     }
-    // 11. A filter bar controls the one list on its screen
+    // 11. A filter bar controls the one list on its screen. On a page it is also about the amount and the chart
+    if (screen.isPage) return@buildList
     val bars = screen.components.count { it.type == ComponentType.FILTER_BAR }
     if (bars > 1) add("Screen '${screen.id}' has more than one filter_bar")
     if (bars > 0 && screen.components.count { it.type == ComponentType.TRANSACTION_LIST } != 1) {

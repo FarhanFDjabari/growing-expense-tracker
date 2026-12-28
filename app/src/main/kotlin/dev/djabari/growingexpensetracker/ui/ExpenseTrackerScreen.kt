@@ -96,7 +96,7 @@ import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.layoutFor
-import dev.djabari.growingexpensetracker.spec.pageOfBudget
+import dev.djabari.growingexpensetracker.spec.pageOf
 import dev.djabari.growingexpensetracker.spec.picks
 import dev.djabari.growingexpensetracker.spec.validate
 import dev.djabari.growingexpensetracker.spec.whereIs
@@ -805,7 +805,7 @@ private fun PersonalInterface(
                                     there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
                                     covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
                                     onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onPay = actions.payBill, onTransfer = { open(Place.Edit(Entity.TRANSACTION, null, draft = TransactionDraft(today, direction = Direction.TRANSFER, sourceId = it), direction = Direction.TRANSFER)) }, onCorrect = { correcting = it },
-                                    budgetPage = spec::pageOfBudget,
+                                    pageOf = spec::pageOf,
                                 )
                                 is Place.Whole -> ScreenContent(
                                     ScreenSpec(there.feature.name, "", null, there.feature.components.map { if (it.label == null) it else it.copy(label = there.feature.title()) }), book, money, today, actions,

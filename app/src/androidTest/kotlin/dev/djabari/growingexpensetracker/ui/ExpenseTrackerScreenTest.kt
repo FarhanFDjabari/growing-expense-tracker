@@ -1362,6 +1362,33 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Ferry", substring = true).assertDoesNotExist()
     }
 
+    @Test
+    fun thePagesOfAccountsAndCategoriesCanBeDifferent() {
+        val full = spec(ReadyLayout.FULL)
+        val pages = listOf(
+            ScreenSpec("account", "Account", null, listOf(ComponentSpec("list", ComponentType.SOURCE_CHART), ComponentSpec("filters", ComponentType.SOURCE_BALANCE), ComponentSpec("t", ComponentType.TRANSACTION_LIST, limit = 1))),
+            ScreenSpec("category", "Category", null, listOf(ComponentSpec("total", ComponentType.CATEGORY_TOTAL))),
+        )
+        start {
+            val bank = store.addSource("Bank", 100_000).id()
+            val food = store.addCategory("Food").id()
+            store.addTransaction(Transaction(0, 2_500, Direction.EXPENSE, bank, today.minusDays(1), categoryId = food), Details("Ferry"))
+            store.addTransaction(Transaction(0, 1_500, Direction.EXPENSE, bank, today, categoryId = food), Details("Map"))
+        }
+        runBlocking { show(full.copy(screens = full.screens + pages)) }
+        screen.onNode(hasContentDescription("Accounts") and isSelectable()).performClick()
+        screen.onNodeWithText("Bank").performClick()
+        waitFor("Balance over time")
+        // The balance is about everything, also when the list isn't.
+        screen.onNodeWithText("$960.00").assertExists()
+        screen.onNodeWithText("Balance · 2 transactions").assertExists()
+        screen.onNodeWithText("Transfer").assertDoesNotExist()
+        screen.onNodeWithText("Date").assertDoesNotExist()
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Map", substring = true))
+        screen.onNodeWithText("Ferry", substring = true).assertDoesNotExist()
+        screen.onNodeWithContentDescription("Edit source").assertIsDisplayed()
+    }
+
     /** On the phone, without a key. */
     @Test
     fun aLineFillsInTheFormWhileItIsWritten() {

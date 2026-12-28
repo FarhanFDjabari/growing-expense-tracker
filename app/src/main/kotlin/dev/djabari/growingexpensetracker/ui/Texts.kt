@@ -151,5 +151,10 @@ fun ComponentType.text(): String = when (this) {
     ComponentType.BUDGET_SPENDING -> stringResource(R.string.spending)
     ComponentType.BUDGET_CATEGORIES -> stringResource(R.string.by_category)
     ComponentType.BUDGET_PERIODS -> stringResource(R.string.periods)
+    ComponentType.SOURCE_BALANCE -> stringResource(R.string.balance)
+    ComponentType.SOURCE_ACTIONS -> "${stringResource(R.string.transfer)} · ${stringResource(R.string.correct_balance)}"
+    ComponentType.SOURCE_CHART -> stringResource(R.string.balance_chart)
+    ComponentType.CATEGORY_TOTAL -> stringResource(R.string.total)
+    ComponentType.CATEGORY_MONTHS -> stringResource(R.string.by_month)
     else -> field().usualLabel()
 }
