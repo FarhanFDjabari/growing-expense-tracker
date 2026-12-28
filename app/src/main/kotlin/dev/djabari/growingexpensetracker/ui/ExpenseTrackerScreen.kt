@@ -790,7 +790,7 @@ private fun PersonalInterface(
                 },
             ) { visible ->
                 val visibility = this
-                CompositionLocalProvider(LocalGrowth provides Growth(transitions, visibility) { tapped[0] = it }, LocalSelection provides selection) {
+                CompositionLocalProvider(LocalGrowth provides Growth(transitions, visibility) { tapped[0] = it }, LocalSkip provides actions.skipBill, LocalSelection provides selection) {
                     Box(
                         Modifier.fillMaxSize().grownFrom(visible.stop.origin).background(palette.background)
                             .ignoreTouches(visible.key != shown.key),

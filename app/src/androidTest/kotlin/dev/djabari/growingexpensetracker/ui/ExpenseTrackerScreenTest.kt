@@ -702,8 +702,15 @@ class ExpenseTrackerScreenTest {
         waitFor("Due Mar 3, 2027 · Every month · Films")
         assertEquals(listOf("2027-03-03"), book.openBills.map { "${it.dueDate}" })
 
-        // A repeating one stays open and says what is next.
+        // Above the history, where someone looks for it who has no list of bills.
         screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
+        screen.onNodeWithText("Upcoming").performClick()
+        screen.onNodeWithText("Skip").performClick()
+        screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Due Apr 3, 2027 · Bank · Films")
+        screen.onNodeWithText("Upcoming").performClick()
+
+        // A repeating one stays open and says what is next.
         screen.onAllNodes(hasText("+$9.00") and hasClickAction()).onFirst().performClick()
         waitFor("Edit transaction")
         screen.onNodeWithText("Skip Feb 3, 2027").performScrollTo().performClick()
@@ -711,10 +718,10 @@ class ExpenseTrackerScreenTest {
         waitFor("Skip Mar 3, 2027")
         assertEquals(1, book.ledger.transactions.count { it.kind == Kind.REPEATING })
 
-        // All three are in the history, and one of them is paid after all.
+        // All four are in the history, and one of them is paid after all.
         screen.onNodeWithContentDescription("Back").performClick()
         waitFor("Skipped · Bank")
-        screen.onAllNodes(hasText("Skipped", substring = true)).assertCountEquals(3)
+        screen.onAllNodes(hasText("Skipped", substring = true)).assertCountEquals(4)
         screen.onAllNodesWithText("Skipped · Bank · Films").onFirst().performClick()
         waitFor("This was skipped, so it counts in no total.")
         screen.onNodeWithText("Pay it after all").performScrollTo().performClick()
@@ -1330,6 +1337,10 @@ class ExpenseTrackerScreenTest {
         answer("I changed the page of that budget.", budgets.copy(screens = budgets.screens + page))
         screen.onNodeWithContentDescription("Assistant").performClick()
         say("For my trip budget I only need the earlier months and what is left")
+        // It names what would go, so nothing is lost by accident.
+        waitFor("This would remove something")
+        listOf("Removed: Spending", "Removed: By category", "Removed: Transactions").forEach { screen.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        screen.onNodeWithText("Apply").performScrollTo().performClick()
         waitFor("Added: Trip page")
         screen.onNodeWithText("Choose a budget").performClick()
         screen.onNodeWithText("Trip").performClick()
@@ -1341,8 +1352,14 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Compare periods").assertIsDisplayed()
         // What the interface says nothing about is still there.
         screen.onNodeWithContentDescription("Edit budget").assertIsDisplayed()
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ferry", substring = true))
-        screen.onNodeWithText("Ferry", substring = true).assertIsDisplayed()
+        screen.onNodeWithText("Ferry", substring = true).assertDoesNotExist()
+
+        // With them, they come last, wherever they are in the interface.
+        val withList = page.copy(components = listOf(ComponentSpec("t", ComponentType.TRANSACTION_LIST, label = "What it was", limit = 1)) + page.components.map { if (it.id == "trip") it.copy(budget = ItemRef.Item(Entity.BUDGET, 1)) else it })
+        runBlocking { show(budgets.copy(screens = budgets.screens + withList)) }
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Map", substring = true))
+        screen.onNodeWithText("What it was").assertExists()
+        screen.onNodeWithText("Ferry", substring = true).assertDoesNotExist()
     }
 
     /** On the phone, without a key. */

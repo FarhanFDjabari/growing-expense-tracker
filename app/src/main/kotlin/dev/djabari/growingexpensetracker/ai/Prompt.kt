@@ -118,8 +118,8 @@ ${ComponentType.entries.filter { !it.isField && it.pageOf == null }.joinToString
 filter_bar needs exactly one transaction_list on the same screen, and there is at most one per screen. category_chart and income_expense_summary can't use direction transfer.
 
 # The page of a budget
-Tapping a budget opens its page. The app has one: ${USUAL_BUDGET_PAGE.joinToString { it.type.id }}, and below them always the transactions. Add a screen for it only if the user wants that page different, such as without a part or in another order. Then:
-- The screen has form null, exactly one budget_progress, and only these parts and section_header, each at most once. Put in every part that should stay, in the order the user wants. The transactions aren't a component: they can't be moved or left out.
+Tapping a budget opens its page. The app has one: ${USUAL_BUDGET_PAGE.joinToString { it.type.id }}. Add a screen for it only if the user wants that page different, such as without a part or in another order. Then:
+- The screen has form null, exactly one budget_progress, and only these parts and section_header, each at most once. Put in every part that should stay, in the order the user wants, also the transaction_list unless they don't want it. It shows the transactions of the budget, can only have a label and a limit, and is always at the end.
 - It isn't a tab, and no action_button opens it. Tapping the budget does.
 - For one budget only, give budget_progress a budget: its ID, or ask_user if it has none in the current interface. Without a budget the page is for all others. To go back to the usual page, remove the screen.
 ${ComponentType.entries.filter { it.pageOf != null }.joinToString("\n") { it.entry() }}

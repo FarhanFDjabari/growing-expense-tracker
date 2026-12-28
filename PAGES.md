@@ -14,7 +14,7 @@ A page is a screen like any other in the spec, with one part that says what it i
 
 | Page | The part that makes it one | Other parts |
 |---|---|---|
-| Budget | `budget_progress`: the shown period, the ones before and after, the limit and what is left | `budget_spending` day by day against the limit, `budget_categories`, `budget_periods` next to each other |
+| Budget | `budget_progress`: the shown period, the ones before and after, the limit and what is left | `budget_spending` day by day against the limit, `budget_categories`, `budget_periods` next to each other, `transaction_list` |
 | Source, step 3 | Its balance | Balance over the last 6 months, buttons to transfer and to correct the balance, filters |
 | Category, step 3 | Its total | The last 6 months next to each other, filters |
 
@@ -24,11 +24,12 @@ Parts on the same page go on working together: choosing a category or a period o
 
 ## Rules
 
-1. The transactions are always at the end of a page, and the button to edit at its top. Neither is part of the description, so nothing can remove them.
-2. A page isn't a tab, and no button opens it. Tapping the item does.
-3. Without such a screen, the page is the one the app has. So every layout from before keeps working and looks the same.
-4. If an item with a page of its own is deleted, that page goes, too.
-5. A part that has nothing to show, such as a budget's earlier periods in its first month, isn't there.
+1. The button to edit is always at the top of a page. It isn't part of the description, so nothing can remove it. The transactions can be left out, but always come last, because nobody would get to what is below them.
+2. The app compares a new page with what the item shows now, and asks before anything is left out. So a part that the AI forgets doesn't go unnoticed.
+3. A page isn't a tab, and no button opens it. Tapping the item does.
+4. Without such a screen, the page is the one the app has. So every layout from before keeps working and looks the same.
+5. If an item with a page of its own is deleted, that page goes, too.
+6. A part that has nothing to show, such as a budget's earlier periods in its first month, isn't there.
 
 ## Settings
 
@@ -49,5 +50,5 @@ They don't become part of the JSON that the AI gets. It only names a setting and
 ## What can go wrong
 
 - **The answer of the AI gets longer,** because it always returns the full spec. Pages that are as usual are left out of it, so this only costs something once a page is changed.
-- **The schema gets a little larger,** by four names for step 2, and Gemini refuses schemas that are too large. Whether it still accepts this one can only be tried with a real key.
+- **The schema gets a little larger,** by four names for step 2, and Gemini refuses schemas that are too large. It accepts this one, tried by the owner on 2026-12-28.
 - **An older version can't read a layout with pages.** It then keeps the layout it has. The data of a backup isn't affected.

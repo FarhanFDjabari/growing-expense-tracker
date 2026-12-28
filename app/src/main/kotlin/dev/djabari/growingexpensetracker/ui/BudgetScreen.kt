@@ -55,7 +55,7 @@ internal fun BudgetContent(
     post: BudgetPost, book: Book, main: Money, today: LocalDate, modifier: Modifier,
     /** How much of the bottom is under the tabs. */
     covered: Dp, onOpen: (Long) -> Unit, onPay: (Long) -> Unit,
-    /** What the interface wants on it, in this order. The expenses are always there, at the end. */
+    /** What the interface wants on it, in this order. A list of the expenses always comes last, or nobody would get to what is below it. */
     parts: List<ComponentSpec> = USUAL_BUDGET_PAGE,
 ) {
     val money = main.of(post.currency)
@@ -73,7 +73,8 @@ internal fun BudgetContent(
         onlyCounted = true, countLoans = book.settings?.countLoansInTotals == true,
     )
 
-    val listing = remember(book, filter, today) { filter.listing(book, today) }
+    val list = parts.find { it.type == ComponentType.TRANSACTION_LIST }
+    val listing = remember(book, filter, today, list) { filter.copy(limit = list?.limit).listing(book, today) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = LIST_END + covered)) {
         fun part(key: String, content: @Composable () -> Unit) = item(key) {
@@ -105,10 +106,11 @@ internal fun BudgetContent(
                     val periods = if (period in recent) recent else post.periodsUntil(period, 6)
                     if (periods.size > 1) part("part-${wanted.id}") { PeriodsPanel(post, periods, period, book, money) { day = it.start } }
                 }
+                ComponentType.TRANSACTION_LIST -> Unit
                 else -> wanted.label?.let { part("part-${wanted.id}") { SectionHeader(it) } }
             }
         }
-        transactionList("list", book, main, null, today, listing, isLast = true, onPay = onPay, onOpen = onOpen)
+        if (list != null) transactionList("list", book, main, list.label, today, listing, isLast = true, onPay = onPay, onOpen = onOpen)
     }
 }
 

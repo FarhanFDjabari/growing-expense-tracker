@@ -114,8 +114,9 @@ Tapping a budget opens its page. A screen with a `budget_progress` replaces the 
 | `budget_spending` | none |
 | `budget_categories` | none |
 | `budget_periods` | none |
+| `transaction_list` | `label`, `limit`. The transactions of the budget, always at the end |
 
-Without such a screen, a page has all four in this order. The transactions of the budget are always at the end, and are no component, so nothing can remove them.
+Without such a screen, a page has all five in this order. A new page is compared with what the budget shows now, so the app asks before anything is left out.
 
 ### Form fields
 
@@ -161,7 +162,7 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Pickers can create a new item. A beginner can add their first source from the expense form.
 - Shows `budget_field` only if there is a budget that counts expenses the user picks. Every other budget counts by category on its own.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
-- Bills can be marked as paid from `bill_list`, and those of a subscription skipped. A skipped one is only in a `transaction_list`, and says so.
+- Bills can be marked as paid from `bill_list`, and those of a subscription skipped, also in the list of what is upcoming above a history. A skipped one is only in a `transaction_list`, and says so.
 - If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app treats that parameter as `ask_user` again.
 
 ## Validation
@@ -188,7 +189,7 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
 14. At least one form saves a transaction. Otherwise nothing could be recorded.
-15. The page of a budget has one `budget_progress`, other parts of such a page at most once, and `section_header`, but nothing else. It is no tab, and no `opens` points to it. A budget has at most one page of its own, and there is at most one for all others. The parts are on no other screen.
+15. The page of a budget has one `budget_progress`, other parts of such a page and `transaction_list` at most once, and `section_header`, but nothing else. The list has only `label` and `limit`. It is no tab, and no `opens` points to it. A budget has at most one page of its own, and there is at most one for all others. The parts are on no other screen.
 
 If a response fails, the app sends the errors back to the AI once. If the second response also fails, the current interface stays and the chat says the change didn't work.
 
@@ -315,7 +316,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
   "plan": "Add a page for the trip budget",
   "result": "interface",
   "settings": [],
-  "message": "Your trip budget now shows only its progress and categories, and its transactions below. Please pick the budget.",
+  "message": "Your trip budget now shows only its progress and categories. Please pick the budget.",
   "spec": {
     "version": 1,
     "tabs": [{"screen": "home", "icon": "home"}],
