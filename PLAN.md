@@ -230,16 +230,11 @@ In this order. What is done is described in the documents above.
 8. **Describing a transaction where transactions are added,** apart from the chat. The form starts with a line such as "lunch 45k from cash", which fills it in for the user to check. The phone reads it, or the connected AI if the user asks for it. The chat is then only for the layout and for questions about the app. Built. See [AI_FLOW.md](AI_FLOW.md#adding-a-transaction).
 9. **AI on the phone** with Gemini Nano, on phones that have it, behind that same line. Off until the user turns it on. Layouts stay with the connected AI, because the instructions for them are long. Built. See [AI_FLOW.md](AI_FLOW.md#gemini-nano).
 
-## Version 3, ideas
+## Version 3
 
-A major version is only for a large change. For this one, that is:
+A major version is only for a large change. This one is **one description for the whole app:** the settings and the pages of a budget, a source and a category become part of the same JSON as the layout, so all of them can be changed in the chat, with one check and one undo. The lock, permissions and accounts stay outside. The design and the order are in [PAGES.md](PAGES.md).
 
-- **One description for the whole app.** The layout is JSON already. Settings, and what is fixed now, such as the page of a budget, could become parts of the same description, with one catalog, one check, one list of changes and one undo. To be decided before building it. Proposed order:
-  1. Layout and settings in one document. A backup then restores the settings, too.
-  2. The page of a budget, built from components, so it can be changed in the chat.
-  3. The pages of an account and a category, if the page of a budget turns out to be worth it.
-
-  What needs the user, such as a permission or an account, stays outside: a description can only ask for it. The same goes for the lock. The button to edit and the list of transactions can't be removed from a page. A layout from before keeps working.
+It is built after version 2.3 is released, because both use the same branch.
 
 ## Build order
 
