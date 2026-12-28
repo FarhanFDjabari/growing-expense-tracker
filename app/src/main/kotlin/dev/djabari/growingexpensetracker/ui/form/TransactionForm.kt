@@ -303,9 +303,16 @@ private fun TransactionField(
         }
         Field.BUDGET -> {
             val running = book.chosenBudgets.filter { it.periodOn(draft.date) != null || it.id == draft.budgetPostId }
-            if (running.isNotEmpty()) {
-                Labelled(label) {
+            val counting = draft.countingBudgets(book)
+            if (running.isNotEmpty() || counting.isNotEmpty()) {
+                Labelled(if (counting.isEmpty()) label else stringResource(R.string.counts_in)) {
                     ChipRow {
+                        counting.forEach { post ->
+                            val counts = post.id !in draft.outsideBudgets
+                            Chip(book.budgetPostNames.getValue(post.id), counts) {
+                                onChange(draft.copy(outsideBudgets = if (counts) draft.outsideBudgets + post.id else draft.outsideBudgets - post.id))
+                            }
+                        }
                         running.forEach { post ->
                             val chosen = post.id == draft.budgetPostId
                             Chip(book.budgetPostNames.getValue(post.id), chosen) { onChange(draft.copy(budgetPostId = if (chosen) null else post.id)) }

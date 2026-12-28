@@ -41,6 +41,8 @@ public data class Transaction(
     val dueDate: LocalDate? = null,
     /** Only a bill can be unpaid. Unpaid bills change no number. */
     val paid: Boolean = true,
+    /** The budget posts that don't count it, although they otherwise would. */
+    val outsideBudgets: Set<Long> = emptySet(),
 ) {
     public fun isOverdue(today: LocalDate): Boolean = !paid && dueDate != null && dueDate < today
 

@@ -412,6 +412,10 @@ private fun CashewNotes(result: CashewResult) {
             if (result.different.isEmpty()) stringResource(R.string.balances_match)
             else stringResource(R.string.balances_differ, result.different.joinToString()),
         )
+        if (book.ledger.budgets.isNotEmpty()) Hint(
+            if (result.differentBudgets.isEmpty()) stringResource(R.string.budgets_match)
+            else stringResource(R.string.budgets_differ, result.differentBudgets.joinToString()),
+        )
     }
     if (result.remarks.isEmpty()) return
     Panel(stringResource(R.string.not_the_same)) {
@@ -443,7 +447,7 @@ private fun CashewRemark.text(): Int = when (this) {
     CashewRemark.SUBCATEGORIES -> R.string.cashew_subcategories
     CashewRemark.GOALS -> R.string.cashew_goals
     CashewRemark.INTERVALS -> R.string.cashew_intervals
-    CashewRemark.BUDGET_ACCOUNTS -> R.string.cashew_budget_accounts
+    CashewRemark.BUDGET_FILTERS -> R.string.cashew_budget_filters
     CashewRemark.LOAN_CURRENCIES -> R.string.cashew_loan_currencies
 }
 

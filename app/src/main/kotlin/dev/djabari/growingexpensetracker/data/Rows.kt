@@ -17,6 +17,9 @@ internal fun Details.fittingTo(transaction: Transaction) = copy(
     time = time.takeIf { transaction.paid },
 )
 
+internal fun Set<Long>.toIds(): String = sorted().joinToString(" ")
+internal fun String.fromIds(): Set<Long> = split(' ').filter { it.isNotEmpty() }.map { it.toLong() }.toSet()
+
 internal fun Transaction.toRow(details: Details) = TransactionRow(
     id = id,
     amount = amount,
@@ -38,6 +41,7 @@ internal fun Transaction.toRow(details: Details) = TransactionRow(
     repeatSeries = details.series,
     arrived = arrived,
     time = details.time,
+    outsideBudgets = outsideBudgets.toIds(),
 )
 
 internal fun TransactionRow.toTransaction() = Transaction(
@@ -54,6 +58,7 @@ internal fun TransactionRow.toTransaction() = Transaction(
     arrived = arrived,
     dueDate = dueDate,
     paid = paid,
+    outsideBudgets = outsideBudgets.fromIds(),
 )
 
 internal fun TransactionRow.toDetails() = Details(
@@ -82,6 +87,7 @@ internal fun BudgetPost.toRow(name: String) = BudgetPostRow(
         CategoryRule.Chosen -> RuleType.CHOSEN
     },
     currency = currency,
+    sourceIds = sourceIds?.toIds(),
 )
 
 internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
@@ -97,6 +103,7 @@ internal fun BudgetPostRow.toBudgetPost(categoryIds: Set<Long>) = BudgetPost(
         RuleType.CHOSEN -> CategoryRule.Chosen
     },
     currency = currency,
+    sourceIds = sourceIds?.fromIds(),
 )
 
 internal fun Settings.toRow() =

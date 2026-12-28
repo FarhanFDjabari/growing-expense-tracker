@@ -79,7 +79,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 2. A transaction affects only its own source. A transfer affects its source and its destination.
 3. A transfer never counts as income or spending.
 4. A budget post counts every expense in its period that fits its categories, without the user assigning anything, and also what was recorded before the post was made. So one expense can count toward several posts: a yearly one for everything, and one for a holiday.
-5. A budget post can instead count only the expenses the user picks for it, such as for a wedding. Only these posts can be picked in a transaction form, and the form shows the field only if there is one.
+5. A budget post can instead count only the expenses the user picks for it, such as for a wedding. Only these posts can be picked in a transaction form, and are offered there next to those that count the expense by themselves, see 45.
 6. A bill is overdue when its due date has passed and it is unpaid.
 7. An unpaid bill changes neither the source balance nor the budget. Both change when it is marked paid.
 8. A repayment is its own transaction linked to a loan. Partial repayments are allowed. What is left = loan amount - its repayments.
@@ -118,6 +118,9 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 41. The time of a transaction is optional and changes no number. A new one from today gets the time at which it is saved. For another day the app makes none up. Within a day, the latest is first, and those without a time come last.
 42. Settings can be changed in the chat, from a fixed list. What needs a folder, an account, a permission or an explanation is turned on by the user, with the real switch. Nothing is deleted, imported or replaced from the chat, and API keys aren't changed there.
 43. Holding a transaction in a list picks it, and then a tap picks more. All that are picked can be deleted, together or not at all, or exported as a table. That table isn't a backup, because it is only a part.
+44. A budget post can count only what is paid from certain sources. Without any chosen, it counts all of them.
+45. An expense can be taken out of any budget post that would count it. It stays spending everywhere else. The form for an expense shows every post that counts it, so this is also where to see which ones do.
+46. If a budget post's last source is deleted, it counts nothing. It never starts to count everything by itself.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -809,6 +810,42 @@ class ExpenseTrackerScreenTest {
         save()
         // It starts with the month, so both expenses are in it.
         waitFor("$16.00 left")
+    }
+
+    @Test
+    fun anExpenseIsTakenOutOfABudgetWhichCountsOneAccount() {
+        start(ReadyLayout.BUDGETS) {
+            val bank = store.addSource("Bank").id()
+            store.addSource("Cash")
+            store.addBudgetPost("Life", BudgetPost(0, 10_000, today.withDayOfMonth(1)))
+            store.addTransaction(Transaction(0, 2_500, Direction.EXPENSE, bank, today), Details("Repair"))
+            store.addTransaction(Transaction(0, 900, Direction.EXPENSE, bank, today), Details("Lunch"))
+        }
+        waitFor("$66.00 left")
+        open("Life")
+        waitFor("Spending")
+        val list = screen.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText("Repair", substring = true))
+        // To the very end, so the row isn't under the tabs. From the middle, because the tabs would catch a swipe that starts on them.
+        repeat(2) { list.performTouchInput { swipeUp(startY = centerY, endY = top) } }
+        screen.waitForIdle()
+        screen.onNodeWithText("Repair", substring = true).performClick()
+        waitFor("Counts in these budgets. Tap one to leave it out")
+        val life = screen.onNode(hasText("Life") and isSelectable())
+        life.performScrollTo().assertIsSelected().performClick()
+        life.assertIsNotSelected()
+        save()
+        waitFor("$91.00 left")
+        assertEquals(2, book.ledger.transactions.count { it.direction == Direction.EXPENSE })
+
+        // Then only what is paid in cash.
+        screen.onNodeWithContentDescription("Edit budget").performClick()
+        waitFor("Accounts that count")
+        screen.onNode(hasText("All accounts") and isSelectable()).performScrollTo().assertIsSelected()
+        screen.onNode(hasText("Cash") and isSelectable()).performScrollTo().performClick()
+        screen.onNode(hasText("All accounts") and isSelectable()).assertIsNotSelected()
+        save()
+        waitFor("$100.00 left")
     }
 
     @Test

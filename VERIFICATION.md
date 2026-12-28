@@ -1,6 +1,6 @@
 # Verifying the calculations
 
-Status: all 14 statements proven, 2026-12-25. How the app's money calculations are proven correct. The rules themselves are in [PLAN.md](PLAN.md).
+Status: all 19 statements proven, 2026-12-28. How the app's money calculations are proven correct. The rules themselves are in [PLAN.md](PLAN.md).
 
 ## What a proof gives us
 
@@ -46,7 +46,7 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 **Totals, budgets and loans**
 
 10. Spending by category, including Uncategorized, adds up to total spending.
-11. A budget post that counts every category shows exactly the total spending in its period, and one for some categories exactly what was spent in those, no matter when the post was made.
+11. A budget post that counts every category and source, and out of which nothing was taken, shows exactly the total spending in its period, and one for some categories exactly what was spent in those, no matter when the post was made.
 12. What is left of a loan is never below zero or above the loan amount.
 
 **Budget periods**
@@ -63,6 +63,11 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 16. Exchanging money lowers net worth in one currency by exactly what left, raises it in the other by exactly what arrived, and is never income or spending.
 17. With a single currency, nothing is different from a ledger without currencies.
 
+**What a budget leaves out**
+
+18. Taking an expense out of a budget post lowers what that post shows by exactly what it counted of it, and changes no other post, balance or total.
+19. If every source is in one of two groups, a post for each group together shows what one for all sources does.
+
 ## Exactness
 
 - Amounts are whole numbers of the currency's smallest unit, such as cents. Decimal types like `Double` are never used for money.
@@ -72,7 +77,7 @@ The proof covers the Dafny model, not the Kotlin code directly. Step 3 connects 
 
 ## Results
 
-All 17 statements are proven in `verification/LedgerProofs.dfy`, without `assume` or `{:axiom}`.
+All 19 statements are proven in `verification/LedgerProofs.dfy`, without `assume` or `{:axiom}`.
 
 | Statement | Proven by |
 |---|---|
@@ -93,6 +98,8 @@ All 17 statements are proven in `verification/LedgerProofs.dfy`, without `assume
 | 15 | `EachCurrencyIsValid` |
 | 16 | `ExchangeIsExact` |
 | 17 | `OneCurrencyIsTheSame` |
+| 18 | `TakingOutIsExact` |
+| 19 | `AccountsAddUp` |
 
 Also proven: every accepted change leaves the data valid under the rules in PLAN.md. For adding, editing and deleting transactions, a change is refused only if the result would be invalid (`AddTxCorrect`, `UpdateTxCorrect`, `DeleteTxCorrect`). The same holds with several currencies (`PricedChangesCorrect`, `PricedSourceChangesValid`).
 

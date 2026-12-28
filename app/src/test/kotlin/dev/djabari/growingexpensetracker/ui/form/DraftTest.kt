@@ -90,11 +90,32 @@ class DraftTest {
     }
 
     @Test
-    fun `a budget is only asked for if there is one to pick`() {
+    fun `a budget is only asked for if there is one to pick or to leave out`() {
         val listed = listOf(FormItem.Input(Field.AMOUNT), FormItem.Input(Field.BUDGET))
         assertEquals(listed, TransactionDraft(day).visible(listed, book))
         val automatic = (Ledger.load(emptyList(), emptyList(), listOf(BudgetPost(1, 100, day)), emptyList()) as Change.Accepted).ledger
-        assertEquals(listed.take(1), TransactionDraft(day).visible(listed, Book(automatic)))
+        assertEquals(listed, TransactionDraft(day).visible(listed, Book(automatic)))
+        // It doesn't count then, or never.
+        assertEquals(listed.take(1), TransactionDraft(day.minusDays(1)).visible(listed, Book(automatic)))
+        assertEquals(listed.take(1), TransactionDraft(day, direction = Direction.INCOME).visible(listed, Book(automatic)))
+        assertEquals(listed.take(1), TransactionDraft(day).visible(listed, Book()))
+    }
+
+    @Test
+    fun `an expense shows the budgets that count it, and can be taken out of them`() {
+        val lunch = TransactionDraft(day, amount = "12", sourceId = 1, categoryId = 1)
+        fun counting(draft: TransactionDraft, book: Book = this.book) = draft.countingBudgets(book).map { it.id }
+        assertEquals(listOf(1L), counting(lunch))
+        // Also one it was taken out of, so it can be put back.
+        assertEquals(listOf(1L), counting(lunch.copy(outsideBudgets = setOf(1))))
+        assertEquals(emptyList(), counting(lunch.copy(categoryId = 2)))
+        assertEquals(setOf(1L), lunch.copy(outsideBudgets = setOf(1)).ready().first.outsideBudgets)
+        assertEquals(emptySet(), lunch.copy(outsideBudgets = setOf(1), direction = Direction.INCOME).ready().first.outsideBudgets)
+        // A budget for certain accounts, and loans, which only count if the user wants that.
+        val cashOnly = book.copy(ledger = (book.ledger.updateBudget(book.ledger.budgets.first().copy(sourceIds = setOf(2))) as Change.Accepted).ledger)
+        assertEquals(listOf(0, 1), listOf(lunch, lunch.copy(sourceId = 2)).map { counting(it, cashOnly).size })
+        val lent = lunch.copy(kind = Kind.LENT)
+        assertEquals(listOf(0, 1), listOf(false, true).map { counting(lent, book.copy(settings = Settings("USD", 2, countLoansInTotals = it))).size })
     }
 
     @Test

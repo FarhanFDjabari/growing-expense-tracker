@@ -14,13 +14,16 @@ module LedgerModel {
     loan: Option<int>,      // repayments only: the loan being repaid
     category: Option<int>,  // None: Uncategorized
     post: Option<int>,      // the budget post the user chose, expenses only. Most posts need no choice, see Rule
+    skips: seq<int>,        // the budget posts that don't count it, although they otherwise would
     due: Option<Date>,      // bills only
     date: Date, paid: bool)
   // Which expenses a budget post counts: by their category, or only those the user chose for it.
   datatype Rule = Every | Only(ids: seq<int>) | Except(ids: seq<int>) | Chosen
   // Once: a single period from the start to the end date, such as a holiday.
   datatype Cycle = Monthly | Yearly | Once
-  datatype Budget = Budget(id: int, limit: int, rule: Rule, cycle: Cycle, start: Date, end: Option<Date>)
+  datatype Budget = Budget(id: int, limit: int, rule: Rule,
+    accounts: Option<seq<int>>,  // None: spending from every source counts
+    cycle: Cycle, start: Date, end: Option<Date>)
   datatype Ledger = Ledger(sources: seq<Source>, categories: seq<int>, budgets: seq<Budget>, txs: seq<Tx>)
 
   // ---------- Dates and budget periods ----------
@@ -129,7 +132,9 @@ module LedgerModel {
 
   // Whether a budget post counts t, if its date is right. Several posts can count the same expense.
   predicate Takes(b: Budget, t: Tx) {
-    if b.rule == Chosen then t.post == Some(b.id) else Accepts(b.rule, t.category)
+    && b.id !in t.skips
+    && (b.accounts.Some? ==> t.source in b.accounts.value)
+    && (if b.rule == Chosen then t.post == Some(b.id) else Accepts(b.rule, t.category))
   }
   function InBudget(t: Tx, post: Budget, start: Date, end: Date, includeLoans: bool): int {
     if Takes(post, t) && InRange(t.date, start, end) then Counted(t, Expense, includeLoans) else 0

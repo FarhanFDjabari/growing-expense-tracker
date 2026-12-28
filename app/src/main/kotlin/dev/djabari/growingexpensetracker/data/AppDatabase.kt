@@ -53,6 +53,8 @@ data class BudgetPostRow(
     val rule: RuleType,
     /** Added in version 9. */
     @ColumnInfo(defaultValue = "") val currency: String,
+    /** The IDs of the sources it counts, with spaces between them. Null means all. Added in version 13. */
+    val sourceIds: String?,
 )
 
 enum class RuleType { EVERY, ONLY, EXCEPT, CHOSEN }
@@ -87,6 +89,8 @@ data class TransactionRow(
     val arrived: Long?,
     /** Added in version 11, so older ones have none. */
     val time: LocalTime?,
+    /** The IDs of the budget posts that don't count it, with spaces between them. Added in version 13. */
+    @ColumnInfo(defaultValue = "") val outsideBudgets: String,
 )
 
 /** App-wide settings. There is one row, created when the currency is chosen. Added in version 2. */
@@ -325,7 +329,7 @@ class ToVersion9 : AutoMigrationSpec {
 class ToVersion10 : AutoMigrationSpec
 
 @Database(
-    version = 12,
+    version = 13,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -338,6 +342,7 @@ class ToVersion10 : AutoMigrationSpec
         AutoMigration(from = 9, to = 10, spec = ToVersion10::class),
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12),
+        AutoMigration(from = 12, to = 13),
     ],
     entities = [
         SourceRow::class,

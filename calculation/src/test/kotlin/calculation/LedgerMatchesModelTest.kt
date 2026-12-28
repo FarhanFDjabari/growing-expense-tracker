@@ -31,6 +31,7 @@ class LedgerMatchesModelTest {
         assertTrue(outcomes.getValue("repayments compared") > 500, "too few repayments: $outcomes")
         assertTrue(outcomes.getValue("budget expenses compared") > 500, "too few budget expenses: $outcomes")
         assertTrue(outcomes.getValue("exchanges compared") > 500, "too few exchanges: $outcomes")
+        assertTrue(outcomes.getValue("left out compared") > 500, "too few expenses left out of a budget: $outcomes")
         assertTrue(outcomes.getValue("currency corrected") > 100, "too few corrected currencies: $outcomes")
         // Without plenty of both outcomes for every change, the comparison would prove little.
         val ops = listOf(
@@ -125,6 +126,7 @@ class LedgerMatchesModelTest {
                     if (it.loanId != null) outcomes.merge("repayments compared", 1, Int::plus)
                     if (it.budgetPostId != null) outcomes.merge("budget expenses compared", 1, Int::plus)
                     if (it.arrived != null) outcomes.merge("exchanges compared", 1, Int::plus)
+                    if (app.budgets.any { post -> !post.takes(it) && post.copy(sourceIds = null).takes(it.copy(outsideBudgets = emptySet())) }) outcomes.merge("left out compared", 1, Int::plus)
                 }
             }
             assertEquals(model.dtor_l().dtor_sources(), app.sources.toModelSources(), where)
@@ -208,6 +210,11 @@ class LedgerMatchesModelTest {
                 1 -> CategoryRule.Except(ids)
                 else -> CategoryRule.Every
             },
+            sourceIds = when (nextInt(8)) {
+                0 -> emptySet()
+                1, 2 -> List(nextInt(1, 4)) { nextLong(1, 7) }.toSet()
+                else -> null
+            },
         )
     }
 
@@ -245,6 +252,7 @@ class LedgerMatchesModelTest {
             loanId = if (kind == Kind.REPAYMENT) loan?.id ?: nextLong(1, 16) else null,
             budgetPostId = if (direction == Direction.EXPENSE && kind != Kind.CORRECTION && nextBoolean()) pick(fittingPosts, 4) else null,
             paid = (kind != Kind.UPCOMING && kind != Kind.SUBSCRIPTION) || nextBoolean(),
+            outsideBudgets = if (nextInt(4) == 0) setOf(nextLong(1, 4)) else emptySet(),
         )
         return if (nextInt(5) == 0) mutate(sensible) else sensible
     }
@@ -254,7 +262,7 @@ class LedgerMatchesModelTest {
         return if (nextInt(3) == 0) transaction(ledger).copy(id = current.id) else mutate(current)
     }
 
-    private fun Random.mutate(t: Transaction): Transaction = when (nextInt(12)) {
+    private fun Random.mutate(t: Transaction): Transaction = when (nextInt(13)) {
         0 -> t.copy(amount = nextLong(-1, 100))
         1 -> t.copy(direction = Direction.entries.random(this))
         2 -> t.copy(kind = Kind.entries.random(this))
@@ -265,6 +273,7 @@ class LedgerMatchesModelTest {
         7 -> t.copy(paid = !t.paid)
         8 -> t.copy(categoryId = if (nextInt(3) == 0) null else nextLong(1, 6))
         10 -> t.copy(arrived = if (nextBoolean()) null else nextLong(-1, 100))
+        11 -> t.copy(outsideBudgets = List(nextInt(0, 3)) { nextLong(1, 4) }.toSet())
         9 -> t.copy(dueDate = if (nextBoolean()) null else date())
         else -> t.copy(date = date())
     }
@@ -313,7 +322,7 @@ class LedgerMatchesModelTest {
     }
 
     private fun BudgetPost.toModel() =
-        MBudget(id.big, limit.big, rule.toModel(), cycle.toModel(), start.toModel(), end.toModelOption())
+        MBudget(id.big, limit.big, rule.toModel(), sourceIds.toModelIdsOption(), cycle.toModel(), start.toModel(), end.toModelOption())
 
     private fun LocalDate.toModel() = MDate(year.big, monthValue.big, dayOfMonth.big)
     private fun Source.toModel() = MSource(id.big, openingBalance.big)
@@ -330,7 +339,7 @@ class LedgerMatchesModelTest {
             Kind.REPAYMENT -> LedgerModel.Kind.create_Repayment()
             Kind.CORRECTION -> LedgerModel.Kind.create_Correction()
         },
-        sourceId.big, toSourceId.toModel(), loanId.toModel(), categoryId.toModel(), budgetPostId.toModel(),
+        sourceId.big, toSourceId.toModel(), loanId.toModel(), categoryId.toModel(), budgetPostId.toModel(), outsideBudgets.toList().toModelIds(),
         dueDate.toModelOption(), date.toModel(), paid,
     )
 
@@ -338,6 +347,10 @@ class LedgerMatchesModelTest {
         DafnySequence.fromList(MSource._typeDescriptor(), map { it.toModel() })
     private fun List<Long>.toModelIds(): DafnySequence<out BigInteger> =
         DafnySequence.fromList(TypeDescriptor.BIG_INTEGER, map { it.big })
+    private fun Set<Long>?.toModelIdsOption(): Option<DafnySequence<out BigInteger>> {
+        val type = DafnySequence._typeDescriptor(TypeDescriptor.BIG_INTEGER)
+        return if (this == null) Option.create_None(type) else Option.create_Some(type, toList().toModelIds())
+    }
     private fun List<BudgetPost>.toModelBudgets(): DafnySequence<out MBudget> =
         DafnySequence.fromList(MBudget._typeDescriptor(), map { it.toModel() })
     private fun List<Transaction>.toModelTxs(): DafnySequence<out MTx> =

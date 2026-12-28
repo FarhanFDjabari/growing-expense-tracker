@@ -34,6 +34,28 @@ class LedgerTest {
         assertEquals(listOf(0L, 0L), listOf(l.total(Direction.INCOME), l.total(Direction.EXPENSE)))
     }
 
+    @Test fun `an expense can be left out of one budget`() {
+        val every = 8L
+        val l = start.ok { addBudget(BudgetPost(every, 500_00, LocalDate.of(2026, 1, 31))) }
+            .ok { add(Transaction(1, 30_00, Direction.EXPENSE, bank, day, categoryId = groceries, outsideBudgets = setOf(food))) }
+            .ok { add(Transaction(2, 5_00, Direction.EXPENSE, bank, day, categoryId = groceries)) }
+        val period = l.budgets.first().periodOn(day)!!
+        assertEquals(listOf(5_00L, 35_00L), listOf(food, every).map { l.budgetSpent(it, period) })
+        // It is still spending.
+        assertEquals(35_00, l.total(Direction.EXPENSE))
+    }
+
+    @Test fun `a budget can count only some sources`() {
+        fun spent(sources: Set<Long>?): Long {
+            val l = start.ok { updateBudget(budgets.single().copy(sourceIds = sources)) }
+                .ok { add(Transaction(1, 30_00, Direction.EXPENSE, bank, day, categoryId = groceries)) }
+                .ok { add(Transaction(2, 5_00, Direction.EXPENSE, cash, day, categoryId = groceries)) }
+            return l.budgetSpent(food, l.budgets.single().periodOn(day)!!)
+        }
+        // None at all isn't the same as every one.
+        assertEquals(listOf(35_00L, 30_00L, 5_00L, 35_00L, 0L), listOf(null, setOf(bank), setOf(cash), setOf(bank, cash), emptySet()).map(::spent))
+    }
+
     @Test fun `upcoming bill counts only once paid`() {
         val bill = Transaction(1, 20_00, Direction.EXPENSE, bank, day, Kind.UPCOMING, groceries, dueDate = day.plusDays(3), paid = false)
         val period = start.budgets.single().periodOn(day)!!

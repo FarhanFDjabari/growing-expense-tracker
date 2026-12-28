@@ -844,9 +844,14 @@ module LedgerProofs {
     GroupsAddUp(txs, l.categories, d, loans);
   }
 
+  // Whether the post counts from every source, and nothing was taken out of it.
+  ghost predicate LeavesNothingOut(txs: seq<Tx>, post: Budget) {
+    post.accounts.None? && forall t :: t in txs ==> post.id !in t.skips
+  }
+
   // 24b. A budget post that counts everything shows exactly the spending in its period.
   lemma EverythingIsAllSpending(txs: seq<Tx>, post: Budget, a: Date, b: Date, loans: bool)
-    requires post.rule == Every
+    requires post.rule == Every && LeavesNothingOut(txs, post)
     ensures BudgetSpent(txs, post, a, b, loans) == SpendingTotal(During(txs, a, b), loans)
   {
     if |txs| > 0 {
@@ -858,7 +863,7 @@ module LedgerProofs {
   // 24c. A budget post for some categories shows exactly what was spent in those categories in its period, whether
   //      the user recorded it before or after making the post.
   lemma SomeCategoriesAddUp(txs: seq<Tx>, post: Budget, a: Date, b: Date, loans: bool)
-    requires post.rule.Only? && UniqueIds(post.rule.ids)
+    requires post.rule.Only? && UniqueIds(post.rule.ids) && LeavesNothingOut(txs, post)
     ensures BudgetSpent(txs, post, a, b, loans) == GroupsTotal(During(txs, a, b), post.rule.ids, Expense, loans)
   {
     var ids := post.rule.ids;
@@ -872,6 +877,35 @@ module LedgerProofs {
         GroupsStep(all, ids, Expense, loans);
       } else { assert During(txs, a, b) == During(txs[1..], a, b); }
     }
+  }
+
+  // 24d. Taking an expense out of a budget post lowers what that post shows by exactly what it counted of it, and
+  //      changes no other post, balance or total.
+  lemma TakingOutIsExact(txs: seq<Tx>, i: int, post: Budget, other: Budget, s: Source, d: Direction, a: Date, b: Date, loans: bool)
+    requires 0 <= i < |txs| && other.id != post.id
+    ensures var t := txs[i]; var after := txs[i := t.(skips := t.skips + [post.id])];
+      && BudgetSpent(after, post, a, b, loans) == BudgetSpent(txs, post, a, b, loans) - InBudget(t, post, a, b, loans)
+      && BudgetSpent(after, other, a, b, loans) == BudgetSpent(txs, other, a, b, loans)
+      && Balance(after, s) == Balance(txs, s)
+      && SumBy(after, CountedAs(d, loans)) == SumBy(txs, CountedAs(d, loans))
+  {
+    var t := txs[i];
+    var u := t.(skips := t.skips + [post.id]);
+    assert post.id in u.skips;
+    assert other.id in u.skips <==> other.id in t.skips;
+    SumReplace(txs, i, u, InBudgetOf(post, a, b, loans));
+    SumReplace(txs, i, u, InBudgetOf(other, a, b, loans));
+    SumReplace(txs, i, u, EffectOn(s.id));
+    SumReplace(txs, i, u, CountedAs(d, loans));
+  }
+
+  // 24e. If every source is in exactly one of two groups, a post for each group together shows what one for all sources does.
+  lemma AccountsAddUp(txs: seq<Tx>, post: Budget, some: seq<int>, rest: seq<int>, a: Date, b: Date, loans: bool)
+    requires forall t :: t in txs ==> (t.source in some <==> t.source !in rest)
+    ensures BudgetSpent(txs, post.(accounts := Some(some)), a, b, loans) + BudgetSpent(txs, post.(accounts := Some(rest)), a, b, loans)
+      == BudgetSpent(txs, post.(accounts := None), a, b, loans)
+  {
+    if |txs| > 0 { AccountsAddUp(txs[1..], post, some, rest, a, b, loans); }
   }
 
   // ---------- 25-27: categories, budget posts and sources ----------

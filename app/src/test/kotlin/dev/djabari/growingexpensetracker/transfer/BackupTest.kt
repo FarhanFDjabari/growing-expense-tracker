@@ -69,7 +69,9 @@ class BackupTest {
         val other = store.addCategory("'quoted").id()
         store.addBudgetPost("-Life-", BudgetPost(0, 50_000, day, day.plusYears(1), BudgetCycle.YEARLY, CategoryRule.Except(setOf(other))))
         val picked = store.addBudgetPost("Trip", BudgetPost(0, 9, day, day.plusDays(5), BudgetCycle.ONCE, CategoryRule.Chosen)).id()
-        store.addBudgetPost("Only", BudgetPost(0, 5, day, rule = CategoryRule.Only(setOf(food, other))))
+        val only = store.addBudgetPost("Only", BudgetPost(0, 5, day, rule = CategoryRule.Only(setOf(food, other)), sourceIds = setOf(bank, cash))).id()
+        store.addBudgetPost("Nothing", BudgetPost(0, 5, day, sourceIds = emptySet()))
+        store.addTransaction(Transaction(0, 77, Direction.EXPENSE, cash, day, categoryId = food, outsideBudgets = setOf(only)))
         store.addTransaction(Transaction(0, 1_299, Direction.EXPENSE, bank, day, categoryId = food, budgetPostId = picked), Details(notes = "+1; \"a\", b\r\nc", time = LocalTime.of(9, 5)))
         store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, day, toSourceId = cash))
         val loan = store.addTransaction(Transaction(0, 300, Direction.EXPENSE, cash, day, Kind.LENT), Details(person = "@Sam")).id()
@@ -117,6 +119,21 @@ class BackupTest {
         // The app goes on normally, with new IDs.
         val before = store.book.value!!.sourceNames.keys
         assertFalse(store.addSource("New").id() in before)
+    }
+
+    /** An older version would ignore what it doesn't know and show other totals, so it has to refuse the file. */
+    @Test
+    fun `only a file that needs a newer version says so`() = runBlocking {
+        val store = LedgerStore(database()).apply { load(); chooseCurrency("USD", 2) }
+        val bank = store.addSource("Bank").id()
+        val life = store.addBudgetPost("Life", BudgetPost(0, 5, day)).id()
+        fun version() = Csv.read(Backup.export(store.book.value!!, null))!!.rows[1][1]
+        val lunch = store.addTransaction(Transaction(0, 77, Direction.EXPENSE, bank, day)).id()
+        assertEquals("1", version())
+        store.addSource("Yen", currency = "JPY")
+        assertEquals("2", version())
+        store.updateTransaction(store.book.value!!.ledger.transactions.first { it.id == lunch }.copy(outsideBudgets = setOf(life)), Details())
+        assertEquals("3", version())
     }
 
     @Test
@@ -188,7 +205,7 @@ class BackupTest {
         }
         assertEquals(BackupResult.Problem.BREAKS_RULE, broken("transaction", "source_id", "999").problem)
         assertEquals(BackupResult.Problem.BREAKS_RULE, broken("transaction", "id", good.first { it[0] == "transaction" }[1]).problem)
-        assertEquals(BackupResult.Problem.TOO_NEW, broken("settings", "id", "3").problem)
+        assertEquals(BackupResult.Problem.TOO_NEW, broken("settings", "id", "4").problem)
         assertEquals(BackupResult.Problem.MISSING_SETTINGS, (read(Csv.write(good.filter { it[0] != "settings" })) as BackupResult.Broken).problem)
         assertFalse(Backup.isBackup(Csv.read("date,amount\n1,2")!!))
         assertNotEquals(0, good.size)
