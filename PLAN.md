@@ -235,6 +235,10 @@ In this order. What is done is described in the documents above.
   - The quick entry still records without unlocking, but shows nothing that is already in the app, such as the names of accounts or balances.
 - **One description for the whole app.** The layout is JSON already. Settings, and later what is fixed now, such as the complete screens of the app itself, could become parts of the same description, with one catalog, one check, one list of changes and one undo. What needs the user, such as a permission or an account, stays outside: a description can only ask for it. To be decided before building it.
 
+- **Pausing a subscription.** Until version 3, a payment is skipped by deleting its bill and choosing "Delete, keep repeating".
+  - A Skip button next to the bill, and in the form of a subscription or repeating transaction. Written, but not checked on a phone yet.
+  - Skipped months stay visible in the history, marked as skipped, and count in no total. This has to be stored, so it needs a new version of the database and of the backup format. The Cashew import can then bring the skipped payments that it leaves out now.
+
 ## Build order
 
 1. Calculation core with its proofs, then the data layer

@@ -2,10 +2,6 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
-## 2.3
-
-- **Skip a payment.** If you pause a subscription for a month, tap Skip next to its bill. Nothing is recorded for that month, and the bill comes back for the next one. The form of a subscription has it too, and so does the form of a repeating transaction, for its next date.
-
 ## 2.2
 
 - **Budgets from Cashew are right now.** Until this version, the import ignored expenses that you had excluded from a budget, that belonged to another budget, or that were paid from an account the budget doesn't count. So some budgets looked overspent although they weren't. Balances were always right.

@@ -20,8 +20,8 @@ android {
         applicationId = "dev.djabari.growingexpensetracker"
         minSdk = 26 // The calculation core uses java.time, which Android has from API 26.
         targetSdk = 37
-        versionCode = 5
-        versionName = "2.3" // The release workflow only accepts the tag v2.3 for this.
+        versionCode = 4
+        versionName = "2.2" // The release workflow only accepts the tag v2.2 for this.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
