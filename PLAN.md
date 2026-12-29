@@ -234,7 +234,7 @@ In this order. What is done is described in the documents above.
 
 A major version is only for a large change. This one is **one description for the whole app:** the pages of a budget, a source and a category become part of the same JSON as the layout, so all of them can be changed in the chat. Layout and settings get one undo and are in one backup. The lock, permissions and accounts stay outside. The design and the order are in [PAGES.md](PAGES.md).
 
-All of it is built on `development-v3` and not released yet.
+All of it is in version 3.0.
 
 ## Build order
 
