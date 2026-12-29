@@ -2,6 +2,7 @@ package dev.djabari.growingexpensetracker.transfer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Status
@@ -34,6 +35,8 @@ class DriveTest {
     private val requests = mutableListOf<String>()
     private var made = 1
     private var goodToken = "token-1"
+    /** Tokens for the Drives of other accounts. */
+    private val others = mutableMapOf<String, String>()
     /** Status and reason to answer with instead. */
     private var trouble: Pair<Int, String>? = null
     private var time = Instant.parse("2026-12-26T08:00:00Z")
@@ -58,12 +61,14 @@ class DriveTest {
         val query = requestURI.query.orEmpty()
         val body = requestBody.readBytes().decodeToString()
         requests += "$method $path"
-        if (requestHeaders.getFirst("Authorization") != "Bearer $goodToken") return@with reply(401, """{"error":{"code":401}}""")
+        val token = requestHeaders.getFirst("Authorization").removePrefix("Bearer ")
+        val user = others[token] ?: "rani@example.com"
+        if (token != goodToken && token !in others) return@with reply(401, """{"error":{"code":401}}""")
         trouble?.let { (status, reason) -> return@with reply(status, """{"error":{"code":$status,"errors":[{"domain":"x","reason":"$reason"}]}}""") }
         val id = path.substringAfterLast('/')
         time = time.plusSeconds(60)
         when {
-            path == "/drive/v3/about" -> reply(200, """{"user":{"emailAddress":"rani@example.com"}}""")
+            path == "/drive/v3/about" -> reply(200, """{"user":{"emailAddress":"$user"}}""")
             method == "POST" && path == "/upload/drive/v3/files" -> {
                 assertContains(query, "uploadType=multipart")
                 val line = requestHeaders.getFirst("Content-Type").substringAfter("boundary=")
@@ -100,7 +105,13 @@ class DriveTest {
         var token = "token-1"
         /** What Google Play services give out after [forget]. */
         var next = "token-1"
-        override suspend fun token() = Answer.Good(token)
+        /** What the phone has for the account with this name. */
+        val named = mutableMapOf<String, Answer<String>>()
+        val asked = mutableListOf<String?>()
+        override suspend fun token(account: String?): Answer<String> {
+            asked += account
+            return named[account] ?: Answer.Good(token)
+        }
         override suspend fun forget(token: String) {
             this.token = next
         }
@@ -115,19 +126,19 @@ class DriveTest {
     @Test
     fun `a day has one file in the hidden folder, and an old phone keeps its own`() = runBlocking {
         val old = cloud("Old phone")
-        assertNull(old.turnOn())
+        assertNull(old.turnOn(null))
         assertEquals("rani@example.com", old.state.value.folderName)
         assertNull(old.save("a,\"é\"\r\nb", today))
         assertNull(old.save("second", today))
         assertEquals(1, files.size)
         assertNull(old.state.value.problem)
 
-        val new = cloud("S26").apply { turnOn() }
+        val new = cloud("S26").apply { turnOn(null) }
         new.save("almost nothing", today)
-        assertEquals(listOf("second", "almost nothing"), files.values.map { it.text.removePrefix("\uFEFF") })
+        assertEquals(listOf("second", "almost nothing"), files.values.map { it.text })
         val list = assertIs<Answer.Good<List<DriveFile>>>(new.list()).value
         assertEquals(listOf("S26", "Old phone"), list.map { it.device })
-        assertEquals("second", Csv.decode(assertIs<Answer.Good<ByteArray>>(new.read(list.last())).value))
+        assertEquals("second", textOf(assertIs<Answer.Good<ByteArray>>(new.read(list.last())).value))
         // Three days each.
         repeat(9) { new.save("$it", today.plusDays(it + 1L)) }
         assertEquals(3, files.values.count { it.device == "S26" })
@@ -135,8 +146,55 @@ class DriveTest {
     }
 
     @Test
+    fun `everything goes to the account that was chosen, also after it was turned off`() = runBlocking {
+        val cloud = cloud("S26").apply { turnOn(null) }
+        cloud.save("first", today)
+        cloud.turnOff()
+        assertNull(cloud.state.value.folderName)
+
+        // Google still thinks of the first account, but the user chose another one.
+        others["token-budi"] = "budi@example.com"
+        key.named["budi@example.com"] = Answer.Good("token-budi")
+        assertNull(cloud.turnOn("token-budi"))
+        assertEquals("budi@example.com", cloud.state.value.folderName)
+        key.asked.clear()
+        cloud.save("second", today)
+        // Also after the app was started again.
+        cloud("S26").save("third", today)
+        assertEquals(setOf<String?>("budi@example.com"), key.asked.toSet())
+
+        // Saying no changes nothing.
+        assertEquals(BackupProblem.NOT_ALLOWED, cloud.turnOn("wrong"))
+        assertEquals("budi@example.com", cloud.state.value.folderName)
+    }
+
+    /** The phone may know "Rani@Example.com". */
+    @Test
+    fun `without the account by its name, only the same Drive is used`() = runBlocking {
+        val cloud = cloud("S26").apply { turnOn(null) }
+        key.named["rani@example.com"] = Answer.Bad(BackupProblem.NOT_ALLOWED)
+        assertNull(cloud.save("a", today))
+        assertEquals(1, files.size)
+        // Now the usual account is somebody else.
+        others["token-budi"] = "budi@example.com"
+        key.token = "token-budi"
+        assertEquals(BackupProblem.NOT_ALLOWED, cloud.save("b", today))
+        assertEquals(listOf("a"), files.values.map { it.text })
+    }
+
+    @Test
+    fun `whoever connects a Drive is asked for the account`() {
+        PlayDriveKey.request(null, choose = true).run { assertEquals(AuthorizationRequest.Prompt.SELECT_ACCOUNT, prompt) }
+        PlayDriveKey.request("rani@example.com", choose = false).run {
+            assertEquals("rani@example.com" to "com.google", account!!.name to account!!.type)
+            assertEquals(AuthorizationRequest.Prompt.NOT_SET, prompt)
+            assertEquals(listOf("https://www.googleapis.com/auth/drive.appdata"), requestedScopes.map { it.scopeUri })
+        }
+    }
+
+    @Test
     fun `a token that ran out is replaced once`() = runBlocking {
-        val cloud = cloud("S26").apply { turnOn() }
+        val cloud = cloud("S26").apply { turnOn(null) }
         goodToken = "token-2"
         key.next = "token-2"
         requests.clear()
@@ -152,7 +210,7 @@ class DriveTest {
 
     @Test
     fun `each problem has its reason, and nothing is made twice because of one`() = runBlocking {
-        val cloud = cloud("S26").apply { turnOn() }
+        val cloud = cloud("S26").apply { turnOn(null) }
         cloud.save("a", today)
         val reasons = listOf(
             (403 to "storageQuotaExceeded") to BackupProblem.FULL, (403 to "userRateLimitExceeded") to BackupProblem.LATER, (429 to "rateLimitExceeded") to BackupProblem.LATER,
@@ -166,11 +224,11 @@ class DriveTest {
         }
         trouble = null
         assertNull(cloud.save("b", today))
-        assertEquals(listOf("b"), files.values.map { it.text.removePrefix("\uFEFF") })
+        assertEquals(listOf("b"), files.values.map { it.text })
         // Deleted in the settings of Drive.
         files.clear()
         assertNull(cloud.save("c", today))
-        assertEquals(listOf("c"), files.values.map { it.text.removePrefix("\uFEFF") })
+        assertEquals(listOf("c"), files.values.map { it.text })
     }
 
     @Test
@@ -184,13 +242,13 @@ class DriveTest {
 
     @Test
     fun `without a connection it waits, and doesn't bother the user`() = runBlocking {
-        val cloud = cloud("S26").apply { turnOn() }
+        val cloud = cloud("S26").apply { turnOn(null) }
         server.stop(0)
         assertEquals(BackupProblem.LATER, cloud.save("a", today))
         assertEquals(false, cloud.state.value.needsUser)
         assertEquals(Answer.Bad(BackupProblem.LATER), cloud.list())
         // Not even turned on.
-        assertEquals(BackupProblem.LATER, cloud("Other").turnOn())
+        assertEquals(BackupProblem.LATER, cloud("Other").turnOn(null))
         assertNull(cloud("Other").state.value.folderName)
     }
 }

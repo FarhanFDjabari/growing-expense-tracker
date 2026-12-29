@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,15 @@ import java.io.Serializable
 
 /** A payment that was found in a notification of [app], so it can be settled once it is saved. */
 data class FoundOrigin(val id: Long, val app: String) : Serializable
+
+/** The same colors as in a list. What still has to be paid has none. */
+@Composable
+internal fun TransactionDraft.amountColor(): Color = when {
+    isBill && !paid -> palette.ink
+    direction == Direction.INCOME -> palette.income.content
+    direction == Direction.EXPENSE -> palette.expense
+    else -> palette.ink
+}
 
 /** A transaction that was filled in for the user. Nothing is recorded until they save it. */
 @Composable
@@ -65,7 +75,7 @@ fun EntryCard(
     Panel(label = null) {
         ItemRow(
             draft.notes.ifBlank { category ?: draft.person.ifBlank { draft.direction.text() } }, value = amount.orEmpty(),
-            valueColor = if (draft.direction == Direction.INCOME) palette.income.content else palette.ink,
+            valueColor = draft.amountColor(),
             details = listOfNotNull(
                 kind,
                 (category ?: stringResource(R.string.uncategorized)).takeIf { !transfer && kind == null },

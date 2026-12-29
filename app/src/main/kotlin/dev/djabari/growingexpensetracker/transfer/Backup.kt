@@ -23,6 +23,7 @@ import dev.djabari.growingexpensetracker.data.fittingTo
 import dev.djabari.growingexpensetracker.data.toRateOrNull
 import dev.djabari.growingexpensetracker.data.wholeDigits
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
+import java.io.File
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
@@ -184,6 +185,10 @@ object Backup {
             name to listOf(columns) + ofType[record].orEmpty().map { row -> columns.map { if (it in WRITTEN_BY_USER) unsafe(row.getValue(it)) else row.getValue(it) } }
         }
     }
+
+    /** For the automatic backup: the same file as the export. [folder] is where Android needs it for a moment. */
+    fun content(book: Book, spec: InterfaceSpec?, settings: List<Wish>, folder: File) =
+        BackupContent(export(book, spec, settings)) { SqliteFile(folder).write(tables(book, spec, settings)) }
 
     /** Null if they aren't the tables of this app. */
     fun fromTables(tables: Map<String, List<Map<String, Any?>>>): CsvTable? {

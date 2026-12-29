@@ -1,6 +1,6 @@
 # Design system
 
-Status: used by every component, and checked against version 3.1 on 2026-12-29. Motion, the quick entry and budget pace were inspired by Cashew, an open source app. Only ideas were taken, because its license (GPL-3.0) covers its code. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
+Status: used by every component, and checked against version 3.2 on 2026-12-29. Motion, the quick entry and budget pace were inspired by Cashew, an open source app. Only ideas were taken, because its license (GPL-3.0) covers its code. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
 
 The AI arranges components but never styles them. So every component has to look right next to any other, in any order, in light and dark.
 
@@ -11,7 +11,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 ## Rules
 
 1. **Amounts come first.** The amount is the largest or strongest text in every component. It gets smaller when it doesn't fit, and is never cut off.
-2. **Red means a problem.** Overdue, over the limit, below zero, or an error. There is one exception, chosen by the owner on 2026-12-28 because it makes a list faster to read: the amount of an expense in a list of transactions is red, as income is green. It has a red of its own (`expense`), closer to pink than the one for problems. A bill that isn't paid yet stays gray, so the colors are only for what has happened. A transfer shows both of its amounts in the same colors: red for the account it leaves, green for the one it arrives in. A correction has no color, because it is neither. Everywhere else, spending is ink-colored.
+2. **Red means a problem.** Overdue, over the limit, below zero, or an error. There is one exception, chosen by the owner on 2026-12-28 because it makes a list faster to read: the amount of an expense is red in a list of transactions, in the quick entry and in a suggested payment, as income is green. It has a red of its own (`expense`), closer to pink than the one for problems. A bill that isn't paid yet stays gray, so the colors are only for what has happened. A transfer shows both of its amounts in the same colors: red for the account it leaves, green for the one it arrives in. A correction has no color, because it is neither. Everywhere else, such as in totals and charts, spending is ink-colored.
 3. **Green means income,** and what a transfer brings into an account. Also the sum of a day on which more came in than went out, and the word "Saved" after an export. Nothing else.
 4. **Marigold is rare.** The line on the net worth panel, the selected filter or choice. If everything is marigold, nothing is.
 5. **One dark panel.** Only net worth uses it, so a screen has one clear starting point. The widget has the same look, because on a home screen it is the app's only panel.
@@ -34,7 +34,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 | `accent` | `#FFB938` | `#FFB938` | Net worth line and its link |
 | `selected` | `#FFE2A6` | `#5A4000` | Selected filter, choice |
 | `income`, `warning`, `danger` | green, amber, red | same, adjusted | States |
-| `expense` | `#BF1B38` | `#FF93A6` | The amount of an expense in a list, and what a transfer takes out |
+| `expense` | `#BF1B38` | `#FF93A6` | The amount of a single expense, and what a transfer takes out |
 | `tints` | 6 soft pairs | 6 deep pairs | Items the user named |
 
 The colors don't follow the phone's wallpaper (Material You), because green, amber and red carry meaning here.
@@ -172,7 +172,7 @@ Holding an add button opens it over the current screen, because the usual expens
 - It looks like a chat: a box at the bottom, what the user wrote as a bubble, and a card with what was understood.
 - **Nothing is saved before Add.** The amount is the largest text on the card. Everything else is a chip that can be tapped to change it.
 - Several payments in one line get a card each, and only one of them is open.
-- Income is green here too, but an expense isn't red: that color is only for the lists.
+- The amount has the same color as in a list: red or green, and none for a bill that is still to pay. A payment that the app suggests has them, too.
 
 ## Notices
 

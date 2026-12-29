@@ -600,6 +600,7 @@
     <string name="cloud_on">Di Google Drive milik %1$s</string>
     <string name="cloud_connect">Hubungkan Google Drive</string>
     <string name="cloud_allow">Izinkan Google Drive</string>
+    <string name="cloud_other_account">Pakai akun lain</string>
     <string name="cloud_now">Cadangkan sekarang</string>
     <string name="cloud_busy">Sebentar…</string>
     <string name="cloud_later">Belum diunggah. Akan dilanjutkan otomatis saat ada koneksi.</string>

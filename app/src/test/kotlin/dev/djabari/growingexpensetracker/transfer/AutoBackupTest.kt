@@ -21,8 +21,8 @@ class AutoBackupTest {
     private fun backup(store: String = "backup") =
         AutoBackup(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences(store, Context.MODE_PRIVATE), folder)
 
-    private fun name(day: LocalDate) = "expense-tracker-backup-$day.csv"
-    private fun texts() = folder.files.values.associate { (name, bytes) -> name to Csv.decode(bytes) }
+    private fun name(day: LocalDate) = "expense-tracker-backup-$day.sqlite"
+    private fun texts() = folder.files.values.associate { (name, bytes) -> name to textOf(bytes) }
 
     @Test
     fun `without a folder nothing is saved`() = runBlocking {
@@ -49,7 +49,7 @@ class AutoBackupTest {
 
     @Test
     fun `only the newest files stay, and only its own are deleted`() = runBlocking {
-        folder.files["mine"] = "expense-tracker-backup-2020-01-01.csv" to Csv.encode("old phone")
+        folder.files["mine"] = "expense-tracker-backup-2020-01-01.sqlite" to bytesOf("old phone")
         val backup = backup()
         backup.useFolder("money")
         repeat(3) { backup.save("$it", monday.plusDays(it.toLong())) }
@@ -57,7 +57,7 @@ class AutoBackupTest {
         // The fourth takes the place of the earliest.
         backup.save("3", monday.plusDays(3))
         val own = (1L..3).map { name(monday.plusDays(it)) }
-        assertEquals(listOf("expense-tracker-backup-2020-01-01.csv") + own, texts().keys.toList())
+        assertEquals(listOf("expense-tracker-backup-2020-01-01.sqlite") + own, texts().keys.toList())
     }
 
     /** Someone reinstalls the app, chooses the folder again, and records something on the same day. */
@@ -65,7 +65,7 @@ class AutoBackupTest {
     fun `a new installation never overwrites an older backup`() = runBlocking {
         backup("old").apply { useFolder("money") }.save("years of data", monday)
         backup("new").apply { useFolder("money") }.save("almost nothing", monday)
-        assertEquals(listOf("years of data", "almost nothing"), folder.files.values.map { Csv.decode(it.second) })
+        assertEquals(listOf("years of data", "almost nothing"), folder.files.values.map { textOf(it.second) })
     }
 
     @Test
@@ -92,7 +92,7 @@ class AutoBackupTest {
         // Up to Sunday, and across the end of the year.
         val sunday = LocalDate.parse("2027-01-03")
         listOf(LocalDate.parse("2026-12-28"), sunday, sunday.plusDays(1)).forEach { backup.save("$it", it) }
-        assertEquals(mapOf("expense-tracker-backup-2026-W53.csv" to "$sunday", "expense-tracker-backup-2027-W01.csv" to "2027-01-04"), texts())
+        assertEquals(mapOf("expense-tracker-backup-2026-W53.sqlite" to "$sunday", "expense-tracker-backup-2027-W01.sqlite" to "2027-01-04"), texts())
 
         // The files so far still count, so nothing is lost by choosing.
         backup.startNew(RepeatEvery.MONTH)
@@ -102,11 +102,35 @@ class AutoBackupTest {
         backup.startNew(RepeatEvery.YEAR)
         backup.save("c", LocalDate.parse("2027-02-01"))
         assertEquals(
-            mapOf("expense-tracker-backup-2027-W01.csv" to "2027-01-04", "expense-tracker-backup-2027-01.csv" to "b", "expense-tracker-backup-2027.csv" to "c"), texts(),
+            mapOf("expense-tracker-backup-2027-W01.sqlite" to "2027-01-04", "expense-tracker-backup-2027-01.sqlite" to "b", "expense-tracker-backup-2027.sqlite" to "c"), texts(),
         )
         // Another folder keeps the choice.
         backup.useFolder("other")
         assertEquals(RepeatEvery.YEAR, backup.state.value.every)
+    }
+
+    /** Up to version 3.1, the files were CSVs. */
+    @Test
+    fun `a database takes the place of the CSV of the same day, once it is saved`() = runBlocking {
+        val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("backup", Context.MODE_PRIVATE)
+        val days = (0L..2).map { monday.minusDays(it) }
+        days.forEach { folder.files["csv$it"] = "expense-tracker-backup-$it.csv" to bytesOf("old") }
+        stored.edit().putString("folder", "money").putString("files", days.joinToString("\n") { "$it csv$it $it" }).putString("last", "$monday").commit()
+        val backup = backup()
+        folder.gone = true
+        backup.save("a", monday)
+        assertEquals(3, folder.files.size)
+        folder.gone = false
+        backup.save("a", monday)
+        // The CSV of today is gone, the others stay until there are newer ones.
+        assertEquals(
+            setOf("expense-tracker-backup-${monday.minusDays(1)}.csv", "expense-tracker-backup-${monday.minusDays(2)}.csv", name(monday)), texts().keys,
+        )
+        backup().save("b", monday)
+        assertEquals("b", texts()[name(monday)])
+        assertEquals(3, folder.files.size)
+        backup().save("c", monday.plusDays(1))
+        assertEquals(setOf("expense-tracker-backup-${monday.minusDays(1)}.csv", name(monday), name(monday.plusDays(1))), texts().keys)
     }
 
     /** Earlier versions kept seven, and only knew days. */
@@ -117,7 +141,7 @@ class AutoBackupTest {
         repeat(3) { backup.save("$it", monday.plusDays(it.toLong())) }
         val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("backup", Context.MODE_PRIVATE)
         val more = (1L..4).map { "${monday.minusDays(it)} older$it" }
-        (1L..4).forEach { folder.files["older$it"] = name(monday.minusDays(it)) to Csv.encode("old") }
+        (1L..4).forEach { folder.files["older$it"] = name(monday.minusDays(it)) to bytesOf("old") }
         stored.edit().putString("files", (more + stored.getString("files", "")!!.lines()).joinToString("\n")).commit()
         backup.save("3", monday.plusDays(3))
         assertEquals((1L..3).map { name(monday.plusDays(it)) }, texts().keys.toList())
@@ -164,7 +188,7 @@ class AutoBackupTest {
         assertEquals(listOf("money"), folder.released)
         backup.turnOff()
         backup.save("b", monday)
-        assertEquals(listOf("a", "a"), folder.files.values.map { Csv.decode(it.second) })
+        assertEquals(listOf("a", "a"), folder.files.values.map { textOf(it.second) })
         assertEquals(listOf("money", "other"), folder.released)
         assertNull(backup.state.value.folderName)
     }
@@ -199,3 +223,9 @@ class FakeFolder : BackupFolder {
         released += folder
     }
 }
+
+/** The text stands for a whole file here. What is really in one is in BackupTest. */
+internal fun bytesOf(text: String) = text.toByteArray()
+internal fun textOf(bytes: ByteArray) = bytes.decodeToString()
+internal suspend fun AutoBackup.save(text: String, today: LocalDate) = save(BackupContent(text) { bytesOf(text) }, today)
+internal suspend fun CloudBackup.save(text: String, today: LocalDate) = save(BackupContent(text) { bytesOf(text) }, today)

@@ -53,7 +53,8 @@ class AppSettingsDeskTest {
     }
     private val folder = FakeFolder()
     private val drive = object : FakeFolder(), Drive {
-        override suspend fun account() = Answer.Good("me")
+        override var owner: String? = null
+        override suspend fun account(token: String?) = Answer.Good("me")
         override suspend fun files() = Answer.Good(emptyList<DriveFile>())
         override suspend fun read(file: String) = Answer.Good(ByteArray(0))
     }
@@ -82,7 +83,7 @@ class AppSettingsDeskTest {
         store.load()
         store.chooseCurrency("USD", 2)
         backup.useFolder("Documents")
-        assertNull(cloud.turnOn())
+        assertNull(cloud.turnOn(null))
         for (setting in AppSetting.entries) for (value in setting.values - setting.needsUser) {
             assertTrue(desk.write(setting, value), "$setting $value")
             assertEquals(value, desk.read(setting), "$setting")

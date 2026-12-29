@@ -61,7 +61,7 @@ class Upkeep @Inject constructor(
                     if (folder == null || !AutoBackup.isWorthSaving(book)) return@collectLatest
                     delay(3.seconds)
                     // A file that was started is also finished.
-                    withContext(NonCancellable) { backup.save(Backup.export(book, saved.spec, desk.forBackup()), LocalDate.now()) }
+                    withContext(NonCancellable) { backup.save(Backup.content(book, saved.spec, desk.forBackup(), context.cacheDir), LocalDate.now()) }
                 }
         }
         scope.launch {
@@ -77,6 +77,6 @@ class Upkeep @Inject constructor(
         store.load()
         interfaces.load()
         val book = store.book.value ?: return null
-        return if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, interfaces.saved.value?.spec, desk.forBackup()), LocalDate.now()) else null
+        return if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.content(book, interfaces.saved.value?.spec, desk.forBackup(), context.cacheDir), LocalDate.now()) else null
     }
 }

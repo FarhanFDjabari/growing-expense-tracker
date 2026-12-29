@@ -85,6 +85,7 @@ import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.ui.LocalSpeech
 import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.amountColor
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
@@ -288,7 +289,7 @@ private fun Collapsed(card: TransactionDraft, book: Book, money: Money, hidden: 
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.edge, vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         card.Tile(book, hidden)
         Text(card.notes.ifBlank { card.direction.text() }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(card.written(book, money), style = MaterialTheme.typography.titleMedium)
+        Text(card.written(book, money), color = card.amountColor(), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -317,7 +318,7 @@ private fun Card(
                 )
                 BigAmount(
                     draft.written(book, money), MaterialTheme.typography.headlineMedium,
-                    color = if (amount == null) palette.mutedInk else if (draft.direction == Direction.INCOME) palette.income.content else palette.ink,
+                    color = if (amount == null) palette.mutedInk else draft.amountColor(),
                 )
             }
             if (onRemove != null) IconButton(onRemove) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.remove_card), Modifier.size(20.dp), palette.mutedInk) }

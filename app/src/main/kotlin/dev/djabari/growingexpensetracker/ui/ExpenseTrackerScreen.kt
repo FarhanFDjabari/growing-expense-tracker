@@ -236,7 +236,7 @@ fun ExpenseTracker(
     val quickSettings by quickEntry.state.collectAsState()
     val cloudPanel = @Composable {
         CloudPanel(
-            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec, chat.desk.forBackup()), today) } },
+            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.content(book, saved.spec, chat.desk.forBackup(), cache), today) } },
             onRestore = { open(Cover.CLOUD) },
         )
     }

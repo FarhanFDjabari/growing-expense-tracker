@@ -50,6 +50,9 @@ sealed interface Written {
     data class Failed(val why: BackupProblem) : Written
 }
 
+/** What a backup saves. [text] says the same as the [file], so it can be compared without making one. */
+class BackupContent(val text: String, val file: () -> ByteArray)
+
 /** A place the user chose. An interface, because a test can't use Android's folder picker or an account. */
 interface BackupFolder {
     /** A new file with this content. An existing one is never replaced. */
@@ -85,7 +88,7 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
     }
 
     /** [period] is the day, week, month or year it is for, as in its name. [day] is when it was last saved. */
-    private data class SavedFile(val day: LocalDate, val id: String, val period: String)
+    private data class SavedFile(val day: LocalDate, val id: String, val period: String, /** Up to version 3.1 it was a CSV. */ val isDatabase: Boolean)
 
     private val oneAtATime = Mutex()
     private val current = MutableStateFlow(read())
@@ -112,37 +115,39 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
         current.value = read()
     }
 
-    /** Saves [csv] in the file for [today], unless the same content was saved before. Returns what went wrong. */
-    suspend fun save(csv: String, today: LocalDate): BackupProblem? = oneAtATime.withLock {
+    /** Saves [content] in the file for [today], unless the same content was saved before. Returns what went wrong. */
+    suspend fun save(content: BackupContent, today: LocalDate): BackupProblem? = oneAtATime.withLock {
         val into = stored.getString(FOLDER, null) ?: return@withLock null
-        val content = MessageDigest.getInstance("SHA-256").digest(csv.toByteArray()).joinToString("") { "%02x".format(it) }
-        if (stored.getString(CONTENT, null) == content && current.value.problem == null) return@withLock null
+        // With the kind of file, so the first backup after the CSVs is made at once.
+        val hash = MessageDigest.getInstance("SHA-256").digest((ENDING + content.text).toByteArray()).joinToString("") { "%02x".format(it) }
+        if (stored.getString(CONTENT, null) == hash && current.value.problem == null) return@withLock null
 
         // Stopped halfway, there would be a file that nobody remembers and deletes.
-        withContext(NonCancellable) { replaceFile(into, csv, content, today) }
+        withContext(NonCancellable) { replaceFile(into, content.file(), hash, today) }
     }
 
-    private suspend fun replaceFile(into: String, csv: String, content: String, today: LocalDate): BackupProblem? {
-        val bytes = Csv.encode(csv)
+    private suspend fun replaceFile(into: String, bytes: ByteArray, hash: String, today: LocalDate): BackupProblem? {
         var files = files()
         val period = periodOf(today, current.value.every)
-        val existing = files.find { it.period == period }
+        val existing = files.find { it.period == period && it.isDatabase }
         var written = existing?.let { folder.write(it.id, bytes) }
         // The user may have deleted it.
-        if (written == null || (written as? Written.Failed)?.why == BackupProblem.GONE) written = folder.create(into, "$PREFIX$period.csv", bytes)
+        if (written == null || (written as? Written.Failed)?.why == BackupProblem.GONE) written = folder.create(into, "$PREFIX$period$ENDING", bytes)
         when (written) {
             is Written.Failed -> {
                 stored.edit(commit = true) { putString(PROBLEM, written.why.name) }
                 current.value = read()
                 return written.why
             }
-            is Written.Done -> files = files - setOfNotNull(existing) + SavedFile(today, written.file, period)
+            is Written.Done -> files = files - setOfNotNull(existing) + SavedFile(today, written.file, period, isDatabase = true)
         }
-        val old = files.sortedBy { it.day }.dropLast(KEEP)
+        // A CSV of the same period says nothing more than the new file.
+        val replaced = files.filter { it.period == period && !it.isDatabase }
+        val old = replaced + (files - replaced.toSet()).sortedBy { it.day }.dropLast(KEEP)
         old.forEach { folder.delete(it.id) }
         stored.edit(commit = true) {
-            putString(FILES, (files - old.toSet()).joinToString("\n") { "${it.day} ${it.id} ${it.period}" })
-            putString(LAST, today.toString()).putString(CONTENT, content).remove(PROBLEM)
+            putString(FILES, (files - old.toSet()).joinToString("\n") { "${it.day} ${it.id} ${it.period}" + if (it.isDatabase) " $ENDING" else "" })
+            putString(LAST, today.toString()).putString(CONTENT, hash).remove(PROBLEM)
         }
         current.value = read()
         return null
@@ -150,7 +155,7 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
 
     private fun files(): List<SavedFile> = stored.getString(FILES, null).orEmpty().lines().filter { it.isNotEmpty() }.map { it.split(' ') }
         // Until there was a choice, a file was for one day.
-        .map { SavedFile(LocalDate.parse(it[0]), it[1], it.getOrElse(2) { _ -> it[0] }) }
+        .map { SavedFile(LocalDate.parse(it[0]), it[1], it.getOrElse(2) { _ -> it[0] }, isDatabase = it.getOrNull(3) == ENDING) }
 
     private fun read() = State(
         stored.getString(FOLDER, null)?.let(folder::nameOf),
@@ -164,6 +169,7 @@ class AutoBackup(private val stored: SharedPreferences, private val folder: Back
         const val KEEP = 3
         /** Different from the name of an export, so the user can tell them apart. */
         const val PREFIX = "expense-tracker-backup-"
+        private const val ENDING = ".sqlite"
         const val STORE = "backup"
         private const val FOLDER = "folder"
         private const val FILES = "files"
@@ -193,7 +199,8 @@ class ChosenFolder(private val context: Context) : BackupFolder {
         val file = trying {
             val tree = folder.toUri()
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            DocumentsContract.createDocument(files, parent, "text/csv", name)?.toString()
+            // Android has no type for it, and would add the ending of another one.
+            DocumentsContract.createDocument(files, parent, "application/octet-stream", name)?.toString()
         }
         return if (file == null) Written.Failed(BackupProblem.GONE) else write(file, bytes)
     }

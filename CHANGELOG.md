@@ -2,6 +2,13 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 3.2
+
+- **The automatic backup saves a SQLite file now,** no longer a CSV, in the folder on your phone and in Google Drive. It is the same file as "Export everything as SQLite". The next backup replaces today's CSV. Older CSV backups stay until newer ones take their place, and you can still restore them.
+- **Choose the Google account for your backup.** Connecting Google Drive now always asks which account to use. Before, the app silently took the first one again, also after you had turned the backup off. "Use another account" changes it directly. Your backups in the other account stay there.
+- Restoring from Google Drive asks for the account too, if the backup is off on this phone.
+- **Expenses are red** in the quick entry and in suggested payments as well.
+
 ## 3.1
 
 - **Export to Excel.** A real Excel file with a sheet each for your transactions, accounts and budgets. Dates and amounts are ready to sort, filter and add up, and emoji and accents look right in every spreadsheet. You find it next to the other exports in the settings.

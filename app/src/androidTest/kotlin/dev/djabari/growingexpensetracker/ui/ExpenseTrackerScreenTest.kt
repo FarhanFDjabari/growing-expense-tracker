@@ -109,12 +109,14 @@ import dev.djabari.growingexpensetracker.spec.TabSpec
 import dev.djabari.growingexpensetracker.spec.layoutFor
 import dev.djabari.growingexpensetracker.transfer.Answer
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
+import dev.djabari.growingexpensetracker.transfer.BackupContent
 import dev.djabari.growingexpensetracker.transfer.BackupFolder
 import dev.djabari.growingexpensetracker.transfer.BackupProblem
 import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.Csv
 import dev.djabari.growingexpensetracker.transfer.Drive
 import dev.djabari.growingexpensetracker.transfer.DriveFile
+import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.transfer.Written
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.io.File
@@ -1772,6 +1774,18 @@ class ExpenseTrackerScreenTest {
         waitFor("In the Google Drive of rani@example.com")
         waitFor("Last saved", substring = true)
         assertEquals(1, drive.contents.size)
+        assertTrue(SqliteFile.isOne(drive.contents.values.single()))
+
+        // Another account, right away and after turning it off.
+        cloudAccess.chosen = "budi@example.com"
+        screen.onNodeWithText("Use another account").performScrollTo().performClick()
+        waitFor("In the Google Drive of budi@example.com")
+        screen.onAllNodesWithText("Turn off").onLast().performScrollTo().performClick()
+        waitFor("Connect Google Drive")
+        cloudAccess.chosen = "rani@example.com"
+        screen.onNodeWithText("Connect Google Drive").performScrollTo().performClick()
+        waitFor("In the Google Drive of rani@example.com")
+        assertEquals("rani@example.com", drive.owner)
         chip("Every month")
         waitFor("each from a month in which something changed", substring = true)
         assertEquals(RepeatEvery.MONTH, cloud.state.value.every)
@@ -1843,7 +1857,7 @@ class ExpenseTrackerScreenTest {
         openSettings()
         screen.onNodeWithText("Choose a folder").performScrollTo().performClick()
         waitFor("In the folder Documents/Money")
-        runBlocking { backup.save("anything", today) }
+        runBlocking { backup.save(BackupContent("anything") { ByteArray(1) }, today) }
         waitFor("The backup can't be saved in this folder any more. Choose it again, or another one.")
         repeat(2) { screen.onNodeWithContentDescription("Back").performClick() }
         screen.onNodeWithText("The automatic backup doesn't work any more").assertIsDisplayed()
@@ -2044,7 +2058,9 @@ private class FakeDrive : Drive {
         is Answer.Good -> Written.Done(file).also { contents[file] = bytes }
     }
 
-    override suspend fun account() = answer { "rani@example.com" }
+    override var owner: String? = null
+    /** The token of the fake is the address. */
+    override suspend fun account(token: String?) = answer { token ?: owner!! }
     override suspend fun files() = answer { contents.map { (id, bytes) -> DriveFile(id, "Old phone", Instant.parse("2026-12-20T10:15:00Z"), bytes.size.toLong()) } }
     override suspend fun read(file: String) = answer { contents.getValue(file) }
     override suspend fun create(folder: String, name: String, bytes: ByteArray) = keep("file${contents.size}", bytes)
@@ -2059,12 +2075,14 @@ private class FakeDrive : Drive {
 private class FakeCloudAccess(private val drive: FakeDrive) : CloudAccess {
     /** What the user answers when Google asks. */
     var answer = true
+    /** The account they choose then. */
+    var chosen = "rani@example.com"
     override fun isAvailable(context: Context) = true
 
     @Composable
-    override fun asker(onAnswer: (BackupProblem?) -> Unit) = {
+    override fun asker(onAnswer: (Answer<String?>) -> Unit) = { account: String? ->
         drive.allowed = answer
-        onAnswer(if (answer) null else BackupProblem.NOT_ALLOWED)
+        onAnswer(if (answer) Answer.Good(account ?: chosen) else Answer.Bad(BackupProblem.NOT_ALLOWED))
     }
 }
 
