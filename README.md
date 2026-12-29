@@ -22,6 +22,7 @@ The same app with the same data. Only the interface is different. A fourth layou
 - **Payments from notifications** of the apps you choose, such as a bank. They are read only on the phone, and saved only after a tap.
 - **Reminders** for unpaid bills.
 - **A lock** with the fingerprint, the face or the phone's PIN.
+- **Export to Excel** with transactions, accounts and budgets, or only the transactions that are picked.
 - **Backups** into a folder or the user's own Google Drive, and import from the CSV files of other apps. A backup from Cashew can be imported, too: choose its data file, which ends in `.sql`, not its CSV. See [CSV_FORMAT.md](CSV_FORMAT.md).
 - **An AI chat** that changes the interface and the settings, with the user's own API key. On phones that have it, Gemini Nano reads payments without a key.
 

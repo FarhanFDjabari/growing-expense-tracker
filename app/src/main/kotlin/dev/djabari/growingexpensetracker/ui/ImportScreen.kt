@@ -50,6 +50,7 @@ import dev.djabari.growingexpensetracker.transfer.Import
 import dev.djabari.growingexpensetracker.transfer.LeftOut
 import dev.djabari.growingexpensetracker.transfer.RowType
 import dev.djabari.growingexpensetracker.transfer.SqliteFile
+import dev.djabari.growingexpensetracker.transfer.Workbook
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -166,6 +167,7 @@ fun ImportScreen(bytes: ByteArray?, current: Book, desk: SettingsDesk, onExport:
 private fun open(bytes: ByteArray?, current: Book, folder: File): Opened {
     val unreadable = Opened.Failed(BackupResult.Broken(BackupResult.Problem.UNREADABLE))
     if (bytes == null) return unreadable
+    if (Workbook.isOne(bytes)) return Opened.Failed(BackupResult.Broken(BackupResult.Problem.EXCEL))
     val table = if (SqliteFile.isOne(bytes)) {
         val tables = SqliteFile(folder).read(bytes, ForeignDatabase.TABLES + Backup.TABLES) ?: return unreadable
         if (ForeignDatabase.isOne(tables)) return ForeignDatabase(tables).read(current.settings)?.let { Opened.Database(it) } ?: Opened.NeedsCurrency
@@ -192,6 +194,7 @@ private fun Failed(result: BackupResult.Broken) {
     Message(
         when (result.problem) {
             BackupResult.Problem.UNREADABLE -> stringResource(R.string.import_unreadable)
+            BackupResult.Problem.EXCEL -> stringResource(R.string.import_excel)
             BackupResult.Problem.TOO_NEW -> stringResource(R.string.import_too_new)
             BackupResult.Problem.MISSING_SETTINGS -> stringResource(R.string.import_no_settings)
             BackupResult.Problem.BAD_VALUE -> stringResource(R.string.import_bad_value, line, result.detail)

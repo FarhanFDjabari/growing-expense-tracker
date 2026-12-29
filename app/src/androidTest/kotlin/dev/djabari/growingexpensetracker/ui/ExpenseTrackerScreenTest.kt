@@ -1010,7 +1010,11 @@ class ExpenseTrackerScreenTest {
         waitFor("Data Management")
         screen.onNodeWithText("Export everything as CSV").performScrollTo().performClick()
         waitFor("Saved")
-        screen.onNodeWithText("Backup and more settings").performClick()
+        documents.saved = null
+        screen.onNodeWithText("Export to Excel").performScrollTo().performClick()
+        screen.waitUntil(30_000) { documents.saved != null }
+        assertEquals("expense-tracker-$today.xlsx", documents.saved!!.first)
+        screen.onNodeWithText("Backup and more settings").performScrollTo().performClick()
         waitFor("Automatic backup")
     }
 
@@ -1510,10 +1514,21 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithContentDescription("Add transaction").assertDoesNotExist()
 
         screen.onNodeWithContentDescription("Export the selected ones").performClick()
+        screen.onNodeWithText("As CSV").performClick()
         screen.waitUntil(30_000) { documents.saved != null }
+        assertEquals("transactions-$today.csv", documents.saved!!.first)
         val saved = documents.saved!!.second
         assertEquals(listOf(true, true, false), listOf("Tea", "Taxi", "Rent").map { it in saved })
         screen.waitUntil(30_000) { screen.onAllNodesWithText("2 selected").fetchSemanticsNodes().isEmpty() }
+
+        documents.saved = null
+        row("Rent").performTouchInput { longClick() }
+        waitFor("1 selected")
+        screen.onNodeWithContentDescription("Export the selected ones").performClick()
+        screen.onNodeWithText("As Excel").performClick()
+        screen.waitUntil(30_000) { documents.saved != null }
+        assertEquals("transactions-$today.xlsx", documents.saved!!.first)
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("1 selected").fetchSemanticsNodes().isEmpty() }
 
         row("Tea").performTouchInput { longClick() }
         waitFor("1 selected")

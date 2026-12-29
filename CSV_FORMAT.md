@@ -28,9 +28,19 @@ If the file has no usable layout, the current one stays, but asks again for ever
 
 The same content with one table for each kind of row: `settings`, `layout`, `sources`, `categories`, `budgets`, `transactions` and `rates`, with the same columns. It is for asking questions with SQL, and can be imported like the CSV. Every value is text, so an amount stays exact, and there are no apostrophes. The app's own database file isn't used for this, because its tables change between versions.
 
+### As an Excel file
+
+For reading and calculating, not for restoring. `transfer/ExcelExport.kt` says what is in it, and `transfer/Workbook.kt` writes the file by hand, because the usual library is larger than the app.
+
+- **Three sheets:** transactions, accounts with their balance, and budgets. The first row stays in view and has filters.
+- Names instead of IDs, and everything in the language of the app.
+- Amounts, dates and times are real ones, so Excel can add them up, sort them and show them the reader's way. An expense is below zero. Excel only keeps 15 digits.
+- An `.xlsx` says itself which characters it uses, so emoji and accents are right in every program. Text can't run as a formula, so there are no apostrophes.
+- The app doesn't read Excel files. If one is opened for an import, it says to save the table as CSV.
+
 ### Some transactions
 
-Transactions that are picked in a list can be exported alone (`transfer/SelectionCsv.kt`). That is a table for people and spreadsheets, with names instead of IDs and expenses below zero. It has no settings, layout or balances, so the app doesn't take it for a backup.
+Transactions that are picked in a list can be exported alone, as an Excel file with one sheet or as CSV (`transfer/SelectionCsv.kt`). The CSV is a table for people and spreadsheets, with names instead of IDs and expenses below zero. It has no settings, layout or balances, so the app doesn't take it for a backup.
 
 ## A backup from Cashew
 

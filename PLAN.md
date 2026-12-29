@@ -34,7 +34,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Ready-made layouts for using the app without an API key
 - A detail screen for each budget, source and category, with charts that react to a tap
 - Transfers from a source, balance corrections, and merging two sources
-- Export of everything as CSV or SQLite, and import of those files, of a backup from Cashew, or of a table from another app
+- Export of everything as CSV or SQLite, also as an Excel file for reading, and import of those files, of a backup from Cashew, or of a table from another app
 - Automatic backup of that CSV to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
 - Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
 - English and Indonesian. The user chooses one, or the app follows the phone
@@ -117,7 +117,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 40. Holding an add button opens the quick entry, and tapping it the complete form. The quick entry shows what it understood, and saves nothing before the user adds it. Shaking the phone opens it too, if the user turned that on, and only while the app is on the screen. It never covers a form. A tile, a widget and the app icon open it over other apps, but not on a locked phone.
 41. The time of a transaction is optional and changes no number. A new one from today gets the time at which it is saved. For another day the app makes none up. Within a day, the latest is first, and those without a time come last.
 42. Settings can be changed in the chat, from a fixed list. What needs a folder, an account, a permission or an explanation is turned on by the user, with the real switch. Nothing is deleted, imported or replaced from the chat, and API keys aren't changed there.
-43. Holding a transaction in a list picks it, and then a tap picks more. All that are picked can be deleted, together or not at all, or exported as a table. That table isn't a backup, because it is only a part.
+43. Holding a transaction in a list picks it, and then a tap picks more. All that are picked can be deleted, together or not at all, or exported as a table, for Excel or as CSV. That table isn't a backup, because it is only a part.
 44. A budget post can count only what is paid from certain sources. Without any chosen, it counts all of them.
 45. An expense can be taken out of any budget post that would count it. It stays spending everywhere else. The form for an expense shows every post that counts it, so this is also where to see which ones do.
 46. If a budget post's last source is deleted, it counts nothing. It never starts to count everything by itself.
