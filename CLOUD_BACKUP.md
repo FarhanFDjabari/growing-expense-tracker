@@ -1,6 +1,6 @@
 # Backup in Google Drive
 
-Status: built, 2026-12-26. Tested against a server that answers as Google documents it, and by hand with a real account on a phone. The code is in `transfer/Drive.kt` and `transfer/CloudBackup.kt`, the screens in `ui/CloudScreens.kt`.
+Status: built, 2026-12-26. Tested against a server that answers as Google documents it, and by hand with a real account on a phone. Changing the account was tried there with version 3.2, 2026-12-29. The code is in `transfer/Drive.kt` and `transfer/CloudBackup.kt`, the screens in `ui/CloudScreens.kt`.
 
 ## How it works
 
