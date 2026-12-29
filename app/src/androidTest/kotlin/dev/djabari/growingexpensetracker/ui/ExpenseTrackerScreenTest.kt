@@ -1780,12 +1780,14 @@ class ExpenseTrackerScreenTest {
         cloudAccess.chosen = "budi@example.com"
         screen.onNodeWithText("Use another account").performScrollTo().performClick()
         waitFor("In the Google Drive of budi@example.com")
+        screen.waitUntil(30_000) { drive.contents.size == 1 }
         screen.onAllNodesWithText("Turn off").onLast().performScrollTo().performClick()
         waitFor("Connect Google Drive")
         cloudAccess.chosen = "rani@example.com"
         screen.onNodeWithText("Connect Google Drive").performScrollTo().performClick()
         waitFor("In the Google Drive of rani@example.com")
-        assertEquals("rani@example.com", drive.owner)
+        // Turned on again, it never replaces what was there. Budi's isn't here.
+        screen.waitUntil(30_000) { drive.contents.size == 2 }
         chip("Every month")
         waitFor("each from a month in which something changed", substring = true)
         assertEquals(RepeatEvery.MONTH, cloud.state.value.every)
@@ -1802,7 +1804,7 @@ class ExpenseTrackerScreenTest {
         waitFor("Get started")
         screen.onNodeWithText("Restore from Google Drive").performClick()
         waitFor("Old phone", substring = true)
-        screen.onNodeWithText("Old phone", substring = true).performClick()
+        screen.onAllNodesWithText("Old phone", substring = true).assertCountEquals(2).onFirst().performClick()
         waitFor("In this file")
         screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
         waitFor("Bank")
@@ -2050,7 +2052,10 @@ private object NoFolder : BackupFolder {
 private class FakeDrive : Drive {
     var allowed = false
     var problem: BackupProblem? = null
-    val contents = linkedMapOf<String, ByteArray>()
+    /** Each account has a Drive of its own. */
+    private val drives = mutableMapOf<String?, LinkedHashMap<String, ByteArray>>()
+    private var made = 0
+    val contents get() = drives.getOrPut(owner) { linkedMapOf() }
 
     private fun <T> answer(value: () -> T): Answer<T> = (problem ?: BackupProblem.NOT_ALLOWED.takeIf { !allowed })?.let { Answer.Bad(it) } ?: Answer.Good(value())
     private fun keep(file: String, bytes: ByteArray) = when (val answer = answer { file }) {
@@ -2063,7 +2068,7 @@ private class FakeDrive : Drive {
     override suspend fun account(token: String?) = answer { token ?: owner!! }
     override suspend fun files() = answer { contents.map { (id, bytes) -> DriveFile(id, "Old phone", Instant.parse("2026-12-20T10:15:00Z"), bytes.size.toLong()) } }
     override suspend fun read(file: String) = answer { contents.getValue(file) }
-    override suspend fun create(folder: String, name: String, bytes: ByteArray) = keep("file${contents.size}", bytes)
+    override suspend fun create(folder: String, name: String, bytes: ByteArray) = keep("file${made++}", bytes)
     override suspend fun write(file: String, bytes: ByteArray) = keep(file, bytes)
     override suspend fun delete(file: String) {
         contents -= file
