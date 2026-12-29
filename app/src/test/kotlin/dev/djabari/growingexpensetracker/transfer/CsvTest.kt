@@ -19,11 +19,13 @@ class CsvTest {
         }
     }
 
-    /** Some programs show the mark, and whatever else isn't a plain character, as strange letters. */
+    /** Some programs show the mark of UTF-8, and whatever else isn't a plain character, as strange letters. */
     @Test
-    fun `a file has the mark of UTF-8 only if it needs it`() {
-        assertEquals("a,b", Csv.encode("a,b").decodeToString())
-        assertEquals("\uFEFFcafé", Csv.encode("café").decodeToString())
+    fun `a file starts with its first cell and has no special characters of its own`() {
+        assertEquals("a,café", Csv.encode("a,café").decodeToString())
+        // Files from older versions have the mark.
+        assertEquals("a,café", Csv.decode("\uFEFFa,café".toByteArray()))
+        assertEquals("a,café", Csv.decode(Csv.encode("a,café")))
         assertEquals("Lunch - with Rani", Csv.plain("Lunch · with Rani"))
         val json = """{"title":"Uang 🍜 · é"}"""
         val plain = Csv.plainJson(json)

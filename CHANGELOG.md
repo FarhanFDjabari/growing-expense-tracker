@@ -26,7 +26,7 @@ Until now, the chat could change your tabs, screens and forms. In version 3 it c
 
 ### Export
 
-- **Fewer strange symbols in the CSV.** Some programs showed letters such as "ï»¿" at the start of the file and "Â·" in names and notes. The app doesn't add these characters any more. If you use emoji or accents yourself, open the file as UTF-8.
+- **Fewer strange symbols in the CSV.** Some programs showed letters such as "ï»¿" at the start of the file and "Â·" in names and notes. The app doesn't add these characters any more. If you use emoji or accents yourself, tell your spreadsheet to open the file as UTF-8. In Excel, that is under Data > From Text/CSV.
 
 ## 2.3
 

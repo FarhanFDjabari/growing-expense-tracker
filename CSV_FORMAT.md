@@ -8,7 +8,7 @@ The automatic backup writes the same format, as `expense-tracker-backup-<date>.c
 
 One file that a spreadsheet can open, and that restores everything exactly: settings, layout, sources, categories, budget posts, transactions and the exchange rates they need. The chat and the API key are not in it.
 
-- UTF-8, with commas. The mark of UTF-8 at the start is only there if the file has other than plain characters, because some programs show it as `ï»¿`. The export adds no such characters itself: the dot between a title and a note from an import becomes a hyphen, and in the layout they are written as `\u00b7`. Names and notes with an emoji or an accent stay as they are. A program that shows them as strange letters has to be told that the file is UTF-8.
+- UTF-8, with commas. There is no mark of UTF-8 at the start, because some programs show it as `ï»¿`. Files from before version 3.0 have it, and both can be imported. The export adds no such characters itself: the dot between a title and a note from an import becomes a hyphen, and in the layout they are written as `\u00b7`. Names and notes with an emoji or an accent stay as they are. A program that shows them as strange letters, such as Excel, has to be told that the file is UTF-8.
 - Reading also accepts semicolons, tabs and decimal commas, because spreadsheets change them.
 - The first column, `record`, says what a row is: `settings`, `layout`, `source`, `category`, `budget`, `transaction` or `rate`.
 - Rows refer to each other by ID (`source_id`, `category_id`, `repays_id` and so on). The columns with names are only for people. Changing a name there changes nothing.
