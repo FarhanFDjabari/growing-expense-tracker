@@ -7,6 +7,7 @@ A home page and a privacy policy, as Google asks for before an app can sign peop
 | `app-pages` | `/app-pages/` | The layout and font, shared by all apps |
 | `expense-tracker` | `/expense-tracker/` | The text, pictures and colors of this app |
 | `expense-tracker/privacy` | `/expense-tracker/privacy/` | Its privacy policy |
+| `expense-tracker/terms` | `/expense-tracker/terms/` | Its terms of service |
 
 Both folders go into `public/` of the website's repository. The website is an Astro project on Vercel, which serves what is in there as it is. The pages stay apart from its own ones on purpose, because those use analytics, and the policy says that these don't.
 

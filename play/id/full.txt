@@ -1,0 +1,26 @@
+Kebanyakan aplikasi keuangan langsung menampilkan semuanya. Yang ini mulai dari satu layar: berapa yang sudah kamu keluarkan, dan tombol untuk menambah. Kalau kamu butuh anggaran, tagihan, atau grafik, tinggal tambahkan. Kalau sudah tidak perlu, keluarkan lagi. Catatanmu selalu tetap ada.
+
+TULIS SEPERTI KAMU BICARA
+Tahan tombol tambah dan tulis "makan siang 45rb pakai tunai kemarin", dalam bahasa Indonesia atau Inggris, atau ucapkan saja. Sebuah kartu menunjukkan apa yang dipahami aplikasi. Tidak ada yang disimpan sebelum kamu mengetuk Tambah.
+
+YANG BISA DILAKUKAN
+• Akun: bank, tunai, dan e-wallet, dalam satu atau beberapa mata uang, dengan transfer di antaranya
+• Anggaran untuk sebulan, setahun, atau satu perjalanan, dan berapa yang masih bisa dipakai per hari
+• Grafik ke mana uangmu pergi, untuk periode apa pun
+• Tagihan dan langganan, dengan pengingat kalau kamu mau, dan cara melewati satu pembayaran
+• Utang piutang, dan berapa yang sudah dibayar kembali
+• Widget dan tombol pengaturan cepat untuk menambah pengeluaran dari mana saja
+• Ekspor ke Excel, CSV, dan SQLite, serta impor dari CSV
+
+KAMU YANG MENGATUR
+Pilih salah satu dari empat tata letak siap pakai, atau jelaskan aplikasi yang kamu mau lewat obrolan dengan AI. Bahkan yang kamu lihat saat mengetuk anggaran, akun, atau kategori bisa diubah. Obrolan ini butuh API key milikmu sendiri untuk Google Gemini atau layanan serupa. Selebihnya bisa dipakai tanpa itu.
+
+CATATANMU TETAP MILIKMU
+Tidak ada akun, tidak ada server aplikasi ini, tidak ada iklan, dan aplikasi tidak melacakmu. Kalau mau, aplikasi menyimpan cadangan di folder pilihanmu atau di Google Drive milikmu sendiri, di tempat tersembunyi yang hanya bisa dipakai aplikasi ini. Aplikasi bisa dikunci dengan sidik jari, wajah, atau PIN ponselmu.
+
+PEMBAYARAN DARI NOTIFIKASI, HANYA KALAU KAMU AKTIFKAN
+Aplikasi bisa membaca notifikasi dari aplikasi bank dan e-wallet yang kamu pilih, lalu mengusulkan pembayaran di dalamnya untuk kamu periksa. Ini hanya terjadi di ponselmu. Usulan dihapus begitu kamu simpan atau tolak, atau setelah 3 hari.
+
+Aplikasi ini mencatat apa yang kamu masukkan. Aplikasi tidak terhubung ke bankmu, tidak memindahkan uang, tidak meminjamkan uang, dan tidak memberi nasihat keuangan.
+
+Dalam bahasa Indonesia dan Inggris.

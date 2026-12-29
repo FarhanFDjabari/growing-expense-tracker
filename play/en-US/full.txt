@@ -1,0 +1,26 @@
+Most expense apps show you everything at once. This one starts with one screen: what you spent, and a button to add more. When you want budgets, bills or charts, you add them. When you don't need them any more, you take them out again. What you recorded always stays.
+
+WRITE IT THE WAY YOU'D SAY IT
+Hold the add button and write "lunch 45k from cash yesterday", in English or Indonesian, or just say it. A card shows what the app understood. Nothing is saved before you tap Add.
+
+WHAT IT CAN DO
+• Accounts: your bank, cash and e-wallets, in one currency or several, with transfers between them
+• Budgets for a month, a year or a trip, and what you can still spend per day
+• Charts of where your money goes, for any period
+• Bills and subscriptions, with reminders if you want them, and a way to skip a payment
+• Money you lent or borrowed, and what was paid back
+• Widgets and a quick settings tile to add an expense from anywhere
+• Export to Excel, CSV and SQLite, and import from CSV
+
+MADE BY YOU
+Choose one of four ready-made layouts, or describe the app you want in a chat with an AI. Even what you see when you tap a budget, an account or a category can be changed. The chat needs your own API key for Google Gemini or a similar service. Everything else works without one.
+
+YOUR RECORDS STAY WITH YOU
+There is no account, no server of this app, no ads and no tracking by the app. If you like, it saves a backup in a folder you choose or in your own Google Drive, in a hidden place that only this app can use. You can lock the app with your fingerprint, your face or the PIN of your phone.
+
+PAYMENTS FROM NOTIFICATIONS, ONLY IF YOU TURN IT ON
+The app can read the notifications of the bank and e-wallet apps you choose, and suggest the payments in them for you to check. This happens only on your phone. A suggestion is deleted once you save or dismiss it, or after 3 days.
+
+This app records what you enter. It doesn't connect to your bank, move money, lend money or give financial advice.
+
+In English and Indonesian.

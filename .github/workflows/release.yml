@@ -56,9 +56,17 @@ jobs:
           KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          ./gradlew --console=plain :app:assembleRelease
+          ./gradlew --console=plain :app:assembleRelease :app:bundleRelease
           mv app/build/outputs/apk/release/app-release.apk "expense-tracker-$GITHUB_REF_NAME.apk"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "expense-tracker-$GITHUB_REF_NAME.apk"
+
+      # For Google Play. It isn't part of the release, because nobody can install it.
+      - name: Keep the app bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-bundle-${{ github.ref_name }}
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
 
       - name: Publish
         env:
