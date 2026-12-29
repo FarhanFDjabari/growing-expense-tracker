@@ -55,7 +55,7 @@ Steps 1 to 3 need nothing from Google. Step 4 does, and access can take a while,
 
 ## Open
 
-- **Google Play.** Without it, there is no Gemini. It means a developer account, a review, and a check of the permission to read notifications, which Google Play allows only for some apps ([NOTIFICATIONS.md](NOTIFICATIONS.md)). Apps from there and from GitHub have to be signed with the same key, or one can't update the other.
+- **Google Play.** Decided on 2026-12-29: the app goes there. The way is in [PLAY.md](PLAY.md).
 - **Whether everything is allowed.** An app is registered in one category, and may only offer what fits it. Adding an expense should fit an app about money. Changing its layout may not. The guidelines also speak against functions that *require* financial details. An amount the user says is probably fine, but only Google's review can tell.
 - **Data at rest.** The policy wants it encrypted. The app leaves that to Android, which encrypts the storage of the phone. Whether that is enough has to be found out.
 - **It may change.** Google still calls it an experimental preview.
