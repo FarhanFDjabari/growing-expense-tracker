@@ -1,6 +1,6 @@
 # Design system
 
-Status: used by every component, 2026-12-25. Motion, the quick entry and budget pace were inspired by Cashew, an open source app. Only ideas were taken, because its license (GPL-3.0) covers its code. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
+Status: used by every component, and checked against version 3.1 on 2026-12-29. Motion, the quick entry and budget pace were inspired by Cashew, an open source app. Only ideas were taken, because its license (GPL-3.0) covers its code. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
 
 The AI arranges components but never styles them. So every component has to look right next to any other, in any order, in light and dark.
 
@@ -12,7 +12,7 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 
 1. **Amounts come first.** The amount is the largest or strongest text in every component. It gets smaller when it doesn't fit, and is never cut off.
 2. **Red means a problem.** Overdue, over the limit, below zero, or an error. There is one exception, chosen by the owner on 2026-12-28 because it makes a list faster to read: the amount of an expense in a list of transactions is red, as income is green. It has a red of its own (`expense`), closer to pink than the one for problems. A bill that isn't paid yet stays gray, so the colors are only for what has happened. A transfer shows both of its amounts in the same colors: red for the account it leaves, green for the one it arrives in. A correction has no color, because it is neither. Everywhere else, spending is ink-colored.
-3. **Green means income,** and what a transfer brings into an account. Nothing else.
+3. **Green means income,** and what a transfer brings into an account. Also the sum of a day on which more came in than went out, and the word "Saved" after an export. Nothing else.
 4. **Marigold is rare.** The line on the net worth panel, the selected filter or choice. If everything is marigold, nothing is.
 5. **One dark panel.** Only net worth uses it, so a screen has one clear starting point. The widget has the same look, because on a home screen it is the app's only panel.
 6. **Color never speaks alone.** A state also has words ("Overdue since", "over", "Unpaid"), and an item's color comes with its first letter.
@@ -25,15 +25,16 @@ A ledger that grows. Calm and precise like bookkeeping, with one warm color for 
 | Name | Light | Dark | Used for |
 |---|---|---|---|
 | `background` | `#EFF3F2` | `#0B1413` | Behind everything |
-| `panel` | `#FFFFFF` | `#14201F` | Panels, inputs, navigation bar |
+| `panel` | `#FFFFFF` | `#14201F` | Panels, inputs, chips, sheets and the panel with the keypad |
 | `quiet` | `#E3EAE8` | `#243432` | Tracks of bars, quiet buttons |
+| `line` | `#C5D0CD` | `#3C4E4B` | Thin lines: the grid of a chart, outlines, between the two sides of a transfer |
 | `ink`, `mutedInk` | `#10211F`, `#50625E` | `#E6EFED`, `#A0B4B0` | Text, secondary text |
 | `primary` | `#0E5257` | `#8CD3D0` | Main button, links, bars |
 | `hero` | `#0C3B40` | `#12464B` | The net worth panel |
 | `accent` | `#FFB938` | `#FFB938` | Net worth line and its link |
 | `selected` | `#FFE2A6` | `#5A4000` | Selected filter, choice |
 | `income`, `warning`, `danger` | green, amber, red | same, adjusted | States |
-| `expense` | pinkish red | same, adjusted | The amount of an expense in a list, and what a transfer takes out |
+| `expense` | `#BF1B38` | `#FF93A6` | The amount of an expense in a list, and what a transfer takes out |
 | `tints` | 6 soft pairs | 6 deep pairs | Items the user named |
 
 The colors don't follow the phone's wallpaper (Material You), because green, amber and red carry meaning here.
@@ -44,13 +45,15 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 
 | Style | Size | Used for |
 |---|---|---|
-| `displayMedium` | 44 | Net worth |
-| `displaySmall` | 34 | A single total, the amount in a form |
-| `headlineMedium` | 28 | The title of a tab or a first screen, chart amount |
+| `displayMedium` | 44 | Net worth, the amount in a form |
+| `displaySmall` | 34 | A single total, the first words of the app |
+| `headlineMedium` | 28 | The title of a tab or a first screen, the amount of a chart, of the page of an account or category, and of the quick entry |
 | `titleLarge` | 20 | The title of a screen that was opened, next to the arrow back. `AppBar` decides this, not the screen |
 | `headlineSmall` | 22 | Budget and summary amounts |
 | `titleMedium` | 16 | Panel labels, buttons |
+| `titleSmall` | 14 | The day above its transactions, and its sum |
 | `bodyLarge` | 16 | Rows |
+| `bodyMedium` | 14 | Text that explains something |
 | `bodySmall`, `label*` | 11 to 14 | Details, chips, links |
 
 ## Amounts
@@ -72,8 +75,9 @@ IBM Plex Sans in three weights, included in the app. Its digits all have the sam
 - 16 from the screen edge and inside panels, 12 between panels.
 - What scrolls sideways goes from edge to edge, and the 16 scroll with it. `ChipRow` is the only row of chips.
 - Corners: 24 for panels, 16 for buttons and inputs, 12 for tiles, round for chips and bars.
-- No shadows. Panels stand out through color alone, and the only outlines are between the segments of a switch.
-- Everything that can be tapped is at least 44 high.
+- Panels have no shadow and no outline, and stand out through color alone. Only what floats above the content has a shadow: the add button and menus.
+- An outline is for the second button of a screen, the segments of a switch, today in the calendar, and the quick entry, which lies over another screen.
+- Everything that can be tapped takes a touch at least 44 high, also if it looks smaller.
 
 ## Languages
 
@@ -117,7 +121,7 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 
 - There is one form for a transaction, for adding, editing, bills and loans alike. What only some transactions have, such as a person or a due date, appears below the kind.
 - If a form of the interface leaves fields out, **Show all fields** adds the rest in the same place. Nothing that was entered is lost, and nothing moves to another screen.
-- A transfer has a line for each account, with what left and what arrived there, because it is neither spent nor earned. The idea is from Cashew. A picked row has a check and the color for what is selected.
+- A transfer has a line for each account, with what left and what arrived there, because it is neither spent nor earned. The idea is from Cashew.
 - The keypad and the save button share one panel at the bottom, with 16 around it and 8 between the keys. The same panel ends every form, and every sheet that asks for an amount.
 - The keypad makes room as soon as someone scrolls, and comes back with a tap on the amount. When editing, it starts hidden.
 - Every amount in the app is typed on this keypad, never on the phone's keyboard, so calculating and the decimal mark work the same everywhere. The phone's keyboard is only for words.
@@ -145,6 +149,38 @@ Every user has a different layout, so it can't be what the app's behavior depend
 | A source, category or budget | Its detail screen | The same |
 | Income or expenses, a bar of a chart | The transactions behind it | The same |
 | A transaction, bill or loan | Its form | The same |
+
+### The page of a budget, an account or a category
+
+Since version 3 the chat can change what is on it, for one item or for all. [PAGES.md](PAGES.md) has the parts and the rules. For the look, this means:
+
+- **Every order has to look right.** A part never relies on the one above it, and the amount that says what the page is about can also be in the middle.
+- **What says it isn't everything can't be hidden.** While a page is narrowed to a month or a kind, its filters are there, even if the layout leaves them out.
+- **The frame stays:** the button to edit at the top, and the transactions at the end.
+
+## Rows of transactions
+
+- **Paid or not is seen at once.** A paid one has the tile of its category and a colored amount. An unpaid one has a page of a calendar and a gray amount, and a round button to pay it. A skipped one has the icon for skipping, a gray amount and the word "Skipped".
+- **Skip has its own line below the bill,** in line with the text, and not next to the button to pay. The two are opposites, so they shouldn't be mistaken for each other. It asks first and says which date is left out.
+- **Holding one picks it.** From then on a tap picks more. The title is replaced by how many are picked and what they add up to, and the buttons by those for all of them: select all, export, delete. The cross ends it. A picked row has a check and the color for what is selected.
+- **A choice of a few opens a menu** at the button, such as Excel or CSV for an export. A question that needs an explanation is a dialog.
+
+## Quick entry
+
+Holding an add button opens it over the current screen, because the usual expense isn't worth leaving it for. [AI_FLOW.md](AI_FLOW.md) says how it reads a line.
+
+- It looks like a chat: a box at the bottom, what the user wrote as a bubble, and a card with what was understood.
+- **Nothing is saved before Add.** The amount is the largest text on the card. Everything else is a chip that can be tapped to change it.
+- Several payments in one line get a card each, and only one of them is open.
+- Income is green here too, but an expense isn't red: that color is only for the lists.
+
+## Notices
+
+What waits for the user is one line above every screen that isn't a form, with one button. Its color says how much it matters: the one for problems if a backup doesn't work, the one for warnings if an exchange rate is missing, and the one for what is selected if payments wait to be checked.
+
+## Lock
+
+If the user turned it on, a locked app is a screen with a lock, one sentence and one button. No amount, name or tab is there. As soon as another app is in front, the same lock covers the content, so the list of recent apps shows nothing. Widgets and reminders leave out their amounts.
 
 ## Dates
 
@@ -177,7 +213,7 @@ What is left of one budget, as large as it fits. It has three layouts, chosen by
 
 The sizes are those of a budget in Cashew, with a smaller name: 18 sp for the name and for the amount, whose number is bold, 13 sp for what is around it and for what can be spent per day, and 12 sp for the dates. In a low row only the name gets smaller. The name is as bright as the amount, and everything else is muted. The bar has the same distance to the digits above it as to the text below it, about 8 dp in a row and 11 dp in a large widget. That counts from the digits, not from their line, which is higher.
 
-A tap opens the budget it shows. With this month's spending, it opens the app.
+A tap opens the budget it shows. With this month's spending, it opens the app. While the app lock is on, it shows no amounts.
 
 The bar is drawn as a picture, because no widget view can show today on it. Android 12 and newer show the real layout in the widget list, with example texts. Older versions show a picture of it, which `WidgetPreviewTest` draws from the same layout. Draw it again after changing the layout.
 
@@ -209,6 +245,11 @@ A list goes on under the tabs, and there is no line between them. Towards the bo
 | `BigAmount`, `RollingAmount` | Any amount larger than a row. `RollingAmount` counts when it changes |
 | `Bar` | How much of something is used. One color, on a quiet track, with an optional line to compare with |
 | `Modifier.opens` | Instead of `clickable`, for anything that opens a screen |
+| `Chip`, `ChipRow` | A filter or one of several choices, and the row for them |
+| `HeroSwitch` | A choice on the dark panel, such as the language or the currency of the net worth |
+| `ActionTiles` | Two to four actions next to each other, none louder than the others |
+| `RowButton` | What can be done with the row above it, such as Skip |
+| `FilterBar` | The filters above a list |
 | `StatusChip` | A short state in words |
 | `EmptyText` | What a component says before there is data |
 
