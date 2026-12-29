@@ -36,9 +36,11 @@ data class Palette(
     /** The selected filter or choice. */
     val selected: Tint,
     val income: Tint,
+    /** The amount of an expense in a list, and what a transfer takes out of an account. Clearly another red than [danger], which says that something is wrong. */
+    val expense: Color,
     /** Close to a limit. */
     val warning: Tint,
-    /** Only for a real problem: overdue, over the limit, below zero, an error. Spending itself is not one. */
+    /** Only for a real problem: overdue, over the limit, below zero, an error. Spending itself is not one, see [expense]. */
     val danger: Tint,
     /** Tell sources, categories and people apart, together with their first letter. */
     val tints: List<Tint>,
@@ -72,6 +74,7 @@ val LightPalette = Palette(
     accent = Color(0xFFFFB938),
     selected = Tint(Color(0xFFFFE2A6), Color(0xFF402A00)),
     income = Tint(Color(0xFFD3F0E2), Color(0xFF07674A)),
+    expense = Color(0xFFBF1B38),
     warning = Tint(Color(0xFFFFE9BF), Color(0xFF7A4E00)),
     danger = Tint(Color(0xFFFBE0DA), Color(0xFFA32A18)),
     tints = listOf(
@@ -100,6 +103,7 @@ val DarkPalette = Palette(
     accent = Color(0xFFFFB938),
     selected = Tint(Color(0xFF5A4000), Color(0xFFFFE2A6)),
     income = Tint(Color(0xFF0F3F2F), Color(0xFF7CDDB4)),
+    expense = Color(0xFFFF93A6),
     warning = Tint(Color(0xFF4A3300), Color(0xFFFFCE73)),
     danger = Tint(Color(0xFF5C1B0F), Color(0xFFFFB4A5)),
     tints = listOf(

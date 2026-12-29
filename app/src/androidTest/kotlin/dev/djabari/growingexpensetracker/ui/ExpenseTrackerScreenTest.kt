@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -701,8 +702,15 @@ class ExpenseTrackerScreenTest {
         waitFor("Due Mar 3, 2027 · Every month · Films")
         assertEquals(listOf("2027-03-03"), book.openBills.map { "${it.dueDate}" })
 
-        // A repeating one stays open and says what is next.
+        // Above the history, where someone looks for it who has no list of bills.
         screen.onNode(hasContentDescription("History") and isSelectable()).performClick()
+        screen.onNodeWithText("Upcoming").performClick()
+        screen.onNodeWithText("Skip").performClick()
+        screen.onNode(hasText("Skip") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Due Apr 3, 2027 · Bank · Films")
+        screen.onNodeWithText("Upcoming").performClick()
+
+        // A repeating one stays open and says what is next.
         screen.onAllNodes(hasText("+$9.00") and hasClickAction()).onFirst().performClick()
         waitFor("Edit transaction")
         screen.onNodeWithText("Skip Feb 3, 2027").performScrollTo().performClick()
@@ -710,10 +718,10 @@ class ExpenseTrackerScreenTest {
         waitFor("Skip Mar 3, 2027")
         assertEquals(1, book.ledger.transactions.count { it.kind == Kind.REPEATING })
 
-        // All three are in the history, and one of them is paid after all.
+        // All four are in the history, and one of them is paid after all.
         screen.onNodeWithContentDescription("Back").performClick()
         waitFor("Skipped · Bank")
-        screen.onAllNodes(hasText("Skipped", substring = true)).assertCountEquals(3)
+        screen.onAllNodes(hasText("Skipped", substring = true)).assertCountEquals(4)
         screen.onAllNodesWithText("Skipped · Bank · Films").onFirst().performClick()
         waitFor("This was skipped, so it counts in no total.")
         screen.onNodeWithText("Pay it after all").performScrollTo().performClick()
@@ -1006,31 +1014,36 @@ class ExpenseTrackerScreenTest {
         waitFor("Automatic backup")
     }
 
-    /** Every screen of every layout, with and without data, opens and draws all of its components. */
+    /** All of its components are drawn. In two tests, because a slow emulator needs over ten minutes for both. */
+    private fun openEveryScreen() = ReadyLayout.entries.map(::spec).forEach { layout ->
+        layout.screens.forEach { target ->
+            shown.value = null
+            screen.waitForIdle()
+            // Both ways to show currencies, taking turns.
+            val currencies = CurrencyMode.entries[layout.screens.indexOf(target) % 2]
+            runBlocking { show(layout.startingAt(target).copy(currencies = currencies)) }
+            // A new start, because the app stays on the tab it is on.
+            shown.value = layout.toJson() + target.id
+            waitFor(target.title)
+            if (target.form == null) {
+                screen.onNode(hasScrollToNodeAction()).performTouchInput { repeat(3) { swipeUp() } }
+            }
+        }
+    }
+
     @Test
     fun everyScreenOfEveryLayoutCanBeShown() {
         start()
-        fun openAll() = ReadyLayout.entries.map(::spec).forEach { layout ->
-            layout.screens.forEach { target ->
-                shown.value = null
-                screen.waitForIdle()
-                // Both ways to show currencies, taking turns.
-                val currencies = CurrencyMode.entries[layout.screens.indexOf(target) % 2]
-                runBlocking { show(layout.startingAt(target).copy(currencies = currencies)) }
-                // A new start, because the app stays on the tab it is on.
-                shown.value = layout.toJson() + target.id
-                waitFor(target.title)
-                if (target.form == null) {
-                    screen.onNode(hasScrollToNodeAction()).performTouchInput { repeat(3) { swipeUp() } }
-                }
-            }
-        }
-        openAll()
-        runBlocking {
+        openEveryScreen()
+    }
+
+    @Test
+    fun everyScreenOfEveryLayoutCanBeShownWithData() {
+        start {
             addSomeOfEverything()
             addOtherCurrencies()
         }
-        openAll()
+        openEveryScreen()
     }
 
     /** Amounts in different currencies can't be added up, so anything that tries crashes. */
@@ -1302,6 +1315,83 @@ class ExpenseTrackerScreenTest {
         waitFor("Undone")
         screen.onNodeWithContentDescription("Back").performClick()
         waitFor("$0.00 of $10.00")
+    }
+
+    /** The part that tells the page which budget it is for is picked like everything else. */
+    @Test
+    fun thePageOfOneBudgetIsChangedInTheChat() {
+        val budgets = spec(ReadyLayout.BUDGETS)
+        val page = ScreenSpec(
+            "trip_page", "Trip page", null,
+            // An ID that the app uses for its own list must not get in the way.
+            listOf(ComponentSpec("list", ComponentType.BUDGET_PERIODS), ComponentSpec("trip", ComponentType.BUDGET_PROGRESS, budget = ItemRef.AskUser)),
+        )
+        vault.hasKey.value = true
+        start(ReadyLayout.BUDGETS) {
+            val bank = store.addSource("Bank", 100_000).id()
+            val food = store.addCategory("Food").id()
+            store.addBudgetPost("Trip", BudgetPost(0, 10_000, today.minusMonths(1).withDayOfMonth(1)))
+            store.addTransaction(Transaction(0, 2_500, Direction.EXPENSE, bank, today, categoryId = food), Details("Ferry"))
+            store.addTransaction(Transaction(0, 1_500, Direction.EXPENSE, bank, today), Details("Map"))
+        }
+        // As it is without anything in the interface.
+        screen.onNodeWithText("Trip").performClick()
+        waitFor("Spending")
+        screen.onNodeWithContentDescription("Back").performClick()
+
+        answer("I changed the page of that budget.", budgets.copy(screens = budgets.screens + page))
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        say("For my trip budget I only need the earlier months and what is left")
+        // It names what would go, so nothing is lost by accident.
+        waitFor("This would remove something")
+        listOf("Removed: Spending", "Removed: By category", "Removed: Transactions").forEach { screen.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        screen.onNodeWithText("Apply").performScrollTo().performClick()
+        waitFor("Added: Trip page")
+        screen.onNodeWithText("Choose a budget").performClick()
+        screen.onNodeWithText("Trip").performClick()
+        screen.onNodeWithText("Show me").performClick()
+        screen.onNodeWithText("Trip").performClick()
+        waitFor("$60.00 left")
+        screen.onNodeWithText("Spending").assertDoesNotExist()
+        screen.onNodeWithText("By category").assertDoesNotExist()
+        screen.onNodeWithText("Compare periods").assertIsDisplayed()
+        // What the interface says nothing about is still there.
+        screen.onNodeWithContentDescription("Edit budget").assertIsDisplayed()
+        screen.onNodeWithText("Ferry", substring = true).assertDoesNotExist()
+
+        // With them, they come last, wherever they are in the interface.
+        val withList = page.copy(components = listOf(ComponentSpec("t", ComponentType.TRANSACTION_LIST, label = "What it was", limit = 1)) + page.components.map { if (it.id == "trip") it.copy(budget = ItemRef.Item(Entity.BUDGET, 1)) else it })
+        runBlocking { show(budgets.copy(screens = budgets.screens + withList)) }
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Map", substring = true))
+        screen.onNodeWithText("What it was").assertExists()
+        screen.onNodeWithText("Ferry", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun thePagesOfAccountsAndCategoriesCanBeDifferent() {
+        val full = spec(ReadyLayout.FULL)
+        val pages = listOf(
+            ScreenSpec("account", "Account", null, listOf(ComponentSpec("list", ComponentType.SOURCE_CHART), ComponentSpec("filters", ComponentType.SOURCE_BALANCE), ComponentSpec("t", ComponentType.TRANSACTION_LIST, limit = 1))),
+            ScreenSpec("category", "Category", null, listOf(ComponentSpec("total", ComponentType.CATEGORY_TOTAL))),
+        )
+        start {
+            val bank = store.addSource("Bank", 100_000).id()
+            val food = store.addCategory("Food").id()
+            store.addTransaction(Transaction(0, 2_500, Direction.EXPENSE, bank, today.minusDays(1), categoryId = food), Details("Ferry"))
+            store.addTransaction(Transaction(0, 1_500, Direction.EXPENSE, bank, today, categoryId = food), Details("Map"))
+        }
+        runBlocking { show(full.copy(screens = full.screens + pages)) }
+        screen.onNode(hasContentDescription("Accounts") and isSelectable()).performClick()
+        screen.onNodeWithText("Bank").performClick()
+        waitFor("Balance over time")
+        // The balance is about everything, also when the list isn't.
+        screen.onNodeWithText("$960.00").assertExists()
+        screen.onNodeWithText("Balance · 2 transactions").assertExists()
+        screen.onNodeWithText("Transfer").assertDoesNotExist()
+        screen.onNodeWithText("Date").assertDoesNotExist()
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Map", substring = true))
+        screen.onNodeWithText("Ferry", substring = true).assertDoesNotExist()
+        screen.onNodeWithContentDescription("Edit source").assertIsDisplayed()
     }
 
     /** On the phone, without a key. */
@@ -1685,7 +1775,7 @@ class ExpenseTrackerScreenTest {
         waitFor("Old phone", substring = true)
         screen.onNodeWithText("Old phone", substring = true).performClick()
         waitFor("In this file")
-        screen.onNode(hasText("Import") and hasClickAction()).performClick()
+        screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
         waitFor("Bank")
         assertEquals(123_45, book.ledger.balance(book.ledger.sources.single().id))
     }
@@ -1864,7 +1954,7 @@ class ExpenseTrackerScreenTest {
         documents.toOpen = Csv.write(
             listOf(
                 listOf("record", "id", "name", "amount", "decimals", "count_loans", "notes"),
-                listOf("settings", "1", "USD", "", "2", "false", ""),
+                listOf("settings", "1", "USD", "", "2", "false", """{"shake":"on","reminders":"on"}"""),
                 listOf("layout", "", "", "", "", "", card),
                 listOf("source", "4", "Bank", "12.50", "", "", ""),
             ),
@@ -1872,7 +1962,13 @@ class ExpenseTrackerScreenTest {
         start(layout = null)
         screen.onNodeWithText("Restore from a file").performClick()
         waitFor("In this file")
+        // What needs a permission can't come along.
+        screen.onNodeWithText("Turn these on yourself afterwards", substring = true).assertTextContains("Bill reminders", substring = true)
         screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
+        // So it leads to where they are.
+        waitFor("Language")
+        assertEquals(listOf(true, false), listOf(quickEntry.state.value.shake, reminders.settings.value.on))
+        screen.onNodeWithContentDescription("Back").performClick()
         waitFor("$12.50")
         assertEquals(setOf(4L), book.sourceNames.keys)
         screen.onNode(hasContentDescription("Mine") and isSelectable()).assertIsDisplayed()

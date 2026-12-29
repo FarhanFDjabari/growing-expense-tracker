@@ -38,14 +38,36 @@ class PaymentInbox(
 
     suspend fun load() = oneAtATime.withLock { waiting.value = dao.all() }
 
-    fun choose(app: String, read: Boolean) {
+    /** [now] is in milliseconds. What the app showed before it was chosen is never read. */
+    fun choose(app: String, read: Boolean, now: Long = System.currentTimeMillis()) {
         chosen.value = if (read) chosen.value + app else chosen.value - app
-        stored.edit { putStringSet(APPS, chosen.value) }
+        stored.edit {
+            putStringSet(APPS, chosen.value)
+            if (read) putLong(HANDLED + app, now) else remove(HANDLED + app)
+        }
     }
+
+    /** From [now] on, nothing is missed. An app that was chosen before the app remembered this has no time yet. */
+    fun connected(now: Long) = stored.edit {
+        chosen.value.filter { !stored.contains(HANDLED + it) }.forEach { putLong(HANDLED + it, now) }
+    }
+
+    /**
+     * Whether a notification that is still there was shown at [time] without being read, because Android had stopped the
+     * app. If nothing is known about its app, it counts as read.
+     */
+    fun isMissed(app: String, time: Long, now: Long): Boolean =
+        app in chosen.value && time > maxOf(stored.getLong(HANDLED + app, now), now - KEEP_DAYS * DAY)
 
     /** A notification was shown or changed. [time] is in milliseconds. */
     suspend fun received(app: String, appName: String, text: String, day: LocalDate, time: Long) {
         if (app !in chosen.value) return
+        find(app, appName, text, day, time)
+        // Only now, so it is read again if Android stops the app before this.
+        oneAtATime.withLock { stored.edit { putLong(HANDLED + app, maxOf(time, stored.getLong(HANDLED + app, 0))) } }
+    }
+
+    private suspend fun find(app: String, appName: String, text: String, day: LocalDate, time: Long) {
         // The main currency first, because several share a mark such as $.
         val (currency, payment) = currencies().firstNotNullOfOrNull { code -> PaymentReader.read(text, Currencies.marksOf(code))?.let { code to it } } ?: return
         val kept = text.take(MAX_TEXT)
@@ -89,6 +111,9 @@ class PaymentInbox(
         private const val DAY = 24 * 60 * 60 * 1000L
         private const val APPS = "apps"
         private const val SOURCE = "source:"
+
+        /** When the newest notification that was read had been shown, for each app. */
+        private const val HANDLED = "handled:"
         private const val SAME_WITHIN = 10 * 60 * 1000L
 
         /** Enough to recognize the payment. */

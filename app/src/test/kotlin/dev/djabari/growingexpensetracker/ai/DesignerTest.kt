@@ -146,6 +146,15 @@ class DesignerTest {
         assertTrue("theme" in errorsOf(settings("Ok", "theme dark")))
     }
 
+    /** Asked about the page of an account, Gemini said that it was fixed, because the instructions only knew sources. */
+    @Test
+    fun `the instructions know what users call things`() {
+        val text = Prompt.instructions(layout(ReadyLayout.BASIC))
+        val pages = text.substringAfter("# Pages\n").substringBefore("\n# ")
+        listOf("account", "wallet", "akun", "rekening", "dompet", "all of them can be changed").forEach { assertTrue(it in pages, it) }
+        assertTrue("isn't fixed" in text.substringBefore("# Choosing a result"))
+    }
+
     @Test
     fun `the instructions name every setting and what the user has to do`() {
         val text = Prompt.instructions(layout(ReadyLayout.BASIC))

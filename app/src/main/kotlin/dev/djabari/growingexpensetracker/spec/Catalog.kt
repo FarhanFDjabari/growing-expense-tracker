@@ -39,6 +39,8 @@ enum class ComponentType(
     val fieldOf: Set<Entity> = emptySet(),
     /** A form for one of [fieldOf] that leaves this field out can't be saved. */
     val mustBeShown: Boolean = false,
+    /** Set for the parts of a page: what the page is about. They are nowhere else. */
+    val pageOf: Entity? = null,
 ) {
     // Display
     SOURCE_LIST(
@@ -109,6 +111,31 @@ enum class ComponentType(
         "Buttons to export everything to a file, import a file, and open the app's own settings with the automatic " +
             "backup. Use when the user wants to manage, back up, export or import their data, or wants a settings screen.",
     ),
+
+    // Parts of the page of a budget
+    BUDGET_PROGRESS(
+        "The shown period with buttons to the ones before and after, the limit, what is spent and what is left. It makes a screen the page of a budget. " +
+            "Without a budget: of every budget that has no page of its own.",
+        setOf(BUDGET), pageOf = Entity.BUDGET,
+    ),
+    BUDGET_SPENDING("A line with the spending day by day, against the limit and the period before.", emptySet(), pageOf = Entity.BUDGET),
+    BUDGET_CATEGORIES("A pie chart and bars with the spending by category. Tapping one narrows the page to it.", emptySet(), pageOf = Entity.BUDGET),
+    BUDGET_PERIODS("The last periods next to each other, to compare them and to go to one.", emptySet(), pageOf = Entity.BUDGET),
+
+    // Parts of the page of a source
+    SOURCE_BALANCE(
+        "The balance, large, and how many transactions there are. It makes a screen the page of a source. Without a source: of every source that has no page of its own.",
+        setOf(SOURCE), pageOf = Entity.SOURCE,
+    ),
+    SOURCE_ACTIONS("Buttons to transfer from it and to correct its balance.", emptySet(), pageOf = Entity.SOURCE),
+    SOURCE_CHART("A line with its balance over the last 6 months.", emptySet(), pageOf = Entity.SOURCE),
+
+    // Parts of the page of a category
+    CATEGORY_TOTAL(
+        "What its transactions add up to, large, and how many there are. It makes a screen the page of a category. Without a category: of every category that has no page of its own.",
+        setOf(CATEGORY), pageOf = Entity.CATEGORY,
+    ),
+    CATEGORY_MONTHS("The last 6 months next to each other. Tapping one narrows the page to it.", emptySet(), pageOf = Entity.CATEGORY),
 
     // Form fields
     AMOUNT_FIELD("The amount.", fieldOf = setOf(Entity.TRANSACTION), mustBeShown = true),

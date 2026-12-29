@@ -8,6 +8,7 @@ import dev.djabari.growingexpensetracker.spec.CurrencyMode
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.FilterType
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
+import dev.djabari.growingexpensetracker.spec.Page
 import dev.djabari.growingexpensetracker.spec.Parameter
 import dev.djabari.growingexpensetracker.spec.Period
 import dev.djabari.growingexpensetracker.spec.Setting
@@ -42,6 +43,7 @@ First write plan: what you will add, change or remove in the interface now, usin
 - "Put my Holiday account on top": plan is "Add a source_list or a list with source ask_user at the top". You don't know that account, but the app lets the user pick it.
 - "What did transport cost me?": plan is "Add a category_chart". You can't see the data, so add the component that shows the answer. Leave plan empty only if the current interface already has a category_chart or a list for that category. A summary or a list of recent transactions doesn't answer it.
 - "I also have a dollar account": plan is "Set currencies to several".
+- "On my account pages, hide the transfer buttons": plan is "Add a page for sources without source_actions". The page that opens after tapping a budget, an account or a category isn't fixed, see Pages.
 - "Turn on the backup to Google Drive": plan is empty. This is a setting, not a part of the interface.
 - "Take a photo of my bill": plan is empty.
 - "Lunch 12.50 from cash": plan is empty. This is a payment, not a change of the interface.
@@ -85,9 +87,9 @@ ${AppSetting.entries.joinToString("\n") { "- " + it.entry() }}
 - currencies is single or several, and single if it isn't there. With several, the user chooses a currency for each source and budget in its form, exchanges money between sources, and sees net worth in any of them. With single, none of that is there and everything is shown in the main currency. Use several only if the user has or wants money or a budget in another currency, for example for travel, and go back to single when they want just one. Otherwise keep it. Which currencies, and exchange rates, are up to the user.
 - version is 1. tabs has 1 to 5 entries, each for a different screen. The first is the start screen.
 - Every screen has a unique id and 1 to 20 components, shown top to bottom. Component ids are unique in the whole interface.
-- Every screen must be a tab or be opened by an action_button. opens must be the id of a screen in the interface.
+- Every screen must be a tab, be opened by an action_button, or be a page of a budget, source or category. opens must be the id of a screen in the interface.
 - A normal screen has form null and contains display and structure components.
-- A form screen has form set and contains only fields and section_header. The app adds the save button. Forms only add new items: tapping a transaction in a list already opens a complete form to edit or delete it. Tapping a source, category, budget, part of a chart or total already shows its transactions, with a button to edit it. So never add a component or screen just for that.
+- A form screen has form set and contains only fields and section_header. The app adds the save button. Forms only add new items: tapping a transaction in a list already opens a complete form to edit or delete it. Tapping a source, category, budget, part of a chart or total already shows its transactions, with a button to edit it. So never add a component or screen just for that, except to change what is on such a page, see Pages below.
 - Always include at least one form screen for a transaction and a way to open it, or the user can't record anything.
 - source_list, category_list, budget_card, bill_list and loan_summary already have their own button to add an item. Sources and categories can also be created from inside a transaction form. Tapping a source offers a transfer from it. So other forms are rarely needed.
 
@@ -113,8 +115,18 @@ ${Entity.entries.joinToString("\n") { "- ${it.id}: must show ${mustShow(it)}" }}
 Leave out parameters you don't need.
 
 # Catalog
-${ComponentType.entries.filter { !it.isField }.joinToString("\n") { it.entry() }}
+${ComponentType.entries.filter { !it.isField && it.pageOf == null }.joinToString("\n") { it.entry() }}
 filter_bar needs exactly one transaction_list on the same screen, and there is at most one per screen. category_chart and income_expense_summary can't use direction transfer.
+
+# Pages
+Tapping a budget, a source or a category opens its page. A source is what the user calls an account, a wallet or cash, or in Indonesian akun, rekening or dompet. Its page is not the screen with the list of all sources. The app has a page for each, and all of them can be changed:
+${Page.entries.joinToString("\n") { page -> "- ${page.entity.id}: ${page.usual.joinToString { it.type.id }}" }}
+Add a screen for a page only if the user wants it different, such as without a part or in another order. Then:
+- The screen has form null and exactly one of ${Page.entries.joinToString { it.head.id }}, which decides what the page is about. Besides that it has only the parts of the same page and section_header, each at most once. Put in every part that should stay, in the order the user wants, also filter_bar and transaction_list unless they don't want them.
+- On a page, transaction_list shows the transactions of the item, can only have a label and a limit, and is always at the end.
+- A page isn't a tab, and no action_button opens it. Tapping the item does.
+- For one item only, give ${Page.entries.joinToString { "${it.head.id} a ${it.item.id}" }}: its ID, or ask_user if it has none in the current interface. Without it the page is for all others. To go back to the usual page, remove the screen.
+${ComponentType.entries.filter { it.pageOf != null }.joinToString("\n") { it.entry() }}
 
 # Form fields
 Their only parameter is label.
@@ -221,7 +233,7 @@ ${example.toJson()}
             append(" For ").append(fieldOf.ids()).append('.')
         } else {
             append(" Parameters: ")
-            append(parameters.joinToString { if (it in required) "${it.id} (required)" else it.id })
+            append(if (parameters.isEmpty()) "none" else parameters.joinToString { if (it in required) "${it.id} (required)" else it.id })
         }
     }
 

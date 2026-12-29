@@ -104,6 +104,20 @@ Several `action_button`s directly below each other are shown as tiles in a row, 
 | `setting_switch` | `setting` (required) |
 | `data_tools` | `label` |
 
+### Pages
+
+Tapping a budget, a source or a category opens its page. The app has one for each. A screen with the first part of a page replaces it. What the parts show is in [PAGES.md](PAGES.md).
+
+| Page | Its first part, and what it can name | Other parts, in the usual order |
+|---|---|---|
+| Budget | `budget_progress`, `budget` | `budget_spending`, `budget_categories`, `budget_periods`, `transaction_list` |
+| Source | `source_balance`, `source` | `source_actions`, `source_chart`, `filter_bar`, `transaction_list` |
+| Category | `category_total`, `category` | `category_months`, `filter_bar`, `transaction_list` |
+
+Without an item, the page is for all that have none of their own. The other parts have no parameters, except for `filters` of a `filter_bar`, and `label` and `limit` of a `transaction_list`, which always comes last. If a page has no `filter_bar`, the app shows it anyway while the transactions are narrowed to something, such as a month, so nobody takes a part for the whole.
+
+A new page is compared with what the item shows now, so the app asks before anything is left out.
+
 ### Form fields
 
 Fields take only `label`. A field that isn't listed is hidden.
@@ -148,7 +162,7 @@ These don't appear in the spec, so the AI can't get them wrong:
 - Pickers can create a new item. A beginner can add their first source from the expense form.
 - Shows `budget_field` only if there is a budget that counts expenses the user picks. Every other budget counts by category on its own.
 - If a form shows `kind_field` or `direction_field`, choosing a value reveals the extra field it needs, such as the person for a loan.
-- Bills can be marked as paid from `bill_list`, and those of a subscription skipped. A skipped one is only in a `transaction_list`, and says so.
+- Bills can be marked as paid from `bill_list`, and those of a subscription skipped, also in the list of what is upcoming above a history. A skipped one is only in a `transaction_list`, and says so.
 - If the user closes an `ask_user` picker, the component shows a button to choose later. The same happens when the item a component points to is deleted: the app treats that parameter as `ask_user` again.
 
 ## Validation
@@ -158,7 +172,7 @@ Every response is checked in this order. Nothing is rendered until all rules pas
 1. The response matches the schema. `spec` is present for `interface` and `null` otherwise.
 2. Screen IDs and component IDs are unique.
 3. Every `screen` in `tabs` and every `opens` points to an existing screen. A screen has at most one tab.
-4. Every screen can be reached from a tab.
+4. Every screen can be reached from a tab, except a page.
 5. Each component has only the parameters its type allows, and all the ones it requires.
 6. Normal screens have display and structure components. Forms have fields and `section_header` only.
 7. A form has only its entity's fields, no field twice, and every field that must be shown.
@@ -171,10 +185,11 @@ Every response is checked in this order. Nothing is rendered until all rules pas
    - `repayment`: `loan_field`
    - `correction`: `direction_field`, unless the direction is fixed too
 10. A form with fixed kind `lent` has direction `expense` or none, one with `borrowed` has `income` or none, and one with `repayment` or `correction` isn't a `transfer`. The app fills in the right direction, so these forms don't show `direction_field`.
-11. `filter_bar` needs exactly one `transaction_list` on the same screen, which it controls. A screen has at most one `filter_bar`.
+11. `filter_bar` needs exactly one `transaction_list` on the same screen, which it controls. A screen has at most one `filter_bar`. On a page it can be without a list, because it also narrows the amount and the chart.
 12. `category_chart` and `income_expense_summary` don't use `transfer`.
 13. A `source`, `budget` or `category` ID exists on the device.
 14. At least one form saves a transaction. Otherwise nothing could be recorded.
+15. A page has one of `budget_progress`, `source_balance` and `category_total`, other parts of the same page at most once, and `section_header`, but nothing else. Its `transaction_list` has only `label` and `limit`. It is no tab, and no `opens` points to it. An item has at most one page of its own, and there is at most one for all others of its kind. The parts are on no other screen.
 
 If a response fails, the app sends the errors back to the AI once. If the second response also fails, the current interface stays and the chat says the change didn't work.
 
@@ -291,6 +306,39 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
 }
 ```
 
+### The page of a budget
+
+*"For my trip budget I only need what is left and the categories"*, added to the interface above. The app asks which budget that is. Only the new screen is shown here, inside a small interface:
+
+```json
+{
+  "language": "English",
+  "plan": "Add a page for the trip budget",
+  "result": "interface",
+  "settings": [],
+  "message": "Your trip budget now shows only its progress and categories. Please pick the budget.",
+  "spec": {
+    "version": 1,
+    "tabs": [{"screen": "home", "icon": "home"}],
+    "screens": [
+      {"id": "home", "title": "Home", "form": null, "components": [
+        {"id": "add", "type": "action_button", "label": "Add expense", "opens": "add_expense"},
+        {"id": "budgets", "type": "budget_card"}
+      ]},
+      {"id": "trip_page", "title": "Trip page", "form": null, "components": [
+        {"id": "trip_progress", "type": "budget_progress", "budget": "ask_user"},
+        {"id": "trip_categories", "type": "budget_categories"}
+      ]},
+      {"id": "add_expense", "title": "Add expense", "form": {"entity": "transaction", "direction": "expense"}, "components": [
+        {"id": "amount", "type": "amount_field"},
+        {"id": "source", "type": "source_field"}
+      ]}
+    ],
+    "currencies": "single"
+  }
+}
+```
+
 ## JSON Schema
 
 Sent to the provider with each request. It is generated from the catalog in `ai/Prompt.kt`, and a test keeps this copy the same. It uses only keywords Gemini's documentation covers. Limits on numbers and list sizes are left out, because they make the schema much more complex for Gemini. The app checks them.
@@ -359,7 +407,9 @@ Sent to the provider with each request. It is generated from the catalog in `ai/
                       "enum": [
                         "source_list", "net_worth_card", "income_expense_summary", "spending_summary", "budget_card", "net_worth_chart",
                         "category_chart", "transaction_list", "bill_list", "loan_summary", "category_list", "section_header",
-                        "filter_bar", "action_button", "setting_switch", "data_tools", "amount_field", "source_field", "category_field",
+                        "filter_bar", "action_button", "setting_switch", "data_tools", "budget_progress", "budget_spending",
+                        "budget_categories", "budget_periods", "source_balance", "source_actions", "source_chart",
+                        "category_total", "category_months", "amount_field", "source_field", "category_field",
                         "date_field", "direction_field", "kind_field", "budget_field", "destination_field", "due_date_field",
                         "repeat_field", "person_field", "loan_field", "notes_field", "name_field", "starting_balance_field",
                         "spending_limit_field", "budget_period_field", "date_range_field", "category_rules_field"

@@ -111,6 +111,17 @@ object Csv {
         }
     }
 
-    /** The mark at the start tells Excel that this is UTF-8. */
-    fun encode(text: String): ByteArray = "\uFEFF$text".toByteArray()
+    /**
+     * UTF-8 without a mark at the start. Excel would recognize it by the mark, but programs that don't know it show it as
+     * strange letters in the first cell, in every file.
+     */
+    fun encode(text: String): ByteArray = text.toByteArray()
+
+    /** An import joins a title and a note with a dot, which a program that doesn't know UTF-8 can't show. */
+    fun plain(text: String?): String? = text?.replace(" · ", " - ")
+
+    /** The same JSON without any character that needs UTF-8. */
+    fun plainJson(json: String): String = buildString {
+        json.forEach { if (it.code < 128) append(it) else append("\\u%04x".format(it.code)) }
+    }
 }

@@ -21,6 +21,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -74,6 +75,49 @@ class PaymentInboxTest {
         assertTrue(inbox.found.value.isEmpty())
         inbox.get(text, time = 60 * minute)
         assertEquals(1, inbox.found.value.size)
+    }
+
+    @Test
+    fun `what came while the app was stopped is read, and nothing twice`() = runBlocking {
+        val gopay = "com.gojek.gopay"
+        val inbox = inbox().apply { choose(gopay, true, now = 10 * minute) }
+        // It was there before the user chose the app.
+        assertFalse(inbox.isMissed(gopay, 9 * minute, now = 20 * minute))
+        inbox.get(text, time = 15 * minute)
+        inbox.settle(inbox.found.value.single().id)
+
+        val restarted = inbox().apply { load() }
+        assertFalse(restarted.isMissed(gopay, 15 * minute, now = 40 * minute), "Dismissed already")
+        assertTrue(restarted.isMissed(gopay, 16 * minute, now = 40 * minute))
+        assertFalse(restarted.isMissed("com.whatsapp", 16 * minute, now = 40 * minute))
+        // It would be deleted at once.
+        val days = 24 * 60 * minute
+        assertFalse(restarted.isMissed(gopay, 16 * minute, now = 4 * days))
+
+        // Something without a payment was read, too. An older one that comes later doesn't bring it back.
+        restarted.get("Your driver is here", time = 30 * minute)
+        restarted.get("Pembayaran Rp1.000 berhasil", time = 20 * minute)
+        assertFalse(restarted.isMissed(gopay, 30 * minute, now = 40 * minute))
+
+        // Turned off and on again.
+        restarted.choose(gopay, false, now = 41 * minute)
+        assertFalse(restarted.isMissed(gopay, 42 * minute, now = 50 * minute))
+        restarted.choose(gopay, true, now = 45 * minute)
+        assertFalse(restarted.isMissed(gopay, 44 * minute, now = 50 * minute))
+        assertTrue(restarted.isMissed(gopay, 46 * minute, now = 50 * minute))
+    }
+
+    /** From before the app remembered this. */
+    @Test
+    fun `an app that was chosen in an older version starts with what comes next`() {
+        context.getSharedPreferences("payments", Context.MODE_PRIVATE).edit().putStringSet("apps", setOf("app")).commit()
+        val inbox = inbox()
+        inbox.connected(6 * minute)
+        assertFalse(inbox.isMissed("app", 5 * minute, now = 6 * minute))
+        // Stopped before it read anything, and started again.
+        val restarted = inbox().apply { connected(9 * minute) }
+        assertTrue(restarted.isMissed("app", 8 * minute, now = 9 * minute))
+        assertFalse(restarted.isMissed("app", 5 * minute, now = 9 * minute))
     }
 
     @Test

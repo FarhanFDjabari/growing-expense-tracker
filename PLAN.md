@@ -232,9 +232,9 @@ In this order. What is done is described in the documents above.
 
 ## Version 3
 
-A major version is only for a large change. This one is **one description for the whole app:** the settings and the pages of a budget, a source and a category become part of the same JSON as the layout, so all of them can be changed in the chat, with one check and one undo. The lock, permissions and accounts stay outside. The design and the order are in [PAGES.md](PAGES.md).
+A major version is only for a large change. This one is **one description for the whole app:** the pages of a budget, a source and a category become part of the same JSON as the layout, so all of them can be changed in the chat. Layout and settings get one undo and are in one backup. The lock, permissions and accounts stay outside. The design and the order are in [PAGES.md](PAGES.md).
 
-It is built after version 2.3 is released, because both use the same branch.
+All of it is in version 3.0.
 
 ## Build order
 

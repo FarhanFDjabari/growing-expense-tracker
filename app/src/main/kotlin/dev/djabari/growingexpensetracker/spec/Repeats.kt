@@ -24,7 +24,7 @@ fun InterfaceSpec.withoutRepeats(known: Set<String> = emptySet()): InterfaceSpec
     // From the ID of what stays to the one it had before.
     val renamed = mutableMapOf<String, String>()
     val changed = inOrder.associate { screen ->
-        screen.id to if (screen.form != null) screen else {
+        screen.id to if (screen.form != null || screen.isPage) screen else {
             val kept = screen.components.mapNotNull { component ->
                 val isHistory = component.isPlainList(icons[screen.id], screen) && history != null && screen.id != history
                 when {

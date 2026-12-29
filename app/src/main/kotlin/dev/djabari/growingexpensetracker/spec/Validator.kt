@@ -29,7 +29,7 @@ fun InterfaceSpec.validate(book: Book): List<String> = buildList {
     }
 
     // 4. Every screen can be reached
-    (ids - reachableScreens()).forEach { add("Screen '$it' can't be reached from a tab") }
+    (ids - reachableScreens() - screens.filter { it.isPage }.map { it.id }.toSet()).forEach { add("Screen '$it' can't be reached from a tab") }
 
     // 14. Without a form for transactions, nothing could be recorded
     if (screens.none { it.form?.entity == Entity.TRANSACTION }) {
@@ -40,6 +40,9 @@ fun InterfaceSpec.validate(book: Book): List<String> = buildList {
     screens.filter { it.components.lastOrNull()?.type == ComponentType.SECTION_HEADER }.forEach {
         add("Screen '${it.id}' ends with the section_header '${it.components.last().id}'. Put what it is about below it, or leave it out")
     }
+
+    // 15. A page is only opened by what it is about
+    addAll(problemsWithPages())
 
     screens.forEach { screen ->
         screen.components.forEach { addAll(problemsWith(it, book)) }
@@ -85,7 +88,8 @@ private fun problemsWithNormalScreen(screen: ScreenSpec): List<String> = buildLi
     screen.components.filter { it.type.isField }.forEach {
         add("Component '${it.id}' (${it.type.name.lowercase()}) is a form field, but screen '${screen.id}' isn't a form")
     }
-    // 11. A filter bar controls the one list on its screen
+    // 11. A filter bar controls the one list on its screen. On a page it is also about the amount and the chart
+    if (screen.isPage) return@buildList
     val bars = screen.components.count { it.type == ComponentType.FILTER_BAR }
     if (bars > 1) add("Screen '${screen.id}' has more than one filter_bar")
     if (bars > 0 && screen.components.count { it.type == ComponentType.TRANSACTION_LIST } != 1) {

@@ -20,6 +20,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +83,7 @@ class AiChatTest {
         assertEquals(state.messages, restarted.state.value.messages)
         assertEquals(basic, InterfaceStore(database).run { load(); saved.value!!.previous })
 
-        chat.undo()
+        chat.undo(chat.state.value.messages.last { it.changesInterface })
         until { it.messages.last().outcome == ChangeOutcome.UNDONE }
         assertEquals(basic, interfaces.saved.value!!.spec)
         assertNull(interfaces.saved.value!!.previous)
@@ -101,11 +102,11 @@ class AiChatTest {
         assertEquals(basic, interfaces.saved.value!!.spec)
         assertEquals(state.messages, chat(provider).apply { load() }.state.value.messages)
 
-        chat.undoSettings(state.messages.last())
+        chat.undo(state.messages.last())
         until { it.messages.last().outcome == ChangeOutcome.UNDONE }
         assertEquals(listOf("SHAKE on", "DECIMALS 0", "DECIMALS 2", "SHAKE off"), desk.written)
         // Once is enough.
-        chat.undoSettings(chat.state.value.messages.last())
+        chat.undo(chat.state.value.messages.last())
         say("Ok", answer("Ok"))
         assertEquals(4, desk.written.size)
         assertContains(provider.requests.last().message, "You: Done\n(The user undid this change.)")
@@ -135,18 +136,43 @@ class AiChatTest {
     }
 
     @Test
-    fun `the interface and settings change together, but are undone apart`() = runBlocking {
+    fun `the interface and settings change together and are undone together`() = runBlocking {
         start()
-        provider.then(settings("Added, and turned on", "shake on", spec = withCard))
-        chat.send("Add my budget and shake")
-        val state = until { !it.working && it.messages.size == 3 }
-        assertEquals(listOf("Added, and turned on", ""), state.messages.drop(1).map { it.text })
+        val state = say("Add my budget and shake", settings("Added, and turned on", "shake on", "gemini_nano off", "drive_backup on", spec = withCard))
+        val message = state.messages.last()
+        assertEquals("Added, and turned on", message.text)
+        assertEquals(listOf("SHAKE on DONE", "GEMINI_NANO off DONE", "DRIVE_BACKUP on USER"), state.results())
+        assertTrue(message.changes.isNotEmpty())
         assertEquals(withCard, interfaces.saved.value!!.spec)
-        chat.undo()
-        until { it.messages[1].outcome == ChangeOutcome.UNDONE }
+        assertEquals(state.messages, chat(provider).apply { load() }.state.value.messages)
+        // One of them was set by hand since then, and stays.
+        desk.now[AppSetting.GEMINI_NANO] = "on"
+        desk.written.clear()
+        chat.undo(message)
+        until { it.messages.last().outcome == ChangeOutcome.UNDONE }
         assertEquals(basic, interfaces.saved.value!!.spec)
+        assertEquals(listOf("SHAKE off"), desk.written)
+        // Once is enough.
+        chat.undo(message)
+        say("Ok", answer("Ok"))
+        assertEquals(basic, interfaces.saved.value!!.spec)
+        assertEquals(1, desk.written.size)
+    }
+
+    @Test
+    fun `only the last change of the interface can be undone`() = runBlocking {
+        start()
+        val first = say("Add my budget and shake", settings("Added", "shake on", spec = withCard)).messages.last()
+        say("No, take it away", settings("Gone", "shake off", spec = basic))
+        // It asks before it removes something.
+        chat.acceptProposal()
+        val second = until { it.messages.last().text == "Gone" }.messages.last()
+        chat.undo(first)
+        chat.undo(second)
+        until { it.messages.last().outcome == ChangeOutcome.UNDONE }
+        assertEquals(ChangeOutcome.APPLIED, chat.state.value.messages.first { it.id == first.id }.outcome)
+        assertEquals(withCard, interfaces.saved.value!!.spec)
         assertEquals("on", desk.now[AppSetting.SHAKE])
-        assertEquals(ChangeOutcome.APPLIED, chat.state.value.messages.last().outcome)
     }
 
     @Test

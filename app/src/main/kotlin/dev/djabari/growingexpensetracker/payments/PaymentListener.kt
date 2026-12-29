@@ -37,15 +37,32 @@ class PaymentListener : NotificationListenerService() {
         }
         // First, so the text of any other app is never even looked at.
         if (shown.packageName !in payments.apps.value) return
-        val notification = shown.notification
-        if (notification.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0) return
-        val text = notification.extras.readable()
-        val name = InstalledApps.nameOf(this, shown.packageName)
+        read(listOf(shown))
+    }
+
+    /** Android starts this again after it had stopped the app, but it doesn't repeat what was shown in the meantime. */
+    override fun onListenerConnected() {
+        val now = System.currentTimeMillis()
+        payments.connected(now)
+        val there = try {
+            activeNotifications.orEmpty()
+        } catch (_: SecurityException) {
+            // Disconnected again already.
+            return
+        }
+        read(there.filter { payments.isMissed(it.packageName, it.postTime, now) }.sortedBy { it.postTime })
+    }
+
+    /** One after the other, the oldest first. */
+    private fun read(shown: List<StatusBarNotification>) {
+        val texts = shown.filter { it.notification.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) == 0 }
+            .map { it to it.notification.extras.readable() }
+        if (texts.isEmpty()) return
         scope.launch {
-            payments.received(
-                shown.packageName, name, text,
-                Instant.ofEpochMilli(shown.postTime).atZone(ZoneId.systemDefault()).toLocalDate(), shown.postTime,
-            )
+            texts.forEach { (one, text) ->
+                val day = Instant.ofEpochMilli(one.postTime).atZone(ZoneId.systemDefault()).toLocalDate()
+                payments.received(one.packageName, InstalledApps.nameOf(this@PaymentListener, one.packageName), text, day, one.postTime)
+            }
         }
     }
 

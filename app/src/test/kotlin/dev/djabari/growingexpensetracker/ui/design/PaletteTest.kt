@@ -38,6 +38,9 @@ class PaletteTest {
                 put("link on hero", p.accent to p.hero)
                 put("problem on hero", DarkPalette.danger.content to p.hero)
                 put("income on panel", p.income.content to p.panel)
+                put("expense on panel", p.expense to p.panel)
+                // Behind a row that is picked.
+                put("expense on selected", p.expense to p.selected.container)
                 put("danger on panel", p.danger.content to p.panel)
                 put("danger on background", p.danger.content to p.background)
                 (p.tints + listOf(p.selected, p.income, p.warning, p.danger)).forEachIndexed { i, tint ->

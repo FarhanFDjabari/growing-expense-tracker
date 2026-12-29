@@ -25,6 +25,14 @@ The same app with the same data. Only the interface is different. A fourth layou
 - **Backups** into a folder or the user's own Google Drive, and import from the CSV files of other apps. A backup from Cashew can be imported, too: choose its data file, which ends in `.sql`, not its CSV. See [CSV_FORMAT.md](CSV_FORMAT.md).
 - **An AI chat** that changes the interface and the settings, with the user's own API key. On phones that have it, Gemini Nano reads payments without a key.
 
+### Pages that change, too
+
+| An account | After one sentence |
+|---|---|
+| ![The balance, two buttons, a chart, filters and transactions](docs/images/account.png) | ![The chart first, then the balance, filters and transactions, without the buttons](docs/images/account-changed.png) |
+
+"On my account pages, show the chart first and hide the transfer buttons." What opens after tapping a budget, an account or a category can be changed in the chat like any screen, for one of them or for all. See [PAGES.md](PAGES.md).
+
 [CHANGELOG.md](CHANGELOG.md) says what is new. The APK is on the [releases page](https://github.com/FarhanFDjabari/growing-expense-tracker/releases).
 
 ## The growing concept
@@ -33,7 +41,7 @@ Most apps show every feature to everyone, or hide them behind settings. Here eve
 
 | Grows | Stays the same |
 |---|---|
-| The tabs and screens | The user's data |
+| The tabs, the screens and the pages of a budget, an account and a category | The user's data |
 | Which components are on them, and their settings | What the components do and how they look |
 | Which fields a form asks for | How money is calculated |
 
@@ -109,7 +117,7 @@ flowchart TD
 
 **The full spec, not a patch.** The AI returns the complete interface every time. A first interface and the tenth change then take the same path, and there is no patch that could fail halfway.
 
-**The schema checks the shape, the app checks the meaning.** A JSON Schema can't express that every screen must be reachable, or that a form for bills needs a due date. The validator checks 14 such rules, and its messages are written so the AI can act on them. One of the rules: there must be a way to record a transaction. Neither the AI nor a request can build an app that locks the user out.
+**The schema checks the shape, the app checks the meaning.** A JSON Schema can't express that every screen must be reachable, or that a form for bills needs a due date. The validator checks 15 such rules, and its messages are written so the AI can act on them. One of the rules: there must be a way to record a transaction. Neither the AI nor a request can build an app that locks the user out.
 
 **The app works out what changed.** It compares component IDs itself instead of trusting the AI's summary. That is why it can reliably ask before something disappears.
 
@@ -121,7 +129,7 @@ flowchart TD
 
 - Only what is in the catalog can appear. If a request needs something else, the AI says so and names the closest thing.
 - At most 5 tabs, and 20 components on a screen.
-- Undo goes back one step.
+- Undo goes back one step, for the interface and the settings together.
 - A deleted item turns its place in the interface back into `ask_user`, and the app asks again.
 
 ## Architecture
@@ -194,6 +202,7 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [CHANGELOG.md](CHANGELOG.md) | What is new in each version |
 | [PLAN.md](PLAN.md) | The idea, the scope, the data model and its rules |
 | [SPEC_FORMAT.md](SPEC_FORMAT.md) | The interface spec: every component, parameter and rule |
+| [PAGES.md](PAGES.md) | The pages of a budget, an account and a category |
 | [AI_FLOW.md](AI_FLOW.md) | The chat, the instructions, models, privacy and test results |
 | [DESIGN.md](DESIGN.md) | How it looks and moves, and why |
 | [VERIFICATION.md](VERIFICATION.md) | How the calculations are proven |

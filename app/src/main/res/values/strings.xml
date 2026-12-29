@@ -469,6 +469,7 @@
     <string name="import_title">Import</string>
     <string name="reading_file">Reading the file</string>
     <string name="import_nothing_changed">Nothing was changed</string>
+    <string name="import_turn_on">Turn these on yourself afterwards, because they need a permission, a folder or an account: %1$s</string>
     <string name="import_unreadable">This file can\'t be read. Choose an export of this app, a supported backup of another app, or a CSV file with the column names in its first line.</string>
     <string name="import_too_new">This file was made by a newer version of the app. Update the app first.</string>
     <string name="import_no_settings">The line with the settings is missing from this export.</string>
@@ -726,4 +727,5 @@
     <string name="widget_locked_text">Tap to open</string>
     <string name="quick_locked">The app is locked. The account and category are chosen as usual, but not shown.</string>
     <string name="quick_locked_source">The app is locked. Tap All fields and unlock it to choose the account.</string>
+    <string name="budget_progress">Progress</string>
 </resources>

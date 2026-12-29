@@ -22,13 +22,15 @@ object SelectionCsv {
                 listOf(
                     it.date.toString(), details?.time?.toString(), it.direction.name.lowercase(), it.kind.takeIf { kind -> kind != Kind.DEFAULT }?.name?.lowercase(),
                     amount(if (it.direction == Direction.EXPENSE) -it.amount else it.amount), book.currencyOf(it),
-                    safe(book.sourceNames[it.sourceId]), safe(book.sourceNames[it.toSourceId]),
+                    written(book.sourceNames[it.sourceId]), written(book.sourceNames[it.toSourceId]),
                     it.arrived?.let(::amount), it.arrived?.let { _ -> book.currencyOf(it.toSourceId) },
-                    safe(book.categoryNames[it.categoryId]), safe(details?.person), if (it.paid) "yes" else if (book.isSkipped(it)) "skipped" else "no", safe(details?.notes),
+                    written(book.categoryNames[it.categoryId]), written(details?.person), if (it.paid) "yes" else if (book.isSkipped(it)) "skipped" else "no", written(details?.notes),
                 ).map { cell -> cell.orEmpty() }
             }
         return Csv.write(listOf(HEADER) + rows)
     }
+
+    private fun written(text: String?): String? = safe(Csv.plain(text))
 
     /** A spreadsheet would run it as a formula. Numbers never come from the user's text, so they stay as they are. */
     private fun safe(text: String?): String? = if (text != null && text.isNotEmpty() && text[0] in "=+-@'\t\r") "'$text" else text

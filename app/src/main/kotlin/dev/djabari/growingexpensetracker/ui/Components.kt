@@ -556,44 +556,51 @@ private fun TransactionRow(
     // While some are picked, a tap picks more instead of opening one.
     val picks = selection?.isActive == true
     val mark = palette.selected.container
-    Row(
-        // A little smaller than the row, so it stays clear of the rounded corners around the day.
-        Modifier.drawBehind { if (isPicked) drawRoundRect(mark, Offset(6.dp.toPx(), 1.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(16.dp.toPx())) }
-            .then(if (picks) Modifier.toggleable(isPicked, role = Role.Checkbox) { pick() } else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val hold = selection?.let { Hold(stringResource(R.string.select)) { pick() } }
-        if (transaction.direction == Direction.TRANSFER && transaction.paid) {
-            TransferRow(transaction, book, main, listOfNotNull(time, notes).joinToString(" · "), isPicked, onClick.takeIf { !picks }, hold)
-            return@Row
-        }
-        ItemRow(
-            title(transaction, book), Modifier.weight(1f), shown.text, details,
-            valueColor = when {
-                !transaction.paid -> palette.mutedInk
-                // Green is only for income, and a correction isn't.
-                transaction.direction == Direction.INCOME && transaction.kind != Kind.CORRECTION -> palette.income.content
-                else -> palette.ink
-            },
-            detailsColor = if (isOverdue) palette.danger.content else palette.mutedInk,
-            onClick = onClick.takeIf { !picks }, onHold = hold, isPart = picks,
+    Column {
+        Row(
+            // A little smaller than the row, so it stays clear of the rounded corners around the day.
+            Modifier.drawBehind { if (isPicked) drawRoundRect(mark, Offset(6.dp.toPx(), 1.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(16.dp.toPx())) }
+                .then(if (picks) Modifier.toggleable(isPicked, role = Role.Checkbox) { pick() } else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isPicked) {
-                IconTile(R.drawable.ic_check, Tint(palette.primary, palette.onPrimary))
-                return@ItemRow
+            val hold = selection?.let { Hold(stringResource(R.string.select)) { pick() } }
+            if (transaction.direction == Direction.TRANSFER && transaction.paid) {
+                TransferRow(transaction, book, main, listOfNotNull(time, notes).joinToString(" · "), isPicked, onClick.takeIf { !picks }, hold)
+                return@Row
             }
-            // A page of a calendar for what is still to come, so it can't be taken for something that has happened.
-            if (transaction.paid) TransactionTile(transaction, book)
-            else if (isSkipped) IconTile(R.drawable.ic_skip)
-            else DateTile(transaction.dueDate!!, if (isOverdue) palette.danger else palette.tints[0])
+            ItemRow(
+                title(transaction, book), Modifier.weight(1f), shown.text, details,
+                valueColor = when {
+                    !transaction.paid -> palette.mutedInk
+                    // Gray while it is still to pay, so the colors are only for what has happened. A correction is neither.
+                    transaction.kind == Kind.CORRECTION -> palette.ink
+                    transaction.direction == Direction.INCOME -> palette.income.content
+                    transaction.direction == Direction.EXPENSE -> palette.expense
+                    else -> palette.ink
+                },
+                detailsColor = if (isOverdue) palette.danger.content else palette.mutedInk,
+                onClick = onClick.takeIf { !picks }, onHold = hold, isPart = picks,
+            ) {
+                if (isPicked) {
+                    IconTile(R.drawable.ic_check, Tint(palette.primary, palette.onPrimary))
+                    return@ItemRow
+                }
+                // A page of a calendar for what is still to come, so it can't be taken for something that has happened.
+                if (transaction.paid) TransactionTile(transaction, book)
+                else if (isSkipped) IconTile(R.drawable.ic_skip)
+                else DateTile(transaction.dueDate!!, if (isOverdue) palette.danger else palette.tints[0])
+            }
+            // A bill is paid where it is seen, without opening it.
+            if (!transaction.paid && !isSkipped && !picks) {
+                Box(
+                    Modifier.padding(end = Space.edge).size(44.dp).clip(CircleShape).background(palette.warning.container).clickable(role = Role.Button, onClick = onPay),
+                    Alignment.Center,
+                ) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.mark_paid), Modifier.size(20.dp), palette.warning.content) }
+            }
         }
-        // A bill is paid where it is seen, without opening it.
-        if (!transaction.paid && !isSkipped && !picks) {
-            Box(
-                Modifier.padding(end = Space.edge).size(44.dp).clip(CircleShape).background(palette.warning.container).clickable(role = Role.Button, onClick = onPay),
-                Alignment.Center,
-            ) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.mark_paid), Modifier.size(20.dp), palette.warning.content) }
-        }
+        // Below, because next to the amount it would take the room of the name.
+        val skip = LocalSkip.current?.takeIf { !picks && !transaction.paid && book.skip(transaction.id) != null }
+        if (skip != null) RowButton(stringResource(R.string.skip), R.drawable.ic_skip, 72.dp) { skip(transaction.id) }
     }
 }
 
@@ -612,7 +619,7 @@ private fun TransferRow(transfer: Transaction, book: Book, main: Money, about: S
             }
             val from = main.of(book.currencyOf(transfer.sourceId))
             val to = main.of(book.currencyOf(transfer.toSourceId))
-            Lane(book.sourceNames[transfer.sourceId].orEmpty(), from.format(-transfer.amount), palette.ink)
+            Lane(book.sourceNames[transfer.sourceId].orEmpty(), from.format(-transfer.amount), palette.expense)
             Lane(book.sourceNames[transfer.toSourceId].orEmpty(), "+" + to.format(transfer.arrived ?: transfer.amount), palette.income.content)
         }
     }

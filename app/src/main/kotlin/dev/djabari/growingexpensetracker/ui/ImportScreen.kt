@@ -29,6 +29,9 @@ import calculation.BudgetCycle
 import calculation.Kind
 import calculation.Ledger
 import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.ai.SettingsDesk
+import dev.djabari.growingexpensetracker.ai.Wish
+import dev.djabari.growingexpensetracker.ai.needsUser
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
@@ -135,7 +138,7 @@ private class Matching(private val file: ForeignFile, first: ForeignQuestions, c
  * is in it and what it replaces.
  */
 @Composable
-fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImport: (Import) -> Unit, onBack: () -> Unit) {
+fun ImportScreen(bytes: ByteArray?, current: Book, desk: SettingsDesk, onExport: () -> Unit, onImport: (Import) -> Unit, onBack: () -> Unit) {
     val folder = LocalContext.current.cacheDir
     val opened by produceState<Opened?>(null, bytes) { value = withContext(Dispatchers.Default) { open(bytes, current, folder) } }
     var foreign by remember { mutableStateOf<ForeignResult?>(null) }
@@ -148,7 +151,7 @@ fun ImportScreen(bytes: ByteArray?, current: Book, onExport: () -> Unit, onImpor
                 null -> Text(stringResource(R.string.reading_file), color = palette.mutedInk)
                 is Opened.Failed -> Failed(file.result)
                 Opened.NeedsCurrency -> Message(stringResource(R.string.import_needs_currency))
-                is Opened.Restore -> Summary(file.import, emptyList(), current, onExport, onImport)
+                is Opened.Restore -> Summary(file.import, emptyList(), current, onExport, onImport) { SetUp(file.import.settings, desk) }
                 is Opened.Database -> Summary(file.result.import, emptyList(), current, onExport, onImport) { DatabaseNotes(file.result) }
                 is Opened.Foreign -> {
                     val result = foreign
@@ -390,6 +393,17 @@ private fun Summary(
         colors = if (replaces) ButtonDefaults.buttonColors(palette.danger.content, palette.danger.container) else ButtonDefaults.buttonColors(),
     ) {
         Text(stringResource(if (replaces) R.string.replace_everything else R.string.import_button), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** What comes along with the data, and what the user has to turn on again: a permission or an account can't be in a file. */
+@Composable
+private fun SetUp(settings: List<Wish>, desk: SettingsDesk) {
+    if (settings.isEmpty()) return
+    val (theirs, ours) = remember(settings) { settings.partition(desk::needsUser) }
+    Panel(stringResource(R.string.settings)) {
+        ours.forEach { ItemRow(it.setting.text(), value = it.valueText()) }
+        if (theirs.isNotEmpty()) Hint(stringResource(R.string.import_turn_on, theirs.map { it.setting.text() }.distinct().joinToString()))
     }
 }
 

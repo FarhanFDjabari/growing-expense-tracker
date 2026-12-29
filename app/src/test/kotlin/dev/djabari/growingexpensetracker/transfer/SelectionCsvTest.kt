@@ -14,6 +14,7 @@ import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SelectionCsvTest {
     private fun day(text: String) = LocalDate.parse(text)
@@ -44,6 +45,14 @@ class SelectionCsvTest {
             """.trimIndent().replace("\\", "") + "\n",
             SelectionCsv.write(book, setOf(1, 2, 4)).replace("\r\n", "\n"),
         )
+    }
+
+    @Test
+    fun `what an import joined with a dot is written in plain characters`() {
+        val imported = book.copy(categoryNames = mapOf(1L to "Food · Coffee"), details = mapOf(1L to Details("Latte · with Rani")))
+        val csv = SelectionCsv.write(imported, setOf(1))
+        assertEquals(listOf("Food - Coffee", "Latte - with Rani"), Csv.read(csv)!!.rows[1].let { listOf(it[10], it[13]) })
+        assertTrue(csv.all { it.code < 128 })
     }
 
     @Test

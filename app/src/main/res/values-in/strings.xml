@@ -464,6 +464,7 @@
     <string name="import_title">Impor</string>
     <string name="reading_file">Membaca file</string>
     <string name="import_nothing_changed">Tidak ada yang diubah</string>
+    <string name="import_turn_on">Nyalakan sendiri setelahnya, karena ini memerlukan izin, folder, atau akun: %1$s</string>
     <string name="import_unreadable">File ini tidak bisa dibaca. Pilih ekspor dari aplikasi ini, cadangan aplikasi lain yang didukung, atau file CSV dengan nama kolom di baris pertamanya.</string>
     <string name="import_too_new">File ini dibuat oleh versi aplikasi yang lebih baru. Perbarui aplikasinya dulu.</string>
     <string name="import_no_settings">Baris pengaturan tidak ada dalam ekspor ini.</string>
@@ -702,4 +703,5 @@
     <string name="widget_locked_text">Ketuk untuk membuka</string>
     <string name="quick_locked">Aplikasi terkunci. Akun dan kategori dipilih seperti biasa, tetapi tidak ditampilkan.</string>
     <string name="quick_locked_source">Aplikasi terkunci. Ketuk Semua isian dan buka kuncinya untuk memilih akun.</string>
+    <string name="budget_progress">Kemajuan</string>
 </resources>

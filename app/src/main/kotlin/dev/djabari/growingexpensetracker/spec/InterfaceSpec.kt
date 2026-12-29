@@ -26,8 +26,8 @@ data class InterfaceSpec(
     fun withItem(componentId: String, parameter: Parameter, item: ItemRef): InterfaceSpec =
         mapComponents { if (it.id == componentId) it.withItem(parameter, item) else it }
 
-    /** Asks again for every item. For when the IDs belong to other items now. */
-    fun withoutItems(): InterfaceSpec = mapComponents { component ->
+    /** Asks again for every item. For when the IDs belong to other items now. A page of its own goes with its item. */
+    fun withoutItems(): InterfaceSpec = withoutPagesOf { true }.mapComponents { component ->
         component.items().filterValues { it is ItemRef.Item }.keys.fold(component) { result, parameter ->
             result.withItem(parameter, ItemRef.AskUser)
         }
@@ -41,12 +41,12 @@ data class InterfaceSpec(
     )
 
     /** Points to [new] wherever it pointed to [old]. */
-    fun replacing(old: ItemRef.Item, new: ItemRef.Item): InterfaceSpec = mapComponents { component ->
+    fun replacing(old: ItemRef.Item, new: ItemRef.Item): InterfaceSpec = withoutPageOf(old, into = new).mapComponents { component ->
         component.items().filterValues { it == old }.keys.fold(component) { result, parameter -> result.withItem(parameter, new) }
     }
 
     /** Asks again for items that were deleted. */
-    fun withoutDeletedItems(book: Book): InterfaceSpec = mapComponents { component ->
+    fun withoutDeletedItems(book: Book): InterfaceSpec = withoutPagesOf { it.id !in book.namesOf(it.type) }.mapComponents { component ->
         component.items().entries.fold(component) { result, (parameter, item) ->
             if (item.existsIn(book, parameter)) result else result.withItem(parameter, ItemRef.AskUser)
         }
@@ -81,7 +81,7 @@ data class InterfaceSpec(
             )
         }
         val reached = result.reachableScreens()
-        return result.copy(screens = result.screens.filter { it.id in reached })
+        return result.copy(screens = result.screens.filter { it.id in reached || it.isPage })
     }
 
     /** Whether [target] has something that the [reached] screens don't. The app itself has forms for all but transactions. */

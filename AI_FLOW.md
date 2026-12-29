@@ -63,7 +63,7 @@ The chat opens from a button on every screen. Each request goes through the same
 5. **Apply.** The new spec is saved, and the chat shows the AI's message, the list of changes, a Show me button and an Undo button.
 6. **Pick items.** For each `ask_user`, the chat shows a button to pick a source, budget post or category on the device. If the user doesn't, the component shows the same button.
 
-Undo goes back one step. It is noted in the chat, so the AI knows the change was rejected.
+Undo goes back one step. It is noted in the chat, so the AI knows the change was rejected. If the same message also changed settings, it puts those back, too.
 
 Removing a component never deletes data. It only hides that part of the interface.
 
@@ -71,7 +71,7 @@ Removing a component never deletes data. It only hides that part of the interfac
 
 The user can also write "shake to add a transaction" or "back up every week". The AI names a setting and a value from a fixed list (`ai/AppSettings.kt`), and the app does the rest (`settings/AppSettingsDesk.kt`).
 
-- **Harmless ones change right away,** and Undo puts them back. The chat shows what really happened, whatever the AI says.
+- **Harmless ones change right away,** and Undo puts them back, unless the user has set them differently since. The chat shows what really happened, whatever the AI says.
 - **What needs more than a yes is left to the user:** a folder, a Google account, a permission, or data that goes to Google. The chat then shows the real switch from the settings, below the message. The AI can never turn those on.
 - **Deleting, importing and API keys aren't in the list,** so the chat can't touch them.
 - **The AI isn't told what the settings are.** It only sees in the conversation what was asked for and what became of it.

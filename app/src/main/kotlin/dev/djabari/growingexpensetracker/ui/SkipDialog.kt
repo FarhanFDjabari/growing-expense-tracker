@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import calculation.Refusal
 import dev.djabari.growingexpensetracker.R
@@ -20,6 +21,9 @@ import dev.djabari.growingexpensetracker.ui.design.Touch
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import kotlinx.coroutines.launch
+
+/** Asks whether to skip this bill. Null where bills can't be skipped, such as in a test of something else. */
+val LocalSkip = staticCompositionLocalOf<((bill: Long) -> Unit)?> { null }
 
 /**
  * Says which date of the series of [id] is left out and when it goes on, and asks. [skip] has to be what it was when the

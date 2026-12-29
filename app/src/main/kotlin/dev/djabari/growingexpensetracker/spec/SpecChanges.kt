@@ -32,7 +32,10 @@ fun InterfaceSpec.changesTo(new: InterfaceSpec): List<SpecChange> = buildList {
     new.screens.forEach { screen ->
         val before = screen(screen.id)
         when {
-            before == null -> add(SpecChange(SpecChange.Action.ADDED, label = screen.title))
+            before == null -> {
+                add(SpecChange(SpecChange.Action.ADDED, label = screen.title))
+                if (screen.isPage) leftOutBy(screen).forEach { add(SpecChange(SpecChange.Action.REMOVED, it)) }
+            }
             before.title != screen.title || before.form != screen.form ->
                 add(SpecChange(SpecChange.Action.CHANGED, label = screen.title))
         }

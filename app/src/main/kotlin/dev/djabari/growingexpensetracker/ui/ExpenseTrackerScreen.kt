@@ -67,6 +67,9 @@ import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AppSetting
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
+import dev.djabari.growingexpensetracker.ai.SettingChange
+import dev.djabari.growingexpensetracker.ai.follow
+import dev.djabari.growingexpensetracker.ai.forBackup
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
@@ -93,6 +96,7 @@ import dev.djabari.growingexpensetracker.spec.ScreenSpec
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.layoutFor
+import dev.djabari.growingexpensetracker.spec.pageOf
 import dev.djabari.growingexpensetracker.spec.picks
 import dev.djabari.growingexpensetracker.spec.validate
 import dev.djabari.growingexpensetracker.spec.whereIs
@@ -201,10 +205,10 @@ fun ExpenseTracker(
     var importing by remember { mutableStateOf<OpenedFile?>(null) }
     var exported by remember { mutableStateOf<Boolean?>(null) }
     val openFile = documents.opener { importing = OpenedFile(it) }
-    val saveFile = documents.saver("text/csv", { Csv.encode(Backup.export(book, spec)) }) { exported = it }
+    val saveFile = documents.saver("text/csv", { Csv.encode(Backup.export(book, spec, chat.desk.forBackup())) }) { exported = it }
     val cache = LocalContext.current.cacheDir
     // Android has no type for it, and would add the ending of another one.
-    val saveDatabase = documents.saver("application/octet-stream", { SqliteFile(cache).write(Backup.tables(book, spec)) }) { exported = it }
+    val saveDatabase = documents.saver("application/octet-stream", { SqliteFile(cache).write(Backup.tables(book, spec, chat.desk.forBackup())) }) { exported = it }
     // Only some transactions. Android may close the app while the user chooses a place.
     var exportedIds by rememberSaveable { mutableStateOf(longArrayOf()) }
     var onSelectionSaved by remember { mutableStateOf({}) }
@@ -222,7 +226,7 @@ fun ExpenseTracker(
     val quickSettings by quickEntry.state.collectAsState()
     val cloudPanel = @Composable {
         CloudPanel(
-            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec), today) } },
+            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.export(book, saved.spec, chat.desk.forBackup()), today) } },
             onRestore = { open(Cover.CLOUD) },
         )
     }
@@ -328,15 +332,20 @@ fun ExpenseTracker(
                     val file = remember { importing }
                     if (file != null) {
                         ImportScreen(
-                            file.bytes, book, onExport = export,
+                            file.bytes, book, chat.desk, onExport = export,
                             onImport = {
                                 scope.launch {
+                                    // It says itself what is open afterwards. If the file has no layout, the first one is still to come.
+                                    isFirst = false
                                     interfaces.replaceWith(it, store)
+                                    isFirst = interfaces.saved.value?.spec == null
                                     store.addDueRepeats(today)
+                                    val left = chat.desk.follow(it.settings).any { change -> change.result == SettingChange.Result.USER }
                                     touch(Touch.DONE)
                                     importing = null
                                     exported = null
-                                    covers = arrayListOf()
+                                    // Where the user can turn on what the file couldn't.
+                                    covers = if (left) arrayListOf(Cover.SETTINGS) else arrayListOf()
                                 }
                             },
                             onBack = { importing = null },
@@ -781,7 +790,7 @@ private fun PersonalInterface(
                 },
             ) { visible ->
                 val visibility = this
-                CompositionLocalProvider(LocalGrowth provides Growth(transitions, visibility) { tapped[0] = it }, LocalSelection provides selection) {
+                CompositionLocalProvider(LocalGrowth provides Growth(transitions, visibility) { tapped[0] = it }, LocalSkip provides actions.skipBill, LocalSelection provides selection) {
                     Box(
                         Modifier.fillMaxSize().grownFrom(visible.stop.origin).background(palette.background)
                             .ignoreTouches(visible.key != shown.key),
@@ -796,6 +805,7 @@ private fun PersonalInterface(
                                     there.filter, there.about, book, money, today, if (hasTabs) Modifier else aboveTabs,
                                     covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
                                     onOpen = { open(Place.Edit(Entity.TRANSACTION, it)) }, onPay = actions.payBill, onTransfer = { open(Place.Edit(Entity.TRANSACTION, null, draft = TransactionDraft(today, direction = Direction.TRANSFER, sourceId = it), direction = Direction.TRANSFER)) }, onCorrect = { correcting = it },
+                                    pageOf = spec::pageOf,
                                 )
                                 is Place.Whole -> ScreenContent(
                                     ScreenSpec(there.feature.name, "", null, there.feature.components.map { if (it.label == null) it else it.copy(label = there.feature.title()) }), book, money, today, actions,

@@ -35,13 +35,13 @@ class InterfaceSpecTest {
     fun `the ready-made layouts show every component, except what is in the app's settings anyway`() {
         val used = ReadyLayout.entries.flatMap { layout(it).screens }.flatMap { it.components }.map { it.type }.toSet()
         val other = setOf(ComponentType.SECTION_HEADER, ComponentType.FILTER_BAR, ComponentType.SETTING_SWITCH, ComponentType.DATA_TOOLS)
-        assertEquals(other, ComponentType.entries.filter { !it.isField && it !in used }.toSet())
+        assertEquals(other, ComponentType.entries.filter { !it.isField && it.pageOf == null && it !in used }.toSet())
     }
 
     @Test
     fun `the examples in the format document are valid`() {
         val specs = jsonBlocks.mapNotNull { it["spec"] }.filter { it != JsonNull }
-        assertEquals(2, specs.size)
+        assertEquals(3, specs.size)
         specs.forEach { assertEquals(emptyList(), InterfaceSpec.parse(it.toString()).validate(book)) }
     }
 

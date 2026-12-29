@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AppSetting
 import dev.djabari.growingexpensetracker.ai.SettingChange
+import dev.djabari.growingexpensetracker.ai.Wish
 import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
@@ -38,7 +39,7 @@ internal fun SettingResults(changes: List<SettingChange>) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(if (refused) R.drawable.ic_close else R.drawable.ic_check), null, Modifier.padding(end = 8.dp).size(18.dp), color)
                 val text = if (refused) R.string.setting_refused else if (change.result == SettingChange.Result.SAME) R.string.setting_same else R.string.setting_done
-                Text(stringResource(text, change.setting.text(), change.valueText()), color = color, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(text, change.setting.text(), Wish(change.setting, change.value).valueText()), color = color, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -61,7 +62,7 @@ internal fun AppSetting.text(): String = when (this) {
 }
 
 @Composable
-private fun SettingChange.valueText(): String = when (setting) {
+internal fun Wish.valueText(): String = when (setting) {
     AppSetting.REMINDER_DAYS_BEFORE -> value.toInt().let { if (it == 0) stringResource(R.string.reminders_only_then) else pluralStringResource(R.plurals.days_before, it, it) }
     AppSetting.REMINDER_TIME -> LocalTime.parse(value).formatted()
     else -> when (value) {

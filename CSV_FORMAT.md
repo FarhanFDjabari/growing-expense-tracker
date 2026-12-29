@@ -8,13 +8,15 @@ The automatic backup writes the same format, as `expense-tracker-backup-<date>.c
 
 One file that a spreadsheet can open, and that restores everything exactly: settings, layout, sources, categories, budget posts, transactions and the exchange rates they need. The chat and the API key are not in it.
 
-- UTF-8, with commas. Reading also accepts semicolons, tabs and decimal commas, because spreadsheets change them.
+- UTF-8, with commas. There is no mark of UTF-8 at the start, because some programs show it as `ï»¿`. Files from before version 3.0 have it, and both can be imported. The export adds no such characters itself: the dot between a title and a note from an import becomes a hyphen, and in the layout they are written as `\u00b7`. Names and notes with an emoji or an accent stay as they are. A program that shows them as strange letters, such as Excel, has to be told that the file is UTF-8.
+- Reading also accepts semicolons, tabs and decimal commas, because spreadsheets change them.
 - The first column, `record`, says what a row is: `settings`, `layout`, `source`, `category`, `budget`, `transaction` or `rate`.
 - Rows refer to each other by ID (`source_id`, `category_id`, `repays_id` and so on). The columns with names are only for people. Changing a name there changes nothing.
 - Amounts are decimal numbers, such as `12.50`. Dates are `2026-12-25`. A transaction's `time` is `19:30`, or empty if nobody knows it. Older versions of the app ignore it.
 - Text that starts like a formula gets an apostrophe in front, so a spreadsheet doesn't run it. Reading removes it.
 - `currency` is what a source or budget is in. An empty one means the main currency, which is the `name` of the `settings` row. On a transaction it is only for people, because it follows from the source. `arrived` is what a transfer brought to a source in another currency.
 - `budget_source_ids` are the sources a budget counts. Empty means all, and `none` means that it counts none any more. `not_in_budget_ids` are the budgets an expense was taken out of. `skipped` is `true` for an unpaid bill that doesn't have to be paid any more.
+- The `notes` of the `settings` row say how the app was set up, as JSON with the names in `ai/AppSettings.kt`, such as `{"shake":"on"}`. What is off isn't in it, because an import turns nothing off. What needs a permission, a folder or an account is only shown, and the user turns it on. The app lock is never in it. Older versions of the app ignore it.
 - A `rate` row says that 1 `name` is `rate` in `currency`. With a date it is from the public table, without one it is the user's own.
 - The `id` of the `settings` row is the version of the format, and always the lowest that is enough, so older versions of the app can read as many files as possible: 4 if a payment was skipped, 3 if a budget leaves something out, 2 with several currencies, and 1 otherwise. A newer version is refused, because an app that ignores what it doesn't know would show other totals.
 

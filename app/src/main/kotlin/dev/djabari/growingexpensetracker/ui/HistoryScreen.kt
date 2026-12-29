@@ -28,9 +28,12 @@ import calculation.DateRange
 import calculation.Direction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.spec.ComponentSpec
+import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.Feature
 import dev.djabari.growingexpensetracker.spec.FilterType
+import dev.djabari.growingexpensetracker.spec.Page
 import dev.djabari.growingexpensetracker.spec.Span
 import dev.djabari.growingexpensetracker.spec.TransactionFilter
 import dev.djabari.growingexpensetracker.spec.span
@@ -71,11 +74,13 @@ internal fun HistoryContent(
     start: TransactionFilter, about: Subject?, book: Book, money: Money, today: LocalDate, modifier: Modifier,
     /** How much of the bottom is under the tabs. */
     covered: Dp, onOpen: (Long) -> Unit, onPay: (Long) -> Unit, onTransfer: (source: Long) -> Unit, onCorrect: (source: Long) -> Unit,
+    /** What the interface wants on the page of an item. */
+    pageOf: (Page, id: Long?) -> List<ComponentSpec> = { page, _ -> page.usual },
 ) {
     val budget = about?.takeIf { it.entity == Entity.BUDGET }
     if (budget != null) {
         // It is gone right after it was deleted, while this is still on its way out.
-        book.ledger.budgets.find { it.id == budget.id }?.let { BudgetContent(it, book, money, today, modifier, covered, onOpen, onPay) }
+        book.ledger.budgets.find { it.id == budget.id }?.let { BudgetContent(it, book, money, today, modifier, covered, onOpen, onPay, pageOf(Page.BUDGET, it.id)) }
         return
     }
     var filter by rememberSaveable { mutableStateOf(start) }
@@ -83,12 +88,17 @@ internal fun HistoryContent(
     // Bills aren't part of the sum, so they aren't counted next to it either.
     val found = remember(listing) { listing.days.flatMap { it.transactions } }
     val balance = about?.takeIf { it.entity == Entity.SOURCE }?.let { source -> remember(book.ledger, source) { book.balanceOrNull(source.id) } }
-    // A screen about one source would make no sense with another one chosen, and budgets have a screen of their own.
-    val filters = Feature.FILTERS - when (about?.entity) {
-        Entity.SOURCE -> setOf(FilterType.SOURCE)
-        Entity.CATEGORY -> setOf(FilterType.CATEGORY)
-        else -> emptySet()
-    }
+    val page = about?.let { Page.of(it.entity) }
+    // A total has no page of its own in an interface, only what the app shows for it.
+    val parts = if (page != null) pageOf(page, about.id) else TOTAL_PAGE.filter { it.type != ComponentType.CATEGORY_MONTHS || start.direction != null }
+    val list = parts.find { it.type == ComponentType.TRANSACTION_LIST }
+    // It shows less than what the amount at the top is made of.
+    val shown = remember(book, filter, today, list?.limit) { if (list?.limit == null) listing else filter.copy(limit = list.limit).listing(book, today) }
+    val bar = parts.find { it.type == ComponentType.FILTER_BAR }
+    // A page about one source would make no sense with another one chosen.
+    val filters = bar?.filters?.filter { it in (page?.filters ?: Feature.FILTERS) }?.ifEmpty { null } ?: page?.filters ?: Feature.FILTERS
+    // Without the bar, nothing would say that this isn't everything, such as only one month.
+    val isNarrow = filter.copy(sourceId = null, categoryId = null, onlyCounted = false, countLoans = false) != TransactionFilter()
     val sum = remember(found, book, filter) { book.sumOrNull(found, filter.currency(book)) ?: 0 }
     // A source is looked at in its own currency.
     val own = money.of(filter.currency(book))
@@ -96,38 +106,50 @@ internal fun HistoryContent(
         fun part(key: String, content: @Composable () -> Unit) = item(key) {
             Column(Modifier.padding(start = Space.edge, end = Space.edge, bottom = Space.gap)) { content() }
         }
-        item("total") {
-            Column(Modifier.padding(horizontal = Space.edge + 4.dp).padding(bottom = Space.gap)) {
-                // Everything goes one way, so a sign would say nothing new.
-                val oneWay = filter.direction != null || filter.budgetPostId != null
-                BigAmount(
-                    own.format(balance ?: if (oneWay) abs(sum) else sum), MaterialTheme.typography.headlineMedium, Modifier.fillMaxWidth(),
-                )
-                val count = pluralStringResource(R.plurals.transaction_count, found.size, found.size)
-                Text(
-                    listOfNotNull(
-                        if (balance != null) stringResource(R.string.balance) else null,
-                        balance?.let { inMain(it, own.currency, book, money) }, count,
-                    ).joinToString(" · "),
-                    color = palette.mutedInk, style = MaterialTheme.typography.bodyMedium,
-                )
+        parts.forEach { wanted ->
+            // The interface chooses the IDs, so they mustn't meet the ones of the list below.
+            val key = "part-${wanted.id}"
+            when (wanted.type) {
+                ComponentType.SOURCE_BALANCE, ComponentType.CATEGORY_TOTAL -> item(key) { Total(filter, sum, balance, found.size, own, book, money) }
+                ComponentType.SOURCE_ACTIONS -> if (about != null && balance != null) part(key) {
+                    ActionTiles(
+                        listOf(
+                            Action(stringResource(R.string.transfer), R.drawable.ic_repeat) { onTransfer(about.id) },
+                            Action(stringResource(R.string.correct_balance), R.drawable.ic_edit) { onCorrect(about.id) },
+                        ),
+                    )
+                }
+                ComponentType.SOURCE_CHART -> if (about != null && balance != null) part(key) { BalancePanel(about.id, book, own, today) }
+                ComponentType.CATEGORY_MONTHS -> part(key) { MonthsPanel(filter, start, book, own, today) { filter = it } }
+                ComponentType.FILTER_BAR -> item(key) { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap), filters) }
+                ComponentType.TRANSACTION_LIST -> Unit
+                else -> wanted.label?.let { part(key) { SectionHeader(it) } }
             }
         }
-        if (about != null && balance != null) {
-            part("actions") {
-                ActionTiles(
-                    listOf(
-                        Action(stringResource(R.string.transfer), R.drawable.ic_repeat) { onTransfer(about.id) },
-                        Action(stringResource(R.string.correct_balance), R.drawable.ic_edit) { onCorrect(about.id) },
-                    ),
-                )
-            }
-            part("chart") { BalancePanel(about.id, book, own, today) }
-        } else if (start.direction != null || about != null) {
-            part("chart") { MonthsPanel(filter, start, book, own, today) { filter = it } }
+        if (bar == null && isNarrow) item("filters") { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap), filters) }
+        if (list != null) {
+            transactionList("list", book, money, list.label ?: NO_LABEL, today, shown, isLast = true, isNarrowed = filter != start, onPay = onPay, onOpen = onOpen)
         }
-        item("filters") { FilterBar(book, filter, { filter = it }, Modifier.padding(bottom = Space.gap), filters) }
-        transactionList("list", book, money, NO_LABEL, today, listing, isLast = true, isNarrowed = filter != start, onPay = onPay, onOpen = onOpen)
+    }
+}
+
+/** What the app shows for a total that was tapped, such as the income of a month. */
+private val TOTAL_PAGE = Page.CATEGORY.usual.map { if (it.type == ComponentType.FILTER_BAR) it.copy(filters = Feature.FILTERS) else it }
+
+/** The same amount as where it was tapped. */
+@Composable
+private fun Total(filter: TransactionFilter, sum: Long, balance: Long?, count: Int, own: Money, book: Book, money: Money) {
+    Column(Modifier.padding(horizontal = Space.edge + 4.dp).padding(bottom = Space.gap)) {
+        // Everything goes one way, so a sign would say nothing new.
+        val oneWay = filter.direction != null || filter.budgetPostId != null
+        BigAmount(own.format(balance ?: if (oneWay) abs(sum) else sum), MaterialTheme.typography.headlineMedium, Modifier.fillMaxWidth())
+        Text(
+            listOfNotNull(
+                if (balance != null) stringResource(R.string.balance) else null,
+                balance?.let { inMain(it, own.currency, book, money) }, pluralStringResource(R.plurals.transaction_count, count, count),
+            ).joinToString(" · "),
+            color = palette.mutedInk, style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

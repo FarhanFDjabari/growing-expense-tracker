@@ -10,7 +10,12 @@ import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.ai.AppSetting
+import dev.djabari.growingexpensetracker.ai.FakeDesk
+import dev.djabari.growingexpensetracker.ai.follow
+import dev.djabari.growingexpensetracker.ai.forBackup
 import dev.djabari.growingexpensetracker.ai.layout
+import dev.djabari.growingexpensetracker.ai.needsUser
 import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
@@ -121,6 +126,62 @@ class BackupTest {
         // The app goes on normally, with new IDs.
         val before = store.book.value!!.sourceNames.keys
         assertFalse(store.addSource("New").id() in before)
+    }
+
+    /** The names of the layout come back exactly. The dot of an import becomes a hyphen. */
+    @Test
+    fun `a backup has no special characters of its own`() = runBlocking {
+        val store = LedgerStore(database())
+        store.load()
+        store.chooseCurrency("IDR", 0)
+        val bank = store.addSource("Bank").id()
+        val coffee = store.addCategory("Food · Coffee").id()
+        store.addTransaction(Transaction(0, 45_000, Direction.EXPENSE, bank, day, categoryId = coffee), Details(notes = "Latte · with Rani"))
+        val basic = layout(ReadyLayout.BASIC)
+        val spec = basic.copy(screens = basic.screens.map { it.copy(title = "${it.title} · 🍜") })
+        val csv = Backup.export(store.book.value!!, spec)
+        assertEquals(emptyList(), csv.filter { it.code > 127 }.toList())
+        val import = assertIs<BackupResult.Ready>(read(Csv.decode(Csv.encode(csv)))).import
+        assertEquals(spec, import.spec)
+        assertEquals(listOf("Food - Coffee"), import.book.categoryNames.values.toList())
+        assertEquals(listOf("Latte - with Rani"), import.book.details.values.map { it.notes })
+    }
+
+    @Test
+    fun `the settings come along, and older versions don't mind`() = runBlocking {
+        val book = LedgerStore(database()).also { fill(it) }.book.value!!
+        val desk = FakeDesk(
+            AppSetting.SHAKE to "on", AppSetting.REMINDERS to "on", AppSetting.REMINDER_TIME to "18:00", AppSetting.GEMINI_NANO to "off", AppSetting.FOLDER_BACKUP_EVERY to "week",
+            AppSetting.DECIMALS to "0", AppSetting.COUNT_LOANS to "on",
+        )
+        val settings = desk.forBackup()
+        val csv = Backup.export(book, null, settings)
+        val import = assertIs<BackupResult.Ready>(read(csv)).import
+        // What is off isn't there, and what belongs to the amounts is in its own column.
+        assertEquals(listOf("folder_backup_every week", "reminders on", "reminder_time 18:00", "shake on"), import.settings.map { "${it.setting.name.lowercase()} ${it.value}" })
+        assertEquals(book.content(), import.book.content())
+        assertEquals(csv, Backup.export(import.book, null, import.settings))
+        val sqlite = SqliteFile(ApplicationProvider.getApplicationContext<Context>().cacheDir)
+        val tables = sqlite.read(sqlite.write(Backup.tables(book, null, settings)), Backup.TABLES)!!
+        assertEquals(import.settings, assertIs<BackupResult.Ready>(Backup.read(Backup.fromTables(tables)!!)).import.settings)
+        // Without them, the file is what it was.
+        assertEquals(Csv.read(csv)!!.rows.drop(2), Csv.read(Backup.export(book, null))!!.rows.drop(2))
+        assertEquals(Csv.read(csv)!!.rows[1][1], Csv.read(Backup.export(book, null))!!.rows[1][1])
+
+        // On a new phone, what needs the user waits for them, and the rest is there.
+        val phone = FakeDesk(AppSetting.SHAKE to "off", AppSetting.REMINDERS to "off", AppSetting.REMINDER_TIME to "09:00")
+        assertEquals(listOf("FOLDER_BACKUP_EVERY", "REMINDERS"), import.settings.filter(phone::needsUser).map { it.setting.name })
+        phone.follow(import.settings)
+        assertEquals(listOf("REMINDER_TIME 18:00", "SHAKE on"), phone.written)
+    }
+
+    @Test
+    fun `settings that make no sense are left out, not the data`() {
+        fun settings(json: String) = assertIs<BackupResult.Ready>(
+            read("record,id,name,date,amount,decimals,count_loans,notes\nsettings,1,USD,,,2,false,\"${json.replace("\"", "\"\"")}\"\nsource,1,Bank,2026-12-01,0,,,"),
+        ).import.settings.map { "${it.setting} ${it.value}" }
+        assertEquals(listOf("SHAKE on"), settings("""{"shake":"on","reminder_time":"25:00","reminders":"off","decimals":"4","lock":"on","something":"new","gemini_nano":{"a":1}}"""))
+        listOf("", "[]", "{", "text", """{"shake":null}""").forEach { assertEquals(emptyList(), settings(it), it) }
     }
 
     /** An older version would ignore what it doesn't know and show other totals, so it has to refuse the file. */

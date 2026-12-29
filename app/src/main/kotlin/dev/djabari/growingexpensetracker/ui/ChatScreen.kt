@@ -104,7 +104,7 @@ fun ChatScreen(
     var text by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     val lastChange = state.messages.lastOrNull { it.changesInterface }
-    // What became of settings comes as a message of its own, but belongs to the one before.
+    // What became of settings can be a message of its own, which belongs to the one before.
     val newest = state.messages.lastOrNull { it.text.isNotEmpty() }
 
     // What just happened is at the end.
@@ -169,11 +169,10 @@ fun ChatScreen(
                             message,
                             onUndo = when {
                                 state.working -> null
-                                message.settings.isNotEmpty() -> ({ chat.undoSettings(message) }).takeIf { message.id == state.messages.last().id }
-                                message.id == lastChange?.id && saved.previous != null -> chat::undo
-                                else -> null
+                                message.changesInterface -> ({ chat.undo(message) }).takeIf { message.id == lastChange?.id && saved.previous != null }
+                                else -> ({ chat.undo(message) }).takeIf { message.id == state.messages.last().id }
                             },
-                            onShow = if (message.id == newest?.id && message.settings.isEmpty()) onBack else null,
+                            onShow = if (message.id == newest?.id && message.changesInterface) onBack else null,
                         )
                         // Only for the newest one. Later, they are in the settings.
                         if (message.id == state.messages.last().id) {

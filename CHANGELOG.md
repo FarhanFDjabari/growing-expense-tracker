@@ -2,6 +2,32 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 3.0
+
+Until now, the chat could change your tabs, screens and forms. In version 3 it can also change what you see when you tap a budget, an account or a category. Updating keeps everything you recorded and your layout.
+
+### Pages you can change by chat
+
+- **The page of a budget, an account or a category** can be the way you want it. Write "on my account pages, show the chart first and hide the transfer buttons", or "for a budget I only want to see what is left and the transactions".
+- **For one or for all.** "For my Food category, only show the months and the total" changes just that one. If the app has to know which one you mean, it asks.
+- **Nothing disappears by surprise.** Before a part is left out, the app asks. "Set all pages back to normal" brings everything back.
+- As before, this needs your own API key for Gemini or another AI service. Without one, the pages stay as they were.
+
+### One undo, one backup
+
+- **Undo takes back everything the last message changed,** the layout and the settings together.
+- **A backup now also brings your settings.** What needs a permission, a folder or an account is listed after the import, so you can turn it on yourself. The lock is never in a backup. Older versions can still read these files.
+
+### Transactions
+
+- **Expenses are red in the lists,** as income is green, and so is what a transfer takes out of an account. Bills that aren't paid yet stay gray.
+- **Skip a payment right from "Upcoming"** in the history, without opening the bill first.
+- **Payments from notifications are caught up.** If Android had stopped the app when a bank showed a payment, the app now reads it as soon as it runs again, as long as the notification is still there.
+
+### Export
+
+- **Fewer strange symbols in the CSV.** Some programs showed letters such as "ï»¿" at the start of the file and "Â·" in names and notes. The app doesn't add these characters any more. If you use emoji or accents yourself, tell your spreadsheet to open the file as UTF-8. In Excel, that is under Data > From Text/CSV.
+
 ## 2.3
 
 - **Lock the app** with your fingerprint, your face or the PIN of your phone. It is in the settings, and off until you turn it on. The app locks again a minute after you leave it. While the lock is on, widgets, reminders and the list of recent apps show no amounts. The quick entry still works without unlocking, but doesn't show your accounts and categories. The lock hides your data and doesn't encrypt it.
