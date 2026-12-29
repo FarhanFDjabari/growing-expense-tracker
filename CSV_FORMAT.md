@@ -2,7 +2,7 @@
 
 Status: built, 2026-12-25. How export and import work. The code is in `transfer/`, the screens in `ui/ImportScreen.kt`. Rule 25 in [PLAN.md](PLAN.md) says what an import may do.
 
-The automatic backup writes the same format, as `expense-tracker-backup-<date>.csv`. See rule 26 in [PLAN.md](PLAN.md).
+The automatic backup writes the same content [as a SQLite database](#as-a-sqlite-database), as `expense-tracker-backup-<date>.sqlite`. Up to version 3.1 it was the CSV, which can still be restored. See rule 26 in [PLAN.md](PLAN.md).
 
 ## The app's own export
 

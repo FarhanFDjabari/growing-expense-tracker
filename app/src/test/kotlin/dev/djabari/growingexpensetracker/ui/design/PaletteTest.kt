@@ -39,6 +39,7 @@ class PaletteTest {
                 put("problem on hero", DarkPalette.danger.content to p.hero)
                 put("income on panel", p.income.content to p.panel)
                 put("expense on panel", p.expense to p.panel)
+                put("expense on background", p.expense to p.background)
                 // Behind a row that is picked.
                 put("expense on selected", p.expense to p.selected.container)
                 put("danger on panel", p.danger.content to p.panel)

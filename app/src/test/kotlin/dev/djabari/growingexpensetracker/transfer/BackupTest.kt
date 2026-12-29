@@ -12,6 +12,7 @@ import calculation.Kind
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.ai.AppSetting
 import dev.djabari.growingexpensetracker.ai.FakeDesk
+import dev.djabari.growingexpensetracker.ai.Wish
 import dev.djabari.growingexpensetracker.ai.follow
 import dev.djabari.growingexpensetracker.ai.forBackup
 import dev.djabari.growingexpensetracker.ai.layout
@@ -126,6 +127,21 @@ class BackupTest {
         // The app goes on normally, with new IDs.
         val before = store.book.value!!.sourceNames.keys
         assertFalse(store.addSource("New").id() in before)
+    }
+
+    @Test
+    fun `an automatic backup is a database that restores everything`() = runBlocking {
+        val old = LedgerStore(database()).also { fill(it) }.book.value!!
+        val folder = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val spec = layout(ReadyLayout.BASIC)
+        val shake = listOf(Wish(AppSetting.SHAKE, "on"))
+        val bytes = Backup.content(old, spec, shake, folder).file()
+        assertTrue(SqliteFile.isOne(bytes))
+        val import = assertIs<BackupResult.Ready>(Backup.read(Backup.fromTables(SqliteFile(folder).read(bytes, Backup.TABLES)!!)!!)).import
+        assertEquals(old.content(), import.book.content())
+        assertEquals(spec, import.spec)
+        assertEquals(shake, import.settings)
+        assertEquals(emptyList(), folder.listFiles().orEmpty().filter { it.name.startsWith("transfer") })
     }
 
     /** The names of the layout come back exactly. The dot of an import becomes a hyphen. */

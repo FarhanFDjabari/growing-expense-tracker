@@ -35,7 +35,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - A detail screen for each budget, source and category, with charts that react to a tap
 - Transfers from a source, balance corrections, and merging two sources
 - Export of everything as CSV or SQLite, also as an Excel file for reading, and import of those files, of a backup from Cashew, or of a table from another app
-- Automatic backup of that CSV to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
+- Automatic backup of all of it, as SQLite, to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
 - Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
 - English and Indonesian. The user chooses one, or the app follows the phone
 - A screen with privacy, terms and the licenses of what others made. A test fails if one is missing

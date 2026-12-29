@@ -1,6 +1,6 @@
 package dev.djabari.growingexpensetracker.transfer
 
-import android.app.PendingIntent
+import android.accounts.Account
 import android.content.Context
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -26,12 +26,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import kotlinx.serialization.json.add
 
 /** Either what was asked for, or why there is none. */
 sealed interface Answer<out T> {
@@ -42,7 +42,8 @@ sealed interface Answer<out T> {
 /** The right to use the user's Drive. */
 interface DriveKey {
     /** Good for about an hour. Never stored by this app: Google Play services keep it. */
-    suspend fun token(): Answer<String>
+    /** For the [account] with this email address, or without one for whichever Google thinks of first. */
+    suspend fun token(account: String?): Answer<String>
     /** Google doesn't accept [token] any more. */
     suspend fun forget(token: String)
 }
@@ -51,13 +52,10 @@ interface DriveKey {
 class PlayDriveKey(private val context: Context) : DriveKey {
     private val client get() = Identity.getAuthorizationClient(context)
 
-    /** Null if everything was allowed before. Otherwise what asks the user. */
-    suspend fun ask(): Answer<PendingIntent?> = when (val result = authorize()) {
-        is Answer.Good -> Answer.Good(if (result.value.hasResolution()) result.value.pendingIntent else null)
-        is Answer.Bad -> result
-    }
+    /** For this [account], or else for one the user chooses. The result has either what asks them, or the token already. */
+    suspend fun ask(account: String?): Answer<AuthorizationResult> = authorize(request(account, choose = account == null))
 
-    override suspend fun token(): Answer<String> = when (val result = authorize()) {
+    override suspend fun token(account: String?): Answer<String> = when (val result = authorize(request(account, choose = false))) {
         is Answer.Good -> result.value.accessToken?.takeIf { !result.value.hasResolution() }?.let { Answer.Good(it) } ?: Answer.Bad(BackupProblem.NOT_ALLOWED)
         is Answer.Bad -> result
     }
@@ -70,10 +68,10 @@ class PlayDriveKey(private val context: Context) : DriveKey {
         }
     }
 
-    private suspend fun authorize(): Answer<AuthorizationResult> {
+    private suspend fun authorize(request: AuthorizationRequest): Answer<AuthorizationResult> {
         if (!isAvailable(context)) return Answer.Bad(BackupProblem.NOT_SET_UP)
         return try {
-            Answer.Good(client.authorize(AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()).await())
+            Answer.Good(client.authorize(request).await())
         } catch (problem: ApiException) {
             Answer.Bad(reasonOf(problem))
         }
@@ -85,6 +83,14 @@ class PlayDriveKey(private val context: Context) : DriveKey {
 
         /** Google's code for an app that isn't registered. It comes in the text, next to a status that says less. */
         private const val UNKNOWN_APP = "[28444]"
+
+        /**
+         * Google remembers which account was allowed, and silently takes it again, also after the backup was turned off. So
+         * whoever connects a Drive is asked for the account every time. Taking the right away would be another way, but
+         * Google may then delete the backups with it.
+         */
+        internal fun request(account: String?, choose: Boolean): AuthorizationRequest = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE)))
+            .apply { if (choose) setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT) else if (account != null) setAccount(Account(account, "com.google")) }.build()
 
         fun reasonOf(problem: ApiException): BackupProblem = when (problem.statusCode) {
             CommonStatusCodes.NETWORK_ERROR, CommonStatusCodes.TIMEOUT, CommonStatusCodes.INTERNAL_ERROR, CommonStatusCodes.INTERRUPTED -> BackupProblem.LATER
@@ -102,8 +108,10 @@ data class DriveFile(val id: String, val device: String, val saved: Instant, val
 
 /** A place for backups that can also be read again. An interface, because a test has no Google account. */
 interface Drive : BackupFolder {
-    /** The email address it belongs to, for the user to see which one it is. */
-    suspend fun account(): Answer<String>
+    /** The email address of the Drive that is used. Null if none was chosen. */
+    var owner: String?
+    /** The email address that [token] is for, or else that of the [owner]. */
+    suspend fun account(token: String?): Answer<String>
     /** The newest first, also those of other phones. */
     suspend fun files(): Answer<List<DriveFile>>
     suspend fun read(file: String): Answer<ByteArray>
@@ -116,8 +124,23 @@ interface Drive : BackupFolder {
 class GoogleDrive(
     private val key: DriveKey, private val device: String, private val address: String = "https://www.googleapis.com",
 ) : Drive {
-    override suspend fun account(): Answer<String> = json("GET", "/drive/v3/about?fields=user(emailAddress)") { about ->
+    @Volatile
+    override var owner: String? = null
+
+    override suspend fun account(token: String?): Answer<String> = json("GET", "/drive/v3/about?fields=user(emailAddress)", token = token) { about ->
         ((about["user"] as? JsonObject)?.get("emailAddress") as? JsonPrimitive)?.contentOrNull
+    }
+
+    /**
+     * For the Drive of the [owner], and never for another one. The phone may write the address of the account in another
+     * way than the Drive. Then the usual account is used, but only if it has the same Drive.
+     */
+    private suspend fun token(): Answer<String> {
+        val wanted = owner ?: return key.token(null)
+        val answer = key.token(wanted)
+        if (answer is Answer.Good) return answer
+        val usual = key.token(null) as? Answer.Good ?: return answer
+        return if (account(usual.value) == Answer.Good(wanted)) usual else answer
     }
 
     override suspend fun files(): Answer<List<DriveFile>> {
@@ -171,8 +194,8 @@ class GoogleDrive(
     }
 
     /** An answer that isn't what it should be is a problem of the service, so it is worth trying later. */
-    private suspend fun <T : Any> json(method: String, path: String, body: ByteArray? = null, type: String? = null, read: (JsonObject) -> T?): Answer<T> =
-        when (val answer = request(method, path, body, type)) {
+    private suspend fun <T : Any> json(method: String, path: String, body: ByteArray? = null, type: String? = null, token: String? = null, read: (JsonObject) -> T?): Answer<T> =
+        when (val answer = request(method, path, body, type, token)) {
             is Answer.Bad -> answer
             is Answer.Good -> parse(answer.value)?.let(read)?.let { Answer.Good(it) } ?: Answer.Bad(BackupProblem.LATER)
         }
@@ -183,10 +206,10 @@ class GoogleDrive(
         null
     }
 
-    private suspend fun request(method: String, path: String, body: ByteArray? = null, type: String? = null): Answer<ByteArray> {
+    private suspend fun request(method: String, path: String, body: ByteArray? = null, type: String? = null, /** Used instead of one for the [owner]. */ given: String? = null): Answer<ByteArray> {
         // A token that has just run out is worth a second try with a new one.
         repeat(2) { attempt ->
-            val token = when (val answer = key.token()) {
+            val token = given ?: when (val answer = token()) {
                 is Answer.Good -> answer.value
                 is Answer.Bad -> return answer
             }
@@ -195,7 +218,7 @@ class GoogleDrive(
                 status in 200..299 -> return Answer.Good(content)
                 status == HttpURLConnection.HTTP_UNAUTHORIZED -> {
                     key.forget(token)
-                    if (attempt == 1) return Answer.Bad(BackupProblem.NOT_ALLOWED)
+                    if (attempt == 1 || given != null) return Answer.Bad(BackupProblem.NOT_ALLOWED)
                 }
                 else -> return Answer.Bad(problem(status, content))
             }
@@ -257,7 +280,7 @@ class GoogleDrive(
     }
 
     private companion object {
-        const val TYPE = "text/csv"
+        const val TYPE = "application/vnd.sqlite3"
         const val DEVICE = "device"
         const val MOST_BYTES = 32 * 1024 * 1024
     }

@@ -608,6 +608,7 @@
     <string name="cloud_on">In the Google Drive of %1$s</string>
     <string name="cloud_connect">Connect Google Drive</string>
     <string name="cloud_allow">Allow Google Drive</string>
+    <string name="cloud_other_account">Use another account</string>
     <string name="cloud_now">Back up now</string>
     <string name="cloud_busy">One moment…</string>
     <string name="cloud_later">Not uploaded yet. It goes on by itself once there is a connection.</string>

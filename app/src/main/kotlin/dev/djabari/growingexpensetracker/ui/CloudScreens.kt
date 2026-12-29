@@ -50,33 +50,38 @@ interface CloudAccess {
     /** Whether this phone has Google Play services. Without them, nothing about the Drive is shown. */
     fun isAvailable(context: Context): Boolean
 
-    /** Returns what asks. Whoever allowed it before isn't asked again. */
+    /**
+     * Returns what asks: for the account with an email address, where nobody is asked again who allowed it before, or for
+     * one the user chooses. [onAnswer] gets the token for that account.
+     */
     @Composable
-    fun asker(onAnswer: (BackupProblem?) -> Unit): () -> Unit
+    fun asker(onAnswer: (Answer<String?>) -> Unit): (account: String?) -> Unit
 }
 
 object PlayCloudAccess : CloudAccess {
     override fun isAvailable(context: Context): Boolean = PlayDriveKey.isAvailable(context)
 
     @Composable
-    override fun asker(onAnswer: (BackupProblem?) -> Unit): () -> Unit {
+    override fun asker(onAnswer: (Answer<String?>) -> Unit): (account: String?) -> Unit {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
             onAnswer(
                 try {
-                    Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
-                    null
+                    Answer.Good(Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data).accessToken)
                 } catch (refused: ApiException) {
-                    PlayDriveKey.reasonOf(refused)
+                    Answer.Bad(PlayDriveKey.reasonOf(refused))
                 },
             )
         }
-        return {
+        return { account ->
             scope.launch {
-                when (val answer = PlayDriveKey(context).ask()) {
-                    is Answer.Bad -> onAnswer(answer.why)
-                    is Answer.Good -> answer.value?.let { launcher.launch(IntentSenderRequest.Builder(it.intentSender).build()) } ?: onAnswer(null)
+                when (val answer = PlayDriveKey(context).ask(account)) {
+                    is Answer.Bad -> onAnswer(answer)
+                    is Answer.Good -> {
+                        val question = answer.value.pendingIntent?.takeIf { answer.value.hasResolution() }
+                        if (question == null) onAnswer(Answer.Good(answer.value.accessToken)) else launcher.launch(IntentSenderRequest.Builder(question.intentSender).build())
+                    }
                 }
             }
         }
@@ -101,9 +106,12 @@ internal fun CloudPanel(cloud: CloudBackup, access: CloudAccess, onSave: suspend
             busy = false
         }
     }
-    val connect = access.asker { refused ->
+    val connect = access.asker { answer ->
         work {
-            problem = refused ?: cloud.turnOn()
+            problem = when (answer) {
+                is Answer.Good -> cloud.turnOn(answer.value)
+                is Answer.Bad -> answer.why
+            }
             if (problem == null) onSave()
             touch(if (problem == null) Touch.DONE else Touch.REFUSED)
         }
@@ -129,10 +137,11 @@ internal fun CloudPanel(cloud: CloudBackup, access: CloudAccess, onSave: suspend
         Column(Modifier.padding(horizontal = 4.dp)) {
             when {
                 account == null || state.problem == BackupProblem.NOT_ALLOWED ->
-                    TextButton(connect, enabled = !busy) { Text(stringResource(if (account == null) R.string.cloud_connect else R.string.cloud_allow)) }
+                    TextButton({ connect(account) }, enabled = !busy) { Text(stringResource(if (account == null) R.string.cloud_connect else R.string.cloud_allow)) }
                 else -> TextButton({ work { onSave() } }, enabled = !busy) { Text(stringResource(R.string.cloud_now)) }
             }
             TextButton(onRestore) { Text(stringResource(R.string.restore_from_cloud)) }
+            if (account != null) TextButton({ connect(null) }, enabled = !busy) { Text(stringResource(R.string.cloud_other_account)) }
             if (account != null) TextButton({ scope.launch { cloud.turnOff() } }, enabled = !busy) { Text(stringResource(R.string.turn_off)) }
         }
     }
@@ -157,15 +166,26 @@ internal fun CloudRestoreScreen(cloud: CloudBackup, access: CloudAccess, onOpen:
     var tries by remember { mutableIntStateOf(0) }
     /** The one that is being downloaded. */
     var opening by remember { mutableStateOf<String?>(null) }
-    val ask = access.asker { refused ->
-        problem = refused
-        if (refused == null) tries++
+    // Without a backup on this phone, nobody has said yet whose Drive it is.
+    val account = remember { cloud.state.value.folderName }
+    var isChosen by rememberSaveable { mutableStateOf(account != null) }
+    val ask = access.asker { answer ->
+        scope.launch {
+            when (val chosen = if (answer is Answer.Good) cloud.choose(answer.value) else answer) {
+                is Answer.Good -> {
+                    isChosen = true
+                    tries++
+                }
+                is Answer.Bad -> problem = chosen.why
+            }
+        }
     }
     LaunchedEffect(tries) {
+        if (!isChosen) return@LaunchedEffect ask(null)
         when (val answer = cloud.list()) {
             is Answer.Good -> files = answer.value
             // Someone who came here wants to, so there is no need for another button.
-            is Answer.Bad -> if (answer.why == BackupProblem.NOT_ALLOWED && tries == 0) ask() else problem = answer.why
+            is Answer.Bad -> if (answer.why == BackupProblem.NOT_ALLOWED && tries == 0) ask(account) else problem = answer.why
         }
     }
 
@@ -177,7 +197,7 @@ internal fun CloudRestoreScreen(cloud: CloudBackup, access: CloudAccess, onOpen:
                 Text(if (failed == BackupProblem.LATER) stringResource(R.string.cloud_no_connection) else failed.text(), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
                 Button({
                     problem = null
-                    if (failed == BackupProblem.NOT_ALLOWED) ask() else tries++
+                    if (failed == BackupProblem.NOT_ALLOWED) ask(account) else tries++
                 }, Modifier.padding(horizontal = Space.edge, vertical = 8.dp)) { Text(stringResource(if (failed == BackupProblem.NOT_ALLOWED) R.string.cloud_allow else R.string.retry)) }
             }
             found == null -> Text(stringResource(R.string.cloud_busy), Modifier.padding(horizontal = 4.dp), palette.mutedInk)

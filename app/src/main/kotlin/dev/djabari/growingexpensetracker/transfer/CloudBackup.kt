@@ -29,18 +29,28 @@ class CloudBackup(stored: SharedPreferences, private val drive: Drive) {
     /** Its folder is the email address of the Drive. */
     val state: StateFlow<AutoBackup.State> get() = files.state
 
-    /** After the user allowed it. Returns why it isn't on. */
-    suspend fun turnOn(): BackupProblem? = when (val account = drive.account()) {
+    init {
+        drive.owner = state.value.folderName
+    }
+
+    /** After the user allowed it, with the [token] for the account they chose. Returns why it isn't on. */
+    suspend fun turnOn(token: String?): BackupProblem? = when (val account = choose(token)) {
         is Answer.Good -> null.also { files.useFolder(account.value) }
         is Answer.Bad -> account.why
     }
 
+    /** From now on, everything is about the Drive that [token] is for. If the user said no, it stays the one before. */
+    suspend fun choose(token: String?): Answer<String> = drive.account(token).also { if (it is Answer.Good) drive.owner = it.value }
+
     suspend fun startNew(every: RepeatEvery) = files.startNew(every)
 
     /** What is in the Drive stays there. */
-    suspend fun turnOff() = files.turnOff()
+    suspend fun turnOff() {
+        files.turnOff()
+        drive.owner = null
+    }
 
-    suspend fun save(csv: String, today: LocalDate): BackupProblem? = files.save(csv, today)
+    suspend fun save(content: BackupContent, today: LocalDate): BackupProblem? = files.save(content, today)
 
     /** Also those of other phones, and also while the backup is off. */
     suspend fun list(): Answer<List<DriveFile>> = drive.files()
