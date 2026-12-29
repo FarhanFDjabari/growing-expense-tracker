@@ -1,6 +1,6 @@
 # Version 3: the whole app in one description
 
-Status: decided on 2026-12-28. All three steps are built, 2026-12-28. The page of a budget was tried with Gemini by the owner. How the description works today is in [SPEC_FORMAT.md](SPEC_FORMAT.md).
+Status: decided on 2026-12-28. All three steps are built, 2026-12-28, and the owner tried all three kinds of pages with Gemini. How the description works today is in [SPEC_FORMAT.md](SPEC_FORMAT.md).
 
 ## What changes for the user
 
