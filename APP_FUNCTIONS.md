@@ -1,0 +1,61 @@
+# Version 4: using the app from Gemini
+
+Status: a plan from 2026-12-29. Nothing is built, and the decisions at the end are open. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
+
+## What changes for the user
+
+"Add 45k for lunch from cash", "put my budgets at the top" or "remind me of bills at 8" can be said to Gemini, without opening the app and without an API key. The app does the work on the phone, by the same rules as today.
+
+## How it works
+
+App Functions are tools that an app offers to assistants on the phone. Android keeps a list of them, and an assistant picks one and calls it with values. The library is `androidx.appfunctions`, stable since 1.0.0.
+
+- It needs **Android 16** or newer. On older phones the app stays as it is.
+- Only assistants that Android trusts can call another app. Other apps can't.
+- **Gemini only uses apps that are registered with Google.** That needs access to the developer preview of the Connected Apps Platform, the app in the same Google Play account, and an app bundle uploaded there. Until it is released on Google Play, only listed testers can use it, and only with the uploaded version. Google reviews it together with the release.
+
+So the APK from GitHub alone can't be used by Gemini, whatever is built into it. According to [TechCrunch](https://techcrunch.com/2026/10/28/as-ai-agents-reshape-the-web-google-opens-gemini-and-search-to-more-apps/), the preview was only for developers in the US when it started in October 2026, with a waiting list. Google's own pages, as far as they were read, don't name the countries.
+
+## The functions
+
+Few and narrow, because an assistant picks wrongly between many similar ones.
+
+| Function | Takes | Does |
+|---|---|---|
+| Add a transaction | Amount, income or expense, and if said: category, account, note, date, currency | Matches the names on the phone, as the quick entry does, and records it |
+| Change a setting | One of the names and values the chat already has | The same as in the chat. What needs the user opens the real switch |
+| Add, remove or move a part | A part of the catalog, a screen, a place | Changes the layout, checked by the same rules as a change by chat |
+| Choose a ready-made layout | Its name | Replaces the layout |
+| Undo | Nothing | Takes back the last change made this way |
+| Open a screen | A feature | Opens the app there |
+
+**The layout is changed in small steps** and not as one large JSON. The instructions for that JSON have about 20,000 characters, and Google says that assistants may not read long descriptions. Small steps also need no API key, because Gemini does the thinking. The chat in the app stays as it is.
+
+[Google's policy](https://developers.google.com/connected-apps/connected-apps-policy) leaves no other way: an app may not have functions that hand out a schema or run any command, and it may not pass a request on to another AI.
+
+## Rules
+
+1. **Off until the user turns it on.** One switch in the settings turns on all functions. It says that what is said to Gemini goes to Google.
+2. **No balance, total or list of transactions is given out.** Google's guidelines don't allow functions that return financial details, and this app has never told an AI any.
+3. The answer to a new transaction says only what the user said themselves, and that it is recorded.
+4. **Gemini asks before anything is recorded or changed.** The policy wants a confirmation for tools that change what is stored. So it stays as it is today: nothing an AI understood is saved without a yes.
+5. If an account or category doesn't match clearly, nothing is guessed. The payment waits in the app to be checked, like one found in a notification.
+6. Everything can be undone. Nothing can be deleted, imported or exported, and the app lock can't be changed.
+7. While the app is locked, a transaction can be added, as in the quick entry, but the answer names no account or category. Layout and settings can't be changed.
+8. Every call goes through what is there already: `LedgerStore`, `SettingsDesk`, `InterfaceStore` and the validator. An assistant gets no way around a rule.
+
+## Order
+
+1. **A test of the path:** the switch, adding a transaction and undo. It can be tried on a phone with `adb` and with Google's test assistant, without Gemini and without Google Play.
+2. **Settings,** and opening a screen.
+3. **The layout.**
+4. **Gemini:** register the app, upload a bundle, and try it with real sentences in English and Indonesian.
+
+Steps 1 to 3 need nothing from Google. Step 4 does, and access can take a while, so it is worth applying at the beginning.
+
+## Open
+
+- **Google Play.** Without it, there is no Gemini. It means a developer account, a review, and a check of the permission to read notifications, which Google Play allows only for some apps ([NOTIFICATIONS.md](NOTIFICATIONS.md)). Apps from there and from GitHub have to be signed with the same key, or one can't update the other.
+- **Whether everything is allowed.** An app is registered in one category, and may only offer what fits it. Adding an expense should fit an app about money. Changing its layout may not. The guidelines also speak against functions that *require* financial details. An amount the user says is probably fine, but only Google's review can tell.
+- **Data at rest.** The policy wants it encrypted. The app leaves that to Android, which encrypts the storage of the phone. Whether that is enough has to be found out.
+- **It may change.** Google still calls it an experimental preview.

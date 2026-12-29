@@ -204,6 +204,7 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [PLAN.md](PLAN.md) | The idea, the scope, the data model and its rules |
 | [SPEC_FORMAT.md](SPEC_FORMAT.md) | The interface spec: every component, parameter and rule |
 | [PAGES.md](PAGES.md) | The pages of a budget, an account and a category |
+| [APP_FUNCTIONS.md](APP_FUNCTIONS.md) | The plan for version 4: using the app from Gemini |
 | [AI_FLOW.md](AI_FLOW.md) | The chat, the instructions, models, privacy and test results |
 | [DESIGN.md](DESIGN.md) | How it looks and moves, and why |
 | [VERIFICATION.md](VERIFICATION.md) | How the calculations are proven |
