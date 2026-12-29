@@ -4,6 +4,8 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
 
 class CsvTest {
     @Test
@@ -15,6 +17,18 @@ class CsvTest {
             val rows = List(random.nextInt(1, 5)) { listOf("x,y,z") + List(3) { String(CharArray(random.nextInt(6)) { alphabet.random(random) }) } }
             assertEquals(rows, Csv.read(Csv.decode(Csv.encode(Csv.write(rows))))!!.rows)
         }
+    }
+
+    /** Some programs show the mark, and whatever else isn't a plain character, as strange letters. */
+    @Test
+    fun `a file has the mark of UTF-8 only if it needs it`() {
+        assertEquals("a,b", Csv.encode("a,b").decodeToString())
+        assertEquals("\uFEFFcafé", Csv.encode("café").decodeToString())
+        assertEquals("Lunch - with Rani", Csv.plain("Lunch · with Rani"))
+        val json = """{"title":"Uang 🍜 · é"}"""
+        val plain = Csv.plainJson(json)
+        assertTrue(plain.all { it.code < 128 }, plain)
+        assertEquals(Json.parseToJsonElement(json), Json.parseToJsonElement(plain))
     }
 
     @Test

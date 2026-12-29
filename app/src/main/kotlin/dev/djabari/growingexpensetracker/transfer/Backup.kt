@@ -108,7 +108,7 @@ object Backup {
             // Older versions of the app don't look at it, so they can still read the file.
             "notes" to wishes.takeIf { it.isNotEmpty() }?.let { all -> JsonObject(all.associate { it.setting.id to JsonPrimitive(it.value) }) },
         )
-        if (spec != null) rows += row("record" to "layout", "notes" to spec.toJson())
+        if (spec != null) rows += row("record" to "layout", "notes" to Csv.plainJson(spec.toJson()))
         // 1 of "name" is "rate" in "currency". A date means it is from the public table. Of that, only what is needed here.
         if (book.currencies.size > 1) book.rates.date?.let { date ->
             book.currencies.filter { it != Rates.DOLLAR }.forEach { code ->
@@ -118,14 +118,14 @@ object Backup {
         // With one currency there is nothing to convert, and the first version of the app wouldn't know these rows.
         if (book.currencies.size > 1) book.rates.own.forEach { rows += row("record" to "rate", "name" to it.from, "currency" to it.to, "rate" to it.rate.toPlainString()) }
         book.ledger.sources.forEach {
-            rows += row("record" to "source", "id" to it.id, "name" to safe(book.sourceNames[it.id]), "amount" to amount(it.openingBalance), "currency" to it.currency)
+            rows += row("record" to "source", "id" to it.id, "name" to written(book.sourceNames[it.id]), "amount" to amount(it.openingBalance), "currency" to it.currency)
         }
         book.ledger.categories.forEach {
-            rows += row("record" to "category", "id" to it, "name" to safe(book.categoryNames[it]))
+            rows += row("record" to "category", "id" to it, "name" to written(book.categoryNames[it]))
         }
         book.ledger.budgets.forEach {
             rows += row(
-                "record" to "budget", "id" to it.id, "name" to safe(book.budgetPostNames[it.id]), "date" to it.start,
+                "record" to "budget", "id" to it.id, "name" to written(book.budgetPostNames[it.id]), "date" to it.start,
                 "amount" to amount(it.limit), "end_date" to it.end, "cycle" to it.cycle.id,
                 "rule" to when (it.rule) {
                     CategoryRule.Every -> "every"
@@ -142,12 +142,12 @@ object Backup {
             rows += row(
                 "record" to "transaction", "id" to it.id, "date" to it.date, "amount" to amount(it.amount),
                 "direction" to it.direction.id, "kind" to it.kind.id,
-                "source" to safe(book.sourceNames[it.sourceId]), "source_id" to it.sourceId,
-                "to_source" to safe(book.sourceNames[it.toSourceId]), "to_source_id" to it.toSourceId,
-                "category" to safe(book.categoryNames[it.categoryId]), "category_id" to it.categoryId,
-                "budget" to safe(book.budgetPostNames[it.budgetPostId]), "budget_id" to it.budgetPostId,
+                "source" to written(book.sourceNames[it.sourceId]), "source_id" to it.sourceId,
+                "to_source" to written(book.sourceNames[it.toSourceId]), "to_source_id" to it.toSourceId,
+                "category" to written(book.categoryNames[it.categoryId]), "category_id" to it.categoryId,
+                "budget" to written(book.budgetPostNames[it.budgetPostId]), "budget_id" to it.budgetPostId,
                 "due_date" to it.dueDate, "paid" to it.paid, "repays_id" to it.loanId,
-                "person" to safe(details.person), "notes" to safe(details.notes),
+                "person" to written(details.person), "notes" to written(details.notes),
                 "repeat_every" to details.repeat?.every?.id, "repeat_start" to details.repeat?.start,
                 "repeat_next" to details.repeat?.next, "series_id" to details.series,
                 "currency" to book.currencyOf(it), "arrived" to it.arrived?.let(::amount), "time" to details.time,
@@ -204,6 +204,8 @@ object Backup {
      */
     private fun safe(text: String?): String? =
         if (text != null && text.isNotEmpty() && text[0] in "=+-@'\t\r") "'$text" else text
+
+    private fun written(text: String?): String? = safe(Csv.plain(text))
 
     private fun unsafe(text: String) = text.removePrefix("'")
 

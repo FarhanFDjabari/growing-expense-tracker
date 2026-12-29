@@ -128,6 +128,25 @@ class BackupTest {
         assertFalse(store.addSource("New").id() in before)
     }
 
+    /** The names of the layout come back exactly. The dot of an import becomes a hyphen. */
+    @Test
+    fun `a backup has no special characters of its own`() = runBlocking {
+        val store = LedgerStore(database())
+        store.load()
+        store.chooseCurrency("IDR", 0)
+        val bank = store.addSource("Bank").id()
+        val coffee = store.addCategory("Food · Coffee").id()
+        store.addTransaction(Transaction(0, 45_000, Direction.EXPENSE, bank, day, categoryId = coffee), Details(notes = "Latte · with Rani"))
+        val basic = layout(ReadyLayout.BASIC)
+        val spec = basic.copy(screens = basic.screens.map { it.copy(title = "${it.title} · 🍜") })
+        val csv = Backup.export(store.book.value!!, spec)
+        assertEquals(emptyList(), csv.filter { it.code > 127 }.toList())
+        val import = assertIs<BackupResult.Ready>(read(Csv.decode(Csv.encode(csv)))).import
+        assertEquals(spec, import.spec)
+        assertEquals(listOf("Food - Coffee"), import.book.categoryNames.values.toList())
+        assertEquals(listOf("Latte - with Rani"), import.book.details.values.map { it.notes })
+    }
+
     @Test
     fun `the settings come along, and older versions don't mind`() = runBlocking {
         val book = LedgerStore(database()).also { fill(it) }.book.value!!

@@ -111,6 +111,17 @@ object Csv {
         }
     }
 
-    /** The mark at the start tells Excel that this is UTF-8. */
-    fun encode(text: String): ByteArray = "\uFEFF$text".toByteArray()
+    /**
+     * The mark at the start tells Excel that this is UTF-8. Some programs show the mark itself as strange letters, so it
+     * is only there if the text needs it.
+     */
+    fun encode(text: String): ByteArray = (if (text.all { it.code < 128 }) text else "\uFEFF$text").toByteArray()
+
+    /** An import joins a title and a note with a dot, which a program that doesn't know UTF-8 can't show. */
+    fun plain(text: String?): String? = text?.replace(" · ", " - ")
+
+    /** The same JSON without any character that needs UTF-8. */
+    fun plainJson(json: String): String = buildString {
+        json.forEach { if (it.code < 128) append(it) else append("\\u%04x".format(it.code)) }
+    }
 }

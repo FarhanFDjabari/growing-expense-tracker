@@ -24,6 +24,10 @@ Until now, the chat could change your tabs, screens and forms. In version 3 it c
 - **Skip a payment right from "Upcoming"** in the history, without opening the bill first.
 - **Payments from notifications are caught up.** If Android had stopped the app when a bank showed a payment, the app now reads it as soon as it runs again, as long as the notification is still there.
 
+### Export
+
+- **Fewer strange symbols in the CSV.** Some programs showed letters such as "ï»¿" at the start of the file and "Â·" in names and notes. The app doesn't add these characters any more. If you use emoji or accents yourself, open the file as UTF-8.
+
 ## 2.3
 
 - **Lock the app** with your fingerprint, your face or the PIN of your phone. It is in the settings, and off until you turn it on. The app locks again a minute after you leave it. While the lock is on, widgets, reminders and the list of recent apps show no amounts. The quick entry still works without unlocking, but doesn't show your accounts and categories. The lock hides your data and doesn't encrypt it.
