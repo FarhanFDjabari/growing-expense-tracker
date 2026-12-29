@@ -247,7 +247,7 @@ fun SettingsScreen(
 
 /** Export, import, and what became of the last export. */
 class DataActions(
-    val export: () -> Unit, val exportDatabase: () -> Unit, val import: () -> Unit, val settings: () -> Unit,
+    val export: () -> Unit, val exportDatabase: () -> Unit, val exportExcel: () -> Unit, val import: () -> Unit, val settings: () -> Unit,
     /** Whether the last export was saved. Null if there was none. */
     val exported: Boolean?, val onExportShown: () -> Unit,
 )
@@ -262,6 +262,7 @@ internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? =
         Column(Modifier.padding(horizontal = 4.dp)) {
             TextButton(data.export) { Text(stringResource(R.string.export_button)) }
             TextButton(data.exportDatabase) { Text(stringResource(R.string.export_database)) }
+            TextButton(data.exportExcel) { Text(stringResource(R.string.export_excel)) }
             TextButton(data.import) { Text(stringResource(R.string.import_file)) }
             if (onMore != null) TextButton(onMore) { Text(stringResource(R.string.more_settings)) }
         }

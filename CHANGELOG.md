@@ -2,6 +2,13 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 3.1
+
+- **Export to Excel.** A real Excel file with a sheet each for your transactions, accounts and budgets. Dates and amounts are ready to sort, filter and add up, and emoji and accents look right in every spreadsheet. You find it next to the other exports in the settings.
+- **Only some transactions:** pick them in a list, tap the export button and choose Excel or CSV.
+- The Excel file is for reading and calculating. To move your data to another phone, or as a backup, use the CSV or SQLite export as before.
+- If you try to import an Excel file, the app now says what to do instead.
+
 ## 3.0
 
 Until now, the chat could change your tabs, screens and forms. In version 3 it can also change what you see when you tap a budget, an account or a category. Updating keeps everything you recorded and your layout.

@@ -44,6 +44,8 @@ sealed interface BackupResult {
     enum class Problem {
         /** Not a table at all, or a quote that never ends. */
         UNREADABLE,
+        /** Or another ZIP file. An Excel file is only written. */
+        EXCEL,
         /** Made by a newer version of the app. */
         TOO_NEW,
         MISSING_SETTINGS,

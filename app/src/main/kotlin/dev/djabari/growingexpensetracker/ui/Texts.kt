@@ -3,6 +3,7 @@ package dev.djabari.growingexpensetracker.ui
 import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -71,28 +72,30 @@ fun LocalDate.withWeekday(today: LocalDate, locale: Locale = Locale.getDefault()
     return format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, parts), locale))
 }
 
-@Composable
-fun Direction.text(): String = stringResource(
-    when (this) {
-        Direction.INCOME -> R.string.income
-        Direction.EXPENSE -> R.string.expense
-        Direction.TRANSFER -> R.string.transfer
-    },
-)
+@get:StringRes
+internal val Direction.textId: Int get() = when (this) {
+    Direction.INCOME -> R.string.income
+    Direction.EXPENSE -> R.string.expense
+    Direction.TRANSFER -> R.string.transfer
+}
 
 @Composable
-fun Kind.text(): String = stringResource(
-    when (this) {
-        Kind.DEFAULT -> R.string.kind_default
-        Kind.UPCOMING -> R.string.kind_upcoming
-        Kind.SUBSCRIPTION -> R.string.kind_subscription
-        Kind.REPEATING -> R.string.kind_repeating
-        Kind.LENT -> R.string.lent
-        Kind.BORROWED -> R.string.borrowed
-        Kind.REPAYMENT -> R.string.repayment
-        Kind.CORRECTION -> R.string.correction
-    },
-)
+fun Direction.text(): String = stringResource(textId)
+
+@get:StringRes
+internal val Kind.textId: Int get() = when (this) {
+    Kind.DEFAULT -> R.string.kind_default
+    Kind.UPCOMING -> R.string.kind_upcoming
+    Kind.SUBSCRIPTION -> R.string.kind_subscription
+    Kind.REPEATING -> R.string.kind_repeating
+    Kind.LENT -> R.string.lent
+    Kind.BORROWED -> R.string.borrowed
+    Kind.REPAYMENT -> R.string.repayment
+    Kind.CORRECTION -> R.string.correction
+}
+
+@Composable
+fun Kind.text(): String = stringResource(textId)
 
 @Composable
 fun RepeatEvery.text(): String = stringResource(

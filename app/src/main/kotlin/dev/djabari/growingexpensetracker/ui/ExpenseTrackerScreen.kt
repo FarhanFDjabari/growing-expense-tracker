@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -104,8 +107,10 @@ import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.Backup
 import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.Csv
+import dev.djabari.growingexpensetracker.transfer.ExcelExport
 import dev.djabari.growingexpensetracker.transfer.SelectionCsv
 import dev.djabari.growingexpensetracker.transfer.SqliteFile
+import dev.djabari.growingexpensetracker.transfer.Workbook
 import dev.djabari.growingexpensetracker.ui.design.Growth
 import dev.djabari.growingexpensetracker.ui.design.Hold
 import dev.djabari.growingexpensetracker.ui.design.Link
@@ -209,15 +214,20 @@ fun ExpenseTracker(
     val cache = LocalContext.current.cacheDir
     // Android has no type for it, and would add the ending of another one.
     val saveDatabase = documents.saver("application/octet-stream", { SqliteFile(cache).write(Backup.tables(book, spec, chat.desk.forBackup())) }) { exported = it }
+    val resources = LocalResources.current
+    val excel = { ExcelExport(book) { resources.getString(it) } }
+    val saveExcel = documents.saver(Workbook.TYPE, { excel().everything() }) { exported = it }
     // Only some transactions. Android may close the app while the user chooses a place.
     var exportedIds by rememberSaveable { mutableStateOf(longArrayOf()) }
     var onSelectionSaved by remember { mutableStateOf({}) }
-    val saveSelection = documents.saver("text/csv", { Csv.encode(SelectionCsv.write(book, exportedIds.toSet())) }) { saved ->
+    val selectionSaved = { saved: Boolean ->
         Toast.makeText(context, if (saved) R.string.export_done else R.string.export_failed, Toast.LENGTH_SHORT).show()
         if (saved) onSelectionSaved()
     }
+    val saveSelection = documents.saver("text/csv", { Csv.encode(SelectionCsv.write(book, exportedIds.toSet())) }, selectionSaved)
+    val saveSelectionAsExcel = documents.saver(Workbook.TYPE, { excel().only(exportedIds.toSet()) }, selectionSaved)
     val export = { saveFile("expense-tracker-$today.csv") }
-    val data = DataActions(export, { saveDatabase("expense-tracker-$today.sqlite") }, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
+    val data = DataActions(export, { saveDatabase("expense-tracker-$today.sqlite") }, { saveExcel("expense-tracker-$today.xlsx") }, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
 
     val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
     val backupState by backup.state.collectAsState()
@@ -430,10 +440,10 @@ fun ExpenseTracker(
                                 onBackupSettings = { open(Cover.SETTINGS) }.takeIf { backupState.needsUser || cloudState.needsUser },
                                 onCurrencies = { open(Cover.CURRENCIES) },
                                 onRemind = { open(Cover.REMINDERS) }.takeIf { !reminderSettings.on },
-                                data, { ids, done ->
+                                data, { ids, asExcel, done ->
                                     exportedIds = ids.toLongArray()
                                     onSelectionSaved = done
-                                    saveSelection("transactions-$today.csv")
+                                    if (asExcel) saveSelectionAsExcel("transactions-$today.xlsx") else saveSelection("transactions-$today.csv")
                                 },
                                 asked, onAskedShown = { asked = null },
                                 onMerged = { from, into -> interfaces.replaceItem(ItemRef.Item(Entity.SOURCE, from), ItemRef.Item(Entity.SOURCE, into)) },
@@ -532,7 +542,7 @@ private fun PersonalInterface(
     onRemind: (() -> Unit)?,
     data: DataActions,
     /** Saves some transactions as a file. [done] is called once it is there. */
-    onExport: (ids: Set<Long>, done: () -> Unit) -> Unit,
+    onExport: (ids: Set<Long>, asExcel: Boolean, done: () -> Unit) -> Unit,
     /** A form to open now. */
     asked: Place?, onAskedShown: () -> Unit,
     /** A filled-in transaction was saved in its form. */
@@ -703,7 +713,7 @@ private fun PersonalInterface(
                         else -> title(place)
                     }
                     if (selection.isActive) SelectionBar(
-                        selection, book, money, onExport = { onExport(selection.ids, selection::clear) }, onDelete = { deletingSelected = true },
+                        selection, book, money, onExport = { onExport(selection.ids, it, selection::clear) }, onDelete = { deletingSelected = true },
                     ) else AppBar(
                         title, if (stops.size > 1) ::back else null,
                         content = {
@@ -858,13 +868,27 @@ private fun PersonalInterface(
 
 /** In place of the title while transactions are picked. */
 @Composable
-private fun SelectionBar(selection: Selection, book: Book, money: Money, onExport: () -> Unit, onDelete: () -> Unit) {
+private fun SelectionBar(selection: Selection, book: Book, money: Money, onExport: (asExcel: Boolean) -> Unit, onDelete: () -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
     AppBar(
         "", null, navigation = { IconAction(R.drawable.ic_close, R.string.cancel_selection, selection::clear) },
         content = { SelectionTitle(selection.ids, book, money) },
         actions = {
             IconAction(R.drawable.ic_select_all, R.string.select_all, selection::selectAll)
-            IconAction(R.drawable.ic_download, R.string.export_selected, onExport)
+            Box {
+                IconAction(R.drawable.ic_download, R.string.export_selected) { choosing = true }
+                DropdownMenu(choosing, { choosing = false }) {
+                    listOf(R.string.as_excel to true, R.string.as_csv to false).forEach { (text, asExcel) ->
+                        DropdownMenuItem(
+                            { Text(stringResource(text)) },
+                            {
+                                choosing = false
+                                onExport(asExcel)
+                            },
+                        )
+                    }
+                }
+            }
             IconAction(R.drawable.ic_delete, R.string.delete, onDelete)
         },
     )
