@@ -72,7 +72,7 @@ fun AboutScreen(onBack: () -> Unit) {
             if (shown != null) LicenseText(shown)
             else {
                 Panel(stringResource(R.string.app_name)) { Paragraphs(stringResource(R.string.about_version, remember { context.versionName() }), stringResource(R.string.about_app)) }
-                Section(R.string.privacy, R.string.privacy_records, R.string.privacy_ai, R.string.privacy_nano, R.string.privacy_notifications, R.string.privacy_assistant, R.string.privacy_copies, R.string.privacy_delete)
+                Section(R.string.privacy, R.string.privacy_records, R.string.privacy_ai, R.string.privacy_report, R.string.privacy_nano, R.string.privacy_notifications, R.string.privacy_assistant, R.string.privacy_copies, R.string.privacy_delete)
                 Section(R.string.terms, R.string.terms_as_is, R.string.terms_advice, R.string.terms_ai, R.string.terms_names)
                 Panel(stringResource(R.string.licenses)) {
                     Paragraphs(stringResource(R.string.licenses_text))
@@ -102,7 +102,7 @@ private fun LicenseText(license: License) {
     SelectionContainer { Text(text, color = palette.mutedInk, style = MaterialTheme.typography.bodySmall) }
 }
 
-private fun Context.versionName(): String = try {
+internal fun Context.versionName(): String = try {
     packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
 } catch (_: PackageManager.NameNotFoundException) {
     ""
