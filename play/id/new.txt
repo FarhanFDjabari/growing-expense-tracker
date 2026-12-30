@@ -1,0 +1,8 @@
+Versi pertama di Google Play.
+
+• Mulai dari satu layar, lalu tambahkan anggaran, tagihan, grafik, atau utang piutang saat kamu perlu
+• Tulis atau ucapkan pengeluaran dalam satu baris, dalam bahasa Indonesia atau Inggris
+• Beberapa mata uang, widget, dan cadangan di folder atau Google Drive milikmu sendiri
+• Kunci aplikasi dengan sidik jari, wajah, atau PIN ponselmu
+
+Ada yang kurang atau membingungkan? Tulis ke farhanf@djabari-dev.my.id

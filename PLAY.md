@@ -1,6 +1,6 @@
 # Google Play
 
-Status: a plan from 2026-12-29. It is what [version 4](APP_FUNCTIONS.md) needs, because Gemini only uses apps from there. Nothing is submitted. Google's help pages couldn't be opened directly, only searched, so **every point has to be checked in the Play Console** before relying on it.
+Status: a plan from 2026-12-29, updated on 2026-12-30. **There is no account, and none is planned soon.** Everything that can be made without one is ready in [play](play/README.md), and [the checklist](play/CHECKLIST.md) starts at the account. What is prepared is for version 3.2, the one on `main`. [Version 4](APP_FUNCTIONS.md) would need Google Play as well, because Gemini only uses apps from there. Nothing is submitted. Google's help pages couldn't be opened directly, only searched, so **every point has to be checked in the Play Console** before relying on it.
 
 ## What fits already
 
@@ -30,17 +30,22 @@ Google signs what people get from Play. It has to be **the key of the releases o
 
 ## What is prepared
 
-- **The listing:** texts in English and Indonesian, icon, banners and screenshots in [play](play/README.md)
-- **The answers** for the declarations, and a text for testers, in [play/ANSWERS.md](play/ANSWERS.md)
+- **The listing:** texts in English and Indonesian, the text for the first release, icon, banners, and screenshots of a phone and a tablet in [play](play/README.md)
+- **The answers** for the declarations and the age rating in [play/ANSWERS.md](play/ANSWERS.md)
+- **The closed test:** the invitation, a table for feedback, and the questions Google asks afterwards in [play/TESTING.md](play/TESTING.md)
 - **Terms of service** in [site/expense-tracker/terms](site/expense-tracker/terms/index.html). They are only a draft, and have to be put on the website
-- **The app bundle:** the release workflow builds it with the next release, signs it with the key of the releases, and keeps it with the run on GitHub, under "Artifacts"
+- **The app bundle:** the release workflow on `development-v3` builds it, the one on `main` doesn't yet. It signs it with the key of the releases, and keeps it with the run on GitHub, under "Artifacts"
 
 The account, the key, the testers and every click in the Play Console are the owner's.
 
+## Open points
+
+To settle before the first version is sent to Google:
+
+- **Reporting what the AI wrote.** Google wants apps with a chatbot as a central feature to have a way to report offensive answers inside the app. The chat here only arranges the app and needs the user's own key, but it does show text the AI wrote, and no exception for that was found. The app has no such button yet. Adding one is small, and safer than explaining.
+- **Which version goes first.** Everything prepared is for 3.2, without the functions for assistants, and that also gives the review less to question. If a version with them goes there, the texts, the answers, the privacy policy and the terms have to say so before. From 14 April 2027, Google's rules name such functions: they may not deceive an assistant, get around security or disturb other apps.
+- **Notification access** may be refused, see above.
+
 ## Order
 
-1. Account and testers, because they take the longest
-2. The website with the terms, and a release with the bundle
-3. Internal test, then the closed test. The first functions for version 4 can be built meanwhile
-4. Request for the release, with the feedback of the test
-5. The preview of the Connected Apps Platform. It was for developers in the US when it started, so applying early costs nothing, but it may not open in time
+[The checklist](play/CHECKLIST.md) has every step. The account and the testers take the longest. After the release comes the preview of the Connected Apps Platform. It was for developers in the US when it started, so applying early costs nothing, but it may not open in time.

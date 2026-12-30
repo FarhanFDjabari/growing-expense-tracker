@@ -1,6 +1,6 @@
 # Answers for the Play Console
 
-Status: drafts for version 3.2, 2026-12-29. The questions are from what could be found of Google's help pages, so the form may ask in another way. Whoever sends them is responsible for them. When the app changes what it does with data, change these, the [privacy policy](../site/expense-tracker/privacy/index.html) and the texts under Settings, About and legal together.
+Status: drafts for version 3.2, the one on `main`, 2026-12-30. The questions are from what could be found of Google's help pages, so the form may ask in another way. Whoever sends them is responsible for them. When the app changes what it does with data, change these, the [privacy policy](../site/expense-tracker/privacy/index.html) and the texts under Settings, About and legal together.
 
 ## Short ones
 
@@ -15,6 +15,35 @@ Status: drafts for version 3.2, 2026-12-29. The questions are from what could be
 | Audience | 18 and over. Google's terms for Gemini Nano ask for it, and the app isn't made for children |
 | Privacy policy | `https://www.djabari-dev.my.id/expense-tracker/privacy/` |
 | Contact | `farhanf@djabari-dev.my.id` |
+| Advertising ID | No, the app doesn't use it |
+| Sign-in needed for the review | No. For the parts that need a key or a Google account, say that they are optional |
+| Account creation, and deleting an account | The app has no accounts |
+
+## Age rating
+
+The questionnaire asks about the content. Choose the category for tools and other apps, not games or social networks.
+
+| Question | Answer |
+|---|---|
+| Violence, fear, sex, bad language, drugs, gambling | No |
+| Users can talk to each other or share content | No |
+| The app shares the user's location with others | No |
+| Purchases of digital goods | No |
+| A web browser or search engine | No |
+| Content made by an AI, if it asks | Yes, text. Only after the user connects an AI service with their own key. The AI is told to arrange the app and answer questions about it |
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| Internet, network state | Exchange rates, the AI service and the backup in Google Drive |
+| Notifications | Reminders of bills. The app asks when they are turned on |
+| Fingerprint and face | The app lock |
+| Google's AICore | Gemini Nano, only after the user turns it on |
+| Start after the phone does | To set the reminders again |
+| Access to notifications | See below. Off by default |
+
+It has no permission for the microphone, the camera, contacts, the location, files, SMS or exact alarms. Speaking uses the speech service of the phone.
 
 ## Data safety
 
@@ -41,9 +70,3 @@ If there is a form for it, or a question in the review:
 > The app's purpose is to record the user's expenses. With the user's consent, it reads notifications of bank and e-wallet apps that the user picks one by one, finds the amount of a payment and suggests it as an expense. The user checks and saves each one. The feature is off by default, and a text explains it before Android's own permission screen opens. Notifications of other apps are never read. Everything happens on the phone, nothing is sent anywhere, and a suggestion is deleted once it is saved or dismissed, or after 3 days. Without the permission, everything else in the app works.
 
 A video for the review shows: Settings, Payments from notifications, the explanation, Android's screen, choosing one app, and a payment waiting to be checked.
-
-## For the testers
-
-> Thank you for testing! Please keep the app for at least 14 days without leaving the test, and open it now and then. Record a few real expenses, try a budget, and tell me what was confusing or missing. Your records stay on your phone.
-
-Google asks afterwards how the testers were found, how they used the app, what they said, and what was changed. So write down their feedback with the date.
