@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import calculation.Direction
 import calculation.Kind
+import dev.djabari.growingexpensetracker.Destination
 import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiChat
@@ -159,8 +160,8 @@ fun ExpenseTracker(
     backup: AutoBackup, cloud: CloudBackup, payments: PaymentInbox, reminders: BillReminders, quickEntry: QuickEntrySettings, today: LocalDate,
     /** Something outside the app, such as the widget, asked to add a transaction. */
     adding: Boolean = false, addingWith: Filled? = null, onAddingShown: () -> Unit = {},
-    /** A reminder was tapped. */
-    showingBills: Boolean = false, onBillsShown: () -> Unit = {},
+    /** A reminder was tapped, or an assistant opened this. */
+    showing: Destination? = null, onShown: () -> Unit = {},
     /** A widget with this budget was tapped. */
     showingBudget: Long? = null, onBudgetShown: () -> Unit = {},
     documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps, reminderAccess: ReminderAccess = PhoneReminderAccess,
@@ -252,11 +253,18 @@ fun ExpenseTracker(
             onAddingShown()
         }
     }
-    LaunchedEffect(showingBills) {
-        if (showingBills) {
-            covers = arrayListOf()
-            asked = Place.Whole(Feature.BILLS)
-            onBillsShown()
+    LaunchedEffect(showing) {
+        if (showing != null) {
+            covers = when (showing) {
+                Destination.PAYMENTS_TO_CHECK -> arrayListOf(Cover.PAYMENTS)
+                Destination.SETTINGS -> arrayListOf(Cover.SETTINGS)
+                Destination.REMINDERS -> arrayListOf(Cover.SETTINGS, Cover.REMINDERS)
+                Destination.CURRENCIES -> arrayListOf(Cover.SETTINGS, Cover.CURRENCIES)
+                Destination.PAYMENT_NOTIFICATIONS -> arrayListOf(Cover.SETTINGS, Cover.PAYMENT_SETTINGS)
+                else -> arrayListOf()
+            }
+            showing.feature?.let { asked = Place.Whole(it) }
+            onShown()
         }
     }
     LaunchedEffect(showingBudget) {

@@ -138,9 +138,14 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun phoneAssistant(@ApplicationContext context: Context, store: LedgerStore, payments: PaymentInbox, lock: AppLock, @AppScope scope: CoroutineScope): Assistant =
+    fun phoneAssistant(@ApplicationContext context: Context, store: LedgerStore, payments: PaymentInbox, desk: SettingsDesk, lock: AppLock, @AppScope scope: CoroutineScope): Assistant =
         Assistant(
-            context.getSharedPreferences(Assistant.STORE, Context.MODE_PRIVATE), store, payments, AndroidFunctionList(context), PhoneAssistantNotifier(context) { lock.isOn.value }, scope,
+            context.getSharedPreferences(Assistant.STORE, Context.MODE_PRIVATE), store, payments, desk, AndroidFunctionList(context), PhoneAssistantNotifier(context) { lock.isOn.value },
+            {
+                lock.check()
+                lock.isLocked.value
+            },
+            scope,
         )
 
     @Provides

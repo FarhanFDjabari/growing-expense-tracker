@@ -11,6 +11,9 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.ai.AppSetting
+import dev.djabari.growingexpensetracker.ai.SettingChange
+import dev.djabari.growingexpensetracker.ai.SettingsDesk
 import dev.djabari.growingexpensetracker.assistant.Assistant
 import dev.djabari.growingexpensetracker.assistant.AssistantNotifier
 import dev.djabari.growingexpensetracker.assistant.FunctionList
@@ -45,6 +48,12 @@ class AssistantPanelTest {
         override val name = "Assistant"
         override fun show(added: Transaction, book: Book) = Unit
         override fun hide(id: Long) = Unit
+        override fun show(change: SettingChange) = Unit
+        override fun hide(setting: AppSetting) = Unit
+    }
+    private val desk = object : SettingsDesk {
+        override fun read(setting: AppSetting) = null
+        override suspend fun write(setting: AppSetting, value: String) = false
     }
     private val access = object : ReminderAccess {
         override fun isAllowed(context: Context) = false
@@ -61,7 +70,7 @@ class AssistantPanelTest {
     fun theSwitchTurnsItOnAndAsksForNotifications() {
         fun stored(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE).apply { edit().clear().commit() }
         val assistant = Assistant(
-            stored("test_assistant"), LedgerStore(database), PaymentInbox(database, stored("test_payments")) { emptyList() }, functions, notifier, CoroutineScope(Dispatchers.Unconfined),
+            stored("test_assistant"), LedgerStore(database), PaymentInbox(database, stored("test_payments")) { emptyList() }, desk, functions, notifier, { false }, CoroutineScope(Dispatchers.Unconfined),
         )
         screen.setContent { ExpenseTrackerTheme { AssistantPanel(assistant, access) } }
         screen.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()

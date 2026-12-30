@@ -1,6 +1,6 @@
 # Version 4: using the app from Gemini
 
-Status: a plan from 2026-12-29. Step 1 is built on `development-v3` and not released. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
+Status: a plan from 2026-12-29. Steps 1 and 2 are built on `development-v3` and not released. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
 
 ## What changes for the user
 
@@ -47,7 +47,7 @@ Few and narrow, because an assistant picks wrongly between many similar ones.
 ## Order
 
 1. **A test of the path:** the switch, adding a transaction and undo. Built, see [below](#step-1). It can be tried on a phone with `adb` and with Google's test assistant, without Gemini and without Google Play.
-2. **Settings,** and opening a screen.
+2. **Settings,** and opening a screen. Built, see [below](#step-2).
 3. **The layout.**
 4. **Gemini:** register the app, upload a bundle, and try it with real sentences in English and Indonesian.
 
@@ -55,20 +55,20 @@ Steps 1 to 3 need nothing from Google. Step 4 does, and access can take a while,
 
 ## Step 1
 
-The switch is in the settings, below the app lock, and only there on phones with App Functions. Until it is on, Android lists both functions as disabled, and the app refuses them as well.
+The switch is in the settings, below the app lock, and only there on phones with App Functions. Until it is on, Android lists the functions as disabled, and the app refuses them as well.
 
 - [`Assistant`](app/src/main/kotlin/dev/djabari/growingexpensetracker/assistant/Assistant.kt) does the work and holds the rules. It knows nothing of App Functions, so it is tested without a phone.
 - [`AssistantFunctions`](app/src/main/kotlin/dev/djabari/growingexpensetracker/assistant/AssistantFunctions.kt) is what Android calls. Its comments are what an assistant reads about each function.
 - A payment that isn't clear waits with those from notifications, for up to 3 days. The words for its account and category are kept with it, which is version 15 of the database.
 - Every recorded payment shows a notification with a button to undo it. While the app lock is on, it shows neither the amount nor the note.
-- The assistant can only undo its own last payment, within an hour, and only if it wasn't changed since.
+- The assistant can only undo its own last change, within an hour, and only if it wasn't changed since.
 
 **What isn't enforced yet is rule 4.** Version 1.0.0 of the library can't tell an assistant that a function needs a confirmation. That only comes with 1.1.0, which is an alpha. Until then it is up to the assistant whether it asks first, and the notification is what the user can rely on. This has to be settled before anything is released.
 
 **What was found out on emulators:**
 
 - On Android 17 the whole path works, also while the app is closed, and with the version shrunk by R8.
-- Android only knows the functions some time after an installation. On the emulator it took more than 2 minutes. The app keeps trying to turn them on for over 5 minutes, and again at every start.
+- Android only knows the functions some time after an installation. On the emulator it took more than 2 minutes. The app keeps trying to turn them on for over 5 minutes, and again whenever it is opened. In the background, Android freezes the app before that. So a function that comes with an update may only work after the app was opened once.
 - The first image of Android 16 showed the switch, but never listed the functions, and has no `adb` command for them. Whether real phones with Android 16 do hasn't been tested.
 - The amount is a text such as "45000". As a number, 45000 without decimals was refused, and that is how most amounts in rupiah are said.
 
@@ -83,7 +83,24 @@ adb shell "cmd app_function execute-app-function --package dev.djabari.growingex
 ```
 
 ```bash
-adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#undoLastTransaction' --parameters '{}'"
+adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#undoLastChange' --parameters '{}'"
+```
+
+## Step 2
+
+- **`changeSetting`** changes what the chat can change, by the same rules and the same values. The app lock and this switch itself aren't among them. What needs a permission, a folder or an account isn't changed. Instead, the answer has the place in the app where the user can do it.
+- **`openScreen`** gives the assistant something that opens the app at one of 12 screens. The app can't open itself from the background, so whether it opens is up to the assistant. A locked app asks to be unlocked first.
+- **`undoLastChange`** takes back the last payment or setting. A setting that was already so, or that needs the user, leaves nothing to undo, so "undo that" never reaches something older.
+- While the app is locked, no setting can be changed or taken back.
+- The answer doesn't say what a setting was before. If only the user can turn something on and it is on already, the answer does say that it is on.
+- The lists of settings and screens are written once more for the assistant. A test compares them with what the app has.
+
+```bash
+adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#changeSetting' --parameters '{\"setting\":\"reminder_time\",\"value\":\"20:00\"}'"
+```
+
+```bash
+adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#openScreen' --parameters '{\"screen\":\"budgets\"}' --pending-intent-path property/androidAppfunctionsReturnValue"
 ```
 
 ## Open

@@ -4,6 +4,14 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import calculation.Direction
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.Destination
+import dev.djabari.growingexpensetracker.ai.AppSetting
+import dev.djabari.growingexpensetracker.ai.SettingChange
+import dev.djabari.growingexpensetracker.ai.SettingsDesk
+import dev.djabari.growingexpensetracker.ai.Wish
+import dev.djabari.growingexpensetracker.ai.follow
+import dev.djabari.growingexpensetracker.ai.id
+import dev.djabari.growingexpensetracker.ai.undo
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.FoundPaymentRow
 import dev.djabari.growingexpensetracker.data.LedgerStore
@@ -42,6 +50,8 @@ interface AssistantNotifier {
     val name: String
     fun show(added: Transaction, book: Book)
     fun hide(id: Long)
+    fun show(change: SettingChange)
+    fun hide(setting: AppSetting)
 }
 
 /** What an assistant said about a payment. Everything but the amount is only there if the user said it. */
@@ -55,11 +65,20 @@ data class AssistantEntry(
 sealed interface Reply {
     val message: String
 
-    data class Done(override val message: String) : Reply
+    /** [open] is where the user finds it, or does what only they can do. */
+    data class Done(override val message: String, val open: Destination? = null) : Reply
     /** Nothing was changed. The [message] says how to do better. */
     data class Refused(val why: Why, override val message: String) : Reply
 
-    enum class Why { OFF, NOT_READY, INVALID, NOT_FOUND }
+    enum class Why { OFF, LOCKED, NOT_READY, INVALID, NOT_FOUND }
+}
+
+/** Where the user does what an assistant can't. */
+private val AppSetting.place: Destination get() = when (this) {
+    AppSetting.REMINDERS -> Destination.REMINDERS
+    AppSetting.MAIN_CURRENCY -> Destination.CURRENCIES
+    AppSetting.PAYMENTS_FROM_NOTIFICATIONS -> Destination.PAYMENT_NOTIFICATIONS
+    else -> Destination.SETTINGS
 }
 
 /**
@@ -67,8 +86,8 @@ sealed interface Reply {
  * the app itself, and never tells an assistant anything about the user's money: only what it was told, and whether it worked.
  */
 class Assistant(
-    private val stored: SharedPreferences, private val store: LedgerStore, private val payments: PaymentInbox, private val functions: FunctionList, private val notifier: AssistantNotifier,
-    private val scope: CoroutineScope, private val now: () -> LocalDateTime = LocalDateTime::now,
+    private val stored: SharedPreferences, private val store: LedgerStore, private val payments: PaymentInbox, private val desk: SettingsDesk, private val functions: FunctionList,
+    private val notifier: AssistantNotifier, /** Whether the app waits for the user to unlock it. */ private val isLocked: () -> Boolean, private val scope: CoroutineScope, private val now: () -> LocalDateTime = LocalDateTime::now,
 ) {
     private val oneAtATime = Mutex()
     private var offering: Job? = null
@@ -84,7 +103,7 @@ class Assistant(
         offer(on)
     }
 
-    /** Android may have forgotten it, such as after an update. */
+    /** Android doesn't know a function yet that came with an update. */
     fun start() {
         if (isAvailable && isOn.value) offer(true)
     }
@@ -101,7 +120,7 @@ class Assistant(
     suspend fun add(entry: AssistantEntry): Reply = oneAtATime.withLock {
         if (!isOn.value) return OFF
         store.load()
-        val book = store.book.value?.takeIf { it.settings != null } ?: return Reply.Refused(Reply.Why.NOT_READY, "The app isn't set up yet. The user has to open it first.")
+        val book = store.book.value?.takeIf { it.settings != null } ?: return NOT_SET_UP
         if (book.sourceNames.isEmpty()) return Reply.Refused(Reply.Why.NOT_READY, "There is no account to record it in. The user has to add one in the app first.")
         val money = Money.of(book)
         // 45.000 is 45 thousand in Indonesia, and 45 elsewhere.
@@ -152,8 +171,39 @@ class Assistant(
                 entry.date ?: moment.toLocalDate(), moment.toInstant().toEpochMilli(), currency.orEmpty(), account.orEmpty().take(MAX_NAME), category.orEmpty().take(MAX_NAME),
             ),
         )
-        stored.edit { remove(LAST).remove(CONTENT).putLong(ASKED, id).putLong(AT, seconds()) }
+        remember { putLong(ASKED, id) }
         return Reply.Done("Not recorded yet, because the account or the category isn't clear. The payment waits in the app, where the user can check and save it.")
+    }
+
+    /** The same settings as in the chat, by the same rules. What they are set to isn't told, only what was asked for. */
+    suspend fun change(setting: String, value: String): Reply = oneAtATime.withLock {
+        if (!isOn.value) return OFF
+        if (isLocked()) return LOCKED
+        store.load()
+        if (store.book.value?.settings == null) return NOT_SET_UP
+        val wanted = AppSetting.entries.find { it.id == setting.trim().lowercase() } ?: return Reply.Refused(Reply.Why.INVALID, "There is no such setting. Nothing was changed.")
+        val new = value.trim().lowercase()
+        if (new !in wanted.values) return Reply.Refused(Reply.Why.INVALID, "${wanted.id} can only be ${wanted.values.joinToString()}. Nothing was changed.")
+        val change = desk.follow(listOf(Wish(wanted, new))).single()
+        // Also if nothing changed, "undo that" must not take back something older.
+        if (change.result != SettingChange.Result.REFUSED) forget()
+        when (change.result) {
+            SettingChange.Result.DONE -> {
+                remember { putString(SETTING, change.setting.name).putString(VALUE, change.value).putString(BEFORE, change.before) }
+                notifier.show(change)
+                Reply.Done("${wanted.id} is $new now.")
+            }
+            SettingChange.Result.SAME -> Reply.Done("${wanted.id} is $new now.")
+            SettingChange.Result.USER -> Reply.Done("Not changed yet. Only the user can do this, in the app.", change.setting.place)
+            SettingChange.Result.REFUSED -> Reply.Refused(Reply.Why.INVALID, "The app can't set ${wanted.id} to $new now. Nothing was changed.")
+        }
+    }
+
+    /** Also while the app is locked, because then it asks the user to unlock it first. */
+    fun open(screen: String): Reply {
+        if (!isOn.value) return OFF
+        val place = Destination.entries.find { it.id == screen.trim().lowercase() } ?: return Reply.Refused(Reply.Why.INVALID, "There is no such screen.")
+        return Reply.Done("Opens ${place.id}.", place)
     }
 
     /** Only the last one, only for an hour, and only if it wasn't changed since. So an old "undo that" can't delete something else. */
@@ -164,11 +214,19 @@ class Assistant(
         val isRecent = stored.getLong(AT, 0) > seconds() - HOUR
         val asked = stored.getLong(ASKED, 0)
         if (asked != 0L && isRecent && payments.takeBack(asked)) {
-            stored.edit { remove(ASKED).remove(AT) }
+            forget()
             return Reply.Done("The last payment from the assistant doesn't wait in the app any more.")
         }
+        val change = changed()
+        if (change != null && isRecent) {
+            if (isLocked()) return LOCKED
+            if (desk.read(change.setting) == change.value) {
+                takeBack(change)
+                return Reply.Done("The last change of a setting was taken back.")
+            }
+        }
         if (id == 0L || !isRecent || stored.getString(CONTENT, null) != contentOf(id)) {
-            return Reply.Refused(Reply.Why.NOT_FOUND, "There is nothing to take back. Only the last payment from the assistant can be, within an hour, and if it wasn't changed in the app.")
+            return Reply.Refused(Reply.Why.NOT_FOUND, "There is nothing to take back. Only the last change by the assistant can be, within an hour, and if it wasn't changed in the app.")
         }
         takeBack(id)
         Reply.Done("The last payment from the assistant was taken back.")
@@ -180,13 +238,42 @@ class Assistant(
         takeBack(id)
     }
 
+    /** With the button of the notification of this [change]. */
+    suspend fun undoByUser(change: SettingChange) = oneAtATime.withLock {
+        store.load()
+        takeBack(change)
+    }
+
     private suspend fun takeBack(id: Long) {
         if (contentOf(id) != null) store.deleteTransaction(id)
-        if (stored.getLong(LAST, 0) == id) stored.edit { remove(LAST).remove(AT).remove(CONTENT) }
+        if (stored.getLong(LAST, 0) == id) forget()
         notifier.hide(id)
     }
 
-    private fun remember(id: Long) = stored.edit { remove(ASKED).putLong(LAST, id).putLong(AT, seconds()).putString(CONTENT, contentOf(id)) }
+    private suspend fun takeBack(change: SettingChange) {
+        desk.undo(listOf(change))
+        if (changed()?.setting == change.setting) forget()
+        notifier.hide(change.setting)
+    }
+
+    /** What the assistant changed last, if that was a setting. */
+    private fun changed(): SettingChange? {
+        val setting = AppSetting.entries.find { it.name == stored.getString(SETTING, null) } ?: return null
+        return SettingChange(setting, stored.getString(VALUE, null) ?: return null, SettingChange.Result.DONE, stored.getString(BEFORE, null))
+    }
+
+    private fun remember(id: Long) = remember { putLong(LAST, id).putString(CONTENT, contentOf(id)) }
+
+    /** Only one thing at a time can be taken back. */
+    private fun remember(what: SharedPreferences.Editor.() -> Unit) {
+        forget()
+        stored.edit {
+            putLong(AT, seconds())
+            what()
+        }
+    }
+
+    private fun forget() = stored.edit { UNDO.forEach { remove(it) } }
 
     private fun contentOf(id: Long): String? = store.book.value?.let { book -> book.ledger.transactions.find { it.id == id }?.let { "$it ${book.details[id]}" } }
     private fun seconds() = now().toEpochSecond(ZoneOffset.UTC)
@@ -198,12 +285,18 @@ class Assistant(
         private const val AT = "at"
         private const val ASKED = "asked"
         private const val CONTENT = "content"
+        private const val SETTING = "setting"
+        private const val VALUE = "value"
+        private const val BEFORE = "before"
+        private val UNDO = listOf(LAST, AT, ASKED, CONTENT, SETTING, VALUE, BEFORE)
         private const val HOUR = 3_600L
         private val AMOUNT = Regex("[0-9]{1,15}(\\.[0-9]+)?")
 
         /** An assistant could send anything. */
         private const val MAX_NOTES = 300
         private const val MAX_NAME = 60
+        private val NOT_SET_UP = Reply.Refused(Reply.Why.NOT_READY, "The app isn't set up yet. The user has to open it first.")
+        private val LOCKED = Reply.Refused(Reply.Why.LOCKED, "The app is locked. The user has to open it and unlock it first. Nothing was changed.")
         private val OFF = Reply.Refused(Reply.Why.OFF, "The user hasn't allowed assistants to use this app.")
     }
 }

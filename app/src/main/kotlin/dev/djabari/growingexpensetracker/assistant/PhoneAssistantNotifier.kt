@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import calculation.Direction
 import calculation.Transaction
 import dagger.hilt.android.AndroidEntryPoint
@@ -16,40 +17,58 @@ import dev.djabari.growingexpensetracker.AppScope
 import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.MainActivity
 import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.ai.AppSetting
+import dev.djabari.growingexpensetracker.ai.SettingChange
+import dev.djabari.growingexpensetracker.ai.Wish
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.reminders.PhoneNotifier
 import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.formatted
+import dev.djabari.growingexpensetracker.ui.textId
+import dev.djabari.growingexpensetracker.ui.valueText
+import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
-/** [hides] leaves out the amount and what it was for, while the app lock is on. */
+/** [hides] leaves out the amount and what it was for, while the app lock is on. A setting says nothing about money. */
 class PhoneAssistantNotifier(private val app: Context, private val hides: () -> Boolean) : AssistantNotifier {
     private val context get() = Language.localized(app)
     private val manager = NotificationManagerCompat.from(app)
     override val name: String get() = context.getString(R.string.assistant)
 
-    // Checked in isAllowed, which Android's check doesn't recognize.
-    @SuppressLint("MissingPermission")
     override fun show(added: Transaction, book: Book) {
-        if (!PhoneNotifier.isAllowed(context)) return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.assistant), NotificationManager.IMPORTANCE_DEFAULT))
         val amount = Money.of(book).of(book.currencyOf(added)).format(if (added.direction == Direction.EXPENSE) -added.amount else added.amount)
         val name = book.details[added.id]?.notes?.takeIf { it.isNotBlank() } ?: added.categoryId?.let { book.categoryNames[it] }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        fun base() = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_money_out).setContentTitle(context.getString(R.string.assistant_added)).setAutoCancel(true)
-        val shown = base().setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), flags))
-            .addAction(0, context.getString(R.string.undo), undo(added.id, flags))
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(base().build())
-        if (!hides()) shown.setContentText(listOfNotNull(amount, name).joinToString(" · "))
-        manager.notify(added.id.toString(), ID, shown.build())
+        show(added.id.toString(), R.string.assistant_added, if (hides()) null else listOfNotNull(amount, name).joinToString(" · ")) { putExtra(AssistantUndoReceiver.ADDED, added.id) }
     }
 
     override fun hide(id: Long) = manager.cancel(id.toString(), ID)
 
-    // The number tells the buttons of two payments apart.
-    private fun undo(id: Long, flags: Int) =
-        PendingIntent.getBroadcast(context, id.hashCode(), Intent(context, AssistantUndoReceiver::class.java).putExtra(AssistantUndoReceiver.ADDED, id), flags)
+    override fun show(change: SettingChange) {
+        val time = if (change.setting == AppSetting.REMINDER_TIME) LocalTime.parse(change.value).formatted(context, context.resources.configuration.locales[0]) else ""
+        val text = "${context.getString(change.setting.textId)}: ${Wish(change.setting, change.value).valueText(context.resources, time)}"
+        show(change.setting.name, R.string.assistant_changed, text) { putExtra(AssistantUndoReceiver.CHANGED, Json.encodeToString(change)) }
+    }
+
+    override fun hide(setting: AppSetting) = manager.cancel(setting.name, ID)
+
+    /** [undo] says what the button takes back, and [tag] tells two of them apart. */
+    // Checked in isAllowed, which Android's check doesn't recognize.
+    @SuppressLint("MissingPermission")
+    private fun show(tag: String, title: Int, text: String?, undo: Intent.() -> Intent) {
+        if (!PhoneNotifier.isAllowed(context)) return
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.assistant), NotificationManager.IMPORTANCE_DEFAULT))
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val undoing = Intent(context, AssistantUndoReceiver::class.java).setData("undo:$tag".toUri()).undo()
+        fun base() = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_money_out).setContentTitle(context.getString(title)).setAutoCancel(true)
+        val shown = base().setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), flags))
+            .addAction(0, context.getString(R.string.undo), PendingIntent.getBroadcast(context, 0, undoing, flags))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(base().build())
+        if (text != null) shown.setContentText(text)
+        manager.notify(tag, ID, shown.build())
+    }
 
     private companion object {
         const val CHANNEL = "assistant"
@@ -65,10 +84,11 @@ class AssistantUndoReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(ADDED, 0)
+        val change = intent.getStringExtra(CHANGED)?.let { Json.decodeFromString<SettingChange>(it) }
         val done = goAsync()
         scope.launch {
             try {
-                assistant.undoByUser(id)
+                if (change != null) assistant.undoByUser(change) else assistant.undoByUser(id)
             } finally {
                 done.finish()
             }
@@ -77,5 +97,6 @@ class AssistantUndoReceiver : BroadcastReceiver() {
 
     companion object {
         const val ADDED = "added"
+        const val CHANGED = "changed"
     }
 }

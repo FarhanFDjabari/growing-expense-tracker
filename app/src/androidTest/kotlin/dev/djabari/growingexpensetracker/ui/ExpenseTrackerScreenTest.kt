@@ -62,6 +62,7 @@ import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.Destination
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AiConnection
 import dev.djabari.growingexpensetracker.ai.AiFailure
@@ -209,6 +210,8 @@ class ExpenseTrackerScreenTest {
 
     /** The budget of a widget that was tapped. */
     private val tappedBudget = mutableStateOf<Long?>(null)
+    /** What an assistant or a reminder opens. */
+    private val destination = mutableStateOf<Destination?>(null)
 
     /** Opens the app with [layout], after [prepare] has added data. */
     private fun start(layout: ReadyLayout? = ReadyLayout.FULL, prepare: suspend () -> Unit = {}) {
@@ -226,7 +229,7 @@ class ExpenseTrackerScreenTest {
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
             CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalSpeech provides Speech { onHeard -> { onHeard(spoken) } }) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, today, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, today, showing = destination.value, onShown = { destination.value = null }, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
             }
         }
     }
@@ -1809,6 +1812,27 @@ class ExpenseTrackerScreenTest {
         screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
         waitFor("Bank")
         assertEquals(123_45, book.ledger.balance(book.ledger.sources.single().id))
+    }
+
+    /** From anywhere, also from another one of them, and Back stays in the app. */
+    @Test
+    fun aDestinationOpensFromOutside() {
+        start(ReadyLayout.BASIC) { store.addSource("Bank", 100_000) }
+        val titles = mapOf(
+            Destination.HISTORY to "History", Destination.BILLS to "History", Destination.BUDGETS to "Budgets", Destination.ACCOUNTS to "Accounts",
+            Destination.LOANS to "Lent and borrowed", Destination.CHARTS to "Charts", Destination.CATEGORIES to "Categories", Destination.PAYMENTS_TO_CHECK to "Payments found",
+            Destination.SETTINGS to "Settings", Destination.REMINDERS to "Bill reminders", Destination.CURRENCIES to "Currencies",
+            Destination.PAYMENT_NOTIFICATIONS to "Payments from notifications",
+        )
+        assertEquals(Destination.entries.toSet(), titles.keys)
+        titles.forEach { (place, title) ->
+            destination.value = place
+            screen.waitUntil(30_000) { destination.value == null }
+            waitFor(title)
+            screen.waitForIdle()
+        }
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Settings")
     }
 
     /** Found next to the bills, and only on once Android allows it. */

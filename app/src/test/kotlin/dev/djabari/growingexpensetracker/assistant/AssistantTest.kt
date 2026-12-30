@@ -6,6 +6,11 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import calculation.Direction
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.Destination
+import dev.djabari.growingexpensetracker.ai.AppSetting
+import dev.djabari.growingexpensetracker.ai.SettingChange
+import dev.djabari.growingexpensetracker.ai.SettingsDesk
+import dev.djabari.growingexpensetracker.ai.id
 import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
@@ -15,6 +20,7 @@ import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.of
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.test.AfterTest
@@ -44,6 +50,18 @@ class AssistantTest {
     /** Not right after an installation. */
     private val knowsTheApp = MutableStateFlow(true)
     private var shown: Transaction? = null
+    private var changed: SettingChange? = null
+    private var locked = false
+    private val settings = mutableMapOf(AppSetting.REMINDERS to "off", AppSetting.REMINDER_TIME to "09:00", AppSetting.SHAKE to "off", AppSetting.DECIMALS to "2")
+    private val desk = object : SettingsDesk {
+        override fun read(setting: AppSetting) = settings[setting]
+        override suspend fun write(setting: AppSetting, value: String): Boolean {
+            // Fewer than an amount has.
+            if (setting == AppSetting.DECIMALS) return false
+            settings[setting] = value
+            return true
+        }
+    }
 
     private val functions = object : FunctionList {
         override val isAvailable = true
@@ -60,10 +78,16 @@ class AssistantTest {
         override fun hide(id: Long) {
             if (shown?.id == id) shown = null
         }
+        override fun show(change: SettingChange) {
+            changed = change
+        }
+        override fun hide(setting: AppSetting) {
+            if (changed?.setting == setting) changed = null
+        }
     }
 
     /** A new one is what there is after Android has stopped the app. */
-    private fun assistant() = Assistant(context.getSharedPreferences("assistant", Context.MODE_PRIVATE), store, payments, functions, notifier, CoroutineScope(Dispatchers.Unconfined)) { time }
+    private fun assistant() = Assistant(context.getSharedPreferences("assistant", Context.MODE_PRIVATE), store, payments, desk, functions, notifier, { locked }, CoroutineScope(Dispatchers.Unconfined)) { time }
     private val expense = AssistantEntry("45000", Direction.EXPENSE, "lunch", account = "cash")
     private val book get() = store.book.value!!
     private fun only() = book.ledger.transactions.single()
@@ -85,7 +109,7 @@ class AssistantTest {
     @Test
     fun `nothing works before the user turns it on`() = test {
         it.turn(false)
-        assertEquals(listOf(Reply.Why.OFF, Reply.Why.OFF), listOf(it.add(expense).why(), it.undo().why()))
+        assertEquals(List(4) { Reply.Why.OFF }, listOf(it.add(expense).why(), it.undo().why(), it.change("shake", "on").why(), it.open("bills").why()))
         assertTrue(book.ledger.transactions.isEmpty())
         assertEquals(listOf(true, false), offered)
         assertFalse(assistant().isOn.value)
@@ -226,6 +250,98 @@ class AssistantTest {
         it.undoByUser(first)
         assertEquals("coffee", book.details[only().id]!!.notes)
         assertEquals(1, payments.found.value.size)
+    }
+
+    @Test
+    fun `a setting is changed, and taken back`() = test {
+        assertEquals("shake is on now.", assertIs<Reply.Done>(it.change("Shake", " ON ")).message)
+        assertEquals("on" to AppSetting.SHAKE, settings[AppSetting.SHAKE] to changed?.setting)
+        assertIs<Reply.Done>(assistant().undo())
+        assertEquals("off" to null, settings[AppSetting.SHAKE] to changed)
+        assertEquals(Reply.Why.NOT_FOUND, it.undo().why())
+    }
+
+    @Test
+    fun `what needs the user is opened and not changed`() = test {
+        listOf("reminders" to Destination.REMINDERS, "main_currency" to Destination.CURRENCIES, "payments_from_notifications" to Destination.PAYMENT_NOTIFICATIONS, "drive_backup" to Destination.SETTINGS)
+            .forEach { (setting, place) -> assertEquals(place, assertIs<Reply.Done>(it.change(setting, if (setting == "main_currency") "choose" else "on")).open, setting) }
+        // A backup that is off has no period yet.
+        assertEquals(Destination.SETTINGS, assertIs<Reply.Done>(it.change("folder_backup_every", "week")).open)
+        assertEquals("off", settings[AppSetting.REMINDERS])
+        assertNull(changed)
+    }
+
+    @Test
+    fun `an impossible setting changes nothing`() = test {
+        listOf("lock" to "off", "app_lock" to "off", "assistant" to "on", "shake" to "maybe", "decimals" to "0", "reminder_time" to "7").forEach { (setting, value) ->
+            assertEquals(Reply.Why.INVALID, it.change(setting, value).why(), setting)
+        }
+        assertTrue("08:00, 09:00" in it.change("reminder_time", "7").message)
+        assertNull(changed)
+    }
+
+    @Test
+    fun `undo after a setting that stayed doesn't take back an older payment`() = test {
+        it.add(expense)
+        it.change("shake", "off")
+        assertEquals(Reply.Why.NOT_FOUND, it.undo().why())
+        it.add(expense)
+        it.change("reminders", "on")
+        assertEquals(Reply.Why.NOT_FOUND, it.undo().why())
+        assertEquals(2, book.ledger.transactions.size)
+        // And the other way round.
+        it.change("shake", "on")
+        it.add(expense)
+        it.undo()
+        assertEquals(Reply.Why.NOT_FOUND, it.undo().why())
+        assertEquals(2 to "on", book.ledger.transactions.size to settings[AppSetting.SHAKE])
+    }
+
+    @Test
+    fun `a setting the user changed since is theirs`() = test {
+        it.change("reminder_time", "20:00")
+        val change = changed!!
+        settings[AppSetting.REMINDER_TIME] = "12:00"
+        assertEquals(Reply.Why.NOT_FOUND, it.undo().why())
+        it.undoByUser(change)
+        assertEquals("12:00", settings[AppSetting.REMINDER_TIME])
+        // The button of its own notification, after something else was changed.
+        it.change("shake", "on")
+        val shake = changed!!
+        it.change("reminder_time", "08:00")
+        it.undoByUser(shake)
+        assertEquals("off" to "08:00", settings[AppSetting.SHAKE] to settings[AppSetting.REMINDER_TIME])
+        assertIs<Reply.Done>(it.undo())
+        assertEquals("12:00", settings[AppSetting.REMINDER_TIME])
+    }
+
+    @Test
+    fun `while the app is locked, a payment can be added, but no setting changed`() = test {
+        it.change("shake", "on")
+        locked = true
+        assertEquals(listOf(Reply.Why.LOCKED, Reply.Why.LOCKED), listOf(it.change("shake", "off").why(), it.undo().why()))
+        assertEquals("on", settings[AppSetting.SHAKE])
+        assertIs<Reply.Done>(it.add(expense))
+        assertIs<Reply.Done>(it.undo())
+        assertEquals(Destination.BILLS, assertIs<Reply.Done>(it.open("bills")).open)
+    }
+
+    /** The lists are written twice, because an annotation can't read the others. */
+    @Test
+    fun `what an assistant reads is what the app has`() = test {
+        val text = File("build/generated/ksp/debug/resources/assets/assistant_functions.xml").readText()
+        val functions = Regex("<appfunction>.*?</appfunction>", RegexOption.DOT_MATCHES_ALL).findAll(text).map { function -> function.value }.toList()
+        assertEquals(AndroidFunctionList.functions().toSet(), functions.map { function -> Regex("<id>(.*#.*)</id>").find(function)!!.groupValues[1] }.toSet())
+        assertTrue(functions.all { function -> "<enabledByDefault>false</enabledByDefault>" in function })
+
+        fun of(name: String) = functions.single { function -> "#$name</id>" in function }
+        fun choices(name: String) = Regex("<enumValues>(.*?)</enumValues>").findAll(of(name)).map { choice -> choice.groupValues[1] }.toList()
+        assertEquals(AppSetting.entries.map { setting -> setting.id }.sorted(), choices("changeSetting").sorted())
+        assertEquals(Destination.entries.map { place -> place.id }.sorted(), choices("openScreen").sorted())
+        choices("openScreen").forEach { screen -> assertIs<Reply.Done>(it.open(screen)) }
+        val described = Regex("<description>(.*?)</description>", RegexOption.DOT_MATCHES_ALL).findAll(of("changeSetting")).joinToString { it.groupValues[1] }
+        val words = Regex("[\\w:]+").findAll(described).map { word -> word.value }.toSet()
+        assertEquals(emptyList(), AppSetting.entries.flatMap { setting -> setting.values + setting.id } - words)
     }
 
     @Test
