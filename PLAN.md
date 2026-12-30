@@ -238,7 +238,7 @@ All of it is in version 3.0.
 
 ## Version 4
 
-Planned: **using the app from Gemini.** Adding transactions and changing settings and the layout, by talking to the assistant of the phone instead of this app. The plan, its limits and the open decisions are in [APP_FUNCTIONS.md](APP_FUNCTIONS.md). It needs the app on Google Play, see [PLAY.md](PLAY.md).
+Planned: **using the app from Gemini.** Adding transactions and changing settings and the layout, by talking to the assistant of the phone instead of this app. The plan, its limits and the open decisions are in [APP_FUNCTIONS.md](APP_FUNCTIONS.md). Its first step is built: a switch in the settings, adding a transaction, and undo. It needs the app on Google Play, see [PLAY.md](PLAY.md).
 
 ## Build order
 

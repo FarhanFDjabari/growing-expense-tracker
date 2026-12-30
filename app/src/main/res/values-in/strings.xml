@@ -702,6 +702,12 @@
     <plurals name="payments_kept">
         <item quantity="other">Yang tidak kamu simpan dihapus setelah %1$d hari.</item>
     </plurals>
+    <string name="assistant">Asisten ponsel</string>
+    <string name="assistant_use">Izinkan memakai aplikasi ini</string>
+    <string name="assistant_text">Asisten seperti Gemini lalu bisa menambah pembayaran saat kamu memintanya, dan membatalkan yang terakhir. Yang kamu katakan kepadanya dikirim ke perusahaan pembuatnya. Aplikasi ini tidak pernah memberitahukan saldo, catatan, atau nama-nama di dalamnya. Kamu mendapat notifikasi untuk setiap pembayaran, dengan tombol untuk membatalkannya.</string>
+    <string name="assistant_added">Ditambahkan oleh asistenmu</string>
+    <string name="assistant_description">Menambah pembayaran ke catatan keuanganmu, dan membatalkan yang terakhir</string>
+    <string name="privacy_assistant">Asisten di ponselmu, seperti Gemini, hanya bisa memakai aplikasi ini jika kamu mengaktifkannya. Asisten itu menerima yang kamu katakan kepadanya, dengan ketentuannya sendiri, dan jawaban dari aplikasi ini tentang apa yang dicatat. Aplikasi ini tidak memberitahukan saldo, catatan lain, atau nama yang tidak kamu sebutkan sendiri.</string>
     <string name="lock">Kunci aplikasi</string>
     <string name="lock_use">Kunci aplikasi ini</string>
     <string name="lock_text">Dibuka dengan sidik jari, wajah, atau PIN ponselmu. Terkunci lagi satu menit setelah kamu keluar. Widget, pengingat, dan daftar aplikasi terbaru tidak menampilkan jumlah. Ini menyembunyikan datamu dari orang yang memegang ponselmu saat tidak terkunci, tetapi tidak mengenkripsinya.</string>

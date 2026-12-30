@@ -89,6 +89,9 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-compiler:2.61")
     implementation("com.google.android.gms:play-services-auth:22.0.0") // Asks the user for access to Google Drive.
+    // What an assistant such as Gemini can do in this app, on Android 16 and newer. See APP_FUNCTIONS.md.
+    implementation("androidx.appfunctions:appfunctions:1.0.0")
+    ksp("androidx.appfunctions:appfunctions-compiler:1.0.0")
     // Gemini Nano. It reports its use to Google, so nothing of it may start before the user turns it on. See Nano.kt.
     implementation("com.google.mlkit:genai-prompt:1.0.0")
 

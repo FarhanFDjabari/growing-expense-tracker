@@ -416,7 +416,7 @@ class LedgerStoreTest {
         assertEquals(380, migrated.sum { it.netWorth() })
         assertNull(migrated.ledger.transactions.single().arrived)
         val database = Room.databaseBuilder<AppDatabase>(ApplicationProvider.getApplicationContext<Context>(), "old.db").setDriver(AndroidSQLiteDriver()).build()
-        assertEquals("IDR", database.paymentDao().all().single().currency)
+        assertEquals(listOf("IDR", "", ""), database.paymentDao().all().single().run { listOf(currency, account, category) })
         database.close()
     }
 

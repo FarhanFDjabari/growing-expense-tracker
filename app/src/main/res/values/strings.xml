@@ -726,6 +726,14 @@
         <item quantity="one">Anything you don\'t save is deleted after %1$d day.</item>
         <item quantity="other">Anything you don\'t save is deleted after %1$d days.</item>
     </plurals>
+    <string name="assistant">Assistant of the phone</string>
+    <string name="assistant_use">Let it use this app</string>
+    <string name="assistant_text">An assistant such as Gemini can then add payments for you when you ask it, and take the last one back. What you say to it goes to the company that makes it. This app never tells it your balances, your records or the names in them. You get a notification for every payment, with a button to undo it.</string>
+    <string name="assistant_added">Added by your assistant</string>
+    <string name="assistant_description">Add payments to your expense tracker, and take the last one back</string>
+    <string name="privacy_assistant">The assistant of your phone, such as Gemini, can only use this app if you turn that on. It gets what you say to it, under its own terms, and an answer from this app that says what was recorded. The app tells it no balances, no other records and no names that you didn\'t say yourself.</string>
+    <!-- For the assistant, not for the user. -->
+    <string name="assistant_instructions" translatable="false">A personal expense tracker. Use it to record money the user spent or received, and to take the last payment back. It can\'t show balances or past payments. Names of categories and accounts are the user\'s own. If one isn\'t known, ask the user for it.</string>
     <string name="lock">App lock</string>
     <string name="lock_use">Lock the app</string>
     <string name="lock_text">Opens with your fingerprint, face, or the PIN of your phone. It locks again a minute after you leave. Widgets, reminders and the list of recent apps show no amounts. It hides your data from someone who holds your unlocked phone, but doesn\'t encrypt it.</string>

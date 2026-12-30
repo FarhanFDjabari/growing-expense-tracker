@@ -1,6 +1,6 @@
 # Version 4: using the app from Gemini
 
-Status: a plan from 2026-12-29. Nothing is built, and the decisions at the end are open. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
+Status: a plan from 2026-12-29. Step 1 is built on `development-v3` and not released. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
 
 ## What changes for the user
 
@@ -46,12 +46,45 @@ Few and narrow, because an assistant picks wrongly between many similar ones.
 
 ## Order
 
-1. **A test of the path:** the switch, adding a transaction and undo. It can be tried on a phone with `adb` and with Google's test assistant, without Gemini and without Google Play.
+1. **A test of the path:** the switch, adding a transaction and undo. Built, see [below](#step-1). It can be tried on a phone with `adb` and with Google's test assistant, without Gemini and without Google Play.
 2. **Settings,** and opening a screen.
 3. **The layout.**
 4. **Gemini:** register the app, upload a bundle, and try it with real sentences in English and Indonesian.
 
 Steps 1 to 3 need nothing from Google. Step 4 does, and access can take a while, so it is worth applying at the beginning.
+
+## Step 1
+
+The switch is in the settings, below the app lock, and only there on phones with App Functions. Until it is on, Android lists both functions as disabled, and the app refuses them as well.
+
+- [`Assistant`](app/src/main/kotlin/dev/djabari/growingexpensetracker/assistant/Assistant.kt) does the work and holds the rules. It knows nothing of App Functions, so it is tested without a phone.
+- [`AssistantFunctions`](app/src/main/kotlin/dev/djabari/growingexpensetracker/assistant/AssistantFunctions.kt) is what Android calls. Its comments are what an assistant reads about each function.
+- A payment that isn't clear waits with those from notifications, for up to 3 days. The words for its account and category are kept with it, which is version 15 of the database.
+- Every recorded payment shows a notification with a button to undo it. While the app lock is on, it shows neither the amount nor the note.
+- The assistant can only undo its own last payment, within an hour, and only if it wasn't changed since.
+
+**What isn't enforced yet is rule 4.** Version 1.0.0 of the library can't tell an assistant that a function needs a confirmation. That only comes with 1.1.0, which is an alpha. Until then it is up to the assistant whether it asks first, and the notification is what the user can rely on. This has to be settled before anything is released.
+
+**What was found out on emulators:**
+
+- On Android 17 the whole path works, also while the app is closed, and with the version shrunk by R8.
+- Android only knows the functions some time after an installation. On the emulator it took more than 2 minutes. The app keeps trying to turn them on for over 5 minutes, and again at every start.
+- The first image of Android 16 showed the switch, but never listed the functions, and has no `adb` command for them. Whether real phones with Android 16 do hasn't been tested.
+- The amount is a text such as "45000". As a number, 45000 without decimals was refused, and that is how most amounts in rupiah are said.
+
+To try it with `adb`, on Android 17, after turning on the switch (`dev.djabari.growingexpensetracker.dev` is the preview build, and without `.dev` it is the released app):
+
+```bash
+adb shell cmd app_function list-app-functions --package dev.djabari.growingexpensetracker.dev
+```
+
+```bash
+adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#addTransaction' --parameters '{\"amount\":\"45000\",\"type\":\"expense\",\"note\":\"lunch\",\"account\":\"cash\"}'"
+```
+
+```bash
+adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#undoLastTransaction' --parameters '{}'"
+```
 
 ## Open
 

@@ -7,6 +7,7 @@ import dev.djabari.growingexpensetracker.data.FoundPaymentRow
 import dev.djabari.growingexpensetracker.data.MEANINGLESS
 import dev.djabari.growingexpensetracker.data.simplified
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
+import dev.djabari.growingexpensetracker.payments.PaymentInbox
 import dev.djabari.growingexpensetracker.ui.Money
 import java.math.RoundingMode
 import java.time.Instant
@@ -56,6 +57,14 @@ fun TransactionDraft.following(before: TransactionDraft, after: TransactionDraft
 /** Turns a payment from a notification into a form the user can check. [source] is the one used last for that app. */
 fun TransactionDraft.Companion.of(payment: FoundPaymentRow, source: Long?, book: Book, money: Money, today: LocalDate): TransactionDraft {
     val direction = if (payment.income) Direction.INCOME else Direction.EXPENSE
+    // The user said it themselves, so there is nothing to guess from the name of an app.
+    if (payment.app == PaymentInbox.ASSISTANT) return of(
+        SpokenTransaction(
+            payment.amount, direction, categoryGuesses = listOf(payment.category).filter { it.isNotEmpty() }, sourceGuesses = listOf(payment.account).filter { it.isNotEmpty() },
+            notes = payment.name.orEmpty(), date = payment.date.toString(), currency = payment.currency.ifEmpty { null },
+        ),
+        book, money, today,
+    ).let { it.copy(categoryId = if (payment.category.isEmpty()) it.categoryId else bestMatch(listOf(payment.category), book.categoryNames)) }
     // An app such as GoPay is often a source of the same name.
     // But only one that can have been paid from in this currency.
     val fitting = book.sourceNames.filterKeys { payment.currency.isEmpty() || book.currencyOf(it) == payment.currency }
@@ -80,6 +89,15 @@ internal fun Book.usualCategory(notes: String, direction: Direction): Long? = pa
 
 /** The category of the newest transaction whose notes share a word that says something. */
 private fun Book.categoryOfSimilar(notes: String, direction: Direction): Long? = pastNotes.similarTo(notes, direction)
+
+/** The one item the user can have meant with [said]: the same name, or else the only one that shares a whole word. */
+internal fun onlyMatch(said: String, names: Map<Long, String>): Long? {
+    val known = names.mapValues { it.value.simplified() }
+    val wanted = said.simplified()
+    known.entries.singleOrNull { it.value == wanted }?.let { return it.key }
+    val words = wanted.split(' ').toSet() - MEANINGLESS
+    return known.entries.singleOrNull { (_, name) -> name.split(' ').any { it in words } }?.key
+}
 
 /**
  * The item that fits one of the [guesses], the first guess first. The same name wins over a name that only shares a

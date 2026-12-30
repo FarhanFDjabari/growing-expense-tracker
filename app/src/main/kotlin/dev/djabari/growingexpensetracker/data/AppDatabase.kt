@@ -162,6 +162,9 @@ data class FoundPaymentRow(
     val time: Long,
     /** Added in version 9. */
     @ColumnInfo(defaultValue = "") val currency: String,
+    /** What the user called the account and the category, if they said it to an assistant. Added in version 15. */
+    @ColumnInfo(defaultValue = "") val account: String = "",
+    @ColumnInfo(defaultValue = "") val category: String = "",
 )
 
 @Dao
@@ -331,7 +334,7 @@ class ToVersion9 : AutoMigrationSpec {
 class ToVersion10 : AutoMigrationSpec
 
 @Database(
-    version = 14,
+    version = 15,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -346,6 +349,7 @@ class ToVersion10 : AutoMigrationSpec
         AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13),
         AutoMigration(from = 13, to = 14),
+        AutoMigration(from = 14, to = 15),
     ],
     entities = [
         SourceRow::class,

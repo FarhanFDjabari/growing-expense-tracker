@@ -22,6 +22,9 @@ import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.KeystoreVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.ai.SettingsDesk
+import dev.djabari.growingexpensetracker.assistant.AndroidFunctionList
+import dev.djabari.growingexpensetracker.assistant.Assistant
+import dev.djabari.growingexpensetracker.assistant.PhoneAssistantNotifier
 import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
@@ -132,6 +135,13 @@ object AppModule {
     @Singleton
     fun lock(@ApplicationContext context: Context) =
         AppLock(context.getSharedPreferences(AppLock.STORE, Context.MODE_PRIVATE), AndroidLock(context), SystemClock::elapsedRealtime)
+
+    @Provides
+    @Singleton
+    fun phoneAssistant(@ApplicationContext context: Context, store: LedgerStore, payments: PaymentInbox, lock: AppLock, @AppScope scope: CoroutineScope): Assistant =
+        Assistant(
+            context.getSharedPreferences(Assistant.STORE, Context.MODE_PRIVATE), store, payments, AndroidFunctionList(context), PhoneAssistantNotifier(context) { lock.isOn.value }, scope,
+        )
 
     @Provides
     @Singleton

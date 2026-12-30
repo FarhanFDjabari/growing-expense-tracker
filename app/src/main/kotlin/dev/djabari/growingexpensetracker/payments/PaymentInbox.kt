@@ -85,6 +85,19 @@ class PaymentInbox(
         }
     }
 
+    /** What the user said to an assistant, but isn't clear enough to be recorded. Returns its ID. */
+    suspend fun ask(payment: FoundPaymentRow): Long = oneAtATime.withLock {
+        dao.insert(payment.copy(app = ASSISTANT, text = payment.text.take(MAX_TEXT))).also { waiting.value = dao.all() }
+    }
+
+    /** Returns whether it was still waiting. */
+    suspend fun takeBack(id: Long): Boolean = oneAtATime.withLock {
+        val isWaiting = dao.all().any { it.id == id }
+        dao.delete(id)
+        waiting.value = dao.all()
+        isWaiting
+    }
+
     /** Deletes what has waited too long. [now] is in milliseconds. */
     suspend fun deleteOld(now: Long) = oneAtATime.withLock {
         settled.removeAll { it.time < now - SAME_WITHIN }
@@ -105,6 +118,9 @@ class PaymentInbox(
 
     companion object {
         const val STORE = "payments"
+
+        /** In place of the package name of an app. */
+        const val ASSISTANT = "assistant"
 
         /** The text of a bank's notification is private, so a forgotten one doesn't stay. */
         const val KEEP_DAYS = 3
