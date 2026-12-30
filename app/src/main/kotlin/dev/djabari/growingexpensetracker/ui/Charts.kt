@@ -270,16 +270,15 @@ internal fun CategoryDonut(
             else -> book.categoryNames[id].orEmpty()
         }
     }
-    fun percent(amount: Long) = (amount.toDouble() / sum * 100).roundToInt()
     val index = shown.indexOfFirst { it.first == chosen }.takeIf { it >= 0 }
     val picked = index?.let(shown::get)
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
         Donut(
             shown.map { (id, amount) -> Slice(amount, if (id <= 0) quiet else palette.sliceFor(id)) }, index, { onChoose(shown[it].first) },
             onCenter = if (picked == null || picked.first == OTHERS || onOpen == null) null else ({ onOpen(picked.first.takeIf { it != TransactionFilter.UNCATEGORIZED }) }),
-            title = if (picked == null) stringResource(R.string.total) else "${names[picked.first]} · ${percent(picked.second)}%",
+            title = if (picked == null) stringResource(R.string.total) else "${names[picked.first]} · ${percent(picked.second, sum)}%",
             amount = money.short(picked?.second ?: sum),
-            description = shown.joinToString { (id, amount) -> "${names[id]} ${percent(amount)}%" },
+            description = shown.joinToString { (id, amount) -> "${names[id]} ${percent(amount, sum)}%" },
         )
     }
 }
@@ -294,7 +293,7 @@ internal fun CategoryBars(
     book: Book, money: Money, totals: List<Pair<Long?, Long>>, onOpen: (categoryId: Long?) -> Unit, selected: Set<Long?>? = null,
 ) {
     val touch = rememberTouch()
-    val sum = totals.sumOf { it.second.toDouble() }
+    val sum = totals.sumOf { it.second }
     totals.forEach { (categoryId, amount) ->
         val name = categoryId?.let { book.categoryNames[it] } ?: stringResource(R.string.uncategorized)
         // The bar belongs to the row, so both open it.
@@ -308,7 +307,7 @@ internal fun CategoryBars(
             Column(react) {
                 ItemRow(
                     name, value = money.format(amount),
-                    details = stringResource(R.string.share, (amount / sum * 100).roundToInt()), isPart = true,
+                    details = stringResource(R.string.share, percent(amount, sum)), isPart = true,
                 ) { if (categoryId != null) LetterTile(name, categoryId) else IconTile(R.drawable.ic_budget) }
                 val color = if (categoryId == null) palette.mutedInk else palette.sliceFor(categoryId)
                 Bar(

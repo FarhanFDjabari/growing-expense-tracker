@@ -107,4 +107,12 @@ class SpendingTest {
         assertEquals(listOf(15, 5L, 7L), listOf(year.size.toLong(), year.first().second, year.last().second))
         assertTrue(book(expense(1, 5, "2001-01-31")).monthTotals(filter, today).size == 60)
     }
+
+    @Test
+    fun `a share is rounded, not cut off`() {
+        assertEquals(56, percent(3_500_000, 6_294_000)) // 55.6
+        assertEquals(33, percent(1, 3))
+        assertEquals(67, percent(2, 3))
+        assertEquals(100, percent(5, 5))
+    }
 }

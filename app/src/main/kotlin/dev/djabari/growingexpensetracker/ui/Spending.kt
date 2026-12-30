@@ -30,6 +30,7 @@ import dev.djabari.growingexpensetracker.ui.design.palette
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** What a period cost, and what stands out in it. */
 class Spending(
@@ -62,6 +63,9 @@ fun Book.spending(span: Span, today: LocalDate): Spending {
         isOver = span.range(today)?.let { it.endExclusive <= today.plusDays(1) } == true,
     )
 }
+
+/** What a category is of everything, in whole percent. One function, so a category has the same share wherever it is shown. */
+internal fun percent(part: Long, whole: Long): Int = (part.toDouble() / whole * 100).roundToInt()
 
 /** The total of a period in words: more or less than before, what a day costs, and what it mostly went to. */
 @Composable
@@ -102,7 +106,7 @@ fun SpendingSummary(
             val name = category?.let { book.categoryNames[it] } ?: stringResource(R.string.uncategorized)
             ItemRow(
                 stringResource(R.string.most_on, name), value = money.format(amount),
-                details = stringResource(R.string.share_of_spending, (amount.toDouble() / spending.total * 100).toInt()), onClick = { onCategory(category) },
+                details = stringResource(R.string.share_of_spending, percent(amount, spending.total)), onClick = { onCategory(category) },
             ) { if (category != null) LetterTile(name, category) else IconTile(R.drawable.ic_budget) }
         }
         spending.largest?.let { largest ->
