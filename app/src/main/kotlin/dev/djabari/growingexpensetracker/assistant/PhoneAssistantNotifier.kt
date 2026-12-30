@@ -54,6 +54,10 @@ class PhoneAssistantNotifier(private val app: Context, private val hides: () -> 
 
     override fun hide(setting: AppSetting) = manager.cancel(setting.name, ID)
 
+    override fun showLayout() = show(LAYOUT, R.string.assistant_changed, context.getString(R.string.assistant_layout)) { putExtra(AssistantUndoReceiver.LAYOUT, true) }
+
+    override fun hideLayout() = manager.cancel(LAYOUT, ID)
+
     /** [undo] says what the button takes back, and [tag] tells two of them apart. */
     // Checked in isAllowed, which Android's check doesn't recognize.
     @SuppressLint("MissingPermission")
@@ -73,6 +77,7 @@ class PhoneAssistantNotifier(private val app: Context, private val hides: () -> 
     private companion object {
         const val CHANNEL = "assistant"
         const val ID = 3
+        const val LAYOUT = "layout"
     }
 }
 
@@ -88,7 +93,11 @@ class AssistantUndoReceiver : BroadcastReceiver() {
         val done = goAsync()
         scope.launch {
             try {
-                if (change != null) assistant.undoByUser(change) else assistant.undoByUser(id)
+                when {
+                    intent.getBooleanExtra(LAYOUT, false) -> assistant.undoLayoutByUser()
+                    change != null -> assistant.undoByUser(change)
+                    else -> assistant.undoByUser(id)
+                }
             } finally {
                 done.finish()
             }
@@ -98,5 +107,6 @@ class AssistantUndoReceiver : BroadcastReceiver() {
     companion object {
         const val ADDED = "added"
         const val CHANGED = "changed"
+        const val LAYOUT = "layout"
     }
 }

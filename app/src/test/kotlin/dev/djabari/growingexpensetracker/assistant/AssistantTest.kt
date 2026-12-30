@@ -17,6 +17,12 @@ import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.spec.CurrencyMode
+import dev.djabari.growingexpensetracker.spec.InterfaceSpec
+import dev.djabari.growingexpensetracker.spec.InterfaceStore
+import dev.djabari.growingexpensetracker.spec.LayoutPart
+import dev.djabari.growingexpensetracker.spec.LayoutScreen
+import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.of
@@ -51,6 +57,7 @@ class AssistantTest {
     private val knowsTheApp = MutableStateFlow(true)
     private var shown: Transaction? = null
     private var changed: SettingChange? = null
+    private var layoutShown = false
     private var locked = false
     private val settings = mutableMapOf(AppSetting.REMINDERS to "off", AppSetting.REMINDER_TIME to "09:00", AppSetting.SHAKE to "off", AppSetting.DECIMALS to "2")
     private val desk = object : SettingsDesk {
@@ -62,6 +69,14 @@ class AssistantTest {
             return true
         }
     }
+
+    private val interfaces = InterfaceStore(database)
+    private val layouts = object : Layouts {
+        override fun read(layout: ReadyLayout) = InterfaceSpec.parse(File("src/main/assets/${layout.file}").readText())
+        override fun words() = mapOf("Bills" to "Tagihan")
+    }
+    private val layout get() = interfaces.saved.value!!.spec!!
+    private fun start() = layout.screen("home")!!.components.map { part -> part.id }
 
     private val functions = object : FunctionList {
         override val isAvailable = true
@@ -81,13 +96,19 @@ class AssistantTest {
         override fun show(change: SettingChange) {
             changed = change
         }
+        override fun showLayout() {
+            layoutShown = true
+        }
+        override fun hideLayout() {
+            layoutShown = false
+        }
         override fun hide(setting: AppSetting) {
             if (changed?.setting == setting) changed = null
         }
     }
 
     /** A new one is what there is after Android has stopped the app. */
-    private fun assistant() = Assistant(context.getSharedPreferences("assistant", Context.MODE_PRIVATE), store, payments, desk, functions, notifier, { locked }, CoroutineScope(Dispatchers.Unconfined)) { time }
+    private fun assistant() = Assistant(context.getSharedPreferences("assistant", Context.MODE_PRIVATE), store, payments, desk, interfaces, layouts, functions, notifier, { locked }, CoroutineScope(Dispatchers.Unconfined)) { time }
     private val expense = AssistantEntry("45000", Direction.EXPENSE, "lunch", account = "cash")
     private val book get() = store.book.value!!
     private fun only() = book.ledger.transactions.single()
@@ -109,7 +130,7 @@ class AssistantTest {
     @Test
     fun `nothing works before the user turns it on`() = test {
         it.turn(false)
-        assertEquals(List(4) { Reply.Why.OFF }, listOf(it.add(expense).why(), it.undo().why(), it.change("shake", "on").why(), it.open("bills").why()))
+        assertEquals(List(7) { Reply.Why.OFF }, listOf(it.showPart("budgets", null, null, null).why(), it.hidePart("budgets", null).why(), it.chooseLayout("full").why(), it.add(expense).why(), it.undo().why(), it.change("shake", "on").why(), it.open("bills").why()))
         assertTrue(book.ledger.transactions.isEmpty())
         assertEquals(listOf(true, false), offered)
         assertFalse(assistant().isOn.value)
@@ -326,6 +347,90 @@ class AssistantTest {
         assertEquals(Destination.BILLS, assertIs<Reply.Done>(it.open("bills")).open)
     }
 
+    private fun withFull(block: suspend (Assistant) -> Unit) = test {
+        interfaces.load()
+        interfaces.save(layouts.read(ReadyLayout.FULL), book)
+        block(it)
+    }
+
+    @Test
+    fun `the layout is changed in steps, and taken back one by one`() = withFull {
+        val full = layout
+        val reply = assertIs<Reply.Done>(it.showPart("budgets", "start", "top", null)).message
+        assertEquals("all_budgets", start().first())
+        assertTrue(listOf("home", "history", "tab", "all_budgets").none { secret -> secret in reply.lowercase() }, reply)
+        val first = layout
+        assertIs<Reply.Done>(it.hidePart("bills", null))
+        assertTrue("next_bills" !in start() && layoutShown)
+        // Also after Android has stopped the app.
+        assertIs<Reply.Done>(assistant().undo())
+        assertEquals(first, layout)
+        assertEquals(Reply.Why.NOT_FOUND, it.undo().why())
+        // The button goes back to before the first step.
+        it.showPart("loans", "start", null, "budgets")
+        assertEquals(listOf("all_budgets", "loans"), start().take(2))
+        it.undoLayoutByUser()
+        assertEquals(full to false, layout to layoutShown)
+        it.undoLayoutByUser()
+        assertEquals(full, layout)
+    }
+
+    @Test
+    fun `a layout the user changed since is theirs`() = withFull {
+        it.hidePart("budgets", null)
+        interfaces.save(layouts.read(ReadyLayout.BASIC), book)
+        assertEquals(Reply.Why.NOT_FOUND, it.undo().why())
+        it.undoLayoutByUser()
+        assertEquals(layouts.read(ReadyLayout.BASIC), layout)
+        // And a new step begins there.
+        it.showPart("loans", null, null, null)
+        it.undoLayoutByUser()
+        assertEquals(layouts.read(ReadyLayout.BASIC), layout)
+    }
+
+    @Test
+    fun `the button in the chat doesn't take back what the assistant did`() = withFull {
+        interfaces.save(layouts.read(ReadyLayout.BASIC), book, undoable = true)
+        it.showPart("loans", null, null, null)
+        assertFalse(interfaces.undo())
+        assertTrue("loans" in start())
+    }
+
+    @Test
+    fun `a ready-made layout keeps the currencies, and speaks the language of the app`() = withFull {
+        interfaces.setCurrencies(CurrencyMode.SEVERAL)
+        assertIs<Reply.Done>(it.chooseLayout("Bills"))
+        assertEquals(listOf("Tagihan", CurrencyMode.SEVERAL), listOf(layout.screen("home")!!.title, layout.currencies))
+        // Again changes nothing, so there is nothing to take back.
+        assertIs<Reply.Done>(it.chooseLayout("bills"))
+        assertEquals(Reply.Why.NOT_FOUND, it.undo().why())
+        assertIs<Reply.Done>(it.showPart("budgets", "budgets", null, null))
+        assertEquals(listOf("home", "budgets"), layout.tabs.map { tab -> tab.screen })
+    }
+
+    @Test
+    fun `what can't be done to a layout changes nothing`() = withFull {
+        val full = layout
+        val replies = listOf(
+            it.showPart("lock", null, null, null), it.showPart("budgets", "settings", null, null), it.showPart("budgets", null, "left", null), it.showPart("budgets", null, null, "nothing"),
+            it.showPart("bills", "bills", null, null), it.hidePart("budgets", "start"), it.hidePart("everything", null), it.chooseLayout("mine"),
+        )
+        assertEquals(List(5) { Reply.Why.INVALID } + Reply.Why.NOT_FOUND + Reply.Why.INVALID + Reply.Why.INVALID, replies.map { reply -> reply.why() })
+        assertTrue(replies.all { reply -> "Nothing was changed." in reply.message })
+        locked = true
+        assertEquals(listOf(Reply.Why.LOCKED, Reply.Why.LOCKED), listOf(it.hidePart("bills", null).why(), it.chooseLayout("basic").why()))
+        assertEquals(full to false, layout to layoutShown)
+    }
+
+    @Test
+    fun `without a layout there is no part to move, but one can be chosen`() = test {
+        assertEquals(Reply.Why.NOT_READY, it.showPart("budgets", null, null, null).why())
+        assertIs<Reply.Done>(it.chooseLayout("full"))
+        assertEquals(5, layout.tabs.size)
+        // There is no earlier one to go back to.
+        assertEquals(false to Reply.Why.NOT_FOUND, layoutShown to it.undo().why())
+    }
+
     /** The lists are written twice, because an annotation can't read the others. */
     @Test
     fun `what an assistant reads is what the app has`() = test {
@@ -338,6 +443,11 @@ class AssistantTest {
         fun choices(name: String) = Regex("<enumValues>(.*?)</enumValues>").findAll(of(name)).map { choice -> choice.groupValues[1] }.toList()
         assertEquals(AppSetting.entries.map { setting -> setting.id }.sorted(), choices("changeSetting").sorted())
         assertEquals(Destination.entries.map { place -> place.id }.sorted(), choices("openScreen").sorted())
+        val parts = LayoutPart.entries.map { part -> part.id }
+        val screens = LayoutScreen.entries.map { screen -> screen.id }
+        assertEquals(parts + screens + listOf("top", "bottom") + parts, choices("showPart"))
+        assertEquals(parts + screens, choices("hidePart"))
+        assertEquals(ReadyLayout.entries.map { layout -> layout.id }, choices("chooseLayout"))
         choices("openScreen").forEach { screen -> assertIs<Reply.Done>(it.open(screen)) }
         val described = Regex("<description>(.*?)</description>", RegexOption.DOT_MATCHES_ALL).findAll(of("changeSetting")).joinToString { it.groupValues[1] }
         val words = Regex("[\\w:]+").findAll(described).map { word -> word.value }.toSet()

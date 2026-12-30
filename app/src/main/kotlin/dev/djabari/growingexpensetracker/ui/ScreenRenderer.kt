@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,6 +144,14 @@ fun ScreenContent(
     val groups = screen.components.groupActions()
     val offered = remember(screen) { screen.components.mapNotNull { it.opens }.toSet() }
     val list = rememberLazyListState()
+    // At the top, the list stays there when the layout changes. It would otherwise hold on to its first item, and what
+    // came above that would be out of sight.
+    val order = screen.components.map { it.id }
+    val shownOrder = remember { arrayOf(order) }
+    SideEffect {
+        if (shownOrder[0] != order && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
+        shownOrder[0] = order
+    }
     val density = LocalDensity.current
     val hidden by rememberUpdatedState(covered)
     LaunchedEffect(screen) {

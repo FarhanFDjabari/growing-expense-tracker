@@ -1,6 +1,6 @@
 # Version 4: using the app from Gemini
 
-Status: a plan from 2026-12-29. Steps 1 and 2 are built on `development-v3` and not released. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
+Status: a plan from 2026-12-29. Steps 1 to 3 are built on `development-v3` and not released. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
 
 ## What changes for the user
 
@@ -24,7 +24,7 @@ Few and narrow, because an assistant picks wrongly between many similar ones.
 |---|---|---|
 | Add a transaction | Amount, income or expense, and if said: category, account, note, date, currency | Matches the names on the phone, as the quick entry does, and records it |
 | Change a setting | One of the names and values the chat already has | The same as in the chat. What needs the user opens the real switch |
-| Add, remove or move a part | A part of the catalog, a screen, a place | Changes the layout, checked by the same rules as a change by chat |
+| Show a part, or take it away | A part of the catalog, and if said: a screen, a place | Adds, moves or removes it, checked by the same rules as a change by chat |
 | Choose a ready-made layout | Its name | Replaces the layout |
 | Undo | Nothing | Takes back the last change made this way |
 | Open a screen | A feature | Opens the app there |
@@ -48,7 +48,7 @@ Few and narrow, because an assistant picks wrongly between many similar ones.
 
 1. **A test of the path:** the switch, adding a transaction and undo. Built, see [below](#step-1). It can be tried on a phone with `adb` and with Google's test assistant, without Gemini and without Google Play.
 2. **Settings,** and opening a screen. Built, see [below](#step-2).
-3. **The layout.**
+3. **The layout.** Built, see [below](#step-3).
 4. **Gemini:** register the app, upload a bundle, and try it with real sentences in English and Indonesian.
 
 Steps 1 to 3 need nothing from Google. Step 4 does, and access can take a while, so it is worth applying at the beginning.
@@ -101,6 +101,20 @@ adb shell "cmd app_function execute-app-function --package dev.djabari.growingex
 
 ```bash
 adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#openScreen' --parameters '{\"screen\":\"budgets\"}' --pending-intent-path property/androidAppfunctionsReturnValue"
+```
+
+## Step 3
+
+- **`showPart`** puts one of 12 parts, such as the budgets or the next bills, on a screen. A part that is somewhere else moves there. It can go to the top, to the bottom or below another part. **`hidePart`** takes one away. **`chooseLayout`** replaces everything with one of the four ready-made layouts.
+- **The assistant never gets the layout.** Titles of screens can be personal. It names a screen by what it is for, such as "start" or "accounts", and [`Steps.kt`](app/src/main/kotlin/dev/djabari/growingexpensetracker/spec/Steps.kt) finds the one that is meant: a tab with that icon first, then the screen where that feature is.
+- If there is no such screen, a part that belongs there gets a new tab, up to 5. Anything else is refused, or there would be a tab called "Budgets" with only bills in it. A tab that has nothing left goes away, as with a change by chat.
+- Every result goes through the same corrections and the same validator as a layout from the AI. A test takes every possible step on all ready-made layouts, and more steps on many of the results.
+- **Undo** by the assistant takes back one step. The button of the notification takes back all steps since the assistant began, within an hour of each other. If the user has changed the layout since, neither does anything.
+- The undo button in the chat disappears after the assistant changed the layout. It would otherwise take back the wrong change.
+- What it can't do: single budgets or accounts, periods, titles, forms, pages of a budget or account, and currencies. The chat in the app can.
+
+```bash
+adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#showPart' --parameters '{\"part\":\"budgets\",\"screen\":\"start\",\"position\":\"top\"}'"
 ```
 
 ## Open

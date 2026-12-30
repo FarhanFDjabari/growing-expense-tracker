@@ -102,12 +102,16 @@ import dev.djabari.growingexpensetracker.spec.FormSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ItemRef
+import dev.djabari.growingexpensetracker.spec.LayoutPart
+import dev.djabari.growingexpensetracker.spec.LayoutScreen
 import dev.djabari.growingexpensetracker.spec.Parameter
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
+import dev.djabari.growingexpensetracker.spec.Step
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TabSpec
 import dev.djabari.growingexpensetracker.spec.layoutFor
+import dev.djabari.growingexpensetracker.spec.showing
 import dev.djabari.growingexpensetracker.transfer.Answer
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.BackupContent
@@ -941,6 +945,25 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Ended Dec 31, 2026").assertExists()
         screen.onNodeWithContentDescription("Next period").performClick()
         waitFor("$66.00 left")
+    }
+
+    /** The user looks at the start while an assistant changes it. The list must not hold on to what was first before. */
+    @Test
+    fun whatAnAssistantPutsAtTheTopIsSeen() {
+        start(ReadyLayout.FULL) {
+            store.addSource("Bank", 100_000)
+            store.addBudgetPost("Life", BudgetPost(0, 10_000, today.withDayOfMonth(1)))
+        }
+        waitFor("Net worth")
+        val full = spec(ReadyLayout.FULL)
+        runBlocking { show((full.showing(LayoutPart.BUDGETS, LayoutScreen.START, top = true) as Step.Done).spec) }
+        waitFor("Life")
+        screen.onNodeWithText("Life").assertIsDisplayed()
+        // Someone who is further down stays there.
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Recent"))
+        runBlocking { show(full) }
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Life").fetchSemanticsNodes().isEmpty() }
+        screen.onNodeWithText("Recent").assertIsDisplayed()
     }
 
     @Test

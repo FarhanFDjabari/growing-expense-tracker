@@ -14,6 +14,7 @@ import calculation.Transaction
 import dev.djabari.growingexpensetracker.ai.AppSetting
 import dev.djabari.growingexpensetracker.ai.SettingChange
 import dev.djabari.growingexpensetracker.ai.SettingsDesk
+import dev.djabari.growingexpensetracker.assistant.AssetLayouts
 import dev.djabari.growingexpensetracker.assistant.Assistant
 import dev.djabari.growingexpensetracker.assistant.AssistantNotifier
 import dev.djabari.growingexpensetracker.assistant.FunctionList
@@ -21,6 +22,7 @@ import dev.djabari.growingexpensetracker.data.AppDatabase
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +52,8 @@ class AssistantPanelTest {
         override fun hide(id: Long) = Unit
         override fun show(change: SettingChange) = Unit
         override fun hide(setting: AppSetting) = Unit
+        override fun showLayout() = Unit
+        override fun hideLayout() = Unit
     }
     private val desk = object : SettingsDesk {
         override fun read(setting: AppSetting) = null
@@ -70,7 +74,7 @@ class AssistantPanelTest {
     fun theSwitchTurnsItOnAndAsksForNotifications() {
         fun stored(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE).apply { edit().clear().commit() }
         val assistant = Assistant(
-            stored("test_assistant"), LedgerStore(database), PaymentInbox(database, stored("test_payments")) { emptyList() }, desk, functions, notifier, { false }, CoroutineScope(Dispatchers.Unconfined),
+            stored("test_assistant"), LedgerStore(database), PaymentInbox(database, stored("test_payments")) { emptyList() }, desk, InterfaceStore(database), AssetLayouts(context), functions, notifier, { false }, CoroutineScope(Dispatchers.Unconfined),
         )
         screen.setContent { ExpenseTrackerTheme { AssistantPanel(assistant, access) } }
         screen.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()

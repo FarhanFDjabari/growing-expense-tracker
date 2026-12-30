@@ -19,7 +19,11 @@ import androidx.core.net.toUri
 import calculation.Direction
 import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.Destination
+import dev.djabari.growingexpensetracker.Language
 import dev.djabari.growingexpensetracker.MainActivity
+import dev.djabari.growingexpensetracker.spec.InterfaceSpec
+import dev.djabari.growingexpensetracker.spec.ReadyLayout
+import dev.djabari.growingexpensetracker.ui.read
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
@@ -109,7 +113,69 @@ abstract class AssistantFunctions : AppFunctionService() {
     ): PendingIntent = reply { open(screen) }.open!!.intent(this)
 
     /**
-     * Takes back the last payment or setting that was added or changed with these functions, if that was within the last hour.
+     * Shows a part on a screen of the user's expense tracker, such as the budgets at the top of the start screen. A part that is
+     * on another screen moves there. The rest of the layout stays as it is.
+     *
+     * @param part What to show: net_worth (one number), income_and_expenses (of this month), budgets, accounts, bills (the next
+     * ones), recent_transactions, loans (money lent and borrowed), net_worth_chart, spending_summary, spending_by_category,
+     * income_by_category, or categories.
+     * @param screen Where to show it, if the user said it: start (the first tab), history, budgets, accounts, charts, bills, or
+     * loans. If there is none, what belongs there gets a new tab.
+     * @param position Whether it goes to the top or the bottom of the screen, if the user said it.
+     * @param below The part it goes directly below, if the user said one.
+     * @return What became of it.
+     */
+    @AppFunctionDeclaration(isEnabled = false, isDescribedByKDoc = true)
+    suspend fun showPart(
+        @AppFunctionStringValueConstraint(
+            enumValues = [
+                "net_worth", "income_and_expenses", "budgets", "accounts", "bills", "recent_transactions", "loans", "net_worth_chart", "spending_summary",
+                "spending_by_category", "income_by_category", "categories",
+            ],
+        ) part: String,
+        @AppFunctionStringValueConstraint(enumValues = ["start", "history", "budgets", "accounts", "charts", "bills", "loans"]) screen: String? = null,
+        @AppFunctionStringValueConstraint(enumValues = ["top", "bottom"]) position: String? = null,
+        @AppFunctionStringValueConstraint(
+            enumValues = [
+                "net_worth", "income_and_expenses", "budgets", "accounts", "bills", "recent_transactions", "loans", "net_worth_chart", "spending_summary",
+                "spending_by_category", "income_by_category", "categories",
+            ],
+        ) below: String? = null,
+    ): String = reply { showPart(part, screen, position, below) }.message
+
+    /**
+     * Takes a part away from a screen of the user's expense tracker. Nothing the user recorded is deleted.
+     *
+     * @param part What to take away, such as budgets, or bills for the next ones.
+     * @param screen The screen it is on, if the user said it. start is the first tab.
+     * @return What became of it.
+     */
+    @AppFunctionDeclaration(isEnabled = false, isDescribedByKDoc = true)
+    suspend fun hidePart(
+        @AppFunctionStringValueConstraint(
+            enumValues = [
+                "net_worth", "income_and_expenses", "budgets", "accounts", "bills", "recent_transactions", "loans", "net_worth_chart", "spending_summary",
+                "spending_by_category", "income_by_category", "categories",
+            ],
+        ) part: String,
+        @AppFunctionStringValueConstraint(enumValues = ["start", "history", "budgets", "accounts", "charts", "bills", "loans"]) screen: String? = null,
+    ): String = reply { hidePart(part, screen) }.message
+
+    /**
+     * Replaces the whole layout of the user's expense tracker with a ready-made one. Nothing the user recorded is deleted.
+     *
+     * @param layout The new layout: basic (what was spent, and the accounts), bills (only bills and subscriptions), budgets
+     * (income, expenses, budgets and accounts), or full (a tab for everything, with charts and loans).
+     * @return What became of it.
+     */
+    @AppFunctionDeclaration(isEnabled = false, isDescribedByKDoc = true)
+    suspend fun chooseLayout(
+        @AppFunctionStringValueConstraint(enumValues = ["basic", "bills", "budgets", "full"]) layout: String,
+    ): String = reply { chooseLayout(layout) }.message
+
+    /**
+     * Takes back the last payment, setting or part of the layout that an assistant added or changed in the user's expense tracker,
+     * if that was within the last hour.
      *
      * @return What was taken back.
      */
@@ -152,6 +218,11 @@ private fun Destination.intent(context: Context): PendingIntent = PendingIntent.
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 )
 
+class AssetLayouts(private val context: Context) : Layouts {
+    override fun read(layout: ReadyLayout): InterfaceSpec = layout.read(context.assets)
+    override fun words(): Map<String, String> = Language.wordsOfLayouts(Language.localized(context))
+}
+
 class AndroidFunctionList(private val context: Context) : FunctionList {
     private val manager by lazy { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) AppFunctionManager.getInstance(context) else null }
     override val isAvailable: Boolean get() = manager != null
@@ -177,7 +248,12 @@ class AndroidFunctionList(private val context: Context) : FunctionList {
     companion object {
         /** All of them, because one switch is for everything. */
         @RequiresApi(Build.VERSION_CODES.BAKLAVA)
-        fun functions() = AssistantService.run { listOf(FUNCTION_ID_ADD_TRANSACTION, FUNCTION_ID_CHANGE_SETTING, FUNCTION_ID_OPEN_SCREEN, FUNCTION_ID_UNDO_LAST_CHANGE) }
+        fun functions() = AssistantService.run { 
+            listOf(
+                FUNCTION_ID_ADD_TRANSACTION, FUNCTION_ID_CHANGE_SETTING, FUNCTION_ID_OPEN_SCREEN, FUNCTION_ID_SHOW_PART, FUNCTION_ID_HIDE_PART, FUNCTION_ID_CHOOSE_LAYOUT,
+                FUNCTION_ID_UNDO_LAST_CHANGE,
+            )
+        }
 
         /** Over 5 minutes, because an emulator took more than 2. */
         private const val TRIES = 7
