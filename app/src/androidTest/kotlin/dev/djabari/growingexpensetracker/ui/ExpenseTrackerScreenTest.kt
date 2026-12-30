@@ -1331,7 +1331,7 @@ class ExpenseTrackerScreenTest {
         start(ReadyLayout.BASIC)
         screen.onNodeWithContentDescription("Assistant").performClick()
         screen.onNodeWithContentDescription("What can this app do?").performClick()
-        waitFor("Record what comes in and what goes out")
+        waitFor("This is everything.", substring = true)
         screen.onNodeWithContentDescription("Report this answer").assertDoesNotExist()
 
         answer("Something rude.", null)
