@@ -2,6 +2,11 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 3.3
+
+- **Report an answer of the AI.** If the chat writes something offensive, harmful or wrong, tap the flag next to it. Your email app opens with that answer, and you can add what is wrong. Nothing is sent before you send the email.
+- **Fixed:** the summary in the charts could show another percentage for a category than the chart below it, such as 55% and 56%. Both are rounded the same way now.
+
 ## 3.2
 
 - **The automatic backup saves a SQLite file now,** no longer a CSV, in the folder on your phone and in Google Drive. It is the same file as "Export everything as SQLite". The next backup replaces today's CSV. Older CSV backups stay until newer ones take their place, and you can still restore them.
