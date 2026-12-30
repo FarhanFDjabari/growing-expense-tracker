@@ -31,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -265,7 +266,9 @@ private fun UserMessage(text: String) {
 @Composable
 private fun AppMessage(message: ChatMessage, onUndo: (() -> Unit)?, onShow: (() -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (message.text.isNotEmpty()) Bubble(message.text, Tint(palette.panel, palette.ink), fromUser = false)
+        // The overview is from the app itself.
+        if (message.overview) Bubble(message.text, Tint(palette.panel, palette.ink), fromUser = false)
+        else if (message.text.isNotEmpty()) Answer(message.text)
         SettingResults(message.settings)
         if (message.outcome != null) {
             Changes(message.changes)
@@ -281,6 +284,17 @@ private fun AppMessage(message: ChatMessage, onUndo: (() -> Unit)?, onShow: (() 
             }
         }
     }
+}
+
+/** Something the AI wrote. Nobody checked it before, so the user can report it. */
+@Composable
+private fun Answer(text: String) {
+    var reporting by rememberSaveable { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.weight(1f, fill = false)) { Bubble(text, Tint(palette.panel, palette.ink), fromUser = false) }
+        IconButton({ reporting = true }) { Icon(painterResource(R.drawable.ic_flag), stringResource(R.string.report), Modifier.size(20.dp), palette.mutedInk) }
+    }
+    if (reporting) ReportDialog(text) { reporting = false }
 }
 
 @Composable
@@ -339,7 +353,7 @@ private fun InterfaceSpec.openQuestions(): List<Pair<ComponentSpec, Parameter>> 
 @Composable
 private fun Removal(proposal: Proposal, chat: AiChat) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-        Bubble(proposal.message, Tint(palette.panel, palette.ink), fromUser = false)
+        Answer(proposal.message)
         Panel(stringResource(R.string.removal_title)) {
             Column(Modifier.padding(horizontal = Space.edge), Arrangement.spacedBy(12.dp)) {
                 Changes(proposal.changes, palette.ink)

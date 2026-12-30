@@ -1323,6 +1323,27 @@ class ExpenseTrackerScreenTest {
         waitFor("$0.00 of $10.00")
     }
 
+    /** What the app itself says needs no report. */
+    @Test
+    fun anAnswerOfTheAiCanBeReported() {
+        val basic = spec(ReadyLayout.BASIC)
+        vault.hasKey.value = true
+        start(ReadyLayout.BASIC)
+        screen.onNodeWithContentDescription("Assistant").performClick()
+        screen.onNodeWithContentDescription("What can this app do?").performClick()
+        waitFor("This is everything.", substring = true)
+        screen.onNodeWithContentDescription("Report this answer").assertDoesNotExist()
+
+        answer("Something rude.", null)
+        say("Hello")
+        waitFor("Something rude.")
+        screen.onNodeWithContentDescription("Report this answer").performClick()
+        screen.onNodeWithText("Write an email").assertIsDisplayed()
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithText("Report this answer?").assertDoesNotExist()
+        assertEquals(basic, interfaces.saved.value!!.spec)
+    }
+
     /** The part that tells the page which budget it is for is picked like everything else. */
     @Test
     fun thePageOfOneBudgetIsChangedInTheChat() {
