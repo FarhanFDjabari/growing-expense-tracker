@@ -366,6 +366,8 @@ fun ExpenseTracker(
                                     // It says itself what is open afterwards. If the file has no layout, the first one is still to come.
                                     isFirst = false
                                     interfaces.replaceWith(it, store)
+                                    // What was open is about the old data. The same IDs can now belong to something else.
+                                    state.removeState("interface")
                                     isFirst = interfaces.saved.value?.spec == null
                                     store.addDueRepeats(today)
                                     val left = chat.desk.follow(it.settings).any { change -> change.result == SettingChange.Result.USER }
@@ -537,7 +539,27 @@ private sealed interface Place : Serializable {
 private data class Stop(val place: Place, val origin: String? = null) : Serializable
 
 /** One of the [Stop]s on screen. Two of them are, while one replaces the other. */
-private data class Shown(val key: String, val stop: Stop, val depth: Int)
+private data class Shown(val key: String, val stop: Stop, val depth: Int, val tab: String)
+
+/** The first stop is always the screen of a tab. */
+private val List<Stop>.tab get() = (first().place as Place.Screen).id
+
+/** Up to the first one that is about something that was deleted in the meantime. */
+private fun List<Stop>.whileThere(spec: InterfaceSpec, book: Book): List<Stop> = takeWhile {
+    when (val place = it.place) {
+        is Place.Screen -> spec.screen(place.id) != null
+        is Place.Edit -> place.id == null || Subject(place.entity, place.id) in book
+        is Place.History -> place.about == null || place.about in book
+        is Place.Whole -> true
+    }
+}
+
+private operator fun Book.contains(item: Subject): Boolean = when (item.entity) {
+    Entity.TRANSACTION -> item.id in details
+    Entity.SOURCE -> item.id in sourceNames
+    Entity.CATEGORY -> item.id in categoryNames
+    Entity.BUDGET -> item.id in budgetPostNames
+}
 
 /** The add button is always there, so it needs no saved ID. */
 private const val ADD_BUTTON = "add button"
@@ -588,7 +610,15 @@ private fun PersonalInterface(
     var ownAddButton by remember { mutableStateOf(true) }
     // Keeps the scroll position and filters of the places below the current one.
     val state = rememberSaveableStateHolder()
-    fun key(index: Int) = "$index ${(stops[index].place as? Place.Edit)?.copy(draft = null) ?: stops[index].place} $formsSaved"
+    fun key(index: Int, all: List<Stop> = stops): String {
+        val it = all[index].place
+        // Only a form that is a tab starts again. Everything else stays as it was left.
+        val turn = if (it is Place.Screen && spec.screen(it.id)?.form != null) formsSaved else 0
+        return "${all.tab} $index ${(it as? Place.Edit)?.copy(draft = null) ?: it} $turn"
+    }
+    // What is open in the other tabs, by their first screen.
+    var left by rememberSaveable { mutableStateOf<Map<String, List<Stop>>>(hashMapOf()) }
+    fun leftIn(tab: String) = left[tab].orEmpty().whileThere(spec, book)
 
     // What was tapped, until it opens something in the same moment.
     val tapped = remember { arrayOfNulls<String>(1) }
@@ -623,11 +653,17 @@ private fun PersonalInterface(
         // A form that is a tab has nowhere to go back to, so it starts empty again.
         if (stops.size > 1) back() else formsSaved++
     }
-    fun showTab(index: Int) {
+    /** A tab as the user left it, or from its start. The current one always starts again. */
+    fun showTab(index: Int, asLeft: Boolean = true) {
         deleting = false
         tapped[0] = null
-        (1..stops.lastIndex).forEach { state.removeState(key(it)) }
-        remembered = arrayListOf(Stop(Place.Screen(spec.tabs[index].screen)))
+        val tab = spec.tabs[index].screen
+        val before = if (tab == stops.tab) stops else left[tab].orEmpty()
+        val next = (if (asLeft && tab != stops.tab) leftIn(tab) else emptyList()).ifEmpty { listOf(Stop(Place.Screen(tab))) }
+        (next.size..before.lastIndex).forEach { state.removeState(key(it, before)) }
+        val others = left - tab - stops.tab
+        left = HashMap(if (tab != stops.tab && stops.size > 1) others + (stops.tab to ArrayList(stops)) else others)
+        remembered = ArrayList(next)
     }
     // Why the current screen was opened, until it has dealt with it.
     var arrival by remember { mutableStateOf<Arrival?>(null) }
@@ -639,7 +675,8 @@ private fun PersonalInterface(
         arrival = Arrival(home.feature, home.filter ?: wanted.filter, wanted.searches)
         when {
             place == target -> Unit
-            tab >= 0 -> showTab(tab)
+            // Everything of that feature, whatever was open there.
+            tab >= 0 -> showTab(tab, asLeft = false)
             else -> open(target)
         }
     }
@@ -699,7 +736,7 @@ private fun PersonalInterface(
         pick = onPick,
         data = data,
     )
-    val shown = Shown(key(stops.lastIndex), stops.last(), stops.size)
+    val shown = Shown(key(stops.lastIndex), stops.last(), stops.size, stops.tab)
     val isForm = if (place is Place.Screen) screen?.form != null else place is Place.Edit
     LaunchedEffect(isForm) { onForm(isForm) }
     // Only where transactions are looked at, and filled in with what they are about.
@@ -811,7 +848,7 @@ private fun PersonalInterface(
                 transitionSpec = {
                     val forward = targetState.depth > initialState.depth
                     val grows = (if (forward) targetState else initialState).stop.origin != null
-                    if (targetState.depth == initialState.depth || grows) Motion.fade() else Motion.between(forward)
+                    if (targetState.tab != initialState.tab || targetState.depth == initialState.depth || grows) Motion.fade() else Motion.between(forward)
                 },
             ) { visible ->
                 val visibility = this
