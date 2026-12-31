@@ -336,15 +336,17 @@ class ExpenseTrackerScreenTest {
     private fun scrollForm() =
         screen.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performTouchInput { swipeUp() }
 
-    private fun chip(name: String) {
+    /** Chooses [name], or its [last] one where a transfer has it twice. */
+    private fun chip(name: String, last: Boolean = false) {
         if (screen.onAllNodes(hasContentDescription("Plus")).fetchSemanticsNodes().isNotEmpty()) hideKeypad()
-        val chip = screen.onNode(hasText(name) and isSelectable()).performScrollTo()
+        val named = hasText(name) and isSelectable()
+        val chip = (if (last) screen.onAllNodes(named).onLast() else screen.onNode(named)).performScrollTo()
         // That only scrolled the row it is in. The form may have it half under the amount.
         val form = screen.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
         val hidden = form.fetchSemanticsNode().positionInRoot.y - chip.fetchSemanticsNode().positionInRoot.y
         if (hidden > 0) form.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -hidden) }
         chip.performClick()
-        screen.onNode(hasText(name) and isSelectable()).assertIsSelected()
+        chip.assertIsSelected()
     }
 
     /** Creates an item in a transaction form, which is then chosen. */
@@ -1167,7 +1169,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Expense").assertDoesNotExist()
         screen.onNodeWithText("Add transaction").assertDoesNotExist()
         // The first one is where the money comes from.
-        screen.onAllNodes(hasText("Cash") and isSelectable()).onLast().performScrollTo().performClick()
+        chip("Cash", last = true)
         save()
         waitFor("Balance · 2 transactions")
         assertEquals(3_000, book.ledger.balance(2))
