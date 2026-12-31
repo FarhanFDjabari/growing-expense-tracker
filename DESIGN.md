@@ -1,6 +1,6 @@
 # Design system
 
-Status: used by every component, and checked against version 3.2 on 2026-12-29. Motion, the quick entry and budget pace were inspired by another open source app. Only ideas were taken, because its license (GPL-3.0) covers its code. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
+Status: used by every component, and checked against version 3.2 on 2026-12-29. Motion, the quick entry and budget pace were inspired by Cashew, an open source app. Only ideas were taken, because its license (GPL-3.0) covers its code. How the app looks and why. The code is in `ui/design/`; the components in [SPEC_FORMAT.md](SPEC_FORMAT.md) are built from it.
 
 The AI arranges components but never styles them. So every component has to look right next to any other, in any order, in light and dark.
 
@@ -121,7 +121,7 @@ The most frequent task, so it has its own layout: the amount on a keypad that al
 
 - There is one form for a transaction, for adding, editing, bills and loans alike. What only some transactions have, such as a person or a due date, appears below the kind.
 - If a form of the interface leaves fields out, **Show all fields** adds the rest in the same place. Nothing that was entered is lost, and nothing moves to another screen.
-- A transfer has a line for each account, with what left and what arrived there, because it is neither spent nor earned. The idea is from another app.
+- A transfer has a line for each account, with what left and what arrived there, because it is neither spent nor earned. The idea is from Cashew.
 - The keypad and the save button share one panel at the bottom, with 16 around it and 8 between the keys. The same panel ends every form, and every sheet that asks for an amount.
 - The keypad makes room as soon as someone scrolls, and comes back with a tap on the amount. When editing, it starts hidden.
 - Every amount in the app is typed on this keypad, never on the phone's keyboard, so calculating and the decimal mark work the same everywhere. The phone's keyboard is only for words.
@@ -211,7 +211,7 @@ What is left of one budget, as large as it fits. It has three layouts, chosen by
 | A row | Name, dates of the period, amount, what can be spent per day and the percentage, without a button. From 78 dp high also the bar. With large letters both need more room |
 | 200 dp high and more | All of it, with the percentage and a wide add button |
 
-The sizes, taken from a budget in another app but with a smaller name: 18 sp for the name and for the amount, whose number is bold, 13 sp for what is around it and for what can be spent per day, and 12 sp for the dates. In a low row only the name gets smaller. The name is as bright as the amount, and everything else is muted. The bar has the same distance to the digits above it as to the text below it, about 8 dp in a row and 11 dp in a large widget. That counts from the digits, not from their line, which is higher.
+The sizes are those of a budget in Cashew, with a smaller name: 18 sp for the name and for the amount, whose number is bold, 13 sp for what is around it and for what can be spent per day, and 12 sp for the dates. In a low row only the name gets smaller. The name is as bright as the amount, and everything else is muted. The bar has the same distance to the digits above it as to the text below it, about 8 dp in a row and 11 dp in a large widget. That counts from the digits, not from their line, which is higher.
 
 A tap opens the budget it shows. With this month's spending, it opens the app. While the app lock is on, it shows no amounts.
 
