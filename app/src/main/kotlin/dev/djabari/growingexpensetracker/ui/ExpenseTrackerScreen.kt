@@ -653,10 +653,13 @@ private fun PersonalInterface(
         // A form that is a tab has nowhere to go back to, so it starts empty again.
         if (stops.size > 1) back() else formsSaved++
     }
+    // The current tab was tapped, and has nothing open that could be closed.
+    var toTop by remember { mutableStateOf(false) }
     /** A tab as the user left it, or from its start. The current one always starts again. */
     fun showTab(index: Int, asLeft: Boolean = true) {
         deleting = false
         tapped[0] = null
+        toTop = false
         val tab = spec.tabs[index].screen
         val before = if (tab == stops.tab) stops else left[tab].orEmpty()
         val next = (if (asLeft && tab != stops.tab) leftIn(tab) else emptyList()).ifEmpty { listOf(Stop(Place.Screen(tab))) }
@@ -814,9 +817,9 @@ private fun PersonalInterface(
                 ) {
                     TabBar(
                         spec.tabs.map { Tab(spec.screen(it.screen)!!.title, it.icon.drawable()) },
-                        selected = spec.tabs.indexOfFirst { Place.Screen(it.screen) == stops.first().place }.coerceAtLeast(0),
+                        selected = spec.tabs.indexOfFirst { it.screen == stops.tab }.coerceAtLeast(0),
                         softEdge = { softEdge },
-                        onSelect = ::showTab,
+                        onSelect = { if (spec.tabs[it].screen == stops.tab && stops.size == 1 && !isForm) toTop = true else showTab(it) },
                     )
                 }
             },
@@ -883,6 +886,7 @@ private fun PersonalInterface(
                                             content, book, money, today, actions, if (hasTabs) Modifier else aboveTabs,
                                             covered = if (hasTabs) bottom.calculateBottomPadding() else 0.dp,
                                             arrival = arrival.takeIf { visible.key == shown.key }, onArrived = { arrival = null },
+                                            toTop = toTop && visible.key == shown.key, onTop = { toTop = false },
                                         ) {
                                             if (visible.key == shown.key) ownAddButton = it
                                         }
