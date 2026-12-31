@@ -8,6 +8,9 @@ import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Status
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import dev.djabari.growingexpensetracker.data.Attachment
+import dev.djabari.growingexpensetracker.data.AttachmentStore
+import java.io.File
 import java.net.InetSocketAddress
 import java.time.Instant
 import java.time.LocalDate
@@ -29,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 /** Against a server that answers as Google documents it. The real one needs an account. */
 @RunWith(RobolectricTestRunner::class)
 class DriveTest {
-    private class Stored(val name: String, val device: String, var text: String, var changed: Instant)
+    private class Stored(val name: String, val device: String, var text: String, var changed: Instant, val type: String)
 
     private val files = linkedMapOf<String, Stored>()
     private val requests = mutableListOf<String>()
@@ -76,13 +79,19 @@ class DriveTest {
                 val json = Json.parseToJsonElement(about).jsonObject
                 assertEquals(listOf("appDataFolder"), json.getValue("parents").jsonArray.map { it.jsonPrimitive.content })
                 val new = "id${made++}"
-                files[new] = Stored(json.getValue("name").jsonPrimitive.content, json.getValue("appProperties").jsonObject.getValue("device").jsonPrimitive.content, content, time)
+                files[new] = Stored(json.getValue("name").jsonPrimitive.content, json.getValue("appProperties").jsonObject.getValue("device").jsonPrimitive.content, content, time, json.getValue("mimeType").jsonPrimitive.content)
                 reply(200, """{"id":"$new"}""")
             }
             path == "/drive/v3/files" -> {
                 assertContains(query, "spaces=appDataFolder")
-                reply(200, files.entries.joinToString(",", """{"files":[""", "]}") { (id, it) ->
-                    """{"id":"$id","modifiedTime":"${it.changed}","size":"${it.text.length}","appProperties":{"device":"${it.device}"}}"""
+                val (sign, type) = Regex("q=mimeType (=|!=) '(.+?)'").find(query)!!.destructured
+                val matching = files.entries.filter { (it.value.type == type) == (sign == "=") }
+                // Not all at once, as Google may do with any number.
+                val from = Regex("pageToken=(\\d+)").find(query)?.groupValues?.get(1)?.toInt() ?: 0
+                val next = (from + 2).takeIf { sign == "=" && it < matching.size }
+                val page = if (sign == "=") matching.drop(from).take(2) else matching
+                reply(200, page.joinToString(",", """{${next?.let { "\"nextPageToken\":\"$it\"," }.orEmpty()}"files":[""", "]}") { (id, it) ->
+                    """{"id":"$id","name":"${it.name}","modifiedTime":"${it.changed}","size":"${it.text.length}","appProperties":{"device":"${it.device}"}}"""
                 })
             }
             id !in files -> reply(404, """{"error":{"code":404,"errors":[{"reason":"notFound"}]}}""")
@@ -143,6 +152,36 @@ class DriveTest {
         repeat(9) { new.save("$it", today.plusDays(it + 1L)) }
         assertEquals(3, files.values.count { it.device == "S26" })
         assertEquals(1, files.values.count { it.device == "Old phone" })
+    }
+
+    @Test
+    fun `attachments are next to the backups and found on another phone`() = runBlocking {
+        val names = listOf("slip", "receipt", "bill")
+        val attachments = names.map { Attachment(it, Attachment.JPEG, Attachment.hashOf(bytesOf(it)), 1) }
+        val old = cloud("Old phone").apply { turnOn(null) }
+        old.save(BackupContent("a", attachments, { bytesOf(it.name) }) { bytesOf("a") }, today)
+        old.save(BackupContent("b", attachments, { bytesOf(it.name) }) { bytesOf("b") }, today)
+        assertEquals(4, files.size)
+
+        val new = cloud("S26").apply { turnOn(null) }
+        // They aren't backups that could be chosen.
+        assertEquals(1, assertIs<Answer.Good<List<DriveFile>>>(new.list()).value.size)
+        val unknown = Attachment("other", Attachment.PDF, Attachment.hashOf(bytesOf("other")), 1)
+        assertEquals(Answer.Good(attachments.map { it.hash }.toSet()), new.attachments.find(attachments + unknown))
+        val store = AttachmentStore(File(ApplicationProvider.getApplicationContext<Context>().filesDir, "new"))
+        var done = 0
+        assertNull(new.attachments.fetch(attachments, store) { done = it })
+        assertEquals(3, done)
+        assertEquals(names, attachments.map { textOf(store.read(it)!!) })
+        assertEquals(BackupProblem.GONE, new.attachments.fetch(listOf(unknown), store) {})
+
+        // What was damaged on the way isn't taken for the file.
+        files.values.first { it.name == attachments[0].key }.text = "something else"
+        store.delete(setOf(attachments[0].hash))
+        assertEquals(BackupProblem.GONE, new.attachments.fetch(attachments, store) {})
+        assertNull(store.read(attachments[0]))
+        trouble = 503 to "backendError"
+        assertEquals(Answer.Bad(BackupProblem.LATER), new.attachments.find(attachments))
     }
 
     @Test

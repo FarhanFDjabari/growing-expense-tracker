@@ -5,7 +5,9 @@ import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.djabari.growingexpensetracker.ai.SettingsDesk
 import dev.djabari.growingexpensetracker.ai.forBackup
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.attachments
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.lock.AppLock
 import dev.djabari.growingexpensetracker.quick.QuickEntryWidget
@@ -16,6 +18,7 @@ import dev.djabari.growingexpensetracker.transfer.Backup
 import dev.djabari.growingexpensetracker.transfer.BackupProblem
 import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.UploadService
+import dev.djabari.growingexpensetracker.ui.SharedFiles
 import dev.djabari.growingexpensetracker.widget.BudgetWidget
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -39,7 +42,7 @@ class Upkeep @Inject constructor(
     @param:ApplicationContext private val context: Context, @param:AppScope private val scope: CoroutineScope,
     private val store: LedgerStore, private val interfaces: InterfaceStore, private val backup: AutoBackup,
     private val cloud: CloudBackup, private val reminders: BillReminders, private val lock: AppLock,
-    private val quickEntry: QuickEntrySettings, private val desk: SettingsDesk,
+    private val quickEntry: QuickEntrySettings, private val desk: SettingsDesk, private val attachments: AttachmentStore,
 ) {
     /** After the language changed. */
     fun redraw() {
@@ -52,6 +55,17 @@ class Upkeep @Inject constructor(
         // What a reminder said before the lock was on.
         scope.launch { lock.isOn.drop(1).filter { it }.collect { NotificationManagerCompat.from(context).cancelAll() } }
         scope.launch { store.book.filterNotNull().collectLatest { reminders.follow(it, LocalDateTime.now()) } }
+        scope.launch {
+            // The file of a deleted attachment is deleted as soon as nothing has it any more, also by an import.
+            SharedFiles.clear(context)
+            var before: Set<String>? = null
+            store.book.filterNotNull().collect { book ->
+                val now = book.attachments.map { it.hash }.toSet()
+                val last = before
+                if (last == null) attachments.sweep(now, System.currentTimeMillis()) else attachments.delete(last - now)
+                before = now
+            }
+        }
         // A backup has them as well.
         val settings = combine(reminders.settings, quickEntry.state.map { it.shake }, ::Pair).distinctUntilChanged()
         scope.launch {
@@ -61,7 +75,7 @@ class Upkeep @Inject constructor(
                     if (folder == null || !AutoBackup.isWorthSaving(book)) return@collectLatest
                     delay(3.seconds)
                     // A file that was started is also finished.
-                    withContext(NonCancellable) { backup.save(Backup.content(book, saved.spec, desk.forBackup(), context.cacheDir), LocalDate.now()) }
+                    withContext(NonCancellable) { backup.save(Backup.content(book, saved.spec, desk.forBackup(), context.cacheDir, attachments), LocalDate.now()) }
                 }
         }
         scope.launch {
@@ -77,6 +91,6 @@ class Upkeep @Inject constructor(
         store.load()
         interfaces.load()
         val book = store.book.value ?: return null
-        return if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.content(book, interfaces.saved.value?.spec, desk.forBackup(), context.cacheDir), LocalDate.now()) else null
+        return if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.content(book, interfaces.saved.value?.spec, desk.forBackup(), context.cacheDir, attachments), LocalDate.now()) else null
     }
 }

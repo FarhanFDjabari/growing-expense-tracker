@@ -10,7 +10,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -32,10 +34,15 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.SettingsDesk
 import dev.djabari.growingexpensetracker.ai.Wish
 import dev.djabari.growingexpensetracker.ai.needsUser
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.data.attachments
+import dev.djabari.growingexpensetracker.transfer.Answer
+import dev.djabari.growingexpensetracker.transfer.AttachmentSource
 import dev.djabari.growingexpensetracker.transfer.Backup
+import dev.djabari.growingexpensetracker.transfer.BackupProblem
 import dev.djabari.growingexpensetracker.transfer.BackupResult
 import dev.djabari.growingexpensetracker.transfer.Csv
 import dev.djabari.growingexpensetracker.transfer.ForeignDatabase
@@ -51,6 +58,8 @@ import dev.djabari.growingexpensetracker.transfer.LeftOut
 import dev.djabari.growingexpensetracker.transfer.RowType
 import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.transfer.Workbook
+import dev.djabari.growingexpensetracker.transfer.fetch
+import dev.djabari.growingexpensetracker.transfer.withoutAttachments
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -139,21 +148,25 @@ private class Matching(private val file: ForeignFile, first: ForeignQuestions, c
  * is in it and what it replaces.
  */
 @Composable
-fun ImportScreen(bytes: ByteArray?, current: Book, desk: SettingsDesk, onExport: () -> Unit, onImport: (Import) -> Unit, onBack: () -> Unit) {
+fun ImportScreen(file: OpenedFile, current: Book, desk: SettingsDesk, attachments: AttachmentStore, documents: Documents, onExport: () -> Unit, onImport: (Import) -> Unit, onBack: () -> Unit) {
     val folder = LocalContext.current.cacheDir
-    val opened by produceState<Opened?>(null, bytes) { value = withContext(Dispatchers.Default) { open(bytes, current, folder) } }
+    val opened by produceState<Opened?>(null, file) { value = withContext(Dispatchers.Default) { open(file.bytes, current, folder) } }
     var foreign by remember { mutableStateOf<ForeignResult?>(null) }
     val scope = rememberCoroutineScope()
+    val files = (opened as? Opened.Restore)?.let { remember(it) { Restoring(it.import, attachments, file.files) } }
     val matching = (opened as? Opened.Foreign)?.let { remember(it) { Matching(it.file, it.questions, current, Money.of(it.settings), scope) } }
     // The summary starts at its top, not where the questions were scrolled to.
     key(foreign != null) {
         BuiltInScreen(stringResource(R.string.import_title), onBack = { if (foreign != null) foreign = null else onBack() }) {
-            when (val file = opened) {
+            when (val content = opened) {
                 null -> Text(stringResource(R.string.reading_file), color = palette.mutedInk)
-                is Opened.Failed -> Failed(file.result)
+                is Opened.Failed -> Failed(content.result)
                 Opened.NeedsCurrency -> Message(stringResource(R.string.import_needs_currency))
-                is Opened.Restore -> Summary(file.import, emptyList(), current, onExport, onImport) { SetUp(file.import.settings, desk) }
-                is Opened.Database -> Summary(file.result.import, emptyList(), current, onExport, onImport) { DatabaseNotes(file.result) }
+                is Opened.Restore -> Summary(content.import, emptyList(), current, onExport, onImport, files) {
+                    files?.let { AttachmentsPanel(it, documents) }
+                    SetUp(content.import.settings, desk)
+                }
+                is Opened.Database -> Summary(content.result.import, emptyList(), current, onExport, onImport) { DatabaseNotes(content.result) }
                 is Opened.Foreign -> {
                     val result = foreign
                     if (result == null) MatchingQuestions(matching!!) { foreign = it }
@@ -366,9 +379,10 @@ private fun ForeignField.text() = stringResource(
 
 @Composable
 private fun Summary(
-    import: Import, leftOut: List<Pair<Int, LeftOut>>, current: Book, onExport: () -> Unit, onImport: (Import) -> Unit, more: @Composable () -> Unit = {},
+    import: Import, leftOut: List<Pair<Int, LeftOut>>, current: Book, onExport: () -> Unit, onImport: (Import) -> Unit, files: Restoring? = null, more: @Composable () -> Unit = {},
 ) {
     var importing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val replaces = !current.isEmpty()
     Contents(stringResource(R.string.in_this_file), import.book)
     more()
@@ -389,13 +403,96 @@ private fun Summary(
     Button(
         {
             importing = true
-            onImport(import)
+            // The files first. If one can't be had, nothing has changed yet.
+            if (files == null) onImport(import) else scope.launch { files.fetch()?.let(onImport) ?: run { importing = false } }
         },
         Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        enabled = !importing && !import.book.isEmpty(), shape = MaterialTheme.shapes.medium,
+        enabled = !importing && !import.book.isEmpty() && files?.isSearching != true, shape = MaterialTheme.shapes.medium,
         colors = if (replaces) ButtonDefaults.buttonColors(palette.danger.content, palette.danger.container) else ButtonDefaults.buttonColors(),
     ) {
         Text(stringResource(if (replaces) R.string.replace_everything else R.string.import_button), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/**
+ * The attachments an export or backup names. Some are still on this phone, and the others come [from] where the backup is,
+ * or from a folder the user chooses. What can't be found anywhere is left out, but only after the user has seen that.
+ */
+private class Restoring(private val import: Import, private val store: AttachmentStore, from: AttachmentSource?) {
+    val all = import.book.attachments
+    private val sources = mutableListOf<AttachmentSource>().apply { if (from != null) add(from) }
+    private val foundIn = mutableMapOf<String, AttachmentSource>()
+    var missing by mutableStateOf(emptySet<String>())
+        private set
+    var isSearching by mutableStateOf(all.isNotEmpty())
+        private set
+    /** Why a place couldn't be searched, or a file not be fetched. */
+    var problem by mutableStateOf<BackupProblem?>(null)
+        private set
+    /** How many are there already, while they are fetched. */
+    var fetched by mutableStateOf<Int?>(null)
+        private set
+
+    suspend fun search(also: AttachmentSource? = null) {
+        if (all.isEmpty()) return
+        isSearching = true
+        problem = null
+        if (also != null) sources += also
+        val here = withContext(Dispatchers.IO) { all.filter(store::has) }.map { it.hash }.toSet()
+        sources.forEach { source ->
+            val wanted = all.filter { it.hash !in here && it.hash !in foundIn }
+            if (wanted.isNotEmpty()) when (val answer = source.find(wanted)) {
+                is Answer.Good -> answer.value.forEach { foundIn[it] = source }
+                is Answer.Bad -> problem = answer.why
+            }
+        }
+        missing = all.map { it.hash }.toSet() - here - foundIn.keys
+        isSearching = false
+    }
+
+    /** What to import once every file is on this phone, or null if one couldn't be fetched. */
+    suspend fun fetch(): Import? {
+        problem = null
+        val wanted = all.filter { it.hash !in missing }
+        var done = 0
+        fetched = done
+        for (source in sources) {
+            problem = source.fetch(wanted.filter { foundIn[it.hash] === source }, store) { fetched = ++done }
+            if (problem != null) {
+                fetched = null
+                return null
+            }
+        }
+        return import.copy(book = import.book.withoutAttachments(missing))
+    }
+
+    /** Whether it is about a connection, so trying again can help. */
+    val canRetry get() = problem != null && sources.isNotEmpty()
+    /** How many come from somewhere else. */
+    val toFetch get() = foundIn.size
+}
+
+@Composable
+private fun AttachmentsPanel(files: Restoring, documents: Documents) {
+    if (files.all.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(files) { files.search() }
+    val choose = documents.attachments { scope.launch { files.search(it) } }
+    Panel(stringResource(R.string.attachments)) {
+        val inside = Modifier.padding(horizontal = Space.edge)
+        val missing = files.missing.size
+        val fetched = files.fetched
+        when {
+            files.isSearching -> Text(stringResource(R.string.attachments_searching), inside, palette.mutedInk)
+            fetched != null -> Text(stringResource(R.string.attachments_fetching, fetched, files.toFetch), inside, palette.mutedInk)
+            missing == 0 -> Text(stringResource(R.string.attachments_all), inside)
+            else -> Text(pluralStringResource(R.plurals.attachments_missing, files.all.size, missing, files.all.size), inside, palette.danger.content)
+        }
+        if (files.problem != null) Text(stringResource(R.string.attachments_failed), inside.padding(top = 4.dp), palette.danger.content)
+        if (!files.isSearching && fetched == null) Column(Modifier.padding(horizontal = 4.dp)) {
+            if (files.canRetry) TextButton({ scope.launch { files.search() } }) { Text(stringResource(R.string.retry)) }
+            if (missing > 0) TextButton(choose) { Text(stringResource(R.string.attachments_folder)) }
+        }
     }
 }
 
@@ -479,6 +576,7 @@ private fun Contents(label: String, book: Book) {
         ItemRow(stringResource(R.string.sources), value = "${book.ledger.sources.size}")
         ItemRow(stringResource(R.string.categories), value = "${book.ledger.categories.size}")
         ItemRow(stringResource(R.string.budget_posts), value = "${book.ledger.budgets.size}")
+        if (book.attachments.isNotEmpty()) ItemRow(stringResource(R.string.attachments), value = "${book.attachments.size}")
         book.settings?.let { ItemRow(stringResource(R.string.currency), value = book.currencies.joinToString()) }
     }
 }

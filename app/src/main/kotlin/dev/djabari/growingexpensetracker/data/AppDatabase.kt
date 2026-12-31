@@ -93,6 +93,8 @@ data class TransactionRow(
     @ColumnInfo(defaultValue = "") val outsideBudgets: String,
     /** Added in version 14. */
     @ColumnInfo(defaultValue = "0") val skipped: Boolean,
+    /** What [Attachment.toText] makes of them. The files are in the [AttachmentStore]. Added in version 15. */
+    @ColumnInfo(defaultValue = "") val attachments: String,
 )
 
 /** App-wide settings. There is one row, created when the currency is chosen. Added in version 2. */
@@ -331,7 +333,7 @@ class ToVersion9 : AutoMigrationSpec {
 class ToVersion10 : AutoMigrationSpec
 
 @Database(
-    version = 14,
+    version = 15,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -346,6 +348,7 @@ class ToVersion10 : AutoMigrationSpec
         AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13),
         AutoMigration(from = 13, to = 14),
+        AutoMigration(from = 14, to = 15),
     ],
     entities = [
         SourceRow::class,

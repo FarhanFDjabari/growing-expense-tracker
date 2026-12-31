@@ -11,6 +11,7 @@ import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
+import dev.djabari.growingexpensetracker.data.Attachment
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -115,6 +117,8 @@ interface Drive : BackupFolder {
     /** The newest first, also those of other phones. */
     suspend fun files(): Answer<List<DriveFile>>
     suspend fun read(file: String): Answer<ByteArray>
+    /** The files that belong to the backups of any phone. */
+    val attachments: AttachmentSource
 }
 
 /**
@@ -145,23 +149,26 @@ class GoogleDrive(
 
     override suspend fun files(): Answer<List<DriveFile>> {
         val fields = URLEncoder.encode("files(id,modifiedTime,size,appProperties)", "UTF-8")
-        return json("GET", "/drive/v3/files?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime%20desc&fields=$fields") { page ->
+        return json("GET", "/drive/v3/files?spaces=appDataFolder&pageSize=100&orderBy=modifiedTime%20desc&q=${query("mimeType != '$ATTACHMENT'")}&fields=$fields") { page ->
             (page["files"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.toFile() }?.sortedByDescending { it.saved }
         }
     }
 
     override suspend fun read(file: String): Answer<ByteArray> = request("GET", "/drive/v3/files/$file?alt=media")
 
-    override suspend fun create(folder: String, name: String, bytes: ByteArray): Written {
+    override suspend fun create(folder: String, name: String, bytes: ByteArray): Written = create(name, bytes, TYPE)
+    override suspend fun createAttachment(folder: String, attachment: Attachment, bytes: ByteArray): Written = create(attachment.key, bytes, ATTACHMENT)
+
+    private suspend fun create(name: String, bytes: ByteArray, type: String): Written {
         val about = buildJsonObject {
             put("name", name)
-            put("mimeType", TYPE)
+            put("mimeType", type)
             putJsonArray("parents") { add("appDataFolder") }
             putJsonObject("appProperties") { put(DEVICE, device) }
         }
         val line = "part-${UUID.randomUUID()}"
         val body = ByteArrayOutputStream().apply {
-            write("--$line\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$about\r\n--$line\r\nContent-Type: $TYPE\r\n\r\n".toByteArray())
+            write("--$line\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$about\r\n--$line\r\nContent-Type: $type\r\n\r\n".toByteArray())
             write(bytes)
             write("\r\n--$line--\r\n".toByteArray())
         }.toByteArray()
@@ -174,6 +181,35 @@ class GoogleDrive(
     override suspend fun delete(file: String) {
         request("DELETE", "/drive/v3/files/$file")
     }
+
+    override val attachments = object : AttachmentSource {
+        /** The ID of each file by [Attachment.key]. */
+        private var ids = emptyMap<String, String>()
+
+        override suspend fun find(wanted: List<Attachment>): Answer<Set<String>> {
+            val found = mutableMapOf<String, String>()
+            val fields = URLEncoder.encode("nextPageToken,files(id,name)", "UTF-8")
+            var next = ""
+            do {
+                val page = json("GET", "/drive/v3/files?spaces=appDataFolder&pageSize=1000&q=${query("mimeType = '$ATTACHMENT'")}&fields=$fields$next") { it }
+                if (page is Answer.Bad) return page
+                val content = (page as Answer.Good).value
+                (content["files"] as? JsonArray).orEmpty().forEach { file ->
+                    val id = file.text("id") ?: return@forEach
+                    file.text("name")?.let { found[it] = id }
+                }
+                next = content.text("nextPageToken")?.let { "&pageToken=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
+            } while (next.isNotEmpty())
+            ids = found
+            return Answer.Good(wanted.filter { it.key in found }.map { it.hash }.toSet())
+        }
+
+        override suspend fun read(attachment: Attachment): Answer<ByteArray> = ids[attachment.key]?.let { read(it) } ?: Answer.Bad(BackupProblem.GONE)
+    }
+
+    /** A plus sign for a space is only sure to be understood in a form. */
+    private fun query(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+    private fun JsonElement.text(name: String): String? = ((this as? JsonObject)?.get(name) as? JsonPrimitive)?.contentOrNull
 
     override fun nameOf(folder: String): String = folder
 
@@ -268,20 +304,11 @@ class GoogleDrive(
         null
     }
 
-    private fun java.io.InputStream.readUpTo(most: Int): ByteArray {
-        val bytes = ByteArrayOutputStream()
-        val part = ByteArray(64 * 1024)
-        while (true) {
-            val count = read(part)
-            if (count < 0) return bytes.toByteArray()
-            bytes.write(part, 0, count)
-            if (bytes.size() > most) throw IOException("More than a backup can be")
-        }
-    }
-
     private companion object {
         const val TYPE = "application/vnd.sqlite3"
         const val DEVICE = "device"
+        /** The type tells attachments from backups. Up to version 3.3 there were only backups. */
+        const val ATTACHMENT = "application/octet-stream"
         const val MOST_BYTES = 32 * 1024 * 1024
     }
 }

@@ -81,6 +81,7 @@ import dev.djabari.growingexpensetracker.ui.design.IconTile
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
 import dev.djabari.growingexpensetracker.ui.design.Link
+import dev.djabari.growingexpensetracker.ui.design.Mark
 import dev.djabari.growingexpensetracker.ui.design.Motion
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.PanelHeader
@@ -198,7 +199,7 @@ private fun Side(name: String, amount: Long, money: Money, direction: Direction,
             val income = direction == Direction.INCOME
             Icon(
                 painterResource(if (income) R.drawable.ic_money_in else R.drawable.ic_money_out), null,
-                Modifier.padding(end = 4.dp).size(16.dp), if (income) palette.income.content else palette.mutedInk,
+                Modifier.padding(end = 4.dp).size(16.dp), if (income) palette.income.content else palette.expense,
             )
             Text(name, color = palette.mutedInk, style = MaterialTheme.typography.bodyMedium)
         }
@@ -546,6 +547,7 @@ private fun TransactionRow(
     val arrived = transaction.arrived?.let { stringResource(R.string.arrived, main.of(book.currencyOf(transaction.toSourceId)).format(it)) }
     val time = book.details[transaction.id]?.time?.formatted()
     val details = listOfNotNull(due, time, shown.original, source, arrived, notes).joinToString(" · ")
+    val mark = if (book.details[transaction.id]?.attachments.isNullOrEmpty()) null else R.drawable.ic_attach to stringResource(R.string.has_attachments)
     val selection = LocalSelection.current
     val isPicked = selection != null && transaction.id in selection.ids
     val touch = rememberTouch()
@@ -555,17 +557,17 @@ private fun TransactionRow(
     }
     // While some are picked, a tap picks more instead of opening one.
     val picks = selection?.isActive == true
-    val mark = palette.selected.container
+    val pickedColor = palette.selected.container
     Column {
         Row(
             // A little smaller than the row, so it stays clear of the rounded corners around the day.
-            Modifier.drawBehind { if (isPicked) drawRoundRect(mark, Offset(6.dp.toPx(), 1.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(16.dp.toPx())) }
+            Modifier.drawBehind { if (isPicked) drawRoundRect(pickedColor, Offset(6.dp.toPx(), 1.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(16.dp.toPx())) }
                 .then(if (picks) Modifier.toggleable(isPicked, role = Role.Checkbox) { pick() } else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val hold = selection?.let { Hold(stringResource(R.string.select)) { pick() } }
             if (transaction.direction == Direction.TRANSFER && transaction.paid) {
-                TransferRow(transaction, book, main, listOfNotNull(time, notes).joinToString(" · "), isPicked, onClick.takeIf { !picks }, hold)
+                TransferRow(transaction, book, main, listOfNotNull(time, notes).joinToString(" · "), mark, isPicked, onClick.takeIf { !picks }, hold)
                 return@Row
             }
             ItemRow(
@@ -579,7 +581,7 @@ private fun TransactionRow(
                     else -> palette.ink
                 },
                 detailsColor = if (isOverdue) palette.danger.content else palette.mutedInk,
-                onClick = onClick.takeIf { !picks }, onHold = hold, isPart = picks,
+                onClick = onClick.takeIf { !picks }, onHold = hold, isPart = picks, mark = mark,
             ) {
                 if (isPicked) {
                     IconTile(R.drawable.ic_check, Tint(palette.primary, palette.onPrimary))
@@ -606,7 +608,7 @@ private fun TransactionRow(
 
 /** Money that only moves is neither spent nor earned, so it looks different: a line for each account, with what left and what arrived there. */
 @Composable
-private fun TransferRow(transfer: Transaction, book: Book, main: Money, about: String, isPicked: Boolean, onClick: (() -> Unit)?, onHold: Hold?) {
+private fun TransferRow(transfer: Transaction, book: Book, main: Money, about: String, mark: Pair<Int, String>?, isPicked: Boolean, onClick: (() -> Unit)?, onHold: Hold?) {
     Row(
         (if (onClick == null) Modifier else Modifier.opens(RectangleShape, onHold = onHold, onClick = onClick)).fillMaxWidth().padding(horizontal = Space.edge, vertical = 10.dp),
         Arrangement.spacedBy(12.dp),
@@ -615,6 +617,7 @@ private fun TransferRow(transfer: Transaction, book: Book, main: Money, about: S
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.transfer), Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge)
+                mark?.let { Box(Modifier.align(Alignment.CenterVertically)) { Mark(it) } }
                 Text(about, Modifier.weight(1f).alignByBaseline(), palette.mutedInk, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val from = main.of(book.currencyOf(transfer.sourceId))

@@ -36,6 +36,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Transfers from a source, balance corrections, and merging two sources
 - Export of everything as CSV or SQLite, also as an Excel file for reading, and import of those files, of a backup from Cashew, or of a table from another app
 - Automatic backup of all of it, as SQLite, to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
+- Pictures and PDFs attached to a transaction, also in the backups. See [ATTACHMENTS.md](ATTACHMENTS.md)
 - Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
 - English and Indonesian. The user chooses one, or the app follows the phone
 - A screen with privacy, terms and the licenses of what others made. A test fails if one is missing
@@ -124,6 +125,8 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 47. A skipped payment stays in the history as an unpaid bill that is marked as skipped. Like every unpaid bill, it counts in no balance, total or budget. Unlike others, it isn't upcoming or overdue, and nobody is reminded of it. It can be paid after all.
 48. The app can be locked with the fingerprint, the face or the phone's own PIN. It is off until the user turns it on, and turning it on or off asks for the same. It locks when the app starts and a minute after it was left. It protects from someone who holds the unlocked phone and encrypts nothing. Without a screen lock on the phone it stays open, because nobody could open it any more.
 49. With the lock on, widgets, reminders and the list of recent apps show no amounts, also while the app is unlocked. While it is locked, the quick entry still records, but shows no account, category or balance. If there is no account to choose by itself, it asks to unlock the app.
+50. A picture or PDF belongs to one transaction and changes no number. The next one of a series starts without any. It is stored once the transaction is saved, and deleted with it. The AI never gets it.
+51. An attachment is saved next to the backups once, and deleted there when none of the kept backups names it any more. If there is no room for it, the records are still saved, and the app says that the backup isn't complete. An import says which attachments are missing before it replaces anything.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 

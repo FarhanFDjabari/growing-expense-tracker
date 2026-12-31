@@ -549,6 +549,24 @@ class LedgerStoreTest {
         assertSame(book, reloaded())
     }
 
+    /** Last month's salary slip says nothing about this month. */
+    @Test
+    fun `an attachment stays with its own transaction`() = runBlocking {
+        val bank = store.addSource("Bank").id()
+        val slip = Attachment("Slip.pdf", Attachment.PDF, "0123456789abcdef".repeat(4), 5)
+        val repeat = Repeat.startingOn(day, RepeatEvery.MONTH)
+        val salary = store.addTransaction(Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING), Details(repeat = repeat, attachments = listOf(slip))).id()
+        store.skip(salary, repeat.next)
+        store.addDueRepeats(day.plusMonths(3))
+        val bill = store.addTransaction(
+            Transaction(0, 50, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false), Details(repeat = repeat, attachments = listOf(slip)),
+        ).id()
+        store.payBill(bill, day)
+        assertEquals(6, book.ledger.transactions.size)
+        assertEquals(setOf(salary, bill), book.details.filterValues { it.attachments == listOf(slip) }.keys)
+        assertEquals(setOf(salary, bill), reloaded().details.filterValues { it.attachments.isNotEmpty() }.keys)
+    }
+
     @Test
     fun `a subscription bill can be skipped, or end the subscription`() = runBlocking {
         val bank = store.addSource("Bank").id()

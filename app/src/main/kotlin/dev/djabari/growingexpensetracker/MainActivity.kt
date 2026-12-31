@@ -25,6 +25,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RateKeeper
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var reminders: BillReminders
     @Inject lateinit var rates: RateKeeper
     @Inject lateinit var lock: AppLock
+    @Inject lateinit var attachments: AttachmentStore
 
     private var today by mutableStateOf(LocalDate.now())
     /** The widget or the shortcut asked to add a transaction. */
@@ -124,7 +126,7 @@ class MainActivity : ComponentActivity() {
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
                     CompositionLocalProvider(LocalRateKeeper provides rates, LocalAppLock provides lock) {
-                        LockGate(lock) { ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false }, showingBudget, { showingBudget = null }) }
+                        LockGate(lock) { ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false }, showingBudget, { showingBudget = null }) }
                     }
                     SideEffect { ready = true }
                 }

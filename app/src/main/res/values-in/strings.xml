@@ -447,12 +447,12 @@
     <string name="about_version">Versi %1$s</string>
     <string name="about_app">Bukti konsep sebuah aplikasi yang tampilannya tumbuh sesuai kebutuhanmu.</string>
     <string name="privacy">Privasi</string>
-    <string name="privacy_records">Catatanmu tetap di HP ini. Tidak ada akun, tidak ada server dari aplikasi ini, tidak ada iklan, dan tidak ada pelacakan oleh aplikasi ini.</string>
+    <string name="privacy_records">Catatanmu tetap di HP ini. Tidak ada akun, tidak ada server dari aplikasi ini, tidak ada iklan, dan tidak ada pelacakan oleh aplikasi ini. Foto dan PDF yang kamu lampirkan disalin ke dalam aplikasi, dan aplikasi lain hanya mendapatkannya jika kamu membagikannya. Dari foto, data kamera seperti lokasinya dihapus. AI tidak pernah menerima lampiran.</string>
     <string name="privacy_ai">Selain Gemini Nano, yang dijelaskan di bawah, aplikasi ini hanya memakai internet untuk tiga hal. Yang pertama adalah layanan AI yang kamu hubungkan dengan key milikmu sendiri. Layanan itu menerima pesan chat kamu, hasil dari beberapa pesan terakhir, misalnya pengaturan yang kamu minta ubah, baris tentang pembayaran jika kamu meminta AI membacanya, daftar bagian dan pengaturan yang dimiliki aplikasi, tata letakmu saat ini, tanggal hari ini, dan mata uangmu. Layanan itu tidak diberi tahu isi pengaturanmu yang lain, dan tidak pernah menerima saldo, transaksi, atau nama akun, kategori, dan anggaranmu, kecuali kamu menulisnya sendiri. Apa yang dilakukannya dengan pesanmu tergantung pada ketentuannya sendiri. Yang kedua adalah tabel kurs publik, yang hanya diunduh jika kamu memakai lebih dari satu mata uang. Seperti situs web mana pun, situs penyedia tabel itu melihat alamat internetmu, tetapi tidak melihat apa pun tentang catatanmu. Yang ketiga adalah cadangan di Google Drive milikmu sendiri, jika kamu mengaktifkannya. Cadangan itu dikirim langsung dari HP ini ke Google, ke folder yang hanya bisa dipakai aplikasi ini, bersama nama HP ini, dan Google menyimpannya menurut ketentuannya sendiri. Aplikasi ini membaca alamat email akun Google itu untuk menunjukkan Drive mana yang terhubung, dan menyimpannya hanya di HP ini. Tanpa key, dengan satu mata uang, tanpa cadangan itu, dan tanpa Gemini Nano, aplikasi ini tidak mengirim apa pun. Key dienkripsi di HP ini dan hanya dikirim ke layanan tersebut.</string>
     <string name="privacy_report">Jika kamu melaporkan jawaban AI, aplikasi emailmu terbuka dengan jawaban itu dan versi aplikasi ini. Pengembang hanya menerimanya jika kamu mengirimnya, dan saat itu juga melihat alamat emailmu.</string>
     <string name="privacy_nano">Di HP yang memilikinya, kamu juga bisa mengaktifkan Gemini Nano, AI yang berjalan di HP. Baris yang dibacanya tetap di sini. Pustaka Google untuk AI ini melaporkan pemakaiannya ke Google: model HP, pengenal, waktu, dan kesalahan, tetapi bukan teksnya. AI ini tidak aktif sampai kamu mengaktifkannya, dan tidak berjalan sebelum itu.</string>
     <string name="privacy_notifications">Notifikasi hanya dibaca jika kamu mengaktifkannya, hanya dari aplikasi yang kamu pilih, dan hanya di HP ini. Pembayaran yang ditemukan di dalamnya dihapus saat kamu menyimpan atau mengabaikannya, atau setelah 3 hari. Pengingat tagihan juga dibuat di HP ini. Saat kamu mengucapkan transaksi, yang mendengarkan adalah layanan ucapan dari HP, bukan aplikasi ini. Layanan itu bisa memakai internet menurut ketentuannya sendiri, dan aplikasi ini hanya menerima teksnya.</string>
-    <string name="privacy_copies">Ekspor dan cadangan otomatis, termasuk yang di Google Drive, disimpan di tempat yang kamu pilih, dan tidak dienkripsi oleh aplikasi ini. Jika pencadangan aktif di pengaturan Android, Google menyimpan salinannya di akunmu, tanpa key.</string>
+    <string name="privacy_copies">Ekspor dan cadangan otomatis, termasuk yang di Google Drive, disimpan di tempat yang kamu pilih, dan tidak dienkripsi oleh aplikasi ini. Cadangan otomatis dan ekspor sebagai SQLite juga berisi lampiranmu. Jika pencadangan aktif di pengaturan Android, Google menyimpan salinannya di akunmu, tanpa key dan tanpa lampiran.</string>
     <string name="privacy_delete">Untuk menghapus semuanya di HP ini, hapus penyimpanan aplikasi atau copot aplikasinya. Salinan yang kamu buat tetap ada di tempatnya. Untuk menghapus salinan di Google Drive, putuskan aplikasi ini di pengaturan Drive.</string>
     <string name="terms">Ketentuan</string>
     <string name="terms_as_is">Aplikasi ini disediakan apa adanya, tanpa jaminan apa pun, dan kamu memakainya dengan risiko sendiri. Sejauh diizinkan hukum, pembuatnya tidak bertanggung jawab atas data yang hilang, jumlah yang salah, atau keputusan yang didasarkan padanya. Simpan salinan dari hal yang penting bagimu.</string>
@@ -462,7 +462,7 @@
     <string name="licenses">Lisensi open source</string>
     <string name="licenses_text">Aplikasi ini memuat karya orang lain. Ketuk salah satu untuk membaca lisensinya.</string>
     <string name="your_data">Data kamu</string>
-    <string name="your_data_text">Ekspor sebagai CSV atau SQLite adalah satu file berisi semuanya: catatan, anggaran, dan tata letakmu. Kamu bisa mengimpornya lagi, begitu juga tabel dari aplikasi lain, atau cadangannya jika didukung. Excel untuk dibaca dan dihitung, dan tidak bisa diimpor lagi.</string>
+    <string name="your_data_text">Ekspor sebagai CSV atau SQLite adalah satu file berisi semuanya: catatan, anggaran, dan tata letakmu. Kamu bisa mengimpornya lagi, begitu juga tabel dari aplikasi lain, atau cadangannya jika didukung. Excel untuk dibaca dan dihitung, dan tidak bisa diimpor lagi. Jika ada lampiran, hanya SQLite yang memuatnya, dalam satu file ZIP.</string>
     <string name="export_button">Ekspor semua sebagai CSV</string>
     <string name="export_database">Ekspor semua sebagai SQLite</string>
     <string name="export_excel">Ekspor ke Excel</string>
@@ -636,7 +636,7 @@
     <string name="choose_folder">Pilih folder</string>
     <string name="change_folder">Ganti folder</string>
     <string name="turn_off">Matikan</string>
-    <string name="android_backup">Jika pencadangan aktif di pengaturan HP, Android juga menyimpan salinan di akun Google kamu. API key tidak pernah ikut dalam salinan mana pun.</string>
+    <string name="android_backup">Jika pencadangan aktif di pengaturan HP, Android juga menyimpan salinan di akun Google kamu, tanpa lampiran. API key tidak pernah ikut dalam salinan mana pun.</string>
     <string name="widget_label">Anggaran</string>
     <string name="widget_description">Sisa sebuah anggaran, dan tombol untuk menambah transaksi</string>
     <string name="widget_setup">Tampilkan di widget</string>
@@ -723,4 +723,33 @@
     <string name="quick_locked">Aplikasi terkunci. Akun dan kategori dipilih seperti biasa, tetapi tidak ditampilkan.</string>
     <string name="quick_locked_source">Aplikasi terkunci. Ketuk Semua isian dan buka kuncinya untuk memilih akun.</string>
     <string name="budget_progress">Kemajuan</string>
+
+    <!-- Attachments -->
+    <string name="attachments">Lampiran</string>
+    <string name="take_photo">Ambil foto</string>
+    <string name="choose_picture">Gambar</string>
+    <string name="choose_pdf">PDF atau file</string>
+    <string name="photo_of">Foto %1$s</string>
+    <string name="close">Tutup</string>
+    <string name="no_app_for_it">Tidak ada aplikasi di HP ini yang bisa melakukannya</string>
+    <string name="has_attachments">Ada lampiran</string>
+    <string name="delete_attachments">Lampirannya juga ikut dihapus.</string>
+    <string name="attachments_most">Terlalu banyak. Untuk satu transaksi paling banyak %1$d.</string>
+    <string name="attachment_not_taken">File ini tidak bisa dibaca. Pilih gambar atau PDF.</string>
+    <string name="attachment_too_large">File ini terlalu besar. PDF bisa berukuran paling besar %1$d MB.</string>
+    <string name="attachment_no_room">Penyimpanan di HP ini sudah penuh.</string>
+    <string name="attachments_not_backed_up">File ini hanya ada di HP ini. Aktifkan pencadangan di Pengaturan, supaya tidak hilang bersama HP-mu.</string>
+    <string name="attachment_missing">File ini tidak ada di HP ini, karena tidak ikut dalam salinan yang dipakai untuk memulihkan datamu.</string>
+    <string name="attachment_unreadable">File ini tidak bisa ditampilkan di sini. Mungkin perlu kata sandi.</string>
+    <string name="open_elsewhere">Buka di aplikasi lain</string>
+    <string name="page_of">Halaman %1$d dari %2$d</string>
+    <string name="attachments_searching">Sedang dicari…</string>
+    <string name="attachments_fetching">Sudah diambil: %1$d dari %2$d</string>
+    <string name="attachments_all">Semuanya ada dan ikut dipulihkan.</string>
+    <string name="attachments_failed">Lampiran tidak bisa diambil. Belum ada yang berubah. Periksa koneksi atau foldernya, lalu coba lagi.</string>
+    <string name="attachments_folder">Pilih folder cadangan</string>
+    <string name="share_file">Bagikan</string>
+    <plurals name="attachments_missing">
+        <item quantity="other">%1$d dari %2$d tidak ditemukan, dan tidak akan ikut dipulihkan.</item>
+    </plurals>
 </resources>

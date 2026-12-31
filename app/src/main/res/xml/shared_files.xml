@@ -1,0 +1,5 @@
+<!-- The only files other apps can get: a copy of what the user shares, and the photo the camera app is taking. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+    <cache-path name="camera" path="camera/" />
+</paths>

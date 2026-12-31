@@ -12,6 +12,8 @@ import calculation.Transaction
 import dev.djabari.growingexpensetracker.ai.AppSetting
 import dev.djabari.growingexpensetracker.ai.Wish
 import dev.djabari.growingexpensetracker.ai.canBeRestored
+import dev.djabari.growingexpensetracker.data.Attachment
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.OwnRate
@@ -19,6 +21,7 @@ import dev.djabari.growingexpensetracker.data.Rates
 import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.data.attachments
 import dev.djabari.growingexpensetracker.data.fittingTo
 import dev.djabari.growingexpensetracker.data.toRateOrNull
 import dev.djabari.growingexpensetracker.data.wholeDigits
@@ -78,7 +81,7 @@ object Backup {
         "due_date", "paid", "person", "notes", "repeat_every", "repeat_start", "repeat_next",
         "source_id", "to_source_id", "category_id", "budget_id", "repays_id", "series_id",
         "end_date", "cycle", "rule", "rule_category_ids", "decimals", "count_loans",
-        "currency", "arrived", "rate", "time", "budget_source_ids", "not_in_budget_ids", "skipped",
+        "currency", "arrived", "rate", "time", "budget_source_ids", "not_in_budget_ids", "skipped", "attachments",
     )
 
     fun isBackup(table: CsvTable): Boolean = table.rows.firstOrNull()?.map { it.trim() }?.take(3) == COLUMNS.take(3)
@@ -156,6 +159,8 @@ object Backup {
                 "currency" to book.currencyOf(it), "arrived" to it.arrived?.let(::amount), "time" to details.time,
                 "not_in_budget_ids" to it.outsideBudgets.sorted().joinToString(" "),
                 "skipped" to true.takeIf { _ -> details.skipped },
+                // Older versions of the app ignore them, which changes no number.
+                "attachments" to Csv.plainJson(Attachment.toText(details.attachments)),
             )
         }
         return rows
@@ -187,8 +192,8 @@ object Backup {
     }
 
     /** For the automatic backup: the same file as the export. [folder] is where Android needs it for a moment. */
-    fun content(book: Book, spec: InterfaceSpec?, settings: List<Wish>, folder: File) =
-        BackupContent(export(book, spec, settings)) { SqliteFile(folder).write(tables(book, spec, settings)) }
+    fun content(book: Book, spec: InterfaceSpec?, settings: List<Wish>, folder: File, files: AttachmentStore) =
+        BackupContent(export(book, spec, settings), book.attachments, files::read) { SqliteFile(folder).write(tables(book, spec, settings)) }
 
     /** Null if they aren't the tables of this app. */
     fun fromTables(tables: Map<String, List<Map<String, Any?>>>): CsvTable? {
@@ -327,7 +332,7 @@ object Backup {
                         if (transaction.kind == Kind.REPEATING && !it.canCatchUp(LocalDate.now())) throw BadValue("repeat_next")
                     }
                 }
-                val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"), row.optional("time", ::clockTime), row.optional("skipped") { it.lowercase().toBooleanStrictOrNull() } == true)
+                val details = Details(row.textOrNull("notes").orEmpty(), row.textOrNull("person"), repeat, row.idOrNull("series_id"), row.optional("time", ::clockTime), row.optional("skipped") { it.lowercase().toBooleanStrictOrNull() } == true, row.optional("attachments", Attachment::fromText).orEmpty())
                 Triple(transaction, details.fittingTo(transaction), row)
             }
 
