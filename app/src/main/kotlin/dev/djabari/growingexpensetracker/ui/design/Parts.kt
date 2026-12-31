@@ -128,6 +128,8 @@ fun ItemRow(
     onHold: Hold? = null,
     /** Whether what is around it is read together with it, because that is what can be tapped. */
     isPart: Boolean = false,
+    /** A small icon in front of the details, and what it means. */
+    mark: Pair<Int, String>? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -148,10 +150,13 @@ fun ItemRow(
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (details != null) {
-                Text(
-                    details, color = detailsColor, style = MaterialTheme.typography.bodySmall,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    mark?.let { Mark(it) }
+                    Text(
+                        details, color = detailsColor, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (value.isNotEmpty()) {
@@ -162,6 +167,10 @@ fun ItemRow(
         }
     }
 }
+
+/** As high as a line of details, so it stands in the first one. */
+@Composable
+fun Mark(mark: Pair<Int, String>) = Icon(painterResource(mark.first), mark.second, Modifier.padding(top = 1.dp).size(14.dp), palette.mutedInk)
 
 /** The first letter of something the user named, in a color that stays the same for that item. */
 @Composable

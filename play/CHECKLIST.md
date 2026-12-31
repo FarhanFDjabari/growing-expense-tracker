@@ -4,7 +4,7 @@ Status: 2026-12-30, nothing started. Every step here is done by the owner. The P
 
 ## Before anything else
 
-- [ ] Check that everything here still fits the app: texts, pictures, [answers](ANSWERS.md), [privacy policy](../site/expense-tracker/privacy/index.html). It was made for version 3.3, the one on `main`. What is only on `development-v3` isn't in it
+- [ ] Check that everything here still fits the app: texts, pictures, [answers](ANSWERS.md), [privacy policy](../site/expense-tracker/privacy/index.html). It was made for version 3.4, the one on `main`. What is only on `development-v3` isn't in it
 - [ ] Look at [Google's list of policy changes](https://developer.android.com/distribute/play-policies)
 - [ ] Settle the open points in [PLAY.md](../PLAY.md#open-points)
 - [ ] Put the folders of [site](../site/README.md) on the website, with the terms, and open both addresses in a private window

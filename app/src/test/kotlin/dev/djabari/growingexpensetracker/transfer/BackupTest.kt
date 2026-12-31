@@ -18,20 +18,27 @@ import dev.djabari.growingexpensetracker.ai.forBackup
 import dev.djabari.growingexpensetracker.ai.layout
 import dev.djabari.growingexpensetracker.ai.needsUser
 import dev.djabari.growingexpensetracker.data.AppDatabase
+import dev.djabari.growingexpensetracker.data.Attachment
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.Repeat
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.data.attachments
 import dev.djabari.growingexpensetracker.spec.ComponentSpec
 import dev.djabari.growingexpensetracker.spec.ComponentType
 import dev.djabari.growingexpensetracker.spec.Entity
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ItemRef
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -39,6 +46,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
@@ -63,6 +71,10 @@ class BackupTest {
 
     private fun read(csv: String) = Backup.read(Csv.read(csv)!!)
 
+    private val phone = AttachmentStore(File(ApplicationProvider.getApplicationContext<Context>().filesDir, "phone"))
+    private val slip = phone.add("Slip gaji é, \"Jan\".pdf", Attachment.PDF, bytesOf("slip"))!!
+    private val photo = phone.add("=1+1.jpg", Attachment.JPEG, bytesOf("photo"))!!
+
     /** Some of everything, with names that are hard to write down. */
     private suspend fun fill(store: LedgerStore) {
         store.load()
@@ -82,7 +94,7 @@ class BackupTest {
         store.addTransaction(Transaction(0, 500, Direction.TRANSFER, bank, day, toSourceId = cash))
         val loan = store.addTransaction(Transaction(0, 300, Direction.EXPENSE, cash, day, Kind.LENT), Details(person = "@Sam")).id()
         store.addTransaction(Transaction(0, 100, Direction.INCOME, cash, day, Kind.REPAYMENT, loanId = loan))
-        store.addTransaction(Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING), Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH)))
+        store.addTransaction(Transaction(0, 900, Direction.INCOME, bank, day, Kind.REPEATING), Details(repeat = Repeat.startingOn(day, RepeatEvery.MONTH), attachments = listOf(slip, photo)))
         store.addDueRepeats(day.plusMonths(2))
         val films = store.addTransaction(
             Transaction(0, 1_099, Direction.EXPENSE, bank, day, Kind.SUBSCRIPTION, dueDate = day, paid = false),
@@ -135,13 +147,51 @@ class BackupTest {
         val folder = ApplicationProvider.getApplicationContext<Context>().cacheDir
         val spec = layout(ReadyLayout.BASIC)
         val shake = listOf(Wish(AppSetting.SHAKE, "on"))
-        val bytes = Backup.content(old, spec, shake, folder).file()
+        val bytes = Backup.content(old, spec, shake, folder, phone).file()
         assertTrue(SqliteFile.isOne(bytes))
         val import = assertIs<BackupResult.Ready>(Backup.read(Backup.fromTables(SqliteFile(folder).read(bytes, Backup.TABLES)!!)!!)).import
         assertEquals(old.content(), import.book.content())
         assertEquals(spec, import.spec)
         assertEquals(shake, import.settings)
         assertEquals(emptyList(), folder.listFiles().orEmpty().filter { it.name.startsWith("transfer") })
+    }
+
+    @Test
+    fun `an export with attachments is one file that has them all`() = runBlocking {
+        val old = LedgerStore(database()).also { fill(it) }.book.value!!
+        assertEquals(listOf(slip, photo), old.attachments)
+        val folder = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val file = File(folder, "export.zip")
+        file.outputStream().use { Archive.write(SqliteFile(folder).write(Backup.tables(old, null)), old, phone, it) }
+        assertEquals(
+            listOf("expense-tracker.sqlite", "attachments/${slip.fileName}", "attachments/${photo.fileName}"), ZipFile(file).use { zip -> zip.entries().toList().map { it.name } },
+        )
+
+        val archive = Archive.open(file)!!
+        val import = assertIs<BackupResult.Ready>(Backup.read(Backup.fromTables(SqliteFile(folder).read(archive.database, Backup.TABLES)!!)!!)).import
+        assertEquals(old.content(), import.book.content())
+        val new = AttachmentStore(File(folder, "new phone"))
+        assertEquals(Answer.Good(setOf(slip.hash, photo.hash)), archive.find(import.book.attachments))
+        assertNull(archive.fetch(import.book.attachments, new) {})
+        assertEquals(listOf("slip", "photo"), listOf(slip, photo).map { textOf(new.read(it)!!) })
+
+        // Without one of them, only that one is left out.
+        val without = import.book.withoutAttachments(setOf(slip.hash))
+        assertEquals(listOf(photo), without.attachments)
+        assertEquals(old.details.mapValues { it.value.copy(attachments = emptyList()) }, without.details.mapValues { it.value.copy(attachments = emptyList()) })
+
+        // Other files, and one that was cut off.
+        file.writeBytes(file.readBytes().dropLast(40).toByteArray())
+        assertNull(Archive.open(file))
+        file.outputStream().use { ZipOutputStream(it).use { zip -> zip.putNextEntry(ZipEntry("xl/workbook.xml")) } }
+        assertNull(Archive.open(file))
+    }
+
+    @Test
+    fun `an attachment with another path is refused`() = runBlocking {
+        val csv = Backup.export(LedgerStore(database()).also { fill(it) }.book.value!!, null)
+        val broken = assertIs<BackupResult.Broken>(read(csv.replace(slip.hash, "../../databases/expenses.db")))
+        assertEquals(BackupResult.Problem.BAD_VALUE to "attachments", broken.problem to broken.detail)
     }
 
     /** The names of the layout come back exactly. The dot of an import becomes a hyphen. */

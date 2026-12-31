@@ -360,7 +360,7 @@ class LedgerStore(private val database: AppDatabase) {
             val details = book.details.getValue(id)
             save(transaction, details.copy(repeat = details.repeat!!.afterNext()))
             // It would have added itself, and only a bill can be unpaid.
-            add(transaction.copy(date = date, kind = Kind.UPCOMING, dueDate = date, paid = false), details.copy(skipped = true))
+            add(transaction.copy(date = date, kind = Kind.UPCOMING, dueDate = date, paid = false), details.copy(skipped = true, attachments = emptyList()))
             id
         }
     }
@@ -440,7 +440,7 @@ class LedgerStore(private val database: AppDatabase) {
         save(previous, details.copy(repeat = null))
         val next = if (previous.kind == Kind.SUBSCRIPTION) previous.copy(dueDate = repeat.next, paid = false)
         else previous.copy(date = repeat.next)
-        return add(next, details.copy(repeat = repeat.afterNext(), series = details.series ?: id, time = null))
+        return add(next, details.copy(repeat = repeat.afterNext(), series = details.series ?: id, time = null, attachments = emptyList()))
     }
 
     // ---------- Saving ----------

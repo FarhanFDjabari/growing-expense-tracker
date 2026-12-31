@@ -98,6 +98,7 @@ internal fun DeleteSelectedDialog(ids: Set<Long>, book: Book, store: LedgerStore
         text = {
             Column {
                 Text(stringResource(if (endsSeries) R.string.delete_selected_series else R.string.delete_text))
+                if (ids.any { !book.details[it]?.attachments.isNullOrEmpty() }) Text(stringResource(R.string.delete_attachments))
                 refused?.let { Text(if (it == Refusal.LOAN_HAS_REPAYMENTS) stringResource(R.string.delete_selected_loan) else refusalText(it), color = MaterialTheme.colorScheme.error) }
             }
         },

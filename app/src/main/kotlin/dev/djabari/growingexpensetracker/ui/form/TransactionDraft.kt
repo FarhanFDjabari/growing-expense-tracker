@@ -5,6 +5,7 @@ import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
+import dev.djabari.growingexpensetracker.data.Attachment
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.Repeat
@@ -46,6 +47,8 @@ data class TransactionDraft(
     val notes: String = "",
     /** Only what was entered. A new transaction from today gets the time at which it is saved. */
     val time: LocalTime? = null,
+    /** Their files are stored already. */
+    val attachments: List<Attachment> = emptyList(),
 ) : Serializable {
     val isBill get() = kind == Kind.UPCOMING || kind == Kind.SUBSCRIPTION
 
@@ -163,7 +166,7 @@ data class TransactionDraft(
         )
         val stored = book.details[id]
         return Built.Ready(
-            transaction to Details(notes.trim(), person.trim(), repeat(book), stored?.series, time, stored?.skipped == true),
+            transaction to Details(notes.trim(), person.trim(), repeat(book), stored?.series, time, stored?.skipped == true, attachments),
         )
     }
 
@@ -208,6 +211,7 @@ data class TransactionDraft(
                 person = details.person.orEmpty(),
                 notes = details.notes,
                 time = details.time,
+                attachments = details.attachments,
             )
         }
     }

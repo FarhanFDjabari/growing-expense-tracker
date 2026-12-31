@@ -50,6 +50,7 @@ import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.data.Skip
 import dev.djabari.growingexpensetracker.data.timeNow
 import dev.djabari.growingexpensetracker.spec.fits
+import dev.djabari.growingexpensetracker.ui.LocalAttachments
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.RateLine
 import dev.djabari.growingexpensetracker.ui.SectionHeader
@@ -151,6 +152,8 @@ fun TransactionForm(
         if (!entry.next()) onSaved()
     }
     val touch = rememberTouch()
+    /** A file is being copied for an attachment. */
+    var taking by remember { mutableStateOf(false) }
     val own = money.of(book.currencyOf(draft.sourceId))
     // With an amount already there, the rest is what someone comes for.
     var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty()) }
@@ -215,6 +218,13 @@ fun TransactionForm(
                     }
                 }
             }
+            LocalAttachments.current?.let { tools ->
+                Labelled(stringResource(R.string.attachments)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Attachments(draft.attachments, tools, onBusy = { taking = it }) { change -> draft = draft.copy(attachments = change(draft.attachments)) }
+                    }
+                }
+            }
             if (!showsAll && kind == null && listed.hidesSomething(direction)) {
                 TextButton({ showsAll = true }, Modifier.padding(horizontal = Space.edge - 8.dp)) { Text(stringResource(R.string.show_all_fields)) }
             }
@@ -232,7 +242,7 @@ fun TransactionForm(
                     }
                 }
             }
-            MainButton(stringResource(R.string.save), enabled = !saver.saving) {
+            MainButton(stringResource(R.string.save), enabled = !saver.saving && !taking) {
                 saver.submit()
             }
         }

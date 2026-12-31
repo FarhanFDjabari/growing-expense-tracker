@@ -20,8 +20,8 @@ android {
         applicationId = "dev.djabari.growingexpensetracker"
         minSdk = 26 // The calculation core uses java.time, which Android has from API 26.
         targetSdk = 37
-        versionCode = 9
-        versionName = "3.3" // The release workflow only accepts the tag v3.3 for this.
+        versionCode = 10
+        versionName = "3.4" // The release workflow only accepts the tag v3.4 for this.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -85,6 +85,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("androidx.room3:room3-runtime:3.0.3")
+    implementation("androidx.exifinterface:exifinterface:1.4.2") // Which way up a photo is, for Android 8.
     ksp("androidx.room3:room3-compiler:3.0.3")
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-compiler:2.61")

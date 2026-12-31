@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 15,
-    "identityHash": "dd8c2534934d75b73e6bac3e9a406e14",
+    "identityHash": "ee4c0623e07d08f3022f2894cbca71cd",
     "entities": [
       {
         "tableName": "sources",
@@ -157,7 +157,7 @@
       },
       {
         "tableName": "transactions",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `amount` INTEGER NOT NULL, `direction` TEXT NOT NULL, `kind` TEXT NOT NULL, `sourceId` INTEGER NOT NULL, `date` TEXT NOT NULL, `categoryId` INTEGER, `toSourceId` INTEGER, `loanId` INTEGER, `budgetPostId` INTEGER, `dueDate` TEXT, `paid` INTEGER NOT NULL, `notes` TEXT NOT NULL, `person` TEXT, `repeatEvery` TEXT, `repeatStart` TEXT, `repeatNext` TEXT, `repeatSeries` INTEGER, `arrived` INTEGER, `time` TEXT, `outsideBudgets` TEXT NOT NULL DEFAULT '', `skipped` INTEGER NOT NULL DEFAULT 0)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `amount` INTEGER NOT NULL, `direction` TEXT NOT NULL, `kind` TEXT NOT NULL, `sourceId` INTEGER NOT NULL, `date` TEXT NOT NULL, `categoryId` INTEGER, `toSourceId` INTEGER, `loanId` INTEGER, `budgetPostId` INTEGER, `dueDate` TEXT, `paid` INTEGER NOT NULL, `notes` TEXT NOT NULL, `person` TEXT, `repeatEvery` TEXT, `repeatStart` TEXT, `repeatNext` TEXT, `repeatSeries` INTEGER, `arrived` INTEGER, `time` TEXT, `outsideBudgets` TEXT NOT NULL DEFAULT '', `skipped` INTEGER NOT NULL DEFAULT 0, `attachments` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -280,6 +280,13 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
+          },
+          {
+            "fieldPath": "attachments",
+            "columnName": "attachments",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
           }
         ],
         "primaryKey": {
@@ -474,7 +481,7 @@
       },
       {
         "tableName": "found_payments",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `app` TEXT NOT NULL, `appName` TEXT NOT NULL, `text` TEXT NOT NULL, `amount` TEXT NOT NULL, `income` INTEGER NOT NULL, `name` TEXT, `date` TEXT NOT NULL, `time` INTEGER NOT NULL, `currency` TEXT NOT NULL DEFAULT '', `account` TEXT NOT NULL DEFAULT '', `category` TEXT NOT NULL DEFAULT '')",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `app` TEXT NOT NULL, `appName` TEXT NOT NULL, `text` TEXT NOT NULL, `amount` TEXT NOT NULL, `income` INTEGER NOT NULL, `name` TEXT, `date` TEXT NOT NULL, `time` INTEGER NOT NULL, `currency` TEXT NOT NULL DEFAULT '')",
         "fields": [
           {
             "fieldPath": "id",
@@ -535,20 +542,6 @@
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "''"
-          },
-          {
-            "fieldPath": "account",
-            "columnName": "account",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          },
-          {
-            "fieldPath": "category",
-            "columnName": "category",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
           }
         ],
         "primaryKey": {
@@ -561,7 +554,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'dd8c2534934d75b73e6bac3e9a406e14')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ee4c0623e07d08f3022f2894cbca71cd')"
     ]
   }
 }

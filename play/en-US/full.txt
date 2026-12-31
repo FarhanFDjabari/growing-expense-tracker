@@ -9,6 +9,7 @@ WHAT IT CAN DO
 • Charts of where your money goes, for any period
 • Bills and subscriptions, with reminders if you want them, and a way to skip a payment
 • Money you lent or borrowed, and what was paid back
+• Photos and PDFs attached to a transaction, such as a receipt or a salary slip
 • Widgets and a quick settings tile to add an expense from anywhere
 • Export to Excel, CSV and SQLite, and import from CSV
 

@@ -1,6 +1,6 @@
 # Google Play
 
-Status: a plan from 2026-12-29, updated on 2026-12-30. **There is no account, and none is planned soon.** Everything that can be made without one is ready in [play](play/README.md), and [the checklist](play/CHECKLIST.md) starts at the account. What is prepared is for version 3.3, the one on `main`. [Version 4](APP_FUNCTIONS.md) would need Google Play as well, because Gemini only uses apps from there. Nothing is submitted. Google's help pages couldn't be opened directly, only searched, so **every point has to be checked in the Play Console** before relying on it.
+Status: a plan from 2026-12-29, updated on 2026-12-31. **There is no account, and none is planned soon.** Everything that can be made without one is ready in [play](play/README.md), and [the checklist](play/CHECKLIST.md) starts at the account. What is prepared is for version 3.4, the one on `main`. [Version 4](APP_FUNCTIONS.md) would need Google Play as well, because Gemini only uses apps from there. Nothing is submitted. Google's help pages couldn't be opened directly, only searched, so **every point has to be checked in the Play Console** before relying on it.
 
 ## What fits already
 
@@ -43,7 +43,7 @@ The account, the key, the testers and every click in the Play Console are the ow
 To settle before the first version is sent to Google:
 
 - **Reporting what the AI wrote.** Google wants apps with a chatbot as a central feature to have a way to report offensive answers inside the app. The chat here only arranges the app and needs the user's own key, but it does show text the AI wrote, and no exception for that was found. **Done in version 3.3:** a flag next to each answer opens an email to the developer with that answer. If the review wants a report that doesn't need an email app, that would need a server, which the app doesn't have.
-- **Which version goes first.** Everything prepared is for 3.3, without the functions for assistants, and that also gives the review less to question. If a version with them goes there, the texts, the answers, the privacy policy and the terms have to say so before. From 14 April 2027, Google's rules name such functions: they may not deceive an assistant, get around security or disturb other apps.
+- **Which version goes first.** Everything prepared is for 3.4, without the functions for assistants, and that also gives the review less to question. If a version with them goes there, the texts, the answers, the privacy policy and the terms have to say so before. From 14 April 2027, Google's rules name such functions: they may not deceive an assistant, get around security or disturb other apps.
 - **Notification access** may be refused, see above.
 
 ## Order

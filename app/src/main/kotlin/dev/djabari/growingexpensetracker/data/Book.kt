@@ -154,6 +154,8 @@ data class Details(
     val time: LocalTime? = null,
     /** An unpaid bill that nobody has to pay any more. It stays in the history, and like every unpaid bill it counts nowhere. */
     val skipped: Boolean = false,
+    /** Pictures and PDFs. They belong to this transaction, never to the next one of its series. */
+    val attachments: List<Attachment> = emptyList(),
 )
 
 /** Without seconds, which nobody enters. */

@@ -57,6 +57,7 @@ class AppSettingsDeskTest {
         override suspend fun account(token: String?) = Answer.Good("me")
         override suspend fun files() = Answer.Good(emptyList<DriveFile>())
         override suspend fun read(file: String) = Answer.Good(ByteArray(0))
+        override val attachments get() = error("Nothing is restored here")
     }
     private val model = object : NanoModel {
         override val isLikely = true

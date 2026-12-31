@@ -27,6 +27,7 @@ import dev.djabari.growingexpensetracker.assistant.AssetLayouts
 import dev.djabari.growingexpensetracker.assistant.Assistant
 import dev.djabari.growingexpensetracker.assistant.PhoneAssistantNotifier
 import dev.djabari.growingexpensetracker.data.AppDatabase
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.PublicRates
@@ -49,6 +50,7 @@ import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.GoogleDrive
 import dev.djabari.growingexpensetracker.transfer.PlayDriveKey
 import dev.djabari.growingexpensetracker.ui.read
+import java.io.File
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -80,6 +82,10 @@ object AppModule {
     @Provides
     @Singleton
     fun store(database: AppDatabase): LedgerStore = LedgerStore(database)
+
+    @Provides
+    @Singleton
+    fun attachments(@ApplicationContext context: Context) = AttachmentStore(File(context.filesDir, AttachmentStore.FOLDER))
 
     @Provides
     @Singleton

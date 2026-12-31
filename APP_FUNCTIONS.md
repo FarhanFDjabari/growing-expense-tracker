@@ -59,7 +59,7 @@ The switch is in the settings, below the app lock, and only there on phones with
 
 - [`Assistant`](app/src/main/kotlin/dev/djabari/growingexpensetracker/assistant/Assistant.kt) does the work and holds the rules. It knows nothing of App Functions, so it is tested without a phone.
 - [`AssistantFunctions`](app/src/main/kotlin/dev/djabari/growingexpensetracker/assistant/AssistantFunctions.kt) is what Android calls. Its comments are what an assistant reads about each function.
-- A payment that isn't clear waits with those from notifications, for up to 3 days. The words for its account and category are kept with it, which is version 15 of the database.
+- A payment that isn't clear waits with those from notifications, for up to 3 days. The words for its account and category are kept with it, which is version 16 of the database. Version 15 is that of 3.4 on `main`, so a test build of this branch from before 2026-12-31 has to be uninstalled first.
 - Every recorded payment shows a notification with a button to undo it. While the app lock is on, it shows neither the amount nor the note.
 - The assistant can only undo its own last change, within an hour, and only if it wasn't changed since.
 

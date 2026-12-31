@@ -9,6 +9,7 @@ YANG BISA DILAKUKAN
 • Grafik ke mana uangmu pergi, untuk periode apa pun
 • Tagihan dan langganan, dengan pengingat kalau kamu mau, dan cara melewati satu pembayaran
 • Utang piutang, dan berapa yang sudah dibayar kembali
+• Foto dan PDF yang dilampirkan ke transaksi, misalnya struk atau slip gaji
 • Widget dan tombol pengaturan cepat untuk menambah pengeluaran dari mana saja
 • Ekspor ke Excel, CSV, dan SQLite, serta impor dari CSV
 

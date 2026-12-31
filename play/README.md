@@ -2,7 +2,7 @@
 
 Everything to copy into the Play Console. The way there is in [PLAY.md](../PLAY.md).
 
-Texts, answers and pictures are of **version 3.3, the one on `main`.** The pictures were taken with 3.2, and nothing in them changed since. Nothing here is about what is only on `development-v3`.
+Texts, answers and pictures are of **version 3.4, the one on `main`.** The pictures were taken with 3.2. Since then, the arrow of the expenses on the card with income and expenses is red, so take the ones with that card again before sending them. Nothing here is about what is only on `development-v3`.
 
 **Start with [CHECKLIST.md](CHECKLIST.md).** It has every step, from the account to the release.
 

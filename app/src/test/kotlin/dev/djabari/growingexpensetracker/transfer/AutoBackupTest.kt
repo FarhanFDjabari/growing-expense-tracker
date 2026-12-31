@@ -2,6 +2,7 @@ package dev.djabari.growingexpensetracker.transfer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.djabari.growingexpensetracker.data.Attachment
 import dev.djabari.growingexpensetracker.data.RepeatEvery
 import java.time.LocalDate
 import kotlin.test.Test
@@ -178,6 +179,83 @@ class AutoBackupTest {
         assertEquals(1, folder.files.size)
     }
 
+    // ---------- Attachments ----------
+
+    private fun attachment(name: String) = Attachment(name, Attachment.PDF, Attachment.hashOf(bytesOf(name)), 1)
+    private fun content(text: String, vararg names: String) =
+        BackupContent("$text ${names.toList()}", names.map(::attachment), { bytesOf(it.name) }) { bytesOf(text) }
+    private fun attached() = folder.files.values.filter { it.first.endsWith(".pdf") }.map { textOf(it.second) }
+
+    @Test
+    fun `an attachment is saved once, and deleted with the last backup that names it`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        backup.save(content("0", "slip", "receipt"), monday)
+        val ids = folder.files.keys.toSet()
+        backup().save(content("1", "slip", "receipt"), monday)
+        assertEquals(ids, folder.files.keys)
+        // The receipt is deleted in the app. The backups before still need it.
+        (1L..2).forEach { backup().save(content("$it later", "slip"), monday.plusDays(it)) }
+        assertEquals(listOf("slip", "receipt"), attached())
+        backup().save(content("3 later", "slip"), monday.plusDays(3))
+        assertEquals(listOf("slip"), attached())
+        // In the same file, it goes with the next change.
+        backup().save(content("4 later"), monday.plusDays(3))
+        assertEquals(listOf("slip"), attached())
+        assertEquals(3 + 1, folder.files.size)
+    }
+
+    @Test
+    fun `an attachment the user deleted from the folder is saved again`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        backup.save(content("a", "slip", "receipt"), monday)
+        folder.files.entries.removeIf { textOf(it.value.second) == "slip" }
+        backup.save(content("b", "slip", "receipt"), monday)
+        assertEquals(setOf("slip", "receipt"), attached().toSet())
+        assertEquals(2, attached().size)
+        // In a Drive only the missing backup shows that everything was deleted.
+        folder.looks = false
+        folder.files.clear()
+        backup.save(content("c", "slip", "receipt"), monday)
+        assertEquals(setOf("slip", "receipt"), attached().toSet())
+        assertEquals(3, folder.files.size)
+    }
+
+    @Test
+    fun `records are saved even if there is no room for the attachments`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        folder.problemWithAttachments = BackupProblem.FULL
+        assertEquals(BackupProblem.FULL, backup.save(content("a", "slip"), monday))
+        assertEquals("a", texts()[name(monday)])
+        assertEquals(BackupProblem.FULL, backup.state.value.problem)
+        // The same content again, which isn't skipped as long as something is missing.
+        folder.problemWithAttachments = null
+        assertNull(backup.save(content("a", "slip"), monday))
+        assertEquals(listOf("slip"), attached())
+        assertNull(backup.state.value.problem)
+
+        // Without a connection, nothing is even tried.
+        folder.problemWithAttachments = BackupProblem.LATER
+        assertEquals(BackupProblem.LATER, backup.save(content("b", "slip", "receipt"), monday))
+        assertEquals("a", texts()[name(monday)])
+    }
+
+    /** After the user took the right away and gave it back. */
+    @Test
+    fun `the same folder again goes on with its files`() = runBlocking {
+        val backup = backup()
+        backup.useFolder("money")
+        backup.save(content("a", "slip"), monday)
+        backup.useFolder("money")
+        backup.save(content("a", "slip"), monday)
+        assertEquals(2, folder.files.size)
+        backup.useFolder("other")
+        backup.save(content("a", "slip"), monday)
+        assertEquals(4, folder.files.size)
+    }
+
     @Test
     fun `turning it off or changing the folder leaves the files alone`() = runBlocking {
         val backup = backup()
@@ -217,6 +295,13 @@ class FakeFolder : BackupFolder {
     override suspend fun delete(file: String) {
         files -= file
     }
+
+    var problemWithAttachments: BackupProblem? = null
+    /** Whether it notices what the user deleted. */
+    var looks = true
+    override suspend fun createAttachment(folder: String, attachment: Attachment, bytes: ByteArray): Written =
+        problemWithAttachments?.let { Written.Failed(it) } ?: create(folder, attachment.fileName, bytes)
+    override suspend fun lostAttachments(folder: String, files: Set<String>): Set<String>? = if (looks) files - this.files.keys else null
 
     override fun nameOf(folder: String) = folder
     override fun release(folder: String) {

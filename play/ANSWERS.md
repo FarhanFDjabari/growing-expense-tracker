@@ -1,6 +1,6 @@
 # Answers for the Play Console
 
-Status: drafts for version 3.3, the one on `main`, 2026-12-30. The questions are from what could be found of Google's help pages, so the form may ask in another way. Whoever sends them is responsible for them. When the app changes what it does with data, change these, the [privacy policy](../site/expense-tracker/privacy/index.html) and the texts under Settings, About and legal together.
+Status: drafts for version 3.4, the one on `main`, 2026-12-31. The questions are from what could be found of Google's help pages, so the form may ask in another way. Whoever sends them is responsible for them. When the app changes what it does with data, change these, the [privacy policy](../site/expense-tracker/privacy/index.html) and the texts under Settings, About and legal together.
 
 ## Short ones
 
@@ -43,7 +43,7 @@ The questionnaire asks about the content. Choose the category for tools and othe
 | Start after the phone does | To set the reminders again |
 | Access to notifications | See below. Off by default |
 
-It has no permission for the microphone, the camera, contacts, the location, files, SMS or exact alarms. Speaking uses the speech service of the phone.
+It has no permission for the microphone, the camera, contacts, the location, files, SMS or exact alarms. Speaking uses the speech service of the phone. Photos and PDFs for a transaction come from the camera app and Android's own pickers, which hand over only what the user chose.
 
 ## Data safety
 
@@ -53,11 +53,11 @@ The developer receives nothing, except emails the user writes and sends. But Goo
 |---|---|---|---|
 | Messages in the chat, the layout, the date, the currency | Yes | The AI service the user connected with their own key | Only after the user connects it and sends a message |
 | A line about a payment | Yes | The same | Only if the user taps for the AI to read it |
-| Backups with all records | Yes | The user's own Google Drive | Only after the user connects it |
+| Backups with all records and the attached photos and PDFs | Yes | The user's own Google Drive | Only after the user connects it |
 | An answer of the AI that the user reports, and the version of the app | Yes, in an email from the user's own email app | The developer | Only if the user taps the flag and sends the email |
 | Email address of the Google account | No, it is read from Drive and stays on the phone | | |
 | How Gemini Nano is used: model of the phone, identifiers, errors | Yes, by Google's ML Kit | Google | Only after the user turns Gemini Nano on |
-| Notifications, transactions, balances, names | No, apart from backups | | |
+| Notifications, transactions, balances, names, attachments | No, apart from backups, and an attachment the user shares | | |
 | Internet address | As with any website | The servers for exchange rates | Only with more than one currency |
 
 - **Encrypted on the way:** yes, always HTTPS.

@@ -55,6 +55,7 @@ class CloudBackup(stored: SharedPreferences, private val drive: Drive) {
     /** Also those of other phones, and also while the backup is off. */
     suspend fun list(): Answer<List<DriveFile>> = drive.files()
     suspend fun read(file: DriveFile): Answer<ByteArray> = drive.read(file.id)
+    val attachments: AttachmentSource get() = drive.attachments
 
     companion object {
         const val STORE = "cloud_backup"

@@ -43,6 +43,7 @@ internal fun Transaction.toRow(details: Details) = TransactionRow(
     arrived = arrived,
     time = details.time,
     skipped = details.skipped,
+    attachments = Attachment.toText(details.attachments),
     outsideBudgets = outsideBudgets.toIds(),
 )
 
@@ -74,6 +75,7 @@ internal fun TransactionRow.toDetails() = Details(
     series = repeatSeries,
     time = time,
     skipped = skipped,
+    attachments = Attachment.fromText(attachments).orEmpty(),
 )
 
 internal fun BudgetPost.toRow(name: String) = BudgetPostRow(

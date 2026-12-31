@@ -2,6 +2,8 @@ package dev.djabari.growingexpensetracker.ui
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfDocument
 import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -50,8 +53,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -75,6 +81,8 @@ import dev.djabari.growingexpensetracker.ai.ConnectedLineAssistant
 import dev.djabari.growingexpensetracker.ai.InterfaceDesigner
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.data.AppDatabase
+import dev.djabari.growingexpensetracker.data.Attachment
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
@@ -113,7 +121,10 @@ import dev.djabari.growingexpensetracker.spec.TabSpec
 import dev.djabari.growingexpensetracker.spec.layoutFor
 import dev.djabari.growingexpensetracker.spec.showing
 import dev.djabari.growingexpensetracker.transfer.Answer
+import dev.djabari.growingexpensetracker.transfer.Archive
+import dev.djabari.growingexpensetracker.transfer.AttachmentSource
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
+import dev.djabari.growingexpensetracker.transfer.Backup
 import dev.djabari.growingexpensetracker.transfer.BackupContent
 import dev.djabari.growingexpensetracker.transfer.BackupFolder
 import dev.djabari.growingexpensetracker.transfer.BackupProblem
@@ -123,8 +134,11 @@ import dev.djabari.growingexpensetracker.transfer.Drive
 import dev.djabari.growingexpensetracker.transfer.DriveFile
 import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.transfer.Written
+import dev.djabari.growingexpensetracker.transfer.fetch
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -141,6 +155,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -165,6 +180,9 @@ class ExpenseTrackerScreenTest {
     private val book get() = store.book.value!!
     private val vault = FakeVault()
     private val documents = FakeDocuments()
+    private val attachmentFolder = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "test_attachments").apply { deleteRecursively() }
+    private val attachments = AttachmentStore(attachmentFolder)
+    private val picker = FakePicker()
     private val backup = AutoBackup(
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_backup", Context.MODE_PRIVATE), NoFolder,
     )
@@ -210,6 +228,7 @@ class ExpenseTrackerScreenTest {
         runBlocking { cloud.turnOff() }
         reminders.change(ReminderSettings(), null, LocalDateTime.now())
         payments.apps.value.forEach { payments.choose(it, false) }
+        attachmentFolder.deleteRecursively()
     }
 
     /** The budget of a widget that was tapped. */
@@ -233,7 +252,7 @@ class ExpenseTrackerScreenTest {
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
             CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalSpeech provides Speech { onHeard -> { onHeard(spoken) } }) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, today, showing = destination.value, onShown = { destination.value = null }, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess) } }
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, showing = destination.value, onShown = { destination.value = null }, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess, attachmentPicker = picker) } }
             }
         }
     }
@@ -1879,6 +1898,134 @@ class ExpenseTrackerScreenTest {
         waitFor("Settings")
     }
 
+    /** The buttons are the last of the form, and move down with what is attached. */
+    private fun attach(button: String) {
+        repeat(2) { scrollForm() }
+        screen.onNodeWithText(button).performScrollTo().performClick()
+    }
+
+    private fun picture() = ByteArrayOutputStream().also { createBitmap(300, 400).apply { eraseColor(android.graphics.Color.YELLOW) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    private fun page(): ByteArray = PdfDocument().run {
+        repeat(2) { finishPage(startPage(PdfDocument.PageInfo.Builder(300, 400, it + 1).create())) }
+        ByteArrayOutputStream().also { writeTo(it) }.toByteArray().also { close() }
+    }
+
+    /** A salary with its slip: added, looked at, taken away, and restored on a new phone. */
+    @Test
+    fun aTransactionHasPicturesAndPdfs() {
+        start {
+            val bank = store.addSource("Bank").id()
+            store.addTransaction(Transaction(0, 100, Direction.EXPENSE, bank, today))
+        }
+        tab("History").performClick()
+        screen.onNodeWithContentDescription("Add transaction").performClick()
+        press("9")
+        chip("Income")
+        val photo = picture()
+        val slip = page()
+        picker.next = listOf(Picked("Slip.pdf") { slip.inputStream() }, Picked("Receipt.png") { photo.inputStream() })
+        attach("PDF or file")
+        screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Receipt.png").fetchSemanticsNodes().isNotEmpty() }
+        waitFor("These files are only on this phone.", substring = true)
+        // The same once more, and something that is neither.
+        attach("Picture")
+        screen.waitForIdle()
+        picker.next = listOf(Picked("Page.html") { "<html>".byteInputStream() })
+        attach("Take a photo")
+        waitFor("This file can't be read. Choose a picture or a PDF.")
+        save()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 2 }
+        val saved = book.details.getValue(book.ledger.transactions.last().id).attachments
+        assertEquals(listOf("Slip.pdf" to true, "Receipt.png" to false), saved.map { it.name to it.isPdf })
+
+        // Android writes a ZIP in its own way, so it has to be read back here.
+        val export = File(attachmentFolder, "export.zip")
+        export.outputStream().use { Archive.write(ByteArray(50_000) { i -> (i % 7).toByte() }, book, attachments, it) }
+        val copies = AttachmentStore(File(attachmentFolder, "copies"))
+        assertNull(runBlocking { Archive.open(export)!!.fetch(saved, copies) {} })
+        assertEquals(listOf(true, true), saved.map(copies::has))
+
+        // Seen in the list, and opened from the form.
+        val id = book.ledger.transactions.last().id
+        screen.waitUntil(30_000) { screen.onAllNodes(hasContentDescription("Has attachments", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        screen.onAllNodes(hasContentDescription("Has attachments", substring = true) and hasClickAction()).onFirst().performClick()
+        waitFor("Edit transaction")
+        repeat(2) { scrollForm() }
+        screen.onNodeWithContentDescription("Slip.pdf").performScrollTo().performClick()
+        screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Page 1 of 2").fetchSemanticsNodes().isNotEmpty() }
+        enlarge("Page 1 of 2")
+        screen.onNodeWithContentDescription("Close").performClick()
+        repeat(2) { scrollForm() }
+        screen.onNodeWithContentDescription("Receipt.png").performScrollTo().performClick()
+        screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Share").fetchSemanticsNodes().isNotEmpty() }
+        screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Receipt.png").fetchSemanticsNodes().size == 2 }
+        enlarge("Receipt.png")
+
+        // In the Drive, each is a file of its own.
+        runBlocking {
+            drive.allowed = true
+            cloud.turnOn("rani@example.com")
+            cloud.save(Backup.content(book, null, emptyList(), InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, attachments), today)
+        }
+        assertEquals(saved.map { it.key }.toSet(), drive.files.keys)
+        screen.onAllNodesWithContentDescription("Delete").onLast().performClick()
+        screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Receipt.png").fetchSemanticsNodes().isEmpty() }
+        screen.onNodeWithText("These files are only on this phone.", substring = true).assertDoesNotExist()
+        save()
+        screen.waitUntil(30_000) { book.details.getValue(id).attachments.size == 1 }
+
+        // A new phone, where one of them can't be found at first.
+        attachments.delete(saved.map { it.hash }.toSet())
+        drive.files -= saved[1].key
+        runBlocking { store.replaceEverything(Book()) {} }
+        waitFor("Get started")
+        screen.onNodeWithText("Restore from Google Drive").performClick()
+        waitFor("Old phone", substring = true)
+        screen.onNodeWithText("Old phone", substring = true).performClick()
+        waitFor("1 of 2 are missing, and would be left out.")
+        // A damaged one doesn't count, and nothing is replaced until the user knows.
+        documents.inFolder = mapOf(saved[1] to ByteArray(9))
+        screen.onNodeWithText("Choose the folder of the backup").performScrollTo().performClick()
+        waitFor("All of them are there and are restored, too.")
+        screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
+        waitFor("They couldn't be fetched. Nothing has changed.", substring = true)
+        waitFor("1 of 2 are missing, and would be left out.")
+        assertEquals(null, book.settings)
+        documents.inFolder = mapOf(saved[1] to attachmentOf(photo))
+        screen.onNodeWithText("Choose the folder of the backup").performScrollTo().performClick()
+        waitFor("All of them are there and are restored, too.")
+        screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
+        screen.waitUntil(30_000) { store.book.value?.ledger?.transactions?.size == 2 }
+        assertEquals(saved, book.details.getValue(id).attachments)
+        assertEquals(listOf(true, true), saved.map(attachments::has))
+    }
+
+    /** With two fingers, then moved with one, and made small again. */
+    private fun enlarge(name: String) {
+        // The one in the form is still there, below.
+        val shown = screen.onAllNodesWithContentDescription(name).onLast()
+        fun left() = shown.fetchSemanticsNode().positionInRoot.x
+        val before = left()
+        shown.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(160f, 0f), center + Offset(40f, 0f), center + Offset(160f, 0f)) }
+        screen.waitForIdle()
+        val large = left()
+        assertTrue("$before, then $large", large < before - 50)
+        shown.performTouchInput { swipe(center, center + Offset(5_000f, 0f)) }
+        screen.waitForIdle()
+        // As far as its edge, and no further.
+        assertEquals(before, left(), 2f)
+        shown.performTouchInput { pinch(center - Offset(160f, 0f), center - Offset(20f, 0f), center + Offset(160f, 0f), center + Offset(20f, 0f)) }
+        screen.waitForIdle()
+        assertEquals(before, left(), 2f)
+    }
+
+    /** What the app made of it. */
+    private fun attachmentOf(picture: ByteArray): ByteArray {
+        val other = AttachmentStore(File(attachmentFolder, "other"))
+        val taken = AttachmentIntake(other, attachmentFolder).take("Receipt.png") { picture.inputStream() } as Taken.Done
+        return other.read(taken.attachment)!!
+    }
+
     /** Found next to the bills, and only on once Android allows it. */
     @Test
     fun remindersAreTurnedOnNextToTheBills() {
@@ -2134,6 +2281,16 @@ private class FakeDrive : Drive {
     override var owner: String? = null
     /** The token of the fake is the address. */
     override suspend fun account(token: String?) = answer { token ?: owner!! }
+    /** By [Attachment.key]. */
+    val files = mutableMapOf<String, ByteArray>()
+    override suspend fun createAttachment(folder: String, attachment: Attachment, bytes: ByteArray) = when (val answer = answer { attachment.key }) {
+        is Answer.Bad -> Written.Failed(answer.why)
+        is Answer.Good -> Written.Done(attachment.key).also { files[attachment.key] = bytes }
+    }
+    override val attachments = object : AttachmentSource {
+        override suspend fun find(wanted: List<Attachment>) = answer { wanted.filter { it.key in files }.map { it.hash }.toSet() }
+        override suspend fun read(attachment: Attachment) = answer { files.getValue(attachment.key) }
+    }
     override suspend fun files() = answer { contents.map { (id, bytes) -> DriveFile(id, "Old phone", Instant.parse("2026-12-20T10:15:00Z"), bytes.size.toLong()) } }
     override suspend fun read(file: String) = answer { contents.getValue(file) }
     override suspend fun create(folder: String, name: String, bytes: ByteArray) = keep("file${made++}", bytes)
@@ -2166,16 +2323,35 @@ private class FakeDocuments : Documents {
     var saved: Pair<String, String>? = null
 
     @Composable
-    override fun opener(onRead: (ByteArray?) -> Unit) = { onRead(bytes ?: toOpen.toByteArray()) }
+    override fun opener(onRead: (OpenedFile) -> Unit) = { onRead(OpenedFile(bytes ?: toOpen.toByteArray())) }
 
     @Composable
-    override fun saver(type: String, content: () -> ByteArray, onSaved: (Boolean) -> Unit): (String) -> Unit = {
-        saved = it to Csv.decode(content())
+    override fun largeSaver(type: String, write: (OutputStream) -> Unit, onSaved: (Boolean) -> Unit): (String) -> Unit = {
+        saved = it to Csv.decode(ByteArrayOutputStream().also(write).toByteArray())
         onSaved(true)
+    }
+
+    /** What is in the folder the user chooses. */
+    var inFolder = emptyMap<Attachment, ByteArray>()
+
+    @Composable
+    override fun attachments(onChosen: (AttachmentSource) -> Unit) = {
+        onChosen(object : AttachmentSource {
+            override suspend fun find(wanted: List<Attachment>) = Answer.Good(inFolder.keys.intersect(wanted.toSet()).map { it.hash }.toSet())
+            override suspend fun read(attachment: Attachment) = Answer.Good(inFolder.getValue(attachment))
+        })
     }
 
     @Composable
     override fun folder(onChosen: (String) -> Unit) = { onChosen("Documents/Money") }
+}
+
+/** Always gives [next], whatever is tapped. */
+private class FakePicker : AttachmentPicker {
+    var next = listOf<Picked>()
+    @Composable override fun camera(onPicked: (List<Picked>) -> Unit) = { onPicked(next) }
+    @Composable override fun pictures(onPicked: (List<Picked>) -> Unit) = { onPicked(next) }
+    @Composable override fun files(onPicked: (List<Picked>) -> Unit) = { onPicked(next) }
 }
 
 private class FakeVault : KeyVault {
