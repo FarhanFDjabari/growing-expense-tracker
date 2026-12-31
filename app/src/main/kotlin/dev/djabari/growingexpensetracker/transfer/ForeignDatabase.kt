@@ -58,7 +58,7 @@ class ForeignDatabaseResult(
  * Reads the database that another expense app saves as a backup. Unlike its CSV, it says which transactions are a transfer, what is
  * still owed, how often something repeats and what a budget counts.
  *
- * Which app and version that is, and what becomes of its data, is in CSV_FORMAT.md. Written from its tables, not from its code.
+ * What becomes of its data is in CSV_FORMAT.md. Written from its tables, not from its code.
  */
 class ForeignDatabase(private val tables: Map<String, List<Map<String, Any?>>>, private val zone: ZoneId = ZoneId.systemDefault()) {
     private class Row(private val values: Map<String, Any?>) {
