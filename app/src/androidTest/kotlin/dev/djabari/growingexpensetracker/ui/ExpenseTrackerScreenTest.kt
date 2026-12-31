@@ -1903,10 +1903,12 @@ class ExpenseTrackerScreenTest {
         screen.waitUntil(30_000) { screen.onAllNodes(hasContentDescription("Has attachments", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         screen.onAllNodes(hasContentDescription("Has attachments", substring = true) and hasClickAction()).onFirst().performClick()
         waitFor("Edit transaction")
+        repeat(2) { scrollForm() }
         screen.onNodeWithContentDescription("Slip.pdf").performScrollTo().performClick()
         screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Page 1 of 2").fetchSemanticsNodes().isNotEmpty() }
         enlarge("Page 1 of 2")
         screen.onNodeWithContentDescription("Close").performClick()
+        repeat(2) { scrollForm() }
         screen.onNodeWithContentDescription("Receipt.png").performScrollTo().performClick()
         screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Share").fetchSemanticsNodes().isNotEmpty() }
         screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Receipt.png").fetchSemanticsNodes().size == 2 }
