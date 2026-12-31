@@ -5,6 +5,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfDocument
 import android.view.KeyEvent
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -226,6 +229,8 @@ class ExpenseTrackerScreenTest {
         attachmentFolder.deleteRecursively()
     }
 
+    private var activity: ComponentActivity? = null
+
     /** The budget of a widget that was tapped. */
     private val tappedBudget = mutableStateOf<Long?>(null)
 
@@ -241,6 +246,7 @@ class ExpenseTrackerScreenTest {
             }
         }
         screen.setContent {
+            activity = LocalActivity.current as ComponentActivity
             val book by store.book.collectAsState()
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
@@ -470,6 +476,96 @@ class ExpenseTrackerScreenTest {
     private fun tab(name: String) = screen.onNode(hasContentDescription(name) and isSelectable())
 
     /** A part of something leads to the tab that shows all of it. */
+    /** Opened somewhere, then looked at something else. */
+    @Test
+    fun eachTabRemembersWhatIsOpenInIt() {
+        start {
+            val bank = store.addSource("Bank", 10_000).id()
+            val cash = store.addSource("Cash", 500).id()
+            repeat(30) { store.addTransaction(Transaction(0, 100L + it, Direction.EXPENSE, if (it % 2 == 0) bank else cash, today.minusDays(it.toLong())), Details("Lunch $it")) }
+        }
+        tab("Accounts").performClick()
+        open("Cash")
+        waitFor("Balance over time")
+        tab("Charts").performClick()
+        waitFor("Net worth over time")
+        tab("Accounts").performClick()
+        waitFor("Balance over time")
+        waitFor("Cash")
+        screen.onNodeWithContentDescription("Back").assertIsDisplayed()
+        // Back from another tab leads to the first one, and what is open here stays.
+        tab("Charts").performClick()
+        waitFor("Net worth over time")
+        pressBack()
+        waitFor("Next bills")
+        tab("Home").assertIsSelected()
+        tab("Accounts").performClick()
+        waitFor("Balance over time")
+        // Tapped again, a tab starts from its beginning.
+        tab("Accounts").performClick()
+        waitFor("Lent and borrowed")
+        screen.onNodeWithContentDescription("Back").assertDoesNotExist()
+
+        // What was deleted in the meantime isn't opened again.
+        open("Cash")
+        waitFor("Balance over time")
+        tab("Home").performClick()
+        runBlocking { store.mergeSource(book.sourceNames.entries.single { it.value == "Cash" }.key, book.sourceNames.entries.single { it.value == "Bank" }.key) }
+        tab("Accounts").performClick()
+        waitFor("Lent and borrowed")
+
+        // At its beginning, the list goes back to the top.
+        tab("History").performClick()
+        waitFor("Search notes, names and amounts")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lunch 29", substring = true))
+        screen.onNodeWithText("Search notes, names and amounts").assertDoesNotExist()
+        tab("History").performClick()
+        waitFor("Search notes, names and amounts")
+    }
+
+    /** As Android 14 and newer report the finger. */
+    @Test
+    fun swipingBackShowsWhereItLeads() {
+        start { store.addSource("Bank", 10_000) }
+        val back = activity!!.onBackPressedDispatcher
+        fun swipe(vararg progress: Float) = InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            back.dispatchOnBackStarted(BackEventCompat(0f, 500f, 0f, BackEventCompat.EDGE_LEFT))
+            progress.forEach { back.dispatchOnBackProgressed(BackEventCompat(it * 500, 500f, it, BackEventCompat.EDGE_LEFT)) }
+        }
+        fun lift(goes: Boolean) = InstrumentationRegistry.getInstrumentation().runOnMainSync { if (goes) back.onBackPressed() else back.dispatchOnBackCancelled() }
+        tab("Accounts").performClick()
+        open("Bank")
+        waitFor("Balance over time")
+        screen.onNodeWithText("Lent and borrowed").assertDoesNotExist()
+        swipe(0.1f, 0.4f)
+        // Both are there, and nothing is decided.
+        waitFor("Lent and borrowed")
+        screen.onNodeWithText("Balance over time").assertExists()
+        lift(goes = false)
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Lent and borrowed").fetchSemanticsNodes().isEmpty() }
+        screen.onNodeWithText("Balance over time").assertIsDisplayed()
+        swipe(0.2f, 0.7f)
+        lift(goes = true)
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Balance over time").fetchSemanticsNodes().isEmpty() }
+        waitFor("Lent and borrowed")
+        screen.onNodeWithContentDescription("Back").assertDoesNotExist()
+
+        // The same over the whole interface.
+        openSettings()
+        waitFor("Your data")
+        screen.waitForIdle()
+        swipe(0.5f)
+        waitFor("With an AI, you can change", substring = true)
+        lift(goes = false)
+        waitFor("Your data")
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("With an AI, you can change", substring = true).fetchSemanticsNodes().isEmpty() }
+        pressBack()
+        waitFor("With an AI, you can change", substring = true)
+        pressBack()
+        waitFor("Lent and borrowed")
+        tab("Accounts").assertIsSelected()
+    }
+
     @Test
     fun aPartLeadsToTheTabThatShowsAllOfIt() {
         start {
