@@ -211,6 +211,7 @@ The AI provider receives only the user's chat messages, a line about a payment i
 
 - Android, Jetpack Compose. Colors, type and building blocks: [DESIGN.md](DESIGN.md)
 - Hilt builds the parts that the whole app shares, in `AppModule.kt`. The classes don't know of it, so tests build them directly. Screens get what they need as parameters
+- Navigation 3. The app owns the lists of open screens, one for each tab, because the spec decides which tabs and screens there are
 - Room for expense data
 - One plain Kotlin module for all calculations, checked against a model proven in Dafny. See [VERIFICATION.md](VERIFICATION.md)
 - Room or DataStore for the saved spec

@@ -111,7 +111,7 @@ flowchart TD
 | Find what was added, changed, moved or removed | [`SpecChanges`](app/src/main/kotlin/dev/djabari/growingexpensetracker/spec/SpecChanges.kt) |
 | Ask before removing, apply, undo | [`AiChat`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ai/AiChat.kt) |
 | Save the spec and the one before it | [`InterfaceStore`](app/src/main/kotlin/dev/djabari/growingexpensetracker/spec/InterfaceStore.kt) |
-| Draw it | [`ScreenRenderer`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ui/ScreenRenderer.kt), [`ExpenseTrackerScreen`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ui/ExpenseTrackerScreen.kt) |
+| Draw it | [`ScreenRenderer`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ui/ScreenRenderer.kt), [`PersonalInterface`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ui/PersonalInterface.kt) |
 
 ### Why it holds together
 
@@ -163,7 +163,8 @@ flowchart LR
 - **`LedgerStore`** is the only way to change data. Every change goes through `Ledger` first and is saved only if it accepts it. The result is one immutable `Book` in a `StateFlow`, which the whole interface reads.
 - **`InterfaceStore`** does the same for the spec, with the validator.
 - **Amounts** are whole numbers of the smallest unit, never floating point.
-- [`AppModule`](app/src/main/kotlin/dev/djabari/growingexpensetracker/AppModule.kt) says how the shared parts are made, with Hilt. There is no navigation library, because the spec itself describes the navigation.
+- [`AppModule`](app/src/main/kotlin/dev/djabari/growingexpensetracker/AppModule.kt) says how the shared parts are made, with Hilt.
+- **Navigation** is Navigation 3, because its list of open screens belongs to the app: the tabs and screens come from the spec, not from the code. [`Stacks`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ui/navigation/Stacks.kt) says what is open in each tab, and [`stages`](app/src/main/kotlin/dev/djabari/growingexpensetracker/ui/navigation/Stages.kt) what covers the whole interface, such as the settings. Both are plain Kotlin, tested without a screen.
 
 ### What the AI can see and do
 
