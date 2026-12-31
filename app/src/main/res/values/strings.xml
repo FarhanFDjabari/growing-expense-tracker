@@ -452,12 +452,12 @@
     <string name="about_version">Version %1$s</string>
     <string name="about_app">A proof of concept of an app whose interface grows with what you need.</string>
     <string name="privacy">Privacy</string>
-    <string name="privacy_records">Your records stay on this phone. There is no account, no server of this app, no ads and no tracking by this app.</string>
+    <string name="privacy_records">Your records stay on this phone. There is no account, no server of this app, no ads and no tracking by this app. Photos and PDFs that you attach are copied into the app, and another app only gets them if you share them. What a camera writes into a photo, such as the place, is removed. The AI never gets an attachment.</string>
     <string name="privacy_ai">Apart from Gemini Nano, described below, the app only uses the internet for three things. One is the AI service that you connect with your own key. That service gets your chat messages, what became of the last few, such as a setting that you had changed, a line about a payment if you tap for the AI to read it, the list of parts and settings the app has, your current layout, today\'s date and your currency. It isn\'t told what your other settings are, and never gets your balances, your transactions, or the names of your accounts, categories and budgets, unless you write them yourself. What it does with your messages depends on its own terms. The second is a public table of exchange rates, which it downloads only if you use more than one currency. Like any website, the one with the table sees your internet address, but nothing about your records. The third is the backup in your own Google Drive, if you turn it on. It goes from this phone directly to Google, into a folder that only this app can use, together with the name of this phone, and Google keeps it under its own terms. The app reads the email address of that Google account to show which Drive is connected, and keeps it only on this phone. Without a key, with a single currency, without that backup and without Gemini Nano, the app sends nothing. The key is encrypted on this phone and only sent to that service.</string>
     <string name="privacy_report">If you report an answer of the AI, your email app opens with that answer and the version of this app. The developer only gets it if you send it, and then also sees your email address.</string>
     <string name="privacy_nano">On phones that have it, you can also turn on Gemini Nano, an AI that runs on the phone. The lines it reads stay here. Google\'s library for it reports to Google how it is used: the phone\'s model, identifiers, times and errors, but not the text. It is off until you turn it on, and doesn\'t start before that.</string>
     <string name="privacy_notifications">Notifications are only read if you turn that on, only from the apps you choose, and only on this phone. A payment found in one is deleted when you save or dismiss it, or after 3 days. Bill reminders are made on this phone, too. When you say a transaction, the phone\'s own speech service listens, not this app. It may use the internet, under its own terms, and this app only gets the text.</string>
-    <string name="privacy_copies">Exports and automatic backups, also those in Google Drive, go where you save them, and this app doesn\'t encrypt them. If backup is on in Android\'s own settings, Google keeps a copy in your account, without the key.</string>
+    <string name="privacy_copies">Exports and automatic backups, also those in Google Drive, go where you save them, and this app doesn\'t encrypt them. Automatic backups and the export as SQLite have your attachments as well. If backup is on in Android\'s own settings, Google keeps a copy in your account, without the key and without attachments.</string>
     <string name="privacy_delete">To delete everything on this phone, clear the storage of the app or uninstall it. Copies that you made stay where they are. To delete those in Google Drive, disconnect this app in the settings of Drive.</string>
     <string name="terms">Terms</string>
     <string name="terms_as_is">The app is provided as it is, without any warranty, and you use it at your own risk. As far as the law allows, its author isn\'t liable for lost data, wrong amounts, or decisions based on them. Keep copies of what matters to you.</string>
@@ -467,7 +467,7 @@
     <string name="licenses">Open source licenses</string>
     <string name="licenses_text">The app contains work by others. Tap one to read its license.</string>
     <string name="your_data">Your data</string>
-    <string name="your_data_text">An export as CSV or SQLite is one file with everything: your records, budgets and layout. You can import it again, as well as a table from another app, or its backup if that is supported. Excel is for reading and calculating, and can\'t be imported again.</string>
+    <string name="your_data_text">An export as CSV or SQLite is one file with everything: your records, budgets and layout. You can import it again, as well as a table from another app, or its backup if that is supported. Excel is for reading and calculating, and can\'t be imported again. If there are attachments, only SQLite has them, together in one ZIP file.</string>
     <string name="export_button">Export everything as CSV</string>
     <string name="export_database">Export everything as SQLite</string>
     <string name="export_excel">Export to Excel</string>
@@ -644,7 +644,7 @@
     <string name="choose_folder">Choose a folder</string>
     <string name="change_folder">Change folder</string>
     <string name="turn_off">Turn off</string>
-    <string name="android_backup">If backup is turned on in your phone\'s own settings, Android also keeps a copy in your Google account. Your API key is never part of any copy.</string>
+    <string name="android_backup">If backup is turned on in your phone\'s own settings, Android also keeps a copy in your Google account, without attachments. Your API key is never part of any copy.</string>
     <string name="widget_label">Budget</string>
     <string name="widget_description">What is left of a budget, and a button to add a transaction</string>
     <string name="widget_setup">Show in the widget</string>
@@ -747,4 +747,34 @@
     <string name="quick_locked">The app is locked. The account and category are chosen as usual, but not shown.</string>
     <string name="quick_locked_source">The app is locked. Tap All fields and unlock it to choose the account.</string>
     <string name="budget_progress">Progress</string>
+
+    <!-- Attachments -->
+    <string name="attachments">Attachments</string>
+    <string name="take_photo">Take a photo</string>
+    <string name="choose_picture">Picture</string>
+    <string name="choose_pdf">PDF or file</string>
+    <string name="photo_of">Photo %1$s</string>
+    <string name="close">Close</string>
+    <string name="no_app_for_it">No app on this phone can do that</string>
+    <string name="has_attachments">Has attachments</string>
+    <string name="delete_attachments">What is attached is deleted, too.</string>
+    <string name="attachments_most">That is too many. The most for one transaction is %1$d.</string>
+    <string name="attachment_not_taken">This file can\'t be read. Choose a picture or a PDF.</string>
+    <string name="attachment_too_large">This file is too large. A PDF can have up to %1$d MB.</string>
+    <string name="attachment_no_room">There is no room left on this phone.</string>
+    <string name="attachments_not_backed_up">These files are only on this phone. Turn on a backup under Settings, or they are lost together with the phone.</string>
+    <string name="attachment_missing">This file isn\'t on this phone. It wasn\'t in the copy your data was restored from.</string>
+    <string name="attachment_unreadable">This file can\'t be shown here. It may need a password.</string>
+    <string name="open_elsewhere">Open in another app</string>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="attachments_searching">Looking for them…</string>
+    <string name="attachments_fetching">Fetched: %1$d of %2$d</string>
+    <string name="attachments_all">All of them are there and are restored, too.</string>
+    <string name="attachments_failed">They couldn\'t be fetched. Nothing has changed. Check your connection or the folder, and try again.</string>
+    <string name="attachments_folder">Choose the folder of the backup</string>
+    <string name="share_file">Share</string>
+    <plurals name="attachments_missing">
+        <item quantity="one">The attachment is missing, and would be left out.</item>
+        <item quantity="other">%1$d of %2$d are missing, and would be left out.</item>
+    </plurals>
 </resources>

@@ -45,7 +45,7 @@ First write plan: what you will add, change or remove in the interface now, usin
 - "I also have a dollar account": plan is "Set currencies to several".
 - "On my account pages, hide the transfer buttons": plan is "Add a page for sources without source_actions". The page that opens after tapping a budget, an account or a category isn't fixed, see Pages.
 - "Turn on the backup to Google Drive": plan is empty. This is a setting, not a part of the interface.
-- "Take a photo of my bill": plan is empty.
+- "Take a photo of my bill": plan is empty. Photos and PDFs are attached in the form of a transaction, always, whatever the interface is.
 - "Lunch 12.50 from cash": plan is empty. This is a payment, not a change of the interface.
 - "This is boring" or "Can you improve it?": plan is empty. It doesn't say what they need, so ask instead of guessing. But once they have answered a question, build something.
 

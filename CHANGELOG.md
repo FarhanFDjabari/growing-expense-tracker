@@ -2,6 +2,15 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 3.4
+
+- **Attach photos and PDFs to a transaction,** such as the slip to your salary or the receipt to an expense. At the end of its form, take a photo, choose a picture, or choose a PDF. A paperclip in the lists shows which transactions have something attached. Tap an attachment to see it large, share it or delete it.
+- **In your backup, too.** Each file is saved once next to your backups, in your folder or in Google Drive, and comes back when you restore one. If any is missing, you see that before anything is replaced. Android's own backup leaves attachments out, because it only has room for a little, so turn on one of the app's backups to keep them.
+- **"Export everything as SQLite" is a ZIP file** if you have attachments, with all of them inside. You can import it again. CSV and Excel stay without files.
+- A photo is made smaller, but stays readable. Where it was taken is removed from it. A PDF stays exactly as it is and can have up to 10 MB.
+- **The arrow of your expenses is red** on the card with your income and expenses, like the green one of your income.
+- After allowing Google Drive again, the backup goes on with the files it had, instead of starting new ones next to them.
+
 ## 3.3
 
 - **Report an answer of the AI.** If the chat writes something offensive, harmful or wrong, tap the flag next to it. Your email app opens with that answer, and you can add what is wrong. Nothing is sent before you send the email.

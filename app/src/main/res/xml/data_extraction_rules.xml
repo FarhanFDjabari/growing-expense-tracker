@@ -2,6 +2,8 @@
     <cloud-backup>
         <!-- The key only works on this phone, and the folder, widgets and other apps only exist on it. -->
         <exclude domain="sharedpref" path="ai.xml" />
+        <!-- Google keeps 25 MB at most, and nothing at all of an app that has more. From phone to phone there is no limit. -->
+        <exclude domain="file" path="attachments" />
         <exclude domain="sharedpref" path="backup.xml" />
         <exclude domain="sharedpref" path="cloud_backup.xml" />
         <!-- Turning it on is a choice for one phone. -->

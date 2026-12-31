@@ -73,10 +73,12 @@ import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.ai.SettingChange
 import dev.djabari.growingexpensetracker.ai.follow
 import dev.djabari.growingexpensetracker.ai.forBackup
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.data.Skip
+import dev.djabari.growingexpensetracker.data.attachments
 import dev.djabari.growingexpensetracker.entry.QuickEntrySettings
 import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.payments.Currencies
@@ -103,6 +105,7 @@ import dev.djabari.growingexpensetracker.spec.pageOf
 import dev.djabari.growingexpensetracker.spec.picks
 import dev.djabari.growingexpensetracker.spec.validate
 import dev.djabari.growingexpensetracker.spec.whereIs
+import dev.djabari.growingexpensetracker.transfer.Archive
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.Backup
 import dev.djabari.growingexpensetracker.transfer.CloudBackup
@@ -156,7 +159,7 @@ private data class Stage(val name: Name, val depth: Int) {
 @Composable
 fun ExpenseTracker(
     book: Book, store: LedgerStore, saved: SavedInterface, interfaces: InterfaceStore, chat: AiChat, assistant: LineAssistant, nano: Nano, vault: KeyVault,
-    backup: AutoBackup, cloud: CloudBackup, payments: PaymentInbox, reminders: BillReminders, quickEntry: QuickEntrySettings, today: LocalDate,
+    backup: AutoBackup, cloud: CloudBackup, payments: PaymentInbox, reminders: BillReminders, quickEntry: QuickEntrySettings, attachments: AttachmentStore, today: LocalDate,
     /** Something outside the app, such as the widget, asked to add a transaction. */
     adding: Boolean = false, addingWith: Filled? = null, onAddingShown: () -> Unit = {},
     /** A reminder was tapped. */
@@ -164,7 +167,7 @@ fun ExpenseTracker(
     /** A widget with this budget was tapped. */
     showingBudget: Long? = null, onBudgetShown: () -> Unit = {},
     documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps, reminderAccess: ReminderAccess = PhoneReminderAccess,
-    cloudAccess: CloudAccess = PlayCloudAccess,
+    cloudAccess: CloudAccess = PlayCloudAccess, attachmentPicker: AttachmentPicker = AndroidAttachmentPicker,
 ) {
     val scope = rememberCoroutineScope()
     val touch = rememberTouch()
@@ -209,11 +212,14 @@ fun ExpenseTracker(
     // The file being imported. Not kept when Android closes the app: the user then simply opens it again.
     var importing by remember { mutableStateOf<OpenedFile?>(null) }
     var exported by remember { mutableStateOf<Boolean?>(null) }
-    val openFile = documents.opener { importing = OpenedFile(it) }
+    val openFile = documents.opener { importing = it }
+    LaunchedEffect(importing == null) { if (importing == null) withContext(Dispatchers.IO) { SharedFiles.clearOpened(context) } }
     val saveFile = documents.saver("text/csv", { Csv.encode(Backup.export(book, spec, chat.desk.forBackup())) }) { exported = it }
     val cache = LocalContext.current.cacheDir
     // Android has no type for it, and would add the ending of another one.
     val saveDatabase = documents.saver("application/octet-stream", { SqliteFile(cache).write(Backup.tables(book, spec, chat.desk.forBackup())) }) { exported = it }
+    // With attachments, the database is in a ZIP together with them.
+    val saveArchive = documents.largeSaver(Archive.TYPE, { Archive.write(SqliteFile(cache).write(Backup.tables(book, spec, chat.desk.forBackup())), book, attachments, it) }) { exported = it }
     val resources = LocalResources.current
     val excel = { ExcelExport(book) { resources.getString(it) } }
     val saveExcel = documents.saver(Workbook.TYPE, { excel().everything() }) { exported = it }
@@ -227,16 +233,18 @@ fun ExpenseTracker(
     val saveSelection = documents.saver("text/csv", { Csv.encode(SelectionCsv.write(book, exportedIds.toSet())) }, selectionSaved)
     val saveSelectionAsExcel = documents.saver(Workbook.TYPE, { excel().only(exportedIds.toSet()) }, selectionSaved)
     val export = { saveFile("expense-tracker-$today.csv") }
-    val data = DataActions(export, { saveDatabase("expense-tracker-$today.sqlite") }, { saveExcel("expense-tracker-$today.xlsx") }, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
+    val data = DataActions(export, { if (book.attachments.isEmpty()) saveDatabase("expense-tracker-$today.sqlite") else saveArchive("expense-tracker-$today.zip") }, { saveExcel("expense-tracker-$today.xlsx") }, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
 
     val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
     val backupState by backup.state.collectAsState()
     val cloudState by cloud.state.collectAsState()
+    val isBackedUp = backupState.folderName != null || cloudState.folderName != null
+    val tools = remember(attachments, attachmentPicker, isBackedUp) { AttachmentTools(attachments, attachmentPicker, isBackedUp) }
     val reminderSettings by reminders.settings.collectAsState()
     val quickSettings by quickEntry.state.collectAsState()
     val cloudPanel = @Composable {
         CloudPanel(
-            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.content(book, saved.spec, chat.desk.forBackup(), cache), today) } },
+            cloud, cloudAccess, onSave = { withContext(Dispatchers.Default) { if (AutoBackup.isWorthSaving(book)) cloud.save(Backup.content(book, saved.spec, chat.desk.forBackup(), cache, attachments), today) } },
             onRestore = { open(Cover.CLOUD) },
         )
     }
@@ -342,7 +350,9 @@ fun ExpenseTracker(
                     val file = remember { importing }
                     if (file != null) {
                         ImportScreen(
-                            file.bytes, book, chat.desk, onExport = export,
+                            file, book, chat.desk, attachments, documents,
+                            // With attachments, only this one has everything.
+                            onExport = if (book.attachments.isEmpty()) export else data.exportDatabase,
                             onImport = {
                                 scope.launch {
                                     // It says itself what is open afterwards. If the file has no layout, the first one is still to come.
@@ -395,7 +405,7 @@ fun ExpenseTracker(
                     // Without a layout there is nothing that could show them.
                     onMode = if (spec == null) null else ({ scope.launch { interfaces.setCurrencies(it) } }), onBack = ::back,
                 )
-                Stage.Name.CLOUD -> CloudRestoreScreen(cloud, cloudAccess, onOpen = { importing = OpenedFile(it) }, onBack = ::back)
+                Stage.Name.CLOUD -> CloudRestoreScreen(cloud, cloudAccess, onOpen = { importing = OpenedFile(it, cloud.attachments) }, onBack = ::back)
                 Stage.Name.REMINDERS -> ReminderScreen(reminders, book, reminderAccess, ::back)
                 Stage.Name.CHAT -> ChatScreen(
                     chat, spec, saved, book, hasKey,
@@ -431,7 +441,7 @@ fun ExpenseTracker(
                 Stage.Name.INTERFACE -> state.SaveableStateProvider("interface") {
                     // On its way out it may already be gone, after an import without a layout.
                     if (spec != null && book.settings != null) {
-                        CompositionLocalProvider(LocalCurrencyMode provides spec.currencies, LocalLineAssistant provides lineAssistant) {
+                        CompositionLocalProvider(LocalCurrencyMode provides spec.currencies, LocalLineAssistant provides lineAssistant, LocalAttachments provides tools) {
                             PersonalInterface(
                                 spec, book, remember(book.settings, book.currencies) { Money.of(book) }, store, today, current,
                                 onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },
@@ -486,9 +496,6 @@ fun ExpenseTracker(
     BackHandler(covers.isNotEmpty()) { if (cover == Cover.CONNECT) leaveConnecting() else back() }
     BackHandler(importing != null) { importing = null }
 }
-
-/** [bytes] is null if the file couldn't be read. */
-private class OpenedFile(val bytes: ByteArray?)
 
 private sealed interface Place : Serializable {
     /** A screen of the interface spec. */

@@ -64,6 +64,7 @@ fun DeleteDialog(entity: Entity, id: Long, book: Book, store: LedgerStore, onDel
         text = {
             Column {
                 Text(effect ?: stringResource(R.string.delete_text))
+                if (entity == Entity.TRANSACTION && !book.details[id]?.attachments.isNullOrEmpty()) Text(stringResource(R.string.delete_attachments))
                 refused?.let { Text(refusalText(it), color = MaterialTheme.colorScheme.error) }
             }
         },

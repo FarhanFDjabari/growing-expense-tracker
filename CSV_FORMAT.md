@@ -17,6 +17,7 @@ One file that a spreadsheet can open, and that restores everything exactly: sett
 - `currency` is what a source or budget is in. An empty one means the main currency, which is the `name` of the `settings` row. On a transaction it is only for people, because it follows from the source. `arrived` is what a transfer brought to a source in another currency.
 - `budget_source_ids` are the sources a budget counts. Empty means all, and `none` means that it counts none any more. `not_in_budget_ids` are the budgets an expense was taken out of. `skipped` is `true` for an unpaid bill that doesn't have to be paid any more.
 - The `notes` of the `settings` row say how the app was set up, as JSON with the names in `ai/AppSettings.kt`, such as `{"shake":"on"}`. What is off isn't in it, because an import turns nothing off. What needs a permission, a folder or an account is only shown, and the user turns it on. The app lock is never in it. Older versions of the app ignore it.
+- `attachments` names the pictures and PDFs of a transaction, as JSON: the name, the type, the SHA-256 of the content and the size. The files themselves aren't in a CSV. On the phone they came from, they are found again. Older versions of the app ignore the column. See [ATTACHMENTS.md](ATTACHMENTS.md).
 - A `rate` row says that 1 `name` is `rate` in `currency`. With a date it is from the public table, without one it is the user's own.
 - The `id` of the `settings` row is the version of the format, and always the lowest that is enough, so older versions of the app can read as many files as possible: 4 if a payment was skipped, 3 if a budget leaves something out, 2 with several currencies, and 1 otherwise. A newer version is refused, because an app that ignores what it doesn't know would show other totals.
 
@@ -27,6 +28,8 @@ If the file has no usable layout, the current one stays, but asks again for ever
 ### As a SQLite database
 
 The same content with one table for each kind of row: `settings`, `layout`, `sources`, `categories`, `budgets`, `transactions` and `rates`, with the same columns. It is for asking questions with SQL, and can be imported like the CSV. Every value is text, so an amount stays exact, and there are no apostrophes. The app's own database file isn't used for this, because its tables change between versions.
+
+If there are attachments, the export is a ZIP file with `expense-tracker.sqlite` and a folder `attachments`. It can be imported as it is. The files in `attachments` are stored without compression, because they are compressed already. The names of the files are for people: which one is which is known from the content, so renaming one changes nothing.
 
 ### As an Excel file
 
