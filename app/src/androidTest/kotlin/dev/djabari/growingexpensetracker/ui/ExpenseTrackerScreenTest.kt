@@ -3,8 +3,12 @@ package dev.djabari.growingexpensetracker.ui
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
+import android.graphics.Insets
 import android.graphics.pdf.PdfDocument
+import android.os.Build
 import android.view.KeyEvent
+import android.view.WindowInsets
+import android.view.inspector.WindowInspector
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
@@ -63,8 +67,6 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -159,6 +161,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -974,24 +977,32 @@ class ExpenseTrackerScreenTest {
         waitFor("$70.00")
     }
 
-    /** The phone's keyboard leaves in its own time. A key that moves with it is missed, by a quick user as well. */
+    /**
+     * The phone's keyboard may still be there when the sheet opens, and leaves in its own time. A key that moves with it is
+     * missed, by a quick user as well.
+     */
     @Test
     fun theKeysOfAnAmountStayWhereTheyAreWhileTheKeyboardLeaves() {
+        assumeTrue(Build.VERSION.SDK_INT >= 30)
         start(ReadyLayout.BUDGETS)
         screen.onAllNodesWithText("Add").onFirst().performClick()
-        type("Name", "Month")
-        fun hasKeyboard() = ViewCompat.getRootWindowInsets(activity!!.window.decorView)!!.isVisible(WindowInsetsCompat.Type.ime())
-        screen.waitUntil(30_000) { hasKeyboard() }
         screen.onNode(hasText("Spending limit") and hasClickAction()).performScrollTo().performClick()
         waitFor("Done")
-        fun five() = screen.onNode(hasText("5") and hasClickAction()).fetchSemanticsNode().boundsInWindow
-        val seen = mutableSetOf(five())
-        screen.waitUntil(30_000) {
-            seen += five()
-            !hasKeyboard()
+        fun keys() = listOf("5", "Done").map { screen.onNode(hasText(it) and hasClickAction()).fetchSemanticsNode().boundsInWindow }
+        val before = keys()
+        // The sheet is the window that opened last.
+        fun keyboard(height: Int) {
+            screen.runOnUiThread {
+                val sheet = WindowInspector.getGlobalWindowViews().last()
+                val now = WindowInsets.Builder(sheet.rootWindowInsets).setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, height))
+                sheet.dispatchApplyWindowInsets(now.setVisible(WindowInsets.Type.ime(), height > 0).build())
+            }
+            screen.waitForIdle()
         }
-        screen.waitForIdle()
-        assertEquals(setOf(five()), seen)
+        keyboard(600)
+        assertEquals(before, keys())
+        keyboard(0)
+        assertEquals(before, keys())
     }
 
     @Test
