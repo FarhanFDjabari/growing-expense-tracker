@@ -57,12 +57,12 @@ Until now, the chat could change your tabs, screens and forms. In version 3 it c
 
 ## 2.2
 
-- **Budgets from another app's backup are right now.** Until this version, the import ignored expenses that you had excluded from a budget, that belonged to another budget, or that were paid from an account the budget doesn't count. So some budgets looked overspent although they weren't. Balances were always right.
-- The import now compares every budget with the other app, in every period, and names those that differ.
+- **Budgets from Cashew are right now.** Until this version, the import ignored expenses that you had excluded from a budget, that belonged to another budget, or that were paid from an account the budget doesn't count. So some budgets looked overspent although they weren't. Balances were always right.
+- The import now compares every budget with Cashew, in every period, and names those that differ.
 - **Take an expense out of a budget.** An expense now shows the budgets it counts in. Tap one to leave it out.
 - **A budget for certain accounts.** Choose which accounts count when you add or edit a budget.
 
-If you imported a backup of another app before: import a new one, which replaces everything in the app, or take the expenses out of the budget yourself.
+If you imported a Cashew backup before: import a new one, which replaces everything in the app, or take the expenses out of the budget yourself.
 
 ## 2.1
 
@@ -118,5 +118,5 @@ The first version: an expense tracker whose interface starts small and grows wit
 - Budgets that count by themselves, monthly, yearly or with dates of your own.
 - Bills, subscriptions that repeat, and money lent and borrowed.
 - Payments found in the notifications of apps you choose, read only on the phone.
-- Export and import, also from the backup or the CSV files of other apps, and an automatic backup to a folder.
+- Export and import, also from Cashew and from the CSV files of other apps, and an automatic backup to a folder.
 - A widget for a budget.
