@@ -157,7 +157,7 @@ class DriveTest {
     @Test
     fun `attachments are next to the backups and found on another phone`() = runBlocking {
         val names = listOf("slip", "receipt", "bill")
-        val attachments = names.map { Attachment(it, Attachment.JPEG, Attachment.hashOf(bytesOf(it)), 1) }
+        val attachments = names.map { Attachment(it, Attachment.JPEG, Attachment.hashOf(bytesOf(it)), it.length.toLong()) }
         val old = cloud("Old phone").apply { turnOn(null) }
         old.save(BackupContent("a", attachments, { bytesOf(it.name) }) { bytesOf("a") }, today)
         old.save(BackupContent("b", attachments, { bytesOf(it.name) }) { bytesOf("b") }, today)

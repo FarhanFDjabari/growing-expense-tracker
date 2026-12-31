@@ -38,6 +38,16 @@ class AttachmentTest {
     }
 
     @Test
+    fun `a file that was cut off isn't there, and can be put back`() {
+        val slip = store.add("slip.pdf", Attachment.PDF, "abc".toByteArray())!!
+        store.file(slip).writeBytes(ByteArray(0))
+        assertFalse(store.has(slip))
+        assertNull(store.read(slip))
+        assertTrue(store.put(slip, "abc".toByteArray()))
+        assertContentEquals("abc".toByteArray(), store.read(slip))
+    }
+
+    @Test
     fun `only what no transaction has is swept away, and only after a day`() {
         val (used, new, old) = listOf("a", "b", "c").map { store.add(it, Attachment.JPEG, it.toByteArray())!! }
         val now = System.currentTimeMillis()

@@ -29,7 +29,7 @@ If the file has no usable layout, the current one stays, but asks again for ever
 
 The same content with one table for each kind of row: `settings`, `layout`, `sources`, `categories`, `budgets`, `transactions` and `rates`, with the same columns. It is for asking questions with SQL, and can be imported like the CSV. Every value is text, so an amount stays exact, and there are no apostrophes. The app's own database file isn't used for this, because its tables change between versions.
 
-If there are attachments, the export is a ZIP file with `expense-tracker.sqlite` and a folder `attachments`. It can be imported as it is. The names of the files are for people: which one is which is known from the content, so renaming one changes nothing.
+If there are attachments, the export is a ZIP file with `expense-tracker.sqlite` and a folder `attachments`. It can be imported as it is. The files in `attachments` are stored without compression, because they are compressed already. The names of the files are for people: which one is which is known from the content, so renaming one changes nothing.
 
 ### As an Excel file
 

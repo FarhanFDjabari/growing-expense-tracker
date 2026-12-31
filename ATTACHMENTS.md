@@ -21,6 +21,7 @@ The camera app and Android's own pickers hand over only what the user chose, so 
 - **A picture becomes a JPEG** of at most 2,400 pixels on its longer side, turned the right way, without what the camera wrote into it. The original isn't changed.
 - **A PDF stays as it is,** up to 10 MB. One with a password, as many salary slips have, can be attached, but not shown here. It opens in another app.
 - A file goes when no transaction has it any more. What was chosen in a form that was never saved goes with a later start, a day after.
+- A file counts as there only if its size is right, and it is written to the disk before anything relies on it. So a phone that loses its power can't leave an empty one that looks fine.
 - A hash from an import is checked before it becomes part of a path.
 
 ## Backups

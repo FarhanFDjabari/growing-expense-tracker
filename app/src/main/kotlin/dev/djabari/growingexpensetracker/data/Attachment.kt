@@ -70,10 +70,12 @@ val Book.attachments: List<Attachment> get() = details.values.flatMap { it.attac
 /** The files of all attachments, named by their content. [folder] belongs to this app, so no other app can read them. */
 class AttachmentStore(private val folder: File) {
     fun file(attachment: Attachment) = File(folder, attachment.hash)
-    fun has(attachment: Attachment) = file(attachment).isFile
+
+    /** An empty or cut off file isn't it, such as after the phone lost its power. */
+    fun has(attachment: Attachment) = file(attachment).run { isFile && length() == attachment.size }
 
     fun read(attachment: Attachment): ByteArray? = try {
-        file(attachment).takeIf { it.isFile }?.readBytes()
+        if (has(attachment)) file(attachment).readBytes() else null
     } catch (_: IOException) {
         null
     }
@@ -86,15 +88,19 @@ class AttachmentStore(private val folder: File) {
 
     /** False if [bytes] aren't what belongs to it, or if there is no room. */
     fun put(attachment: Attachment, bytes: ByteArray): Boolean {
-        if (Attachment.hashOf(bytes) != attachment.hash) return false
+        if (bytes.size.toLong() != attachment.size || Attachment.hashOf(bytes) != attachment.hash) return false
         val file = file(attachment)
         // Not swept away while a form with it is open.
-        if (file.isFile) return true.also { file.setLastModified(System.currentTimeMillis()) }
+        if (has(attachment)) return true.also { file.setLastModified(System.currentTimeMillis()) }
         folder.mkdirs()
         // Under its own name only when it is complete.
         val part = File(folder, "${attachment.hash}$UNFINISHED")
         return try {
-            part.writeBytes(bytes)
+            // Really on the disk before anything relies on it. Android would keep it in memory for a while.
+            part.outputStream().use {
+                it.write(bytes)
+                it.fd.sync()
+            }
             part.renameTo(file)
         } catch (_: IOException) {
             false
