@@ -1,6 +1,6 @@
 # Growing Expense Tracker: POC plan
 
-Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, four ready-made layouts and the AI chat (all build order steps), 2026-12-25. After those came a quick entry, motion, an automatic backup, a widget, adding transactions by chat and payments from notifications, with ideas from the open source app Cashew. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
+Status: the calculation core is built and proven, and the app has its data layer, every component, the catalog, the validator, the renderer, four ready-made layouts and the AI chat (all build order steps), 2026-12-25. After those came a quick entry, motion, an automatic backup, a widget, adding transactions by chat and payments from notifications, with ideas from another open source app. The chat passes all test requests in [AI_FLOW.md](AI_FLOW.md) with the real Gemini. The name is a placeholder.
 
 ## Idea
 
@@ -34,7 +34,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - Ready-made layouts for using the app without an API key
 - A detail screen for each budget, source and category, with charts that react to a tap
 - Transfers from a source, balance corrections, and merging two sources
-- Export of everything as CSV or SQLite, also as an Excel file for reading, and import of those files, of a backup from Cashew, or of a table from another app
+- Export of everything as CSV or SQLite, also as an Excel file for reading, and import of those files, of a supported backup of another app, or of a table from one
 - Automatic backup of all of it, as SQLite, to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
 - Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
 - English and Indonesian. The user chooses one, or the app follows the phone

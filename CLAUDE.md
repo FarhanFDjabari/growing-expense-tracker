@@ -14,6 +14,6 @@
 
 ## Other apps
 
-Don't name other expense apps in anything under `app/`: not in texts, names, comments or tests. The documents may name them, such as [CSV_FORMAT.md](CSV_FORMAT.md) for the backups that can be imported.
+Don't name other expense apps anywhere: not in the app, its tests, the documents, the website, commits or pull requests. Write "another app" instead, as [CSV_FORMAT.md](CSV_FORMAT.md) does for the backup that can be imported.
 
 What the app does and what is planned is in [PLAN.md](PLAN.md).
