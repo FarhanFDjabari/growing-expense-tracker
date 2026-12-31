@@ -17,11 +17,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -146,7 +143,7 @@ internal fun CorrectBalanceSheet(source: Long, book: Book, money: Money, onDismi
     var typed by rememberSaveable { mutableStateOf("") }
     var negative by rememberSaveable { mutableStateOf(now < 0) }
     val actual = money.typedAmount(typed, negative)?.takeIf { abs(it) <= Ledger.MAX_AMOUNT }
-    ModalBottomSheet(onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = palette.panel) {
+    KeypadSheet(onDismiss) {
         Column(Modifier.padding(horizontal = Space.edge + 4.dp).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.correct_balance), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.correct_balance_text), color = palette.mutedInk)

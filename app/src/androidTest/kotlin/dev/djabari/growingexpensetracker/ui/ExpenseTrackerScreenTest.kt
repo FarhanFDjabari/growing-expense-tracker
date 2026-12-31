@@ -63,6 +63,8 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -977,6 +979,26 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithContentDescription("Back").performClick()
         // It stays as it was left.
         waitFor("$70.00")
+    }
+
+    /** The phone's keyboard leaves in its own time. A key that moves with it is missed, by a quick user as well. */
+    @Test
+    fun theKeysOfAnAmountStayWhereTheyAreWhileTheKeyboardLeaves() {
+        start(ReadyLayout.BUDGETS)
+        screen.onAllNodesWithText("Add").onFirst().performClick()
+        type("Name", "Month")
+        fun hasKeyboard() = ViewCompat.getRootWindowInsets(activity!!.window.decorView)!!.isVisible(WindowInsetsCompat.Type.ime())
+        screen.waitUntil(30_000) { hasKeyboard() }
+        screen.onNode(hasText("Spending limit") and hasClickAction()).performScrollTo().performClick()
+        waitFor("Done")
+        fun five() = screen.onNode(hasText("5") and hasClickAction()).fetchSemanticsNode().boundsInWindow
+        val seen = mutableSetOf(five())
+        screen.waitUntil(30_000) {
+            seen += five()
+            !hasKeyboard()
+        }
+        screen.waitForIdle()
+        assertEquals(setOf(five()), seen)
     }
 
     @Test
