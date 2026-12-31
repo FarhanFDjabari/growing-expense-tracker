@@ -22,6 +22,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -265,8 +267,16 @@ class ExpenseTrackerScreenTest {
 
     private fun SaveResult.id() = (this as SaveResult.Saved).id
 
-    private fun waitFor(text: String, substring: Boolean = false) = screen.waitUntil(30_000) {
-        screen.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty()
+    private fun waitFor(text: String, substring: Boolean = false) = try {
+        screen.waitUntil(30_000) { screen.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty() }
+    } catch (late: ComposeTimeoutException) {
+        throw AssertionError("\"$text\" didn't appear. On the screen: ${textsShown()}", late)
+    }
+
+    /** All texts there are, also in fields, to see from a failed test where it stopped. */
+    private fun textsShown(): List<String> = screen.onAllNodes(SemanticsMatcher("anything") { true }).fetchSemanticsNodes().flatMap {
+        it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } +
+            listOfNotNull(it.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { text -> "[$text]" })
     }
 
     /** Taps something on a screen made of components, scrolling to it first. */
