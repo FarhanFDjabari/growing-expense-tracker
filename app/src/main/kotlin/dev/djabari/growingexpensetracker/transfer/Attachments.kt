@@ -9,6 +9,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -73,11 +74,15 @@ class Archive private constructor(private val file: File, private val names: Map
             zip.putNextEntry(ZipEntry(DATABASE))
             zip.write(database)
             zip.closeEntry()
-            // Pictures and PDFs are compressed already.
-            zip.setLevel(0)
             book.attachments.forEach { attachment ->
                 val bytes = store.read(attachment) ?: return@forEach
-                zip.putNextEntry(ZipEntry(FOLDER + attachment.fileName))
+                // As they are, because pictures and PDFs are compressed already. Not with another level for the same ZIP:
+                // Android then writes files that no program can read.
+                zip.putNextEntry(ZipEntry(FOLDER + attachment.fileName).apply {
+                    method = ZipEntry.STORED
+                    size = bytes.size.toLong()
+                    crc = CRC32().apply { update(bytes) }.value
+                })
                 zip.write(bytes)
                 zip.closeEntry()
             }

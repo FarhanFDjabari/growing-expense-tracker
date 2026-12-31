@@ -213,6 +213,7 @@ fun ExpenseTracker(
     var importing by remember { mutableStateOf<OpenedFile?>(null) }
     var exported by remember { mutableStateOf<Boolean?>(null) }
     val openFile = documents.opener { importing = it }
+    LaunchedEffect(importing == null) { if (importing == null) withContext(Dispatchers.IO) { SharedFiles.clearOpened(context) } }
     val saveFile = documents.saver("text/csv", { Csv.encode(Backup.export(book, spec, chat.desk.forBackup())) }) { exported = it }
     val cache = LocalContext.current.cacheDir
     // Android has no type for it, and would add the ending of another one.

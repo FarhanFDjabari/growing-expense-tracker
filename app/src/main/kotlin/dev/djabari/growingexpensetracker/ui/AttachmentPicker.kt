@@ -134,6 +134,12 @@ object SharedFiles {
 
     /** At the start of the app. Nobody reads them any more by then. A photo that is being taken stays. */
     fun clear(context: Context) {
-        listOf(SHARED, OPENED).forEach { File(context.cacheDir, it).deleteRecursively() }
+        File(context.cacheDir, SHARED).deleteRecursively()
+        clearOpened(context)
+    }
+
+    /** After an import, because it is a copy of everything. */
+    fun clearOpened(context: Context) {
+        File(context.cacheDir, OPENED).deleteRecursively()
     }
 }

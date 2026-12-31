@@ -121,7 +121,7 @@ object AndroidDocuments : Documents {
 
     /** Null if it is another kind of ZIP, such as an Excel file. */
     private fun archive(context: Context, uri: Uri): OpenedFile? {
-        // One at a time, and gone with the next start of the app at the latest.
+        // One at a time. It is deleted when the import is closed.
         val copy = File(File(context.cacheDir, SharedFiles.OPENED).also { it.mkdirs() }, "opened.zip")
         context.contentResolver.openInputStream(uri)?.use { input -> copy.outputStream().use { input.copyTo(it) } } ?: return null
         val archive = Archive.open(copy) ?: return null.also { copy.delete() }

@@ -53,6 +53,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
@@ -114,6 +116,7 @@ import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TabSpec
 import dev.djabari.growingexpensetracker.spec.layoutFor
 import dev.djabari.growingexpensetracker.transfer.Answer
+import dev.djabari.growingexpensetracker.transfer.Archive
 import dev.djabari.growingexpensetracker.transfer.AttachmentSource
 import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.Backup
@@ -126,6 +129,7 @@ import dev.djabari.growingexpensetracker.transfer.Drive
 import dev.djabari.growingexpensetracker.transfer.DriveFile
 import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.transfer.Written
+import dev.djabari.growingexpensetracker.transfer.fetch
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -146,6 +150,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1886,6 +1891,13 @@ class ExpenseTrackerScreenTest {
         val saved = book.details.getValue(book.ledger.transactions.last().id).attachments
         assertEquals(listOf("Slip.pdf" to true, "Receipt.png" to false), saved.map { it.name to it.isPdf })
 
+        // Android writes a ZIP in its own way, so it has to be read back here.
+        val export = File(attachmentFolder, "export.zip")
+        export.outputStream().use { Archive.write(ByteArray(50_000) { i -> (i % 7).toByte() }, book, attachments, it) }
+        val copies = AttachmentStore(File(attachmentFolder, "copies"))
+        assertNull(runBlocking { Archive.open(export)!!.fetch(saved, copies) {} })
+        assertEquals(listOf(true, true), saved.map(copies::has))
+
         // Seen in the list, and opened from the form.
         val id = book.ledger.transactions.last().id
         screen.waitUntil(30_000) { screen.onAllNodes(hasContentDescription("Has attachments", substring = true)).fetchSemanticsNodes().isNotEmpty() }
@@ -1893,9 +1905,12 @@ class ExpenseTrackerScreenTest {
         waitFor("Edit transaction")
         screen.onNodeWithContentDescription("Slip.pdf").performScrollTo().performClick()
         screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Page 1 of 2").fetchSemanticsNodes().isNotEmpty() }
+        enlarge("Page 1 of 2")
         screen.onNodeWithContentDescription("Close").performClick()
         screen.onNodeWithContentDescription("Receipt.png").performScrollTo().performClick()
         screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Share").fetchSemanticsNodes().isNotEmpty() }
+        screen.waitUntil(30_000) { screen.onAllNodesWithContentDescription("Receipt.png").fetchSemanticsNodes().size == 2 }
+        enlarge("Receipt.png")
 
         // In the Drive, each is a file of its own.
         runBlocking {
@@ -1926,6 +1941,25 @@ class ExpenseTrackerScreenTest {
         screen.waitUntil(30_000) { store.book.value?.ledger?.transactions?.size == 2 }
         assertEquals(saved, book.details.getValue(id).attachments)
         assertEquals(listOf(true, true), saved.map(attachments::has))
+    }
+
+    /** With two fingers, then moved with one, and made small again. */
+    private fun enlarge(name: String) {
+        // The one in the form is still there, below.
+        val shown = screen.onAllNodesWithContentDescription(name).onLast()
+        fun left() = shown.fetchSemanticsNode().positionInRoot.x
+        val before = left()
+        shown.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(160f, 0f), center + Offset(40f, 0f), center + Offset(160f, 0f)) }
+        screen.waitForIdle()
+        val large = left()
+        assertTrue("$before, then $large", large < before - 50)
+        shown.performTouchInput { swipe(center, center + Offset(5_000f, 0f)) }
+        screen.waitForIdle()
+        // As far as its edge, and no further.
+        assertEquals(before, left(), 2f)
+        shown.performTouchInput { pinch(center - Offset(160f, 0f), center - Offset(20f, 0f), center + Offset(160f, 0f), center + Offset(20f, 0f)) }
+        screen.waitForIdle()
+        assertEquals(before, left(), 2f)
     }
 
     /** What the app made of it. */
