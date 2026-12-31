@@ -97,7 +97,7 @@ Movement says where something came from. It is never decoration, and it never ma
 | Opening an item, or pressing an add button | The item grows into the screen, and the screen shrinks back into it |
 | Following a link | The next screen slides in from the right, and back out the same way |
 | Changing tabs | A fade, because tabs are next to each other |
-| Swiping back | The same way back follows the finger, so the user sees where it leads before they let go. Stopping returns to where it was. Android sends the finger from version 14 on (`Back.kt`) |
+| Swiping back | The same way back follows the finger, so the user sees where it leads before they let go. Stopping returns to where it was. Android sends the finger from version 14 on (`navigation/Screens.kt`) |
 | An amount that changed | It counts to the new value. After adding an expense, Home shows the totals move |
 | Bars and lines | They fill once when first seen, then move from where they were |
 | Rows that come, go or move | They slide to their place |
