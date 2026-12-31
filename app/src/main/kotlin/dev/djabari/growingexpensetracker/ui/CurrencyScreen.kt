@@ -62,6 +62,7 @@ import dev.djabari.growingexpensetracker.ui.design.groupedShape
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.form.AmountKeys
+import dev.djabari.growingexpensetracker.ui.form.KeypadSheet
 import dev.djabari.growingexpensetracker.ui.form.MainButton
 import dev.djabari.growingexpensetracker.ui.form.SwitchRow
 import dev.djabari.growingexpensetracker.ui.form.TextInput
@@ -263,10 +264,7 @@ private fun RateSheet(from: String, to: String, book: Book, store: LedgerStore, 
             touch(Touch.DONE)
         }
     }
-    ModalBottomSheet(
-        onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        containerColor = palette.panel,
-    ) {
+    KeypadSheet(onDismiss) {
         Column(Modifier.padding(horizontal = Space.edge + 4.dp).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.rate_title, one, other), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.rate_text), color = palette.mutedInk)

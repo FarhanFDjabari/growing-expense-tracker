@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -162,6 +166,21 @@ internal fun Keypad(money: Money, signed: Boolean = false, onPress: (keys: Strin
     }
 }
 
+/**
+ * A sheet with the app's own keypad. The phone's keyboard may still be leaving when it opens. The sheet stays where it is
+ * then, or its keys would move away from under the finger.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun KeypadSheet(
+    onDismiss: () -> Unit,
+    state: SheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+    content: @Composable ColumnScope.() -> Unit,
+) = ModalBottomSheet(
+    onDismiss, sheetState = state, containerColor = palette.panel,
+    contentWindowInsets = { WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Vertical) }, content = content,
+)
+
 /** What a sheet for an amount consists of: the amount, the keypad, and the button that ends it. */
 @Composable
 internal fun AmountKeys(
@@ -221,7 +240,7 @@ internal fun AmountInput(label: String, money: Money, text: String, onChange: (S
         negative = newNegative
         onChange(money.typedAmount(newTyped, newNegative)?.let(money::toInput).orEmpty())
     }
-    ModalBottomSheet({ open = false }, sheetState = sheet, containerColor = palette.panel) {
+    KeypadSheet({ open = false }, sheet) {
         Text(label, Modifier.padding(horizontal = Space.edge + 4.dp), palette.mutedInk, style = MaterialTheme.typography.titleSmall)
         AmountKeys(typed, negative, money, { change(it, negative) }, if (signed) ({ change(typed, it) }) else null) {
             MainButton(stringResource(R.string.done)) { scope.launch { sheet.hide() }.invokeOnCompletion { open = false } }
