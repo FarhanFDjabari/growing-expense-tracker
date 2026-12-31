@@ -2,6 +2,13 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 3.5
+
+- **Tabs remember where you were.** Open an account, look at another tab and come back: the account is still open.
+- **Tap the current tab to go back to its start.** That closes what is open in it. Tap it again to scroll to the top.
+- **See where you get to when you swipe back.** From Android 14 on, the screen below appears while you swipe, and stays away if you change your mind. This also works in the settings and the chat.
+- **Fixed:** the keys for an amount could move while the phone's keyboard was closing, so a quick tap could miss.
+
 ## 3.4
 
 - **Attach photos and PDFs to a transaction,** such as the slip to your salary or the receipt to an expense. At the end of its form, take a photo, choose a picture, or choose a PDF. A paperclip in the lists shows which transactions have something attached. Tap an attachment to see it large, share it or delete it.
