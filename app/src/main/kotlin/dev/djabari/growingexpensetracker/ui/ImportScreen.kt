@@ -437,7 +437,8 @@ private class Restoring(private val import: Import, private val store: Attachmen
         if (all.isEmpty()) return
         isSearching = true
         problem = null
-        if (also != null) sources += also
+        // The user chose it because the others don't have everything.
+        if (also != null) sources.add(0, also)
         val here = withContext(Dispatchers.IO) { all.filter(store::has) }.map { it.hash }.toSet()
         sources.forEach { source ->
             val wanted = all.filter { it.hash !in here && it.hash !in foundIn }
@@ -457,11 +458,15 @@ private class Restoring(private val import: Import, private val store: Attachmen
         var done = 0
         fetched = done
         for (source in sources) {
-            problem = source.fetch(wanted.filter { foundIn[it.hash] === source }, store) { fetched = ++done }
-            if (problem != null) {
-                fetched = null
-                return null
+            val (which, why) = source.fetch(wanted.filter { foundIn[it.hash] === source }, store) { fetched = ++done } ?: continue
+            // A damaged one must not keep the rest from being restored, but the user has to know that it is left out.
+            if (why == BackupProblem.GONE) {
+                foundIn -= which.hash
+                missing = missing + which.hash
             }
+            problem = why
+            fetched = null
+            return null
         }
         return import.copy(book = import.book.withoutAttachments(missing))
     }
@@ -488,7 +493,7 @@ private fun AttachmentsPanel(files: Restoring, documents: Documents) {
             missing == 0 -> Text(stringResource(R.string.attachments_all), inside)
             else -> Text(pluralStringResource(R.plurals.attachments_missing, files.all.size, missing, files.all.size), inside, palette.danger.content)
         }
-        if (files.problem != null) Text(stringResource(R.string.attachments_failed), inside.padding(top = 4.dp), palette.danger.content)
+        if (files.problem != null) Text(stringResource(if (files.problem == BackupProblem.FULL) R.string.attachment_no_room else R.string.attachments_failed), inside.padding(top = 4.dp), palette.danger.content)
         if (!files.isSearching && fetched == null) Column(Modifier.padding(horizontal = 4.dp)) {
             if (files.canRetry) TextButton({ scope.launch { files.search() } }) { Text(stringResource(R.string.retry)) }
             if (missing > 0) TextButton(choose) { Text(stringResource(R.string.attachments_folder)) }

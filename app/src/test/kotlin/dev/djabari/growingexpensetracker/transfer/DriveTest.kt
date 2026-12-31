@@ -173,12 +173,12 @@ class DriveTest {
         assertNull(new.attachments.fetch(attachments, store) { done = it })
         assertEquals(3, done)
         assertEquals(names, attachments.map { textOf(store.read(it)!!) })
-        assertEquals(BackupProblem.GONE, new.attachments.fetch(listOf(unknown), store) {})
+        assertEquals(unknown to BackupProblem.GONE, new.attachments.fetch(listOf(unknown), store) {})
 
         // What was damaged on the way isn't taken for the file.
         files.values.first { it.name == attachments[0].key }.text = "something else"
         store.delete(setOf(attachments[0].hash))
-        assertEquals(BackupProblem.GONE, new.attachments.fetch(attachments, store) {})
+        assertEquals(attachments[0] to BackupProblem.GONE, new.attachments.fetch(attachments, store) {})
         assertNull(store.read(attachments[0]))
         trouble = 503 to "backendError"
         assertEquals(Answer.Bad(BackupProblem.LATER), new.attachments.find(attachments))

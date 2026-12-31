@@ -25,16 +25,22 @@ interface AttachmentSource {
     suspend fun read(attachment: Attachment): Answer<ByteArray>
 }
 
-/** Puts the files of [wanted] into [store]. Returns why it couldn't. [onDone] is told how many are there. */
-suspend fun AttachmentSource.fetch(wanted: List<Attachment>, store: AttachmentStore, onDone: (Int) -> Unit): BackupProblem? {
+/** Puts the files of [wanted] into [store]. Returns the first that couldn't be fetched, and why. [onDone] is told how many are there. */
+suspend fun AttachmentSource.fetch(wanted: List<Attachment>, store: AttachmentStore, onDone: (Int) -> Unit): Pair<Attachment, BackupProblem>? {
     wanted.forEachIndexed { index, attachment ->
         if (!store.has(attachment)) {
             val bytes = when (val answer = read(attachment)) {
                 is Answer.Good -> answer.value
-                is Answer.Bad -> return answer.why
+                is Answer.Bad -> return attachment to answer.why
             }
-            // What was found is something else, or there is no room for it.
-            if (!withContext(Dispatchers.IO) { store.put(attachment, bytes) }) return BackupProblem.GONE
+            withContext(Dispatchers.IO) {
+                when {
+                    // What was found is something else, or was damaged.
+                    Attachment.hashOf(bytes) != attachment.hash -> BackupProblem.GONE
+                    !store.put(attachment, bytes) -> BackupProblem.FULL
+                    else -> null
+                }
+            }?.let { return attachment to it }
         }
         onDone(index + 1)
     }

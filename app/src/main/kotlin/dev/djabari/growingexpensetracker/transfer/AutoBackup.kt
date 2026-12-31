@@ -277,8 +277,11 @@ class ChosenFolder(private val context: Context) : BackupFolder {
             // Android has no type for it, and would add the ending of another one.
             DocumentsContract.createDocument(files, parent, "application/octet-stream", name)?.toString()
         }
-        return if (file == null) Written.Failed(BackupProblem.GONE) else write(file, bytes)
+        return if (file == null) Written.Failed(BackupProblem.GONE) else writeNew(file, bytes)
     }
+
+    /** Without room for it, half a file would stay, and another one with every try. */
+    private suspend fun writeNew(file: String, bytes: ByteArray): Written = write(file, bytes).also { if (it is Written.Failed) delete(file) }
 
     override suspend fun createAttachment(folder: String, attachment: Attachment, bytes: ByteArray): Written {
         val file = trying {
@@ -288,7 +291,7 @@ class ChosenFolder(private val context: Context) : BackupFolder {
                 ?: DocumentsContract.createDocument(files, root, DocumentsContract.Document.MIME_TYPE_DIR, ATTACHMENTS)
             parent?.let { DocumentsContract.createDocument(files, it, attachment.type, attachment.fileName)?.toString() }
         }
-        return if (file == null) Written.Failed(BackupProblem.GONE) else write(file, bytes)
+        return if (file == null) Written.Failed(BackupProblem.GONE) else writeNew(file, bytes)
     }
 
     override suspend fun lostAttachments(folder: String, files: Set<String>): Set<String> = trying {
@@ -347,14 +350,18 @@ private suspend fun <T : Any> trying(use: () -> T?): T? = withContext(Dispatcher
 
 private class Child(val uri: Uri, val name: String, val isFolder: Boolean)
 
-/** What is directly in [parent], a folder inside [tree]. */
+/**
+ * What is directly in [parent], a folder inside [tree].
+ *
+ * @throws IOException if nobody can say, because an empty folder means that the user deleted everything.
+ */
 private fun ContentResolver.children(tree: Uri, parent: Uri): List<Child> {
     val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
     return query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(parent)), columns, null, null, null)?.use { row ->
         buildList {
             while (row.moveToNext()) add(Child(DocumentsContract.buildDocumentUriUsingTree(tree, row.getString(0)), row.getString(1).orEmpty(), row.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR))
         }
-    }.orEmpty()
+    } ?: throw IOException("The folder can't be read")
 }
 
 /** The attachments in a [folder] with backups, on this phone or synced to it. Choosing a backup doesn't let the app see what is next to it. */
