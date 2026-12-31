@@ -129,6 +129,7 @@ import dev.djabari.growingexpensetracker.ui.design.grownFrom
 import dev.djabari.growingexpensetracker.ui.design.ignoreTouches
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.design.rememberTouch
+import dev.djabari.growingexpensetracker.ui.design.rememberWay
 import dev.djabari.growingexpensetracker.ui.form.BudgetForm
 import dev.djabari.growingexpensetracker.ui.form.CategoryForm
 import dev.djabari.growingexpensetracker.ui.form.CorrectBalanceSheet
@@ -306,29 +307,42 @@ fun ExpenseTracker(
     val severalName = stringResource(R.string.several_currencies)
     val pickNames = PICKS.associateWith { it.pickTitle() }
 
+    /** What is seen with these [covers]. */
+    fun stageOf(covers: List<Cover>, imports: Boolean): Stage {
+        val cover = covers.lastOrNull()
+        return when {
+            imports -> Stage(Stage.Name.IMPORT, covers.size + 3)
+            // Also at the first start, on a new phone.
+            cover == Cover.CLOUD -> Stage(Stage.Name.CLOUD, covers.size + 2)
+            book.settings == null -> if (welcomed) Stage(Stage.Name.CURRENCY, 1) else Stage(Stage.Name.WELCOME, 0)
+            cover == null -> if (spec == null) Stage(Stage.Name.PICK, 2) else Stage(Stage.Name.INTERFACE, 1)
+            else -> Stage(
+                when (cover) {
+                    Cover.LAYOUTS -> Stage.Name.LAYOUTS
+                    Cover.PICK -> Stage.Name.PICK
+                    Cover.ABOUT -> Stage.Name.ABOUT
+                    Cover.REMINDERS -> Stage.Name.REMINDERS
+                    Cover.CURRENCIES -> Stage.Name.CURRENCIES
+                    Cover.CLOUD -> Stage.Name.CLOUD
+                    Cover.SETTINGS -> Stage.Name.SETTINGS
+                    Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
+                    Cover.PAYMENTS -> Stage.Name.PAYMENTS
+                    Cover.CHAT -> Stage.Name.CHAT
+                    Cover.CONNECT -> Stage.Name.CONNECT
+                },
+                covers.size + 2,
+            )
+        }
+    }
     val cover = covers.lastOrNull()
-    val stage = when {
-        importing != null -> Stage(Stage.Name.IMPORT, covers.size + 3)
-        // Also at the first start, on a new phone.
-        cover == Cover.CLOUD -> Stage(Stage.Name.CLOUD, covers.size + 2)
-        book.settings == null -> if (welcomed) Stage(Stage.Name.CURRENCY, 1) else Stage(Stage.Name.WELCOME, 0)
-        cover == null -> if (spec == null) Stage(Stage.Name.PICK, 2) else Stage(Stage.Name.INTERFACE, 1)
-        else -> Stage(
-            when (cover) {
-                Cover.LAYOUTS -> Stage.Name.LAYOUTS
-                Cover.PICK -> Stage.Name.PICK
-                Cover.ABOUT -> Stage.Name.ABOUT
-                Cover.REMINDERS -> Stage.Name.REMINDERS
-                Cover.CURRENCIES -> Stage.Name.CURRENCIES
-                Cover.CLOUD -> Stage.Name.CLOUD
-                Cover.SETTINGS -> Stage.Name.SETTINGS
-                Cover.PAYMENT_SETTINGS -> Stage.Name.PAYMENT_SETTINGS
-                Cover.PAYMENTS -> Stage.Name.PAYMENTS
-                Cover.CHAT -> Stage.Name.CHAT
-                Cover.CONNECT -> Stage.Name.CONNECT
-            },
-            covers.size + 2,
-        )
+    val stage = stageOf(covers, importing != null)
+    fun leave() {
+        if (importing != null) importing = null else if (cover == Cover.CONNECT) leaveConnecting() else back()
+    }
+    val stageBefore = when {
+        importing != null -> stageOf(covers, imports = false)
+        cover == null -> null
+        else -> stageOf(if (cover == Cover.CONNECT && spec == null) emptyList() else covers.dropLast(1), imports = false)
     }
     val onBack = if (covers.isEmpty()) null else ::back
     val rateKeeper = LocalRateKeeper.current
@@ -337,15 +351,17 @@ fun ExpenseTracker(
     // Ready before the form that needs it opens.
     LaunchedEffect(book.currencies) { withContext(Dispatchers.Default) { book.currencies.forEach(Currencies::marksOf) } }
 
-    AnimatedContent(
-        stage, Modifier.background(palette.background), contentKey = { it.name },
-        transitionSpec = { Motion.between(forward = targetState.depth > initialState.depth) }, label = "stage",
+    rememberWay(stage, stageBefore, "stage", ::leave).AnimatedContent(
+        Modifier.background(palette.background), contentKey = { it.name },
+        transitionSpec = { Motion.between(forward = targetState.depth > initialState.depth) },
     ) { shown ->
         // While one screen replaces another, both are here, and only the new one may react.
         val current = shown.name == stage.name
         // On its way out, a screen keeps its arrow. Otherwise the title would jump.
         val lastOnBack = remember { arrayOfNulls<() -> Unit>(1) }
         if (current) lastOnBack[0] = onBack
+        // One that is only seen while swiping back has its arrow already.
+        else if (lastOnBack[0] == null && shown.depth > 2) lastOnBack[0] = ::back
         val shownOnBack = lastOnBack[0]
         Box(Modifier.fillMaxSize().ignoreTouches(!current)) {
             when (shown.name) {
@@ -503,8 +519,6 @@ fun ExpenseTracker(
             )
         }
     }
-    BackHandler(covers.isNotEmpty()) { if (cover == Cover.CONNECT) leaveConnecting() else back() }
-    BackHandler(importing != null) { importing = null }
 }
 
 private sealed interface Place : Serializable {
@@ -692,8 +706,15 @@ private fun PersonalInterface(
         pickedOn = place
     }
     LaunchedEffect(book.ledger) { selection.keepOnly(book.ledger.transactions.map { it.id }.toSet()) }
+    val shown = Shown(key(stops.lastIndex), stops.last(), stops.size, stops.tab)
     // Back closes what was opened, then returns to the first tab, and only then leaves the app.
-    BackHandler(current && (stops.size > 1 || stops.first().place != start.place)) { if (stops.size > 1) back() else showTab(0) }
+    val before = when {
+        !current -> null
+        stops.size > 1 -> Shown(key(stops.lastIndex - 1), stops[stops.lastIndex - 1], stops.size - 1, stops.tab)
+        stops.tab != listOf(start).tab -> leftIn(listOf(start).tab).ifEmpty { listOf(start) }.let { Shown(key(it.lastIndex, it), it.last(), it.size, it.tab) }
+        else -> null
+    }
+    val way = rememberWay(shown, before, "place") { if (stops.size > 1) back() else showTab(0) }
     BackHandler(current && selection.isActive) { selection.clear() }
     LaunchedEffect(asked, current) {
         if (asked != null && current) {
@@ -739,7 +760,6 @@ private fun PersonalInterface(
         pick = onPick,
         data = data,
     )
-    val shown = Shown(key(stops.lastIndex), stops.last(), stops.size, stops.tab)
     val isForm = if (place is Place.Screen) screen?.form != null else place is Place.Edit
     LaunchedEffect(isForm) { onForm(isForm) }
     // Only where transactions are looked at, and filled in with what they are about.
@@ -844,10 +864,10 @@ private fun PersonalInterface(
             val bottom = PaddingValues(bottom = insets.calculateBottomPadding())
             val direction = LocalLayoutDirection.current
             val others = PaddingValues(insets.calculateStartPadding(direction), insets.calculateTopPadding(), insets.calculateEndPadding(direction))
-            AnimatedContent(
+            way.AnimatedContent(
                 // What grows stays below the title, which changes by itself.
-                shown, Modifier.blurredUnder(bottom.calculateBottomPadding()) { softEdge }.padding(others).consumeWindowInsets(others),
-                contentKey = { it.key }, label = "place",
+                Modifier.blurredUnder(bottom.calculateBottomPadding()) { softEdge }.padding(others).consumeWindowInsets(others),
+                contentKey = { it.key },
                 transitionSpec = {
                     val forward = targetState.depth > initialState.depth
                     val grows = (if (forward) targetState else initialState).stop.origin != null
