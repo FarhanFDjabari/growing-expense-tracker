@@ -42,11 +42,11 @@ For reading and calculating, not for restoring. `transfer/ExcelExport.kt` says w
 
 Transactions that are picked in a list can be exported alone, as an Excel file with one sheet or as CSV (`transfer/SelectionCsv.kt`). The CSV is a table for people and spreadsheets, with names instead of IDs and expenses below zero. It has no settings, layout or balances, so the app doesn't take it for a backup.
 
-## A backup of another app
+## A backup from Cashew
 
-One other expense app is supported whose backup ends in `.sql` and is a SQLite database. It says more than that app's CSV, so there is nothing to ask. The code is in `transfer/ForeignDatabase.kt`, written from its tables, as they are in version 46, and not from the code of the other app. The app knows the file by its tables, and says so if it can't read one.
+Cashew can save its data as a file that ends in `.sql`, which is a SQLite database. It says more than Cashew's CSV, so the app has nothing to ask. The code is in `transfer/ForeignDatabase.kt`, written from the tables of Cashew's version 46 and not from its code.
 
-| In the other app | Here |
+| In Cashew | Here |
 |---|---|
 | Account | Source. A balance correction before anything else in it is its starting balance |
 | Subcategory | A category that names both, such as "Food · Coffee" |
@@ -60,11 +60,11 @@ One other expense app is supported whose backup ends in `.sql` and is a SQLite d
 | Goal | A note on its transactions |
 | Currency of an account or budget | The same. The selected account's is the main one, and rates the user entered stay theirs |
 
-Before anything changes, the app shows the balance of every account and says whether each is the same as in the other app. It also compares what every budget shows in every period with what the other app counts, and names the ones that differ. It also lists what is left out or different: archived budgets, budgets for income or for periods such as a week, limits for single categories, budgets that also count income, loans or corrections, intervals such as every 3 months, loans that were repaid in another currency, and accounts in something that isn't a currency.
+Before anything changes, the app shows the balance of every account and says whether each is the same as in Cashew. It also compares what every budget shows in every period with what Cashew counts, and names the ones that differ. It also lists what is left out or different: archived budgets, budgets for income or for periods such as a week, limits for single categories, budgets that also count income, loans or corrections, intervals such as every 3 months, loans that were repaid in another currency, and accounts in something that isn't a currency.
 
 ## Tables from other apps
 
-The first line has to name the columns. The user matches them to what the app knows. Only date and amount are required. The app proposes a column for each from its name, and for some also from what is in it. The columns in the CSV of the app above are found without help, but its backup says more.
+The first line has to name the columns. The user matches them to what the app knows. Only date and amount are required. The app proposes a column for each from its name, and for some also from what is in it. The columns of a Cashew CSV are found without help, but its backup says more (see above).
 
 - **For every transaction:** date, amount, income or expense, category, source, second account for transfers, title and notes. The title comes first in the notes.
 - **For budgets, bills and loans:** budget post, kind, paid or unpaid, due date, how often it repeats, and the person of a loan.
@@ -92,9 +92,9 @@ Lines without a readable date or amount are listed with their line number before
 
 Some apps write everything that isn't spending as a correction. Counted as it is written, it would be income or spending.
 
-- The first line that says what was in an account, such as "starting balance", "saldo awal" or "balance correction", becomes the starting balance of that source. An account without one starts at 0. The app shows all of them before it changes anything.
+- The first line that says what was in an account, such as "starting balance", "saldo awal" or Cashew's "balance correction", becomes the starting balance of that source. An account without one starts at 0. The app shows all of them before it changes anything.
 - Later ones become balance corrections. They change the balance, but no total.
-- The two lines that the app above writes for a transfer become one transfer. If the other line isn't in the file, it is a correction.
+- The two lines Cashew writes for a transfer become one transfer. If the other line isn't in the file, it is a correction.
 
 ### Speed
 
@@ -104,7 +104,7 @@ All of it runs in the background, and the screen only shows the results. Choosin
 
 - Repayments, because a file can't say which loan they belong to
 - The amounts of accounts in different currencies. All are read as the app's currency
-- Transfers that any other app writes as two lines, an expense and an income
+- Transfers that other apps than Cashew write as two lines, an expense and an income
 - Separate columns for money in and money out, as some banks have
-- Writing a file that another expense app can open
-- A sample from a real other app. The tests use files written for them, for the backup above with its real table and column names.
+- Writing a file that Cashew can open
+- A sample from a real other app. The tests use files written for them, for Cashew with its real table and column names.
