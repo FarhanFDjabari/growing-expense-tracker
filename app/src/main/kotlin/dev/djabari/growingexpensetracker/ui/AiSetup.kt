@@ -247,7 +247,7 @@ fun SettingsScreen(
 
 /** Export, import, and what became of the last export. */
 class DataActions(
-    val export: () -> Unit, val exportDatabase: () -> Unit, val exportExcel: () -> Unit, val import: () -> Unit, val settings: () -> Unit,
+    val export: () -> Unit, val exportDatabase: () -> Unit, val exportExcel: () -> Unit, val import: () -> Unit, val settings: () -> Unit, val summary: () -> Unit,
     /** Whether the last export was saved. Null if there was none. */
     val exported: Boolean?, val onExportShown: () -> Unit,
 )
@@ -258,6 +258,7 @@ internal fun DataPanel(label: String, data: DataActions, onMore: (() -> Unit)? =
     val left by rememberUpdatedState(data.onExportShown)
     DisposableEffect(Unit) { onDispose { left() } }
     Panel(label) {
+        ItemRow(stringResource(R.string.summary), details = stringResource(R.string.summary_about), onClick = data.summary) { IconTile(R.drawable.ic_chart) }
         Text(stringResource(R.string.your_data_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)
         Column(Modifier.padding(horizontal = 4.dp)) {
             TextButton(data.export) { Text(stringResource(R.string.export_button)) }

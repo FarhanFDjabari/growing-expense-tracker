@@ -2,6 +2,14 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 3.6
+
+- **A summary of any period.** What every account had at the start and at the end, and everything in between. Also your net worth, your income and expenses by category and by month, and who owes whom. Useful when you fill in your tax return, for example. You find it in the settings, under "Your data".
+- **You choose the period:** this year or an earlier one, this month or the last one, all time, or any two dates.
+- **As a PDF** to keep, print or send.
+- **Or as a web page** to look into. Search it, filter it, open each account, or tap a month or a category to see its transactions. It fits a phone as well as a large screen, and needs no internet. If you use several currencies, you can enter other exchange rates in it.
+- Neither file is encrypted, so take care where you save it and who gets it.
+
 ## 3.5
 
 - **Tabs remember where you were.** Open an account, look at another tab and come back: the account is still open.

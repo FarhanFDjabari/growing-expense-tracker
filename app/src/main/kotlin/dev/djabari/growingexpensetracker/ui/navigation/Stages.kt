@@ -4,12 +4,12 @@ package dev.djabari.growingexpensetracker.ui.navigation
 internal enum class Cover(val stage: Stage.Name) {
     CHAT(Stage.Name.CHAT), CONNECT(Stage.Name.CONNECT), SETTINGS(Stage.Name.SETTINGS), LAYOUTS(Stage.Name.LAYOUTS), PICK(Stage.Name.PICK),
     ABOUT(Stage.Name.ABOUT), REMINDERS(Stage.Name.REMINDERS), CURRENCIES(Stage.Name.CURRENCIES), CLOUD(Stage.Name.CLOUD),
-    PAYMENT_SETTINGS(Stage.Name.PAYMENT_SETTINGS), PAYMENTS(Stage.Name.PAYMENTS),
+    PAYMENT_SETTINGS(Stage.Name.PAYMENT_SETTINGS), PAYMENTS(Stage.Name.PAYMENTS), SUMMARY(Stage.Name.SUMMARY),
 }
 
 /** What fills the whole screen. [depth] says whether the next one comes from the right or the left. */
 internal data class Stage(val name: Name, val depth: Int) {
-    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, REMINDERS, CURRENCIES, CLOUD, PAYMENT_SETTINGS, PAYMENTS, INTERFACE }
+    enum class Name { WELCOME, CURRENCY, PICK, IMPORT, LAYOUTS, SETTINGS, ABOUT, CHAT, CONNECT, REMINDERS, CURRENCIES, CLOUD, PAYMENT_SETTINGS, PAYMENTS, SUMMARY, INTERFACE }
 }
 
 /** Everything that is open, up to what is seen. Back leads down to the first one, and from there out of the app. */

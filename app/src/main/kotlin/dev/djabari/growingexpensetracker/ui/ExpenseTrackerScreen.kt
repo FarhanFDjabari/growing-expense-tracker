@@ -170,7 +170,7 @@ fun ExpenseTracker(
     val saveSelection = documents.saver("text/csv", { Csv.encode(SelectionCsv.write(book, exportedIds.toSet())) }, selectionSaved)
     val saveSelectionAsExcel = documents.saver(Workbook.TYPE, { excel().only(exportedIds.toSet()) }, selectionSaved)
     val export = { saveFile("expense-tracker-$today.csv") }
-    val data = DataActions(export, { if (book.attachments.isEmpty()) saveDatabase("expense-tracker-$today.sqlite") else saveArchive("expense-tracker-$today.zip") }, { saveExcel("expense-tracker-$today.xlsx") }, openFile, { open(Cover.SETTINGS) }, exported) { exported = null }
+    val data = DataActions(export, { if (book.attachments.isEmpty()) saveDatabase("expense-tracker-$today.sqlite") else saveArchive("expense-tracker-$today.zip") }, { saveExcel("expense-tracker-$today.xlsx") }, openFile, { open(Cover.SETTINGS) }, { open(Cover.SUMMARY) }, exported) { exported = null }
 
     val chooseFolder = documents.folder { scope.launch { backup.useFolder(it) } }
     val backupState by backup.state.collectAsState()
@@ -348,6 +348,7 @@ fun ExpenseTracker(
                 Stage.Name.CONNECT ->
                     ConnectAi(vault, onSaved = ::back, onSkip = ::leaveConnecting, onSettings = { open(Cover.SETTINGS) }, onBack = ::leaveConnecting)
                 Stage.Name.PAYMENT_SETTINGS -> PaymentSettingsScreen(payments, access, ::back)
+                Stage.Name.SUMMARY -> SummaryScreen(book, documents, today, ::back)
                 Stage.Name.PAYMENTS -> FoundPaymentsScreen(payments, book, store, today, editEntry, ::back)
                 // On its way out it may already be gone, after an import without a layout.
                 Stage.Name.INTERFACE ->
