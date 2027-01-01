@@ -155,9 +155,14 @@ class LedgerMatchesModelTest {
         }
         assertEquals(Model.NetWorth(model), app.netWorth().big, "$where: net worth")
         assertEquals(Model.NetWorthAt(model, day.plusDays(1).toModel()), app.netWorthOn(day).big, "$where: net worth on $day")
+        // A summary shows all of these next to each other.
+        val owed = app.transactions.filter { it.isLoan }.sumOf { (if (it.kind == Kind.LENT) 1 else -1) * app.outstandingOn(it.id, day) }
+        assertEquals(app.netWorthOn(day), app.sources.sumOf { app.balanceOn(it.id, day) } + owed, "$where: balances and loans on $day")
+        for (s in app.sources) assertEquals(app.balance(s.id), s.openingBalance + app.transactions.sumOf { app.effect(it, s.id) }, "$where: effects on ${s.id}")
         for (t in app.transactions) {
             assertEquals(Model.Overdue(t.toModel(), day.toModel()), t.isOverdue(day), "$where: overdue ${t.id} on $day")
             if (t.isLoan) assertEquals(Model.Outstanding(txs, t.toModel()), app.outstanding(t.id).big, "$where: outstanding ${t.id}")
+            if (t.isLoan && t.date <= day) assertEquals(Model.Outstanding(untilDay, t.toModel()), app.outstandingOn(t.id, day).big, "$where: outstanding ${t.id} on $day")
         }
         val range = DateRange(day, day.plusDays(r.nextLong(0, 60)))
         val dated = Model.During(txs, range.start.toModel(), range.endExclusive.toModel())

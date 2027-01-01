@@ -24,6 +24,7 @@ The same app with the same data. Only the interface is different. A fourth layou
 - **Reminders** for unpaid bills.
 - **A lock** with the fingerprint, the face or the phone's PIN.
 - **Export to Excel** with transactions, accounts and budgets, or only the transactions that are picked.
+- **A summary** of any period, such as a year for the tax return: every account from the first to the last day, as a PDF, or as a web page to search and filter. See [SUMMARY.md](SUMMARY.md).
 - **Backups** into a folder or the user's own Google Drive, and import from the CSV files of other apps. A backup from Cashew can be imported, too: choose its data file, which ends in `.sql`, not its CSV. See [CSV_FORMAT.md](CSV_FORMAT.md).
 - **An AI chat** that changes the interface and the settings, with the user's own API key. On phones that have it, Gemini Nano reads payments without a key.
 
@@ -212,6 +213,7 @@ Saved specs stay valid, because nothing in them changes. An app update that remo
 | [DESIGN.md](DESIGN.md) | How it looks and moves, and why |
 | [VERIFICATION.md](VERIFICATION.md) | How the calculations are proven |
 | [CSV_FORMAT.md](CSV_FORMAT.md) | Export, import and backup |
+| [SUMMARY.md](SUMMARY.md) | The summary of a period as a PDF and a web page |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | Payments found in notifications |
 | [SECURITY.md](SECURITY.md) | How to report a weakness, and what counts as one |
 | [CLOUD_BACKUP.md](CLOUD_BACKUP.md) | The backup in the user's Google Drive, and what a build needs for it |

@@ -127,6 +127,18 @@ public class Ledger private constructor(
         return loan.amount - repaid(loanId)
     }
 
+    /**
+     * What was still owed at the end of [date]. Like [balanceOn], it only knows dates: a repayment dated before its loan
+     * counts before it, so the numbers of a day always add up to [netWorthOn].
+     */
+    public fun outstandingOn(loanId: Long, date: LocalDate): Long {
+        val loan = requireNotNull(transactions.find { it.id == loanId && it.isLoan }) { "No loan $loanId" }
+        return (if (loan.date <= date) loan.amount else 0) - transactions.filter { it.loanId == loanId && it.date <= date }.sumExact { it.amount }
+    }
+
+    /** What [transaction] adds to or takes from the balance of a source. */
+    public fun effect(transaction: Transaction, sourceId: Long): Long = transaction.effectOn(sourceId)
+
     /** The direction a repayment of this loan must have. */
     public fun repaymentDirection(loanId: Long): Direction? =
         transactions.find { it.id == loanId }?.repaidAs()

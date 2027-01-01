@@ -35,6 +35,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - A detail screen for each budget, source and category, with charts that react to a tap
 - Transfers from a source, balance corrections, and merging two sources
 - Export of everything as CSV or SQLite, also as an Excel file for reading, and import of those files, of a backup from Cashew, or of a table from another app
+- A summary of any period as a PDF, and as a web page that can be searched and filtered. See [SUMMARY.md](SUMMARY.md)
 - Automatic backup of all of it, as SQLite, to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
 - Pictures and PDFs attached to a transaction, also in the backups. See [ATTACHMENTS.md](ATTACHMENTS.md)
 - Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
@@ -127,6 +128,7 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 49. With the lock on, widgets, reminders and the list of recent apps show no amounts, also while the app is unlocked. While it is locked, the quick entry still records, but shows no account, category or balance. If there is no account to choose by itself, it asks to unlock the app.
 50. A picture or PDF belongs to one transaction and changes no number. The next one of a series starts without any. It is stored once the transaction is saved, and deleted with it. The AI never gets it.
 51. An attachment is saved next to the backups once, and deleted there when none of the kept backups names it any more. If there is no room for it, the records are still saved, and the app says that the backup isn't complete. An import says which attachments are missing before it replaces anything.
+52. A summary covers any period, until today at the latest. In it, the balances of each account, net worth, and income and expenses add up. It leaves out unpaid bills, and shows a loan as large as it was on the last day. It can't be imported.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 
