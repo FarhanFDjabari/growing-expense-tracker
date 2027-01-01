@@ -1,6 +1,8 @@
 package dev.djabari.growingexpensetracker.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -30,7 +33,6 @@ import dev.djabari.growingexpensetracker.summary.SummaryPage
 import dev.djabari.growingexpensetracker.summary.SummaryPdf
 import dev.djabari.growingexpensetracker.summary.SummaryWords
 import dev.djabari.growingexpensetracker.ui.design.Chip
-import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
 import dev.djabari.growingexpensetracker.ui.design.Panel
 import dev.djabari.growingexpensetracker.ui.design.Space
@@ -42,13 +44,14 @@ import java.time.LocalDate
 @Composable
 internal fun SummaryScreen(book: Book, documents: Documents, today: LocalDate, onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var span by rememberSaveable { mutableStateOf(Span(Period.THIS_YEAR)) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var saved by remember { mutableStateOf<Boolean?>(null) }
     val days = remember(book, span, today) { Summary.days(book, span, today) }
-    val summary = remember(book, days, context) { days?.let { (first, last) -> Summary(book, first, last) { context.resources.getString(it) } } }
+    val summary = remember(book, days, resources) { days?.let { (first, last) -> Summary(book, first, last) { resources.getString(it) } } }
     val money = remember(book) { Money.of(book) }
-    val savePdf = documents.largeSaver(SummaryPdf.TYPE, { SummaryPdf(summary!!, SummaryWords(context), money, today, context.resources).write(it) }) { saved = it }
+    val savePdf = documents.largeSaver(SummaryPdf.TYPE, { SummaryPdf(summary!!, SummaryWords(context), money, today, resources).write(it) }) { saved = it }
     val savePage = documents.largeSaver(SummaryPage.TYPE, { SummaryPage(summary!!, SummaryWords(context), money, today, context.assets).write(it.writer()) }) { saved = it }
     fun choose(new: Span) {
         span = new
@@ -57,22 +60,21 @@ internal fun SummaryScreen(book: Book, documents: Documents, today: LocalDate, o
 
     BuiltInScreen(stringResource(R.string.summary), onBack) {
         Text(stringResource(R.string.summary_text), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge)
-        Panel(stringResource(R.string.period)) {
-            ChipRow {
-                val years = remember(book, today) { yearsBefore(book, today) }
-                listOf(Period.THIS_YEAR, Period.THIS_MONTH, Period.LAST_MONTH).forEach { Chip(it.text(), span == Span(it)) { choose(Span(it)) } }
-                years.forEach { year -> wholeYear(year).let { Chip("$year", span == it) { choose(it) } } }
-                Chip(Period.ALL_TIME.text(), span.isAllTime) { choose(Span(Period.ALL_TIME)) }
-                Chip(stringResource(R.string.own_dates), span.isChosen && years.none { span == wholeYear(it) }) { choosing = true }
-            }
-            if (summary == null) Text(stringResource(R.string.summary_not_yet), Modifier.padding(horizontal = Space.edge).padding(top = 12.dp), palette.mutedInk)
-            else {
-                Text(formattedRange(summary.first, summary.last), Modifier.padding(horizontal = Space.edge).padding(top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
-                ItemRow(stringResource(R.string.summary_worth_start), value = money.format(summary.atStart.amount))
-                ItemRow(stringResource(R.string.income), value = money.format(summary.income.amount), valueColor = palette.income.content)
-                ItemRow(stringResource(R.string.expenses), value = money.format(summary.expenses.amount), valueColor = palette.expense)
-                ItemRow(stringResource(R.string.summary_worth_end), value = money.format(summary.atEnd.amount))
-            }
+        // All of them can be seen, because the period is the one thing to decide here.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val years = remember(book, today) { yearsBefore(book, today) }
+            Chip(Period.THIS_YEAR.text(), span == Span(Period.THIS_YEAR)) { choose(Span(Period.THIS_YEAR)) }
+            years.forEach { year -> wholeYear(year).let { Chip("$year", span == it) { choose(it) } } }
+            listOf(Period.THIS_MONTH, Period.LAST_MONTH, Period.ALL_TIME).forEach { Chip(it.text(), span == Span(it)) { choose(Span(it)) } }
+            Chip(stringResource(R.string.own_dates), span.isChosen && years.none { span == wholeYear(it) }) { choosing = true }
+        }
+        if (summary == null) Text(stringResource(R.string.summary_not_yet), Modifier.padding(horizontal = 4.dp), palette.mutedInk)
+        else Panel(formattedRange(summary.first, summary.last)) {
+            ItemRow(stringResource(R.string.summary_worth_start), value = money.format(summary.atStart.amount))
+            ItemRow(stringResource(R.string.income), value = money.format(summary.income.amount), valueColor = palette.income.content)
+            ItemRow(stringResource(R.string.expenses), value = money.format(summary.expenses.amount), valueColor = palette.expense)
+            if (summary.otherChanges.amount != 0L) ItemRow(stringResource(R.string.summary_other), value = money.format(summary.otherChanges.amount))
+            ItemRow(stringResource(R.string.summary_worth_end), value = money.format(summary.atEnd.amount))
         }
         if (summary != null) {
             val name = "summary-${summary.first}-${summary.last}"

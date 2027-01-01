@@ -56,7 +56,7 @@ fun DateRange.short(context: Context, today: LocalDate): String {
     return "${start.format(day)} – ${last.format(day)}"
 }
 
-internal fun Context.formattedRange(first: LocalDate, last: LocalDate, year: Int = DateUtils.FORMAT_SHOW_YEAR): String {
+private fun Context.formattedRange(first: LocalDate, last: LocalDate, year: Int): String {
     fun LocalDate.noon() = atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     return DateUtils.formatDateRange(this, Formatter(), first.noon(), last.noon(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or year, "UTC").toString()
 }

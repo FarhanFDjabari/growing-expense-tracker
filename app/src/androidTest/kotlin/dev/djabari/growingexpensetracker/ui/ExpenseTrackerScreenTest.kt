@@ -1209,6 +1209,16 @@ class ExpenseTrackerScreenTest {
         screen.waitUntil(30_000) { documents.saved != null }
         assertEquals("summary-2026-01-01-2026-12-31.pdf", documents.saved!!.first)
         assertTrue(documents.saved!!.second.startsWith("%PDF"))
+
+        // Any dates, also around a correction, which is said so that everything adds up.
+        runBlocking { store.addTransaction(Transaction(0, 300, Direction.INCOME, 1, LocalDate.of(2026, 12, 9), Kind.CORRECTION)) }
+        screen.onNodeWithText("Own dates…").performScrollTo().performClick()
+        waitFor("From the first to the last day")
+        listOf("December 5", "December 12").forEach { screen.onNode(hasContentDescription(it, substring = true) and hasClickAction()).performClick() }
+        screen.onNodeWithText("OK").performClick()
+        waitFor("Dec 5 – 12, 2026")
+        listOf("$580.00", "$3.00", "$583.00").forEach { screen.onNodeWithText(it).assertExists() }
+        screen.onNodeWithText("Saved").assertDoesNotExist()
         pressBack()
         waitFor("Your data")
     }
