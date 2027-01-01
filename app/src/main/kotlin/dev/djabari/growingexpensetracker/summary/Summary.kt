@@ -168,9 +168,11 @@ class Summary(private val book: Book, val first: LocalDate, val last: LocalDate,
     )
 
     private fun notes(transaction: Transaction) = book.details[transaction.id]?.notes.orEmpty().inOneLine()
-    private fun String.inOneLine() = trim().replace(Regex("\\s+"), " ")
+    private fun String.inOneLine() = if (isEmpty()) this else trim().replace(SPACES, " ")
 
     companion object {
+        private val SPACES = Regex("\\s+")
+
         /** Real IDs start at 1. */
         const val UNCATEGORIZED = 0L
 

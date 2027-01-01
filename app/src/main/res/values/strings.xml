@@ -476,6 +476,7 @@
     <string name="summary_pdf_about">A document to keep, print or send. It looks the same everywhere.</string>
     <string name="summary_save_page">Save as web page</string>
     <string name="summary_page_about">To look into it: search, filter and open each account, on a phone or a large screen. It works in any browser, also without internet.</string>
+    <string name="summary_saving">Saving…</string>
     <string name="summary_open">Anyone who has the file can read it, because it isn\'t encrypted. It can\'t be imported again.</string>
     <string name="summary_start">At the start</string>
     <string name="summary_end">At the end</string>

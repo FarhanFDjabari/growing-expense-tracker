@@ -52,11 +52,12 @@ class Money(
     /** Without the symbol, for a table that names the currency once. */
     fun plain(minor: Long): String = sign(minor) + digits(minor)
 
-    private fun digits(minor: Long): String {
-        val number = NumberFormat.getNumberInstance(locale)
+    /** Making one takes far longer than using it, which counts where there are thousands of amounts. Only for one thread at a time. */
+    private val number: NumberFormat by lazy { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = decimals } }
+
+    private fun digits(minor: Long): String = synchronized(this) {
         number.minimumFractionDigits = if (hidesEmptyDecimals && minor % whole == 0L) 0 else minOf(decimals, usualDecimals)
-        number.maximumFractionDigits = decimals
-        return number.format(BigDecimal.valueOf(minor, decimals).abs())
+        number.format(BigDecimal.valueOf(minor, decimals).abs())
     }
 
     /** Without cents from a hundred on, for what was converted and isn't exact anyway. */

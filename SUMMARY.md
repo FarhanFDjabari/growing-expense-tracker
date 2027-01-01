@@ -33,3 +33,16 @@ The calculations for a day, `balanceOn`, `outstandingOn` and `netWorthOn`, are c
 - Names and notes can come from an import, so they could be made to attack whoever opens the page. Every one is escaped, and the policy only allows the one script whose hash it names.
 - Without the script, such as in the preview of an email app, everything can still be read.
 - Neither file is encrypted. The screen says so before saving.
+
+## Saving takes no time anybody has to wait for
+
+Both files are written in the background, and the app can be used meanwhile. They are also finished if the user leaves the screen or the app. Measured on 2027-01-01 with an emulator without hardware acceleration, about 100 times slower than a fast computer:
+
+| Transactions | PDF before | PDF now | Web page before | Web page now |
+|---|---|---|---|---|
+| 500 | 10.1 s | 3.7 s | 3.5 s | 2.1 s |
+| 3,000 | 52 s | 20 s | 15.8 s | 9.2 s |
+
+So on a current phone, a year should take about a tenth of a second. That is why there is no notification with the progress, which would also need a permission. The screen says "Saving…" for slow phones with many years.
+
+What made the difference: a formatter of numbers is made once instead of for every amount, which helps the lists of the app as well, and a text that fits in one line of the PDF doesn't go through Android's layout of paragraphs.
