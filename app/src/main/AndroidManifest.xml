@@ -28,9 +28,11 @@
     </queries>
 
     <!-- The languages are for Android 13 and up. Indonesian is "id" there and "in" in the name of a folder, which lint takes for two languages. -->
+    <!-- From version 16 on, Android reports the finger that swipes back by itself. Before, an app has to ask for it. -->
     <application
         android:name=".ExpenseTrackerApp"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
