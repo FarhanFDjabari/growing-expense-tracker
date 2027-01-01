@@ -10,6 +10,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import androidx.annotation.FontRes
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.withTranslation
 import calculation.Direction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ui.Money
@@ -49,7 +50,7 @@ internal class SummaryPdf(private val summary: Summary, private val words: Summa
         turn()
         top()
         totals()
-        accounts()
+        if (summary.accounts.isNotEmpty()) accounts()
         loans()
         parts()
         categories(Direction.EXPENSE)
@@ -196,12 +197,7 @@ internal class SummaryPdf(private val summary: Summary, private val words: Summa
         y += layout.height
     }
 
-    private fun place(layout: StaticLayout, x: Float, top: Float) = draw { canvas ->
-        canvas.save()
-        canvas.translate(x, top)
-        layout.draw(canvas)
-        canvas.restore()
-    }
+    private fun place(layout: StaticLayout, x: Float, top: Float) = draw { canvas -> canvas.withTranslation(x, top) { layout.draw(this) } }
 
     private fun layout(text: String, paint: TextPaint, width: Float, isLeft: Boolean = true, lines: Int = Int.MAX_VALUE): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, ceil(width).toInt()).setIncludePad(false).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END)
@@ -284,7 +280,7 @@ internal class SummaryPdf(private val summary: Summary, private val words: Summa
         /** Room for the number of the page. */
         private const val BOTTOM = 48f
         private const val GAP = 10f
-        private const val PADDING = 4f
+        private const val PADDING = 3f
         /** What a name gets at least. */
         private const val LEAST = 110f
     }

@@ -185,7 +185,7 @@ class SummaryTest {
         val english = page(book)
         listOf("<html lang=\"en", "Net worth at the end", "Rp\u00a0900", "Jan 1", "January 2026", "1 USD = ", "value=\"16000\"", "Loans and repayments aren&#39;t").forEach { assertContains(english, it) }
         val indonesian = page(book, Language.INDONESIAN)
-        listOf("<html lang=\"id", "Kekayaan bersih di akhir", "Januari 2026", "160.000", "Semua akun").forEach { assertContains(indonesian, it) }
+        listOf("<html lang=\"id", "Kekayaan bersih di akhir", "31 Des 2026</p>", "Januari 2026", "160.000", "Semua akun").forEach { assertContains(indonesian, it) }
     }
 
     /** Nobody, and nothing of anybody. To look at it in a browser. */

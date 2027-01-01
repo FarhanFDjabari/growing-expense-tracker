@@ -1,16 +1,19 @@
 package dev.djabari.growingexpensetracker.summary
 
 import android.content.Context
+import android.icu.text.DateIntervalFormat
+import android.icu.util.DateInterval
+import android.icu.util.TimeZone
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import calculation.Direction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Rates
-import dev.djabari.growingexpensetracker.ui.formattedRange
 import dev.djabari.growingexpensetracker.ui.monthAndYear
 import java.math.BigDecimal
 import java.math.MathContext
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -26,7 +29,11 @@ internal class SummaryWords(private val context: Context) {
     /** "#" is the number, for a text that is only finished later. */
     fun transactions(count: Int): String = context.resources.getQuantityString(R.plurals.transaction_count, count, count).replaceFirst("$count", "#")
 
-    fun period(summary: Summary): String = context.formattedRange(summary.first, summary.last)
+    /** Without saying anything twice. Android's own way to write one always uses the language of the phone, also if the app has another. */
+    fun period(summary: Summary): String {
+        fun LocalDate.noon() = atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        return DateIntervalFormat.getInstance("yMMMd", locale).apply { timeZone = TimeZone.GMT_ZONE }.format(DateInterval(summary.first.noon(), summary.last.noon()))
+    }
     fun date(date: LocalDate): String = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
 
     /** Without the year, under a heading that has it. */
