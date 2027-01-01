@@ -471,6 +471,7 @@
     <string name="summary_pdf_about">Dokumen untuk disimpan, dicetak, atau dikirim. Tampilannya sama di mana pun.</string>
     <string name="summary_save_page">Simpan sebagai halaman web</string>
     <string name="summary_page_about">Untuk ditelusuri: cari, saring, dan buka setiap akun, di ponsel atau layar besar. Bisa dibuka di browser apa pun, juga tanpa internet.</string>
+    <string name="summary_saving">Menyimpan…</string>
     <string name="summary_open">Siapa pun yang punya filenya bisa membacanya, karena tidak dienkripsi. File ini tidak bisa diimpor lagi.</string>
     <string name="summary_start">Di awal</string>
     <string name="summary_end">Di akhir</string>

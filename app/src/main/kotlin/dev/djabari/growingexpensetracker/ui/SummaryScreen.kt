@@ -48,11 +48,21 @@ internal fun SummaryScreen(book: Book, documents: Documents, today: LocalDate, o
     var span by rememberSaveable { mutableStateOf(Span(Period.THIS_YEAR)) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var saved by remember { mutableStateOf<Boolean?>(null) }
+    // Years of transactions take a moment on a slow phone. They are written in the background, also if the user leaves this screen meanwhile.
+    var saving by remember { mutableStateOf(false) }
+    fun save(write: () -> Unit) {
+        saving = true
+        write()
+    }
+    fun onSaved(done: Boolean) {
+        saving = false
+        saved = done
+    }
     val days = remember(book, span, today) { Summary.days(book, span, today) }
     val summary = remember(book, days, resources) { days?.let { (first, last) -> Summary(book, first, last) { resources.getString(it) } } }
     val money = remember(book) { Money.of(book) }
-    val savePdf = documents.largeSaver(SummaryPdf.TYPE, { SummaryPdf(summary!!, SummaryWords(context), money, today, resources).write(it) }) { saved = it }
-    val savePage = documents.largeSaver(SummaryPage.TYPE, { SummaryPage(summary!!, SummaryWords(context), money, today, context.assets).write(it.writer()) }) { saved = it }
+    val savePdf = documents.largeSaver(SummaryPdf.TYPE, { save { SummaryPdf(summary!!, SummaryWords(context), money, today, resources).write(it) } }, ::onSaved)
+    val savePage = documents.largeSaver(SummaryPage.TYPE, { save { SummaryPage(summary!!, SummaryWords(context), money, today, context.assets).write(it.writer()) } }, ::onSaved)
     fun choose(new: Span) {
         span = new
         saved = null
@@ -80,14 +90,15 @@ internal fun SummaryScreen(book: Book, documents: Documents, today: LocalDate, o
             val name = "summary-${summary.first}-${summary.last}"
             Panel(null) {
                 Column(Modifier.padding(horizontal = Space.edge)) {
-                    Button({ savePdf("$name.pdf") }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.summary_save_pdf)) }
+                    Button({ savePdf("$name.pdf") }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !saving, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.summary_save_pdf)) }
                     Text(stringResource(R.string.summary_pdf_about), Modifier.padding(top = 4.dp, bottom = 16.dp), palette.mutedInk, style = MaterialTheme.typography.bodyMedium)
-                    OutlinedButton({ savePage("$name.html") }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.summary_save_page)) }
+                    OutlinedButton({ savePage("$name.html") }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !saving, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.summary_save_page)) }
                     Text(stringResource(R.string.summary_page_about), Modifier.padding(top = 4.dp), palette.mutedInk, style = MaterialTheme.typography.bodyMedium)
-                    saved?.let {
+                    if (saving || saved != null) {
                         Text(
-                            stringResource(if (it) R.string.export_done else R.string.export_failed), Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                            if (it) palette.income.content else palette.danger.content,
+                            stringResource(if (saving) R.string.summary_saving else if (saved == true) R.string.export_done else R.string.export_failed),
+                            Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            if (saving) palette.mutedInk else if (saved == true) palette.income.content else palette.danger.content,
                         )
                     }
                 }

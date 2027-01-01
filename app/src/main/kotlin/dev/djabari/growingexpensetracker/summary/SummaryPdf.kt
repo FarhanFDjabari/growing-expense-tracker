@@ -4,7 +4,6 @@ import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
-import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
@@ -191,21 +190,29 @@ internal class SummaryPdf(private val summary: Summary, private val words: Summa
     private fun isFull(height: Float) = y + height > HEIGHT - BOTTOM
 
     private fun paragraph(text: String, paint: TextPaint) {
-        val layout = layout(text, paint, INNER)
-        if (isFull(layout.height.toFloat())) turn()
-        place(layout, MARGIN, y)
-        y += layout.height
+        val block = block(text, paint, INNER)
+        if (isFull(block.height)) turn()
+        block.place(MARGIN, y)
+        y += block.height
     }
 
-    private fun place(layout: StaticLayout, x: Float, top: Float) = draw { canvas -> canvas.withTranslation(x, top) { layout.draw(this) } }
+    /** A text that knows how high it is, before it has a place. */
+    private class Block(val height: Float, val place: (x: Float, top: Float) -> Unit)
 
-    private fun layout(text: String, paint: TextPaint, width: Float, isLeft: Boolean = true, lines: Int = Int.MAX_VALUE): StaticLayout =
-        StaticLayout.Builder.obtain(text, 0, text.length, paint, ceil(width).toInt()).setIncludePad(false).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END)
-            .setAlignment(if (isLeft) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE).build()
+    /** Almost every text fits in a line, and is then only drawn. Breaking it into lines takes much longer, so that is for the others. */
+    private fun block(text: String, paint: TextPaint, width: Float, isLeft: Boolean = true, lines: Int = Int.MAX_VALUE, length: Float = paint.measureText(text)): Block {
+        if (length <= width) return Block(heightOf(paint)) { x, top ->
+            if (text.isNotEmpty()) draw { it.drawText(text, if (isLeft) x else x + width - length, top - paint.ascent(), paint) }
+        }
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt()).setIncludePad(false).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).build()
+        return Block(layout.height.toFloat()) { x, top -> draw { canvas -> canvas.withTranslation(x, top) { layout.draw(this) } } }
+    }
+
+    private fun heightOf(paint: TextPaint) = ceil(paint.descent() - paint.ascent())
 
     private fun table(name: String?, columns: List<Column>, header: List<String>?, rows: List<Row>) {
         val widths = widths(columns, header, rows)
-        fun top() = header?.let { row(Row(*it.map { text -> Cell(text, small) }.toTypedArray()), columns, widths) }
+        fun top() = header?.let { row(Row(*it.map { text -> Cell(text, small) }.toTypedArray()).blocks(columns, widths), widths) }
         // A heading alone at the end of a page belongs to the next one.
         if (name != null) {
             if (isFull(80f)) turn()
@@ -213,8 +220,9 @@ internal class SummaryPdf(private val summary: Summary, private val words: Summa
             y += 3
         }
         top()
-        rows.forEach { row ->
-            if (isFull(heightOf(row, widths))) {
+        rows.forEach {
+            val blocks = it.blocks(columns, widths)
+            if (isFull(heightOf(blocks))) {
                 turn()
                 if (name != null) {
                     paragraph(name, small)
@@ -222,7 +230,7 @@ internal class SummaryPdf(private val summary: Summary, private val words: Summa
                 }
                 top()
             }
-            row(row, columns, widths)
+            row(blocks, widths)
         }
         y += 18
     }
@@ -239,28 +247,30 @@ internal class SummaryPdf(private val summary: Summary, private val words: Summa
         return columns.mapIndexed { index, column -> if (column.isNumber) needed[index] * scale else maxOf(free, LEAST * others) / others }
     }
 
-    private fun layouts(row: Row, widths: List<Float>, columns: List<Column>? = null) = row.cells.mapIndexed { index, cell ->
-        val isLeft = columns?.get(index)?.isLeft != false
+    /** For each cell, what it says and what is below that. */
+    private fun Row.blocks(columns: List<Column>, widths: List<Float>): List<List<Block>> = cells.mapIndexed { index, cell ->
         val paint = cell.paint ?: normal
-        val isNumber = columns?.get(index)?.isNumber == true
-        val fitting = if (!isNumber || paint.measureText(cell.text) <= widths[index]) paint else TextPaint(paint).apply { textSize *= widths[index] / (paint.measureText(cell.text) + 1) }
-        listOfNotNull(layout(cell.text, fitting, widths[index], isLeft, lines = 2), cell.about.takeIf { it.isNotEmpty() }?.let { layout(it, small, widths[index], lines = 3) })
+        val width = widths[index]
+        val length = paint.measureText(cell.text)
+        // A number that is too long gets smaller instead of a second line.
+        val main = if (columns[index].isNumber && length > width) block(cell.text, TextPaint(paint).apply { textSize *= width / (length + 1) }, width, columns[index].isLeft)
+        else block(cell.text, paint, width, columns[index].isLeft, lines = 2, length = length)
+        if (cell.about.isEmpty()) listOf(main) else listOf(main, block(cell.about, small, width, lines = 3))
     }
 
-    private fun heightOf(row: Row, widths: List<Float>) = layouts(row, widths).maxOf { cell -> cell.sumOf { it.height } } + 2 * PADDING
+    private fun heightOf(blocks: List<List<Block>>) = blocks.maxOf { cell -> cell.fold(0f) { sum, block -> sum + block.height } } + 2 * PADDING
 
-    private fun row(row: Row, columns: List<Column>, widths: List<Float>) {
-        val layouts = layouts(row, widths, columns)
+    private fun row(blocks: List<List<Block>>, widths: List<Float>) {
         var x = MARGIN
-        layouts.forEachIndexed { index, cell ->
+        blocks.forEachIndexed { index, cell ->
             var top = y + PADDING
-            cell.forEach {
-                place(it, x, top)
-                top += it.height
+            cell.forEach { block ->
+                block.place(x, top)
+                top += block.height
             }
             x += widths[index] + GAP
         }
-        y += layouts.maxOf { cell -> cell.sumOf { it.height } } + 2 * PADDING
+        y += heightOf(blocks)
         val end = y
         draw { it.drawLine(MARGIN, end, WIDTH - MARGIN, end, line) }
     }
