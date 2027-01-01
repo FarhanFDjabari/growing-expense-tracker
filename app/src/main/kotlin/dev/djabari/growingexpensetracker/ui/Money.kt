@@ -25,9 +25,9 @@ class Money(
     private val locale: Locale = Locale.getDefault(),
     val symbol: String = Currency.getInstance(settings.currency).getSymbol(locale),
     /** Leaves out ".00". For currencies whose smallest unit exists on paper but isn't used, such as IDR. */
-    private val hidesEmptyDecimals: Boolean = false,
+    val hidesEmptyDecimals: Boolean = false,
     /** How many decimals are always written. More of them are only shown if they aren't 0. */
-    private val usualDecimals: Int = 2,
+    val usualDecimals: Int = 2,
     /** The currencies that can appear next to each other. Their symbols must differ. */
     private val used: List<String> = emptyList(),
 ) {
@@ -47,11 +47,16 @@ class Money(
         ?.substringBefore(';')?.let { it.indexOf('¤') > it.indexOfFirst { char -> char == '0' || char == '#' } } == true
     val decimalMark = DecimalFormatSymbols.getInstance(locale).decimalSeparator
 
-    fun format(minor: Long): String {
+    fun format(minor: Long): String = sign(minor) + withSymbol(digits(minor))
+
+    /** Without the symbol, for a table that names the currency once. */
+    fun plain(minor: Long): String = sign(minor) + digits(minor)
+
+    private fun digits(minor: Long): String {
         val number = NumberFormat.getNumberInstance(locale)
         number.minimumFractionDigits = if (hidesEmptyDecimals && minor % whole == 0L) 0 else minOf(decimals, usualDecimals)
         number.maximumFractionDigits = decimals
-        return sign(minor) + withSymbol(number.format(BigDecimal.valueOf(minor, decimals).abs()))
+        return number.format(BigDecimal.valueOf(minor, decimals).abs())
     }
 
     /** Without cents from a hundred on, for what was converted and isn't exact anyway. */
