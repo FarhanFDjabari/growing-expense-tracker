@@ -114,6 +114,9 @@ fun ScreenContent(
     covered: Dp = 0.dp,
     arrival: Arrival? = null,
     onArrived: () -> Unit = {},
+    /** The user tapped the tab they are on. */
+    toTop: Boolean = false,
+    onTop: () -> Unit = {},
     /** Whether a button of this interface that adds a transaction is in view. */
     onOwnAddButton: (inView: Boolean) -> Unit = {},
 ) {
@@ -169,6 +172,16 @@ fun ScreenContent(
             search.requestFocus()
         }
         onArrived()
+    }
+
+    LaunchedEffect(toTop) {
+        if (!toTop) return@LaunchedEffect
+        try {
+            list.animateScrollToItem(0)
+        } finally {
+            // Also if the user stops it with a finger.
+            onTop()
+        }
     }
 
     LazyColumn(

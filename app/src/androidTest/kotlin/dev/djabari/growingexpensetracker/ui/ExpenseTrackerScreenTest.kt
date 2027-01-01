@@ -3,8 +3,15 @@ package dev.djabari.growingexpensetracker.ui
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
+import android.graphics.Insets
 import android.graphics.pdf.PdfDocument
+import android.os.Build
 import android.view.KeyEvent
+import android.view.WindowInsets
+import android.view.inspector.WindowInspector
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -19,6 +26,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -152,6 +161,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -226,6 +236,8 @@ class ExpenseTrackerScreenTest {
         attachmentFolder.deleteRecursively()
     }
 
+    private var activity: ComponentActivity? = null
+
     /** The budget of a widget that was tapped. */
     private val tappedBudget = mutableStateOf<Long?>(null)
 
@@ -241,6 +253,7 @@ class ExpenseTrackerScreenTest {
             }
         }
         screen.setContent {
+            activity = LocalActivity.current as ComponentActivity
             val book by store.book.collectAsState()
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
@@ -259,8 +272,16 @@ class ExpenseTrackerScreenTest {
 
     private fun SaveResult.id() = (this as SaveResult.Saved).id
 
-    private fun waitFor(text: String, substring: Boolean = false) = screen.waitUntil(30_000) {
-        screen.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty()
+    private fun waitFor(text: String, substring: Boolean = false) = try {
+        screen.waitUntil(30_000) { screen.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty() }
+    } catch (late: ComposeTimeoutException) {
+        throw AssertionError("\"$text\" didn't appear. On the screen: ${textsShown()}", late)
+    }
+
+    /** All texts there are, also in fields, to see from a failed test where it stopped. */
+    private fun textsShown(): List<String> = screen.onAllNodes(SemanticsMatcher("anything") { true }).fetchSemanticsNodes().flatMap {
+        it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } +
+            listOfNotNull(it.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { text -> "[$text]" })
     }
 
     /** Taps something on a screen made of components, scrolling to it first. */
@@ -308,15 +329,17 @@ class ExpenseTrackerScreenTest {
     private fun scrollForm() =
         screen.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performTouchInput { swipeUp() }
 
-    private fun chip(name: String) {
+    /** Chooses [name], or its [last] one where a transfer has it twice. */
+    private fun chip(name: String, last: Boolean = false) {
         if (screen.onAllNodes(hasContentDescription("Plus")).fetchSemanticsNodes().isNotEmpty()) hideKeypad()
-        val chip = screen.onNode(hasText(name) and isSelectable()).performScrollTo()
+        val named = hasText(name) and isSelectable()
+        val chip = (if (last) screen.onAllNodes(named).onLast() else screen.onNode(named)).performScrollTo()
         // That only scrolled the row it is in. The form may have it half under the amount.
         val form = screen.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
         val hidden = form.fetchSemanticsNode().positionInRoot.y - chip.fetchSemanticsNode().positionInRoot.y
         if (hidden > 0) form.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -hidden) }
         chip.performClick()
-        screen.onNode(hasText(name) and isSelectable()).assertIsSelected()
+        chip.assertIsSelected()
     }
 
     /** Creates an item in a transaction form, which is then chosen. */
@@ -470,6 +493,96 @@ class ExpenseTrackerScreenTest {
     private fun tab(name: String) = screen.onNode(hasContentDescription(name) and isSelectable())
 
     /** A part of something leads to the tab that shows all of it. */
+    /** Opened somewhere, then looked at something else. */
+    @Test
+    fun eachTabRemembersWhatIsOpenInIt() {
+        start {
+            val bank = store.addSource("Bank", 10_000).id()
+            val cash = store.addSource("Cash", 500).id()
+            repeat(30) { store.addTransaction(Transaction(0, 100L + it, Direction.EXPENSE, if (it % 2 == 0) bank else cash, today.minusDays(it.toLong())), Details("Lunch $it")) }
+        }
+        tab("Accounts").performClick()
+        open("Cash")
+        waitFor("Balance over time")
+        tab("Charts").performClick()
+        waitFor("Net worth over time")
+        tab("Accounts").performClick()
+        waitFor("Balance over time")
+        waitFor("Cash")
+        screen.onNodeWithContentDescription("Back").assertIsDisplayed()
+        // Back from another tab leads to the first one, and what is open here stays.
+        tab("Charts").performClick()
+        waitFor("Net worth over time")
+        pressBack()
+        waitFor("Next bills")
+        tab("Home").assertIsSelected()
+        tab("Accounts").performClick()
+        waitFor("Balance over time")
+        // Tapped again, a tab starts from its beginning.
+        tab("Accounts").performClick()
+        waitFor("Lent and borrowed")
+        screen.onNodeWithContentDescription("Back").assertDoesNotExist()
+
+        // What was deleted in the meantime isn't opened again.
+        open("Cash")
+        waitFor("Balance over time")
+        tab("Home").performClick()
+        runBlocking { store.mergeSource(book.sourceNames.entries.single { it.value == "Cash" }.key, book.sourceNames.entries.single { it.value == "Bank" }.key) }
+        tab("Accounts").performClick()
+        waitFor("Lent and borrowed")
+
+        // At its beginning, the list goes back to the top.
+        tab("History").performClick()
+        waitFor("Search notes, names and amounts")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lunch 29", substring = true))
+        screen.onNodeWithText("Search notes, names and amounts").assertDoesNotExist()
+        tab("History").performClick()
+        waitFor("Search notes, names and amounts")
+    }
+
+    /** As Android 14 and newer report the finger. */
+    @Test
+    fun swipingBackShowsWhereItLeads() {
+        start { store.addSource("Bank", 10_000) }
+        val back = activity!!.onBackPressedDispatcher
+        fun swipe(vararg progress: Float) = InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            back.dispatchOnBackStarted(BackEventCompat(0f, 500f, 0f, BackEventCompat.EDGE_LEFT))
+            progress.forEach { back.dispatchOnBackProgressed(BackEventCompat(it * 500, 500f, it, BackEventCompat.EDGE_LEFT)) }
+        }
+        fun lift(goes: Boolean) = InstrumentationRegistry.getInstrumentation().runOnMainSync { if (goes) back.onBackPressed() else back.dispatchOnBackCancelled() }
+        tab("Accounts").performClick()
+        open("Bank")
+        waitFor("Balance over time")
+        screen.onNodeWithText("Lent and borrowed").assertDoesNotExist()
+        swipe(0.1f, 0.4f)
+        // Both are there, and nothing is decided.
+        waitFor("Lent and borrowed")
+        screen.onNodeWithText("Balance over time").assertExists()
+        lift(goes = false)
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Lent and borrowed").fetchSemanticsNodes().isEmpty() }
+        screen.onNodeWithText("Balance over time").assertIsDisplayed()
+        swipe(0.2f, 0.7f)
+        lift(goes = true)
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Balance over time").fetchSemanticsNodes().isEmpty() }
+        waitFor("Lent and borrowed")
+        screen.onNodeWithContentDescription("Back").assertDoesNotExist()
+
+        // The same over the whole interface.
+        openSettings()
+        waitFor("Your data")
+        screen.waitForIdle()
+        swipe(0.5f)
+        waitFor("With an AI, you can change", substring = true)
+        lift(goes = false)
+        waitFor("Your data")
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("With an AI, you can change", substring = true).fetchSemanticsNodes().isEmpty() }
+        pressBack()
+        waitFor("With an AI, you can change", substring = true)
+        pressBack()
+        waitFor("Lent and borrowed")
+        tab("Accounts").assertIsSelected()
+    }
+
     @Test
     fun aPartLeadsToTheTabThatShowsAllOfIt() {
         start {
@@ -866,6 +979,34 @@ class ExpenseTrackerScreenTest {
         waitFor("$70.00")
     }
 
+    /**
+     * The phone's keyboard may still be there when the sheet opens, and leaves in its own time. A key that moves with it is
+     * missed, by a quick user as well.
+     */
+    @Test
+    fun theKeysOfAnAmountStayWhereTheyAreWhileTheKeyboardLeaves() {
+        assumeTrue(Build.VERSION.SDK_INT >= 30)
+        start(ReadyLayout.BUDGETS)
+        screen.onAllNodesWithText("Add").onFirst().performClick()
+        screen.onNode(hasText("Spending limit") and hasClickAction()).performScrollTo().performClick()
+        waitFor("Done")
+        fun keys() = listOf("5", "Done").map { screen.onNode(hasText(it) and hasClickAction()).fetchSemanticsNode().boundsInWindow }
+        val before = keys()
+        // The sheet is the window that opened last.
+        fun keyboard(height: Int) {
+            screen.runOnUiThread {
+                val sheet = WindowInspector.getGlobalWindowViews().last()
+                val now = WindowInsets.Builder(sheet.rootWindowInsets).setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, height))
+                sheet.dispatchApplyWindowInsets(now.setVisible(WindowInsets.Type.ime(), height > 0).build())
+            }
+            screen.waitForIdle()
+        }
+        keyboard(600)
+        assertEquals(before, keys())
+        keyboard(0)
+        assertEquals(before, keys())
+    }
+
     @Test
     fun aBudgetWithItsOwnDatesCountsWhatIsAlreadyThere() {
         start(ReadyLayout.BUDGETS) {
@@ -1002,7 +1143,7 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Expense").assertDoesNotExist()
         screen.onNodeWithText("Add transaction").assertDoesNotExist()
         // The first one is where the money comes from.
-        screen.onAllNodes(hasText("Cash") and isSelectable()).onLast().performScrollTo().performClick()
+        chip("Cash", last = true)
         save()
         waitFor("Balance · 2 transactions")
         assertEquals(3_000, book.ledger.balance(2))

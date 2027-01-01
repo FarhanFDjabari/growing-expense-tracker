@@ -97,6 +97,7 @@ Movement says where something came from. It is never decoration, and it never ma
 | Opening an item, or pressing an add button | The item grows into the screen, and the screen shrinks back into it |
 | Following a link | The next screen slides in from the right, and back out the same way |
 | Changing tabs | A fade, because tabs are next to each other |
+| Swiping back | The same way back follows the finger, so the user sees where it leads before they let go. Stopping returns to where it was. Android sends the finger from version 14 on (`navigation/Screens.kt`) |
 | An amount that changed | It counts to the new value. After adding an expense, Home shows the totals move |
 | Bars and lines | They fill once when first seen, then move from where they were |
 | Rows that come, go or move | They slide to their place |
@@ -135,7 +136,7 @@ Every user has a different layout, so it can't be what the app's behavior depend
 1. **Every feature has one home.** For the history, charts, budgets, bills, loans, sources and categories, that is the tab that shows all of it. If the layout has none, it is a complete screen of the app. `Feature` and `homeOf` find it, and `go` is the only way there.
 2. **A part leads to its home.** The net worth card, the last transactions or the next bills name the home in their corner and open it, with the same thing in view. Nothing leads to a second version of what a tab already shows.
 3. **One item always opens the same detail screen:** a source, a category, a budget or a total. It opens on top of the current tab.
-4. **The frame never changes.** Search and the assistant are at the top of every screen that isn't a form. Back closes what was opened, then goes to the first tab, then leaves the app.
+4. **The frame never changes.** Search and the assistant are at the top of every screen that isn't a form. Back closes what was opened, then goes to the first tab, then leaves the app. Each tab remembers what is open in it. Tapping the current tab closes that, and then scrolls to the top. Only a link to all of a feature starts its tab from the beginning, and an import closes everything.
 5. **An action is where it makes sense.** The add button is on the first tab and wherever transactions are listed, and fills in what the screen is about. A complete list has a link to add to it. Two things that do the same are never in view together.
 6. **Hiding removes a shortcut, not a feature.** What is recorded can still be found through search and the detail screens, and the chat lists every feature, hidden or not. See "What can this app do?" in [AI_FLOW.md](AI_FLOW.md).
 7. **What is a kind of something else isn't a second place.** A bill is a transaction that isn't paid yet, so it is in the history with the others, with a filter for unpaid ones and a button to pay it. A tab with only bills makes sense for someone who only wants bills, not next to a history.
