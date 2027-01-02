@@ -4,7 +4,7 @@ Status: 2026-12-30, nothing started. Every step here is done by the owner. The P
 
 ## Before anything else
 
-- [ ] Check that everything here still fits the app: texts, pictures, [answers](ANSWERS.md), [privacy policy](../site/expense-tracker/privacy/index.html). It was made for version 3.4, the one on `main`. What is only on `development-v3` isn't in it
+- [ ] Check that everything here still fits the app: texts, pictures, [answers](ANSWERS.md), [privacy policy](../site/expense-tracker/privacy/index.html). It was made for version 3.4, the one on `main`. What is only on `development-v4` isn't in it
 - [ ] Look at [Google's list of policy changes](https://developer.android.com/distribute/play-policies)
 - [ ] Settle the open points in [PLAY.md](../PLAY.md#open-points)
 - [ ] Put the folders of [site](../site/README.md) on the website, with the terms, and open both addresses in a private window
@@ -17,7 +17,7 @@ Status: 2026-12-30, nothing started. Every step here is done by the owner. The P
 
 ## The bundle
 
-- [ ] Bring the workflow that builds the bundle to `main`. It is only on `development-v3` so far, in [release.yml](../.github/workflows/release.yml). If what is new there isn't ready by then, take only that file, on a branch from `main`
+- [ ] Bring the workflow that builds the bundle to `main`. It is only on `development-v4` so far, in [release.yml](../.github/workflows/release.yml). If what is new there isn't ready by then, take only that file, on a branch from `main`
 - [ ] Release a version from `main` with it, with a new `versionCode`. It is with the run on GitHub under **Actions > Release > Artifacts**, as `app-bundle-v…`. GitHub deletes it after 90 days
 - [ ] Keep a copy of the signing key and its password in two safe places. Without it, nobody who installed the app from GitHub can update
 

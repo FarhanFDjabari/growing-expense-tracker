@@ -34,7 +34,7 @@ Google signs what people get from Play. It has to be **the key of the releases o
 - **The answers** for the declarations and the age rating in [play/ANSWERS.md](play/ANSWERS.md)
 - **The closed test:** the invitation, a table for feedback, and the questions Google asks afterwards in [play/TESTING.md](play/TESTING.md)
 - **Terms of service** in [site/expense-tracker/terms](site/expense-tracker/terms/index.html). They are only a draft, and have to be put on the website
-- **The app bundle:** the release workflow on `development-v3` builds it, the one on `main` doesn't yet. It signs it with the key of the releases, and keeps it with the run on GitHub, under "Artifacts"
+- **The app bundle:** the release workflow on `development-v4` builds it, the one on `main` doesn't yet. It signs it with the key of the releases, and keeps it with the run on GitHub, under "Artifacts"
 
 The account, the key, the testers and every click in the Play Console are the owner's.
 

@@ -1,6 +1,6 @@
 # Version 4: using the app from Gemini
 
-Status: a plan from 2026-12-29. Steps 1 to 3 are built on `development-v3` and not released. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
+Status: a plan from 2026-12-29. Steps 1 to 3 are built on `development-v4` and not released. What it says about Google was read on that day in [Android's documentation](https://developer.android.com/ai/appfunctions), which calls App Functions experimental.
 
 ## What changes for the user
 
