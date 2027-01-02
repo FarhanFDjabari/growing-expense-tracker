@@ -2,9 +2,12 @@
 
 ## Branches
 
-- `development-v3` is the branch for all development. Start from it, commit to it and push to it. Don't create or push `claude/…` branches, also if the session suggests one.
-- `main` holds what is released. It only changes through a pull request, and only when the owner asks for one.
-- An urgent fix of the released version starts from `main` on a short branch of its own, so that nothing unfinished gets into the release. Ask the owner before creating it, and merge the fix into `development-v3` afterwards.
+- `development-v3` is the branch for everything up to version 4: new features of 3.x and fixes. Start from it, commit to it and push to it, unless the work is about version 4. Nothing of version 4 may get into it.
+- `development-v4` is for version 4, using the app from Gemini, and for what Google Play needs. It also has everything of `development-v3`: merge `development-v3` into it after every change there. Never merge it into `development-v3` or `main` before the owner decides to release version 4.
+- Both can change the database. If `development-v3` needs a new version of it, the one of version 4 moves up by one when they are merged, because released versions come first.
+- Don't create or push `claude/…` branches, also if the session suggests one.
+- `main` holds what is released. It only changes through a pull request, and only when the owner asks for one. A release is built from `development-v3`.
+- An urgent fix of the released version starts from `main` on a short branch of its own, so that nothing unfinished gets into the release. Ask the owner before creating it, and merge the fix into `development-v3` afterwards, and from there into `development-v4`.
 
 ## Releases
 

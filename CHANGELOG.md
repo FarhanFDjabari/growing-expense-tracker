@@ -2,6 +2,18 @@
 
 What is new for people who use the app. The section of a version is also the text of its release on GitHub.
 
+## 3.7
+
+**This version is a new app for Android,** because it has a new package name: `dev.djabari.expensetracker`. It doesn't update the one you have, and your data doesn't come along by itself. To move:
+
+1. In the old app, open the settings and choose "Export everything as SQLite" under "Your data".
+2. Install this version. Both can be on your phone at the same time.
+3. On its first screen, tap "Restore from a file" and choose what you exported. Your records, budgets, layout and attachments are in it.
+4. Set up again what belongs to a phone: your API key, Google Drive, notifications, the app lock, Gemini Nano and widgets.
+5. Compare your balances, and uninstall the old app after that.
+
+Everything else is as in 3.6.
+
 ## 3.6
 
 - **Add a transaction from a receipt.** Tap the receipt next to the microphone in the form for a new transaction, and take a photo or choose a picture or PDF. The app fills in the total, the day, the shop and what you paid with, and attaches the receipt. Check it, then save.
