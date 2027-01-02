@@ -24,7 +24,7 @@ Google signs what people get from Play. It has to be **the key of the releases o
 ## Declarations
 
 - **Financial features:** every app has to fill this in. The app has no bank connection, payments, loans or advice, so "My app doesn't provide any financial features" fits best.
-- **Data safety:** what leaves the phone, and why. Only what the user starts: messages to the AI service with their own key, the backup in their own Drive, and exchange rates.
+- **Data safety:** what leaves the phone, and why. Only what the user starts: messages to the AI service with their own key, the text of a receipt if they tap for that, the backup in their own Drive, and exchange rates.
 - **Reading notifications** is the greatest risk. Google wants such access to be necessary for what the listing promises, and only after a clear consent. The app asks first, reads only chosen apps, and keeps everything on the phone. No page was found that forbids or allows it by name. If it is refused, the version for Play leaves it out.
 - **Another app's name:** the listing doesn't name other expense apps.
 

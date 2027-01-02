@@ -12,6 +12,7 @@ import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
 import dev.djabari.growingexpensetracker.data.Attachment
 import dev.djabari.growingexpensetracker.data.AttachmentStore
+import dev.djabari.growingexpensetracker.receipts.Originals
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -33,7 +34,11 @@ sealed interface Taken {
  * without what the camera wrote into it, such as the place. A PDF stays exactly as it is. [folder] is where the
  * original is for a moment.
  */
-class AttachmentIntake(private val store: AttachmentStore, private val folder: File) {
+class AttachmentIntake(
+    private val store: AttachmentStore, private val folder: File,
+    /** Where the photo of a receipt also stays as it is, until it was read. */
+    private val originals: Originals? = null,
+) {
     fun take(name: String, open: () -> InputStream?): Taken {
         val original = try {
             File.createTempFile("attachment", null, folder)
@@ -46,7 +51,9 @@ class AttachmentIntake(private val store: AttachmentStore, private val folder: F
             val isPdf = original.inputStream().use { input -> ByteArray(PDF_START.length).also { input.read(it) } }.decodeToString() == PDF_START
             if (isPdf && size > MOST_PDF) return Taken.TooLarge
             val bytes = if (isPdf) original.readBytes() else jpeg(original) ?: return Taken.Unreadable
-            return store.add(name, if (isPdf) Attachment.PDF else Attachment.JPEG, bytes)?.let { Taken.Done(it) } ?: Taken.NoRoom
+            val attachment = store.add(name, if (isPdf) Attachment.PDF else Attachment.JPEG, bytes) ?: return Taken.NoRoom
+            if (!isPdf) originals?.keep(attachment, original)
+            return Taken.Done(attachment)
         } catch (_: IOException) {
             return Taken.Unreadable
         } catch (_: SecurityException) {

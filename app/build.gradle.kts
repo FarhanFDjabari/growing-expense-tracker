@@ -97,6 +97,9 @@ dependencies {
     ksp("androidx.appfunctions:appfunctions-compiler:1.0.0")
     // Gemini Nano. It reports its use to Google, so nothing of it may start before the user turns it on. See Nano.kt.
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    // Reads the text of a receipt on the phone. Google Play services has the model, so the app stays small. It reports its
+    // use to Google as well, and only starts with the first receipt. See RECEIPTS.md.
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.2")
 
     // Robolectric runs the database tests on the JVM, without an emulator.
     testImplementation(kotlin("test-junit"))

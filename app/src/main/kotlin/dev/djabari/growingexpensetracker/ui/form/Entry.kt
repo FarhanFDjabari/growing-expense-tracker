@@ -15,10 +15,18 @@ import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.ai.AiFailure
 import dev.djabari.growingexpensetracker.ai.Described
 import dev.djabari.growingexpensetracker.ai.LineAssistant
+import dev.djabari.growingexpensetracker.data.Attachment
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.entry.LineReader
 import dev.djabari.growingexpensetracker.entry.NumberWords
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
+import dev.djabari.growingexpensetracker.receipts.ReceiptFacts
+import dev.djabari.growingexpensetracker.receipts.ReceiptProblem
+import dev.djabari.growingexpensetracker.receipts.ReceiptReader
+import dev.djabari.growingexpensetracker.receipts.ReceiptRow
+import dev.djabari.growingexpensetracker.receipts.ReceiptScanner
+import dev.djabari.growingexpensetracker.receipts.ReceiptWords
+import dev.djabari.growingexpensetracker.receipts.Scanned
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.text
 import java.io.Serializable
@@ -35,6 +43,24 @@ data class Filled(
     val written: List<TransactionDraft>,
     /** The first of them, with what the user changed by hand. */
     val draft: TransactionDraft,
+    /** What it was filled in from, instead of words. */
+    val receipt: Receipt? = null,
+) : Serializable {
+    companion object {
+        /** A new one from a [receipt], which is attached to it. */
+        fun from(receipt: Attachment, empty: TransactionDraft) = Filled(empty, "", emptyList(), empty.copy(attachments = listOf(receipt)), Receipt(receipt))
+    }
+}
+
+/** A receipt that the form is filled in from. It starts to be read as soon as the form is there, also again if Android closed the app. */
+data class Receipt(
+    val attachment: Attachment,
+    val isRead: Boolean = false,
+    /** What is printed on it, for an AI. */
+    val text: String = "",
+    /** Other amounts on it, in case the one that was filled in is wrong. */
+    val others: List<String> = emptyList(),
+    val problem: ReceiptProblem? = null,
 ) : Serializable
 
 /** A new transaction while the user writes about it. The form and the quick entry share it. */
@@ -64,9 +90,17 @@ internal class Entry(filled: Filled) {
     /** How many come after the one that is shown. */
     val more get() = (written.size - 1).coerceAtLeast(0)
     // A list that Android can keep.
-    val filled get() = Filled(empty, line, ArrayList(written), draft)
+    val filled get() = Filled(empty, line, ArrayList(written), draft, receipt)
+
+    var receipt by mutableStateOf(filled.receipt)
+        private set
+    private var facts: ReceiptFacts? = null
+    /** The phone gets what it needs to read a receipt. */
+    var downloading by mutableStateOf(false)
+        private set
 
     internal lateinit var reader: LineReader
+    internal lateinit var receiptReader: ReceiptReader
     internal lateinit var toDraft: (SpokenTransaction) -> TransactionDraft
 
     fun write(new: String) {
@@ -120,6 +154,84 @@ internal class Entry(filled: Filled) {
         }
     }
 
+    /** Takes a [new] receipt, which is then read with [readReceipt]. */
+    fun take(new: Attachment) {
+        // Another photo takes the place of one that couldn't be read.
+        val before = receipt?.attachment
+        receipt = Receipt(new)
+        facts = null
+        readBy = null
+        problem = null
+        nothingFound = false
+        draft = draft.copy(attachments = (draft.attachments.filter { it != before } + new).distinctBy { it.hash })
+    }
+
+    fun tryReceiptAgain() {
+        receipt = receipt?.let { Receipt(it.attachment) }
+    }
+
+    /**
+     * Fills in the form from the receipt, if that wasn't done yet. An AI on the phone costs nothing and sends nothing, so it
+     * looks at it right away as well. One the user connected only gets the text if they ask for that, see [askAboutReceipt].
+     */
+    suspend fun readReceipt(scanner: ReceiptScanner, assistant: LineAssistant?, currency: String?, today: LocalDate) {
+        val reading = receipt?.takeIf { !it.isRead } ?: return
+        val scanned = try {
+            scanner.scan(reading.attachment) { downloading = true }
+        } finally {
+            downloading = false
+        }
+        if (scanned !is Scanned.Text) {
+            receipt = reading.copy(isRead = true, problem = (scanned as Scanned.Failed).reason)
+            return
+        }
+        val facts = withContext(Dispatchers.Default) { receiptReader.read(scanned.rows) }
+        this.facts = facts
+        val text = scanned.rows.joinToString("\n") { it.text }
+        fillInReceipt(facts.transaction)
+        receipt = reading.copy(isRead = true, text = text, others = if (facts.isSure) emptyList() else ArrayList(facts.others.map { it.toPlainString() }), problem = ReceiptProblem.NO_AMOUNT.takeIf { facts.transaction.amount.isEmpty() })
+        if (assistant?.isOnPhone == true) askAboutReceipt(assistant, currency, today, byItself = true)
+    }
+
+    /** Lets the AI read the text of the receipt. */
+    suspend fun askAboutReceipt(assistant: LineAssistant, currency: String?, today: LocalDate, byItself: Boolean = false) {
+        val asked = receipt?.takeIf { it.text.isNotEmpty() } ?: return
+        // Gone if Android closed the app, but reading it again is done in a moment.
+        val facts = facts ?: withContext(Dispatchers.Default) { receiptReader.read(asked.text.lines().map { ReceiptRow(it) }) }
+        asking = true
+        problem = null
+        nothingFound = false
+        try {
+            val answer = assistant.readReceipt(asked.text, currency)
+            // The user took another one in the meantime.
+            if (receipt?.attachment != asked.attachment) return
+            when (answer) {
+                // Nobody asked for it, and the rules have filled in what they could.
+                is Described.Failed -> if (!byItself) problem = answer.reason
+                is Described.Done -> {
+                    val better = answer.transactions.firstOrNull()?.let { ReceiptWords.together(facts, it, asked.text, asked = !byItself, today) }
+                    if (better != null) {
+                        fillInReceipt(better, byHandStays = byItself)
+                        receipt = asked.copy(problem = null)
+                        readBy = assistant
+                    } else if (!byItself) {
+                        if (answer.transactions.isEmpty()) nothingFound = true else problem = AiFailure.UNSURE
+                    }
+                }
+            }
+        } finally {
+            asking = false
+        }
+    }
+
+    /** What the user changed in the meantime stays, unless they asked for a new reading. */
+    private fun fillInReceipt(spoken: SpokenTransaction, byHandStays: Boolean = true) {
+        val new = toDraft(spoken)
+        val before = written.firstOrNull() ?: empty
+        draft = if (byHandStays) draft.completedFrom(before, new) else draft.following(before, new)
+        written = listOf(new)
+    }
+
     /** After one was saved. False if it was the last one. */
     fun next(): Boolean {
         val next = written.drop(1)
@@ -154,7 +266,12 @@ internal fun Entry.trouble(): String? = problem?.text() ?: when {
 internal fun rememberEntry(book: Book, money: Money, today: LocalDate, direction: Direction? = null, start: () -> Filled): Entry {
     val entry = rememberSaveable(saver = Saver<Entry, Filled>({ it.filled }, ::Entry)) { Entry(start()) }
     entry.reader = remember(book.sourceNames, book.currencies, today) { LineReader.of(book, today) }
-    entry.toDraft = { spoken -> TransactionDraft.of(spoken, book, money, today, entry.empty).let { if (direction == null) it else it.withDirection(direction) } }
+    entry.receiptReader = remember(book.sourceNames, book.currencies, today) { ReceiptReader.of(book, today) }
+    entry.toDraft = { spoken ->
+        // What a receipt says about the payment can be the bank of the shop. If the user doesn't have it, the usual source is likelier.
+        val fitting = if (entry.receipt != null && bestMatch(spoken.sourceGuesses, book.sourceNames) == null) spoken.copy(sourceGuesses = emptyList()) else spoken
+        TransactionDraft.of(fitting, book, money, today, entry.empty).let { if (direction == null) it else it.withDirection(direction) }
+    }
     // Ready before the first letter.
     LaunchedEffect(book) { withContext(Dispatchers.Default) { book.pastNotes } }
     return entry

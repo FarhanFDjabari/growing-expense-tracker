@@ -46,6 +46,7 @@ import dev.djabari.growingexpensetracker.ui.LocalRateKeeper
 import dev.djabari.growingexpensetracker.ui.LockGate
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
 import dev.djabari.growingexpensetracker.ui.form.Filled
+import dev.djabari.growingexpensetracker.ui.form.ReceiptTools
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var rates: RateKeeper
     @Inject lateinit var lock: AppLock
     @Inject lateinit var attachments: AttachmentStore
+    @Inject lateinit var receipts: ReceiptTools
 
     private var today by mutableStateOf(LocalDate.now())
     /** The widget or the shortcut asked to add a transaction. */
@@ -129,7 +131,7 @@ class MainActivity : ComponentActivity() {
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
                     CompositionLocalProvider(LocalRateKeeper provides rates, LocalAppLock provides lock, LocalAssistant provides phoneAssistant) {
-                        LockGate(lock) { ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, adding, addingWith, { adding = false }, showing, { showing = null }, showingBudget, { showingBudget = null }) }
+                        LockGate(lock) { ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, adding, addingWith, { adding = false }, showing, { showing = null }, showingBudget, { showingBudget = null }, receipts = receipts) }
                     }
                     SideEffect { ready = true }
                 }

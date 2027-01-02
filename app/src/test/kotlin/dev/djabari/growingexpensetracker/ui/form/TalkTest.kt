@@ -52,6 +52,7 @@ class TalkTest {
             return answer.await()
         }
         fun says(amount: String, notes: String) = apply { answer = CompletableDeferred(Described.Done(listOf(SpokenTransaction(amount, Direction.EXPENSE, notes = notes)))) }
+        override suspend fun readReceipt(text: String, currency: String?): Described = error("Not here")
     }
 
     private suspend fun say(text: String, assistant: LineAssistant? = null) {

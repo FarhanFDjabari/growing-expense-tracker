@@ -8,6 +8,8 @@ Status: built, 2026-12-31, for version 3.4. Photos and PDFs that belong to a tra
 - See one large, with two fingers to enlarge it, share it, or delete it. Like everything in a form, that counts once the form is saved.
 - A paperclip marks transactions that have some.
 
+A receipt can also fill in the form and is then attached to it, see [RECEIPTS.md](RECEIPTS.md).
+
 The camera app and Android's own pickers hand over only what the user chose, so the app has no permission for the camera, photos or files.
 
 ## How they are stored
@@ -39,6 +41,5 @@ One backup file with everything in it would grow by every photo and be written a
 
 ## Left out
 
-- Reading the amount from a receipt
 - Other kinds of files, and pictures in their original size
 - Attachments in CSV and Excel files

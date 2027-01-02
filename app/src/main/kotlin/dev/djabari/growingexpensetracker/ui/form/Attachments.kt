@@ -109,8 +109,8 @@ internal fun Attachments(
     }
 
     val camera = tools.picker.camera(::take)
-    val pictures = tools.picker.pictures(::take)
-    val files = tools.picker.files(::take)
+    val pictures = tools.picker.pictures(one = false, ::take)
+    val files = tools.picker.files(one = false, ::take)
     if (attachments.isNotEmpty()) ChipRow { attachments.forEach { Thumbnail(it, tools.store) { viewing = it.hash } } }
     val about = Modifier.padding(horizontal = Space.edge + 4.dp)
     // Above the buttons, because below them it could be out of view.
@@ -144,7 +144,7 @@ internal fun Attachments(
 }
 
 @Composable
-private fun Thumbnail(attachment: Attachment, store: AttachmentStore, onOpen: () -> Unit) {
+internal fun Thumbnail(attachment: Attachment, store: AttachmentStore, onOpen: () -> Unit) {
     val preview by produceState<ImageBitmap?>(null, attachment) { value = store.preview(attachment, SIDE) }
     val name = attachment.name
     Box(

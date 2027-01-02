@@ -75,7 +75,9 @@ import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.form.Filled
 import dev.djabari.growingexpensetracker.ui.form.LocalLineAssistant
+import dev.djabari.growingexpensetracker.ui.form.LocalReceipts
 import dev.djabari.growingexpensetracker.ui.form.QuickEntry
+import dev.djabari.growingexpensetracker.ui.form.ReceiptTools
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
 import dev.djabari.growingexpensetracker.ui.form.rememberLineAssistant
 import dev.djabari.growingexpensetracker.ui.navigation.Cover
@@ -106,6 +108,7 @@ fun ExpenseTracker(
     showingBudget: Long? = null, onBudgetShown: () -> Unit = {},
     documents: Documents = AndroidDocuments, access: PaymentAccess = InstalledApps, reminderAccess: ReminderAccess = PhoneReminderAccess,
     cloudAccess: CloudAccess = PlayCloudAccess, attachmentPicker: AttachmentPicker = AndroidAttachmentPicker,
+    receipts: ReceiptTools? = null,
 ) {
     val scope = rememberCoroutineScope()
     val touch = rememberTouch()
@@ -361,7 +364,7 @@ fun ExpenseTracker(
                 // On its way out it may already be gone, after an import without a layout.
                 Stage.Name.INTERFACE ->
                     if (spec != null && book.settings != null) {
-                        CompositionLocalProvider(LocalCurrencyMode provides spec.currencies, LocalLineAssistant provides lineAssistant, LocalAttachments provides tools) {
+                        CompositionLocalProvider(LocalCurrencyMode provides spec.currencies, LocalLineAssistant provides lineAssistant, LocalAttachments provides tools, LocalReceipts provides receipts) {
                             PersonalInterface(
                                 spec, book, remember(book.settings, book.currencies) { Money.of(book) }, store, today, current,
                                 onPick = { component, parameter, item -> scope.launch { interfaces.pick(component.id, parameter, item, book) } },

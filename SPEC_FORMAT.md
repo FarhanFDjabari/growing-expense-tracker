@@ -293,7 +293,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
 
 ### 3. Not possible
 
-> Scan my receipts and fill in the expense for me.
+> Connect to my bank and get all my transactions.
 
 ```json
 {
@@ -302,7 +302,7 @@ The existing components keep their IDs and order. The AI adds a budget card, a f
   "result": "not_possible",
   "spec": null,
   "settings": [],
-  "message": "This app can't read receipts, because it has no camera or scanning component. I can make a shorter expense form instead, so typing one in is quicker."
+  "message": "This app can't connect to a bank. I can make a shorter expense form instead, so typing one in is quicker."
 }
 ```
 

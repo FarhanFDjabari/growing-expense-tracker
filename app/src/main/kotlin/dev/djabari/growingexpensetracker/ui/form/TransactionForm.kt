@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,12 +50,16 @@ import dev.djabari.growingexpensetracker.data.RepeatEvery
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.data.Skip
 import dev.djabari.growingexpensetracker.data.timeNow
+import dev.djabari.growingexpensetracker.receipts.recorded
 import dev.djabari.growingexpensetracker.spec.fits
+import dev.djabari.growingexpensetracker.ui.AttachmentIntake
 import dev.djabari.growingexpensetracker.ui.LocalAttachments
 import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.Picked
 import dev.djabari.growingexpensetracker.ui.RateLine
 import dev.djabari.growingexpensetracker.ui.SectionHeader
 import dev.djabari.growingexpensetracker.ui.SkipDialog
+import dev.djabari.growingexpensetracker.ui.Taken
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.LetterTile
@@ -68,7 +73,9 @@ import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun inputs(vararg fields: Field) = fields.map { FormItem.Input(it) }
 
@@ -155,12 +162,43 @@ fun TransactionForm(
     /** A file is being copied for an attachment. */
     var taking by remember { mutableStateOf(false) }
     val own = money.of(book.currencyOf(draft.sourceId))
-    // With an amount already there, the rest is what someone comes for.
-    var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty()) }
+    // With an amount already there, or a receipt that has it, the rest is what someone comes for.
+    var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty() && entry.receipt?.isRead != false) }
     LaunchedEffect(Unit) {
         if (startLine.isEmpty() || entry.line.isNotEmpty() || !canWrite) return@LaunchedEffect
         entry.write(startLine)
         typing = draft.amount.isEmpty()
+    }
+    val attachmentTools = LocalAttachments.current
+    val receiptTools = LocalReceipts.current.takeIf { direction == null || direction == Direction.EXPENSE }
+    val assistant = LocalLineAssistant.current
+    val currency = book.settings?.currency
+    val cache = LocalContext.current.cacheDir
+    var receiptTrouble by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    fun takeReceipt(picked: Picked) {
+        scope.launch {
+            taking = true
+            typing = false
+            receiptTrouble = null
+            val taken = withContext(Dispatchers.IO) { AttachmentIntake(attachmentTools!!.store, cache, receiptTools!!.originals).take(picked.name, picked.open).also { picked.done() } }
+            taking = false
+            when (taken) {
+                is Taken.Done -> entry.take(taken.attachment)
+                Taken.Unreadable -> receiptTrouble = R.string.attachment_not_taken
+                Taken.TooLarge -> receiptTrouble = R.string.attachment_too_large
+                Taken.NoRoom -> receiptTrouble = R.string.attachment_no_room
+            }
+            if (taken !is Taken.Done) typing = draft.amount.isEmpty()
+        }
+    }
+    // Not when another AI is chosen in the meantime. One receipt is read once.
+    LaunchedEffect(entry.receipt?.attachment, entry.receipt?.isRead == false) {
+        if (receiptTools == null || entry.receipt?.isRead != false) return@LaunchedEffect
+        scope.launch {
+            entry.readReceipt(receiptTools.scanner, assistant, currency, today)
+            typing = draft.amount.isEmpty()
+        }
     }
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress) typing = false }
@@ -171,8 +209,36 @@ fun TransactionForm(
             onOpen = if (typing) null else ({ typing = true }),
         )
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp), Arrangement.spacedBy(Space.gap)) {
-            if (canWrite) {
-                val assistant = LocalLineAssistant.current
+            val receipt = entry.receipt
+            if (receipt != null && attachmentTools != null && receipt.attachment in draft.attachments) {
+                ReceiptPanel(
+                    entry, receipt, attachmentTools, own, onAmount = { draft = draft.copy(amount = it.typedIn(money)) },
+                    onAsk = assistant?.takeIf { !it.isOnPhone }?.let {
+                        {
+                            scope.launch {
+                                entry.askAboutReceipt(it, currency, today)
+                                typing = draft.amount.isEmpty()
+                            }
+                        }
+                    },
+                    onPicked = ::takeReceipt,
+                )
+                receiptTrouble?.let { Text(stringResource(it, AttachmentIntake.MOST_PDF_MB), Modifier.padding(horizontal = Space.edge + 4.dp), palette.danger.content, style = MaterialTheme.typography.bodySmall) }
+                val amount = money.parse(finished.amount)
+                // Not asked again when the data changes, because that is when this one is saved.
+                remember(receipt.attachment, amount, draft.sourceId, draft.direction, draft.date) {
+                    book.recorded(receipt.attachment, amount, book.currencyOf(draft.sourceId), draft.direction, draft.date)
+                }?.takeIf { receipt.isRead }?.let { recorded ->
+                    RecordedPanel(recorded, book, money, enabled = !saver.saving) {
+                        scope.launch {
+                            val details = book.details[recorded.transaction.id] ?: Details()
+                            val result = store.updateTransaction(recorded.transaction, details.copy(attachments = details.attachments + receipt.attachment))
+                            touch(if (result is SaveResult.Saved) Touch.DONE else Touch.REFUSED)
+                            if (result is SaveResult.Saved) onSaved()
+                        }
+                    }
+                }
+            } else if (canWrite && receipt == null) {
                 // Once there is an amount, the keypad has nothing to add.
                 fun written() {
                     typing = draft.amount.isEmpty()
@@ -187,19 +253,20 @@ fun TransactionForm(
                         entry.hear(it)
                         written()
                         scope.launch {
-                            entry.readHeard(assistant, book.settings?.currency)
+                            entry.readHeard(assistant, currency)
                             written()
                         }
                     },
                     onAsk = assistant?.let {
                         {
                             scope.launch {
-                                entry.ask(it, book.settings?.currency)
+                                entry.ask(it, currency)
                                 written()
                             }
                         }
                     },
-                    entry.asking, entry.trouble(), hint = lineHint, readBy = entry.reader(),
+                    entry.asking || (taking && receiptTools != null), receiptTrouble?.let { stringResource(it, AttachmentIntake.MOST_PDF_MB) } ?: entry.trouble(), hint = lineHint, readBy = entry.reader(),
+                    receiptButton = if (receiptTools == null || attachmentTools == null) null else ({ ReceiptButton(attachmentTools, ::takeReceipt) }),
                 )
             }
             // What was skipped counts in no budget, so there is nothing to choose.
@@ -218,7 +285,7 @@ fun TransactionForm(
                     }
                 }
             }
-            LocalAttachments.current?.let { tools ->
+            attachmentTools?.let { tools ->
                 Labelled(stringResource(R.string.attachments)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Attachments(draft.attachments, tools, onBusy = { taking = it }) { change -> draft = draft.copy(attachments = change(draft.attachments)) }
