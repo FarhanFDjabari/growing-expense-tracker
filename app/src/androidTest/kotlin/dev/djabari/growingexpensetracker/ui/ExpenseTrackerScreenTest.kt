@@ -77,7 +77,6 @@ import calculation.CategoryRule
 import calculation.Direction
 import calculation.Kind
 import calculation.Transaction
-import dev.djabari.growingexpensetracker.Destination
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.AiConnection
 import dev.djabari.growingexpensetracker.ai.AiFailure
@@ -124,16 +123,12 @@ import dev.djabari.growingexpensetracker.spec.FormSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceSpec
 import dev.djabari.growingexpensetracker.spec.InterfaceStore
 import dev.djabari.growingexpensetracker.spec.ItemRef
-import dev.djabari.growingexpensetracker.spec.LayoutPart
-import dev.djabari.growingexpensetracker.spec.LayoutScreen
 import dev.djabari.growingexpensetracker.spec.Parameter
 import dev.djabari.growingexpensetracker.spec.ReadyLayout
 import dev.djabari.growingexpensetracker.spec.ScreenSpec
-import dev.djabari.growingexpensetracker.spec.Step
 import dev.djabari.growingexpensetracker.spec.TabIcon
 import dev.djabari.growingexpensetracker.spec.TabSpec
 import dev.djabari.growingexpensetracker.spec.layoutFor
-import dev.djabari.growingexpensetracker.spec.showing
 import dev.djabari.growingexpensetracker.transfer.Answer
 import dev.djabari.growingexpensetracker.transfer.Archive
 import dev.djabari.growingexpensetracker.transfer.AttachmentSource
@@ -253,8 +248,6 @@ class ExpenseTrackerScreenTest {
 
     /** The budget of a widget that was tapped. */
     private val tappedBudget = mutableStateOf<Long?>(null)
-    /** What an assistant or a reminder opens. */
-    private val destination = mutableStateOf<Destination?>(null)
 
     /** Opens the app with [layout], after [prepare] has added data. */
     private fun start(layout: ReadyLayout? = ReadyLayout.FULL, prepare: suspend () -> Unit = {}) {
@@ -273,7 +266,7 @@ class ExpenseTrackerScreenTest {
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
             CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalSpeech provides Speech { onHeard -> { onHeard(spoken) } }) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, showing = destination.value, onShown = { destination.value = null }, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess, attachmentPicker = picker, receipts = receipts) } }
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess, attachmentPicker = picker, receipts = receipts) } }
             }
         }
     }
@@ -1113,25 +1106,6 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText("Ended Dec 31, 2026").assertExists()
         screen.onNodeWithContentDescription("Next period").performClick()
         waitFor("$66.00 left")
-    }
-
-    /** The user looks at the start while an assistant changes it. The list must not hold on to what was first before. */
-    @Test
-    fun whatAnAssistantPutsAtTheTopIsSeen() {
-        start(ReadyLayout.FULL) {
-            store.addSource("Bank", 100_000)
-            store.addBudgetPost("Life", BudgetPost(0, 10_000, today.withDayOfMonth(1)))
-        }
-        waitFor("Net worth")
-        val full = spec(ReadyLayout.FULL)
-        runBlocking { show((full.showing(LayoutPart.BUDGETS, LayoutScreen.START, top = true) as Step.Done).spec) }
-        waitFor("Life")
-        screen.onNodeWithText("Life").assertIsDisplayed()
-        // Someone who is further down stays there.
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Recent"))
-        runBlocking { show(full) }
-        screen.waitUntil(30_000) { screen.onAllNodesWithText("Life").fetchSemanticsNodes().isEmpty() }
-        screen.onNodeWithText("Recent").assertIsDisplayed()
     }
 
     @Test
@@ -2067,27 +2041,6 @@ class ExpenseTrackerScreenTest {
         screen.onNode(hasText("Import") and hasClickAction()).performScrollTo().performClick()
         waitFor("Bank")
         assertEquals(123_45, book.ledger.balance(book.ledger.sources.single().id))
-    }
-
-    /** From anywhere, also from another one of them, and Back stays in the app. */
-    @Test
-    fun aDestinationOpensFromOutside() {
-        start(ReadyLayout.BASIC) { store.addSource("Bank", 100_000) }
-        val titles = mapOf(
-            Destination.HISTORY to "History", Destination.BILLS to "History", Destination.BUDGETS to "Budgets", Destination.ACCOUNTS to "Accounts",
-            Destination.LOANS to "Lent and borrowed", Destination.CHARTS to "Charts", Destination.CATEGORIES to "Categories", Destination.PAYMENTS_TO_CHECK to "Payments found",
-            Destination.SETTINGS to "Settings", Destination.REMINDERS to "Bill reminders", Destination.CURRENCIES to "Currencies",
-            Destination.PAYMENT_NOTIFICATIONS to "Payments from notifications",
-        )
-        assertEquals(Destination.entries.toSet(), titles.keys)
-        titles.forEach { (place, title) ->
-            destination.value = place
-            screen.waitUntil(30_000) { destination.value == null }
-            waitFor(title)
-            screen.waitForIdle()
-        }
-        screen.onNodeWithContentDescription("Back").performClick()
-        waitFor("Settings")
     }
 
     /** The buttons are the last of the form, and move down with what is attached. */

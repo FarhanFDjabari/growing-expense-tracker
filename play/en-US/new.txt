@@ -1,8 +1,0 @@
-The first version on Google Play.
-
-• Start with one screen, and add budgets, bills, charts or loans when you need them
-• Write or say an expense in one line, in English or Indonesian
-• Several currencies, widgets, and backups in a folder or your own Google Drive
-• Lock the app with your fingerprint, your face or the PIN of your phone
-
-Is something missing or confusing? Write to farhanf@djabari-dev.my.id

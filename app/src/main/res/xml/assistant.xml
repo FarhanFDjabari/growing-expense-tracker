@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- What an assistant reads about the app as a whole, and what Android shows the user about it. -->
-<AppFunctionAppMetadata xmlns:app="http://schemas.android.com/apk/res-auto"
-    app:displayDescription="@string/assistant_description"
-    app:instructions="@string/assistant_instructions" />

@@ -25,7 +25,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.djabari.growingexpensetracker.ai.AiChat
 import dev.djabari.growingexpensetracker.ai.KeyVault
 import dev.djabari.growingexpensetracker.ai.LineAssistant
-import dev.djabari.growingexpensetracker.assistant.Assistant
 import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.RateKeeper
@@ -41,7 +40,6 @@ import dev.djabari.growingexpensetracker.transfer.AutoBackup
 import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.ui.ExpenseTracker
 import dev.djabari.growingexpensetracker.ui.LocalAppLock
-import dev.djabari.growingexpensetracker.ui.LocalAssistant
 import dev.djabari.growingexpensetracker.ui.LocalRateKeeper
 import dev.djabari.growingexpensetracker.ui.LockGate
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
@@ -60,7 +58,6 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var chat: AiChat
     @Inject lateinit var quickEntry: QuickEntrySettings
     @Inject lateinit var assistant: LineAssistant
-    @Inject lateinit var phoneAssistant: Assistant
     @Inject lateinit var nano: Nano
     @Inject lateinit var vault: KeyVault
     @Inject lateinit var backup: AutoBackup
@@ -77,8 +74,8 @@ class MainActivity : ComponentActivity() {
     private var adding by mutableStateOf(false)
     /** What was entered already, if [adding] goes on with something. */
     private var addingWith by mutableStateOf<Filled?>(null)
-    /** A reminder was tapped, or an assistant opened this. */
-    private var showing by mutableStateOf<Destination?>(null)
+    /** A reminder was tapped. */
+    private var showingBills by mutableStateOf(false)
     /** The budget of the widget that was tapped. */
     private var showingBudget by mutableStateOf<Long?>(null)
 
@@ -130,8 +127,8 @@ class MainActivity : ComponentActivity() {
                 val currentBook = book
                 val currentInterface = saved
                 if (currentBook != null && currentInterface != null) {
-                    CompositionLocalProvider(LocalRateKeeper provides rates, LocalAppLock provides lock, LocalAssistant provides phoneAssistant) {
-                        LockGate(lock) { ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, adding, addingWith, { adding = false }, showing, { showing = null }, showingBudget, { showingBudget = null }, receipts = receipts) }
+                    CompositionLocalProvider(LocalRateKeeper provides rates, LocalAppLock provides lock) {
+                        LockGate(lock) { ExpenseTracker(currentBook, store, currentInterface, interfaces, chat, assistant, nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, adding, addingWith, { adding = false }, showingBills, { showingBills = false }, showingBudget, { showingBudget = null }, receipts = receipts) }
                     }
                     SideEffect { ready = true }
                 }
@@ -143,8 +140,6 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         closing?.cancel()
         lock.entered()
-        // In the background, Android stops the app before it could do this.
-        phoneAssistant.start()
     }
 
     override fun onStop() {
@@ -181,7 +176,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(WAITING, adding || showing != null || showingBudget != null)
+        outState.putBoolean(WAITING, adding || showingBills || showingBudget != null)
     }
 
     override fun onDestroy() {
@@ -195,16 +190,13 @@ class MainActivity : ComponentActivity() {
             addingWith = HandedOver.take()
             adding = true
         }
-        if (intent.action == BILLS) showing = Destination.BILLS
-        if (intent.action == SHOW) showing = Destination.entries.find { it.name == intent.getStringExtra(DESTINATION) }
+        if (intent.action == BILLS) showingBills = true
         if (intent.action == BUDGET) showingBudget = intent.getLongExtra(BUDGET_ID, 0)
     }
 
     companion object {
         const val ADD = "dev.djabari.growingexpensetracker.ADD"
         const val BILLS = "dev.djabari.growingexpensetracker.BILLS"
-        const val SHOW = "dev.djabari.growingexpensetracker.SHOW"
-        const val DESTINATION = "destination"
         const val BUDGET = "dev.djabari.growingexpensetracker.BUDGET"
         const val BUDGET_ID = "budget"
         private const val WAITING = "waiting"

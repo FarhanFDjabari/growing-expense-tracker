@@ -173,7 +173,6 @@ fun SettingsScreen(
         }
         LanguagePanel()
         LocalAppLock.current?.let { LockPanel(it) }
-        LocalAssistant.current?.takeIf { it.isAvailable }?.let { AssistantPanel(it) }
         Panel(stringResource(R.string.quick_entry)) {
             val quick by quickEntry.state.collectAsState()
             Text(stringResource(R.string.quick_entry_text), Modifier.padding(horizontal = Space.edge), palette.mutedInk)

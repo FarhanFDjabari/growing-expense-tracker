@@ -10,7 +10,6 @@
         <exclude domain="sharedpref" path="nano.xml" />
         <exclude domain="sharedpref" path="widgets.xml" />
         <exclude domain="sharedpref" path="payments.xml" />
-        <exclude domain="sharedpref" path="assistant.xml" />
         <!-- The permission doesn't come along, so they would be on without ever coming. -->
         <exclude domain="sharedpref" path="reminders.xml" />
     </cloud-backup>
@@ -23,7 +22,6 @@
         <exclude domain="sharedpref" path="nano.xml" />
         <exclude domain="sharedpref" path="widgets.xml" />
         <exclude domain="sharedpref" path="payments.xml" />
-        <exclude domain="sharedpref" path="assistant.xml" />
         <!-- The permission doesn't come along, so they would be on without ever coming. -->
         <exclude domain="sharedpref" path="reminders.xml" />
     </device-transfer>

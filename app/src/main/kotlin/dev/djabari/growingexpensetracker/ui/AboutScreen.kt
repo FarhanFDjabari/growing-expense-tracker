@@ -46,7 +46,6 @@ internal val THIRD_PARTIES = listOf(
     ThirdParty("Kotlin, kotlinx.coroutines and kotlinx.serialization", "JetBrains s.r.o. and contributors", License.APACHE, listOf("org.jetbrains")),
     ThirdParty("Guava", "The Guava Authors", License.APACHE, listOf("com.google.guava")),
     ThirdParty("Hilt and Dagger", "The Dagger Authors", License.APACHE, listOf("com.google.dagger")),
-    ThirdParty("AutoService annotations", "Google LLC", License.APACHE, listOf("com.google.auto.service")),
     ThirdParty("Inject", "The JSR-330 Expert Group and the Eclipse Foundation", License.APACHE, listOf("javax.inject", "jakarta.inject")),
     ThirdParty("JSR-305 annotations", "The FindBugs project", License.APACHE, listOf("com.google.code.findbugs")),
     ThirdParty("Error Prone annotations", "The Error Prone Authors", License.APACHE, listOf("com.google.errorprone")),
@@ -72,7 +71,7 @@ fun AboutScreen(onBack: () -> Unit) {
             if (shown != null) LicenseText(shown)
             else {
                 Panel(stringResource(R.string.app_name)) { Paragraphs(stringResource(R.string.about_version, remember { context.versionName() }), stringResource(R.string.about_app)) }
-                Section(R.string.privacy, R.string.privacy_records, R.string.privacy_ai, R.string.privacy_report, R.string.privacy_nano, R.string.privacy_receipts, R.string.privacy_notifications, R.string.privacy_assistant, R.string.privacy_copies, R.string.privacy_delete)
+                Section(R.string.privacy, R.string.privacy_records, R.string.privacy_ai, R.string.privacy_report, R.string.privacy_nano, R.string.privacy_receipts, R.string.privacy_notifications, R.string.privacy_copies, R.string.privacy_delete)
                 Section(R.string.terms, R.string.terms_as_is, R.string.terms_advice, R.string.terms_ai, R.string.terms_names)
                 Panel(stringResource(R.string.licenses)) {
                     Paragraphs(stringResource(R.string.licenses_text))

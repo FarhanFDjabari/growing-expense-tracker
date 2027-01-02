@@ -5,7 +5,6 @@ import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.djabari.growingexpensetracker.ai.SettingsDesk
 import dev.djabari.growingexpensetracker.ai.forBackup
-import dev.djabari.growingexpensetracker.assistant.Assistant
 import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.attachments
@@ -43,7 +42,7 @@ class Upkeep @Inject constructor(
     @param:ApplicationContext private val context: Context, @param:AppScope private val scope: CoroutineScope,
     private val store: LedgerStore, private val interfaces: InterfaceStore, private val backup: AutoBackup,
     private val cloud: CloudBackup, private val reminders: BillReminders, private val lock: AppLock,
-    private val quickEntry: QuickEntrySettings, private val desk: SettingsDesk, private val assistant: Assistant, private val attachments: AttachmentStore,
+    private val quickEntry: QuickEntrySettings, private val desk: SettingsDesk, private val attachments: AttachmentStore,
 ) {
     /** After the language changed. */
     fun redraw() {
@@ -52,7 +51,6 @@ class Upkeep @Inject constructor(
     }
 
     fun start() {
-        assistant.start()
         scope.launch { combine(store.book.filterNotNull(), lock.isOn, ::Pair).collectLatest { (book, hidden) -> BudgetWidget.drawAll(context, book, hidden) } }
         // What a reminder said before the lock was on.
         scope.launch { lock.isOn.drop(1).filter { it }.collect { NotificationManagerCompat.from(context).cancelAll() } }

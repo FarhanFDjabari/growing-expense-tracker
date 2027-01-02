@@ -31,11 +31,11 @@ fun LocalDate.formatted(): String = format(DateTimeFormatter.ofLocalizedDate(For
 
 /** As the phone writes it: 18:00 or 6:00 PM. */
 @Composable
-fun LocalTime.formatted(): String = formatted(LocalContext.current, LocalConfiguration.current.locales[0])
-
-/** Outside of a screen. */
-fun LocalTime.formatted(context: Context, locale: Locale): String =
-    format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "Hm" else "hm"), locale))
+fun LocalTime.formatted(): String {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    return format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "Hm" else "hm"), locale))
+}
 
 /** Without saying anything twice: "Dec 1 – 31, 2026". */
 @Composable
