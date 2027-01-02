@@ -2255,6 +2255,9 @@ class ExpenseTrackerScreenTest {
         screen.waitUntil(30_000) { book.details.values.count { it.attachments.isNotEmpty() } == 2 }
         assertEquals(2, book.ledger.transactions.size)
         assertEquals("Lunch", book.details.values.single { it.attachments.isNotEmpty() && it.notes != "Corner Market" }.notes)
+        // The form closes. If the test ended before that, its clock would stop in the middle, and its cleanup would wait forever.
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Add the receipt to it").fetchSemanticsNodes().isEmpty() }
+        screen.waitForIdle()
     }
 
     /** Without the form: read, corrected in words, and added to a payment that is there already. */
@@ -2311,6 +2314,9 @@ class ExpenseTrackerScreenTest {
         save()
         screen.waitUntil(30_000) { book.ledger.transactions.size == 3 }
         assertEquals(700L to 1, book.ledger.transactions.last().let { it.amount to book.details.getValue(it.id).attachments.size })
+        // See the test above.
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Save").fetchSemanticsNodes().isEmpty() }
+        screen.waitForIdle()
     }
 
     private fun attachmentOf(picture: ByteArray): ByteArray {
