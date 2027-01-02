@@ -38,6 +38,7 @@ The POC is a personal expense tracker, meant to be good enough to replace the on
 - A summary of any period as a PDF, and as a web page that can be searched and filtered. See [SUMMARY.md](SUMMARY.md)
 - Automatic backup of all of it, as SQLite, to a folder of the user's choice, or to the user's own Google Drive. See [CLOUD_BACKUP.md](CLOUD_BACKUP.md)
 - Pictures and PDFs attached to a transaction, also in the backups. See [ATTACHMENTS.md](ATTACHMENTS.md)
+- A form filled in from the photo or PDF of a receipt, which is then attached. See [RECEIPTS.md](RECEIPTS.md)
 - Reminders of unpaid bills, as notifications from the phone itself. Off until the user turns them on
 - English and Indonesian. The user chooses one, or the app follows the phone
 - A screen with privacy, terms and the licenses of what others made. A test fails if one is missing
@@ -126,9 +127,10 @@ These live in the domain layer, never in the UI, so data stays valid whatever fo
 47. A skipped payment stays in the history as an unpaid bill that is marked as skipped. Like every unpaid bill, it counts in no balance, total or budget. Unlike others, it isn't upcoming or overdue, and nobody is reminded of it. It can be paid after all.
 48. The app can be locked with the fingerprint, the face or the phone's own PIN. It is off until the user turns it on, and turning it on or off asks for the same. It locks when the app starts and a minute after it was left. It protects from someone who holds the unlocked phone and encrypts nothing. Without a screen lock on the phone it stays open, because nobody could open it any more.
 49. With the lock on, widgets, reminders and the list of recent apps show no amounts, also while the app is unlocked. While it is locked, the quick entry still records, but shows no account, category or balance. If there is no account to choose by itself, it asks to unlock the app.
-50. A picture or PDF belongs to one transaction and changes no number. The next one of a series starts without any. It is stored once the transaction is saved, and deleted with it. The AI never gets it.
+50. A picture or PDF belongs to one transaction and changes no number. The next one of a series starts without any. It is stored once the transaction is saved, and deleted with it. No AI ever gets the file, see also rule 53.
 51. An attachment is saved next to the backups once, and deleted there when none of the kept backups names it any more. If there is no room for it, the records are still saved, and the app says that the backup isn't complete. An import says which attachments are missing before it replaces anything.
 52. A summary covers any period, until today at the latest. In it, the balances of each account, net worth, and income and expenses add up. It leaves out unpaid bills, and shows a loan as large as it was on the last day. It can't be imported.
+53. What the app reads on a receipt is a suggestion like in rule 27. One receipt is one transaction, whatever was bought. The text is read on the phone, also by Gemini Nano if that is on. A connected AI gets the text only if the user taps for it, without long numbers, and never the picture. An amount from an AI only counts if it is on the receipt. If a transaction with the same amount is there on the same day or the one before or after, the app offers to attach the receipt to that one, so it isn't counted twice.
 
 Example: lunch paid from Bank A reduces Bank A only, and counts toward every budget that accepts Food and runs that day.
 

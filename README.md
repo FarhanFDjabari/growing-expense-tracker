@@ -20,6 +20,7 @@ The same app with the same data. Only the interface is different. A fourth layou
 - **Accounts, categories, budgets, bills, subscriptions and loans,** in several currencies with exchange rates.
 - **Charts** of spending, balances and budgets, for any period.
 - **Payments from notifications** of the apps you choose, such as a bank. They are read only on the phone, and saved only after a tap.
+- **From a receipt.** Take a photo of it in the form or in the quick entry, or share a picture or PDF from another app. The phone reads the total, the day and the shop, fills in the form and attaches the receipt. See [RECEIPTS.md](RECEIPTS.md).
 - **Photos and PDFs** attached to a transaction, such as a receipt or a salary slip. They are in the backups, too.
 - **Reminders** for unpaid bills.
 - **A lock** with the fingerprint, the face or the phone's PIN.

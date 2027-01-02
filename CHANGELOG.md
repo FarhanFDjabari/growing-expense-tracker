@@ -4,6 +4,11 @@ What is new for people who use the app. The section of a version is also the tex
 
 ## 3.6
 
+- **Add a transaction from a receipt.** Tap the receipt next to the microphone in the form for a new transaction, and take a photo or choose a picture or PDF. The app fills in the total, the day, the shop and what you paid with, and attaches the receipt. Check it, then save.
+- **In the quick entry, too.** Hold the add button, or open it from the widget or the tile, and tap the receipt there. What was read comes back as a card, and you can write what is wrong, such as "no, 50k". You never leave the app you were in.
+- **Or share it from another app,** such as the confirmation of a payment. Choose "Add from receipt" in the list of apps.
+- **It is read on your phone.** The first time, Google Play services downloads what is needed for that. If Gemini Nano is on, it helps by itself. An AI that you connected only gets the text, never the picture, and only if you tap for it.
+- **Nothing counts twice.** If you already recorded a payment with the same amount on that day, the app offers to attach the receipt to it.
 - **A summary of any period.** What every account had at the start and at the end, and everything in between. Also your net worth, your income and expenses by category and by month, and who owes whom. Useful when you fill in your tax return, for example. You find it in the settings, under "Your data".
 - **You choose the period:** this year or an earlier one, this month or the last one, all time, or any two dates.
 - **As a PDF** to keep, print or send.

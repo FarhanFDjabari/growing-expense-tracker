@@ -105,6 +105,11 @@ import dev.djabari.growingexpensetracker.nano.NanoStatus
 import dev.djabari.growingexpensetracker.payments.InstalledApp
 import dev.djabari.growingexpensetracker.payments.PaymentAccess
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.receipts.Originals
+import dev.djabari.growingexpensetracker.receipts.Piece
+import dev.djabari.growingexpensetracker.receipts.ReaderState
+import dev.djabari.growingexpensetracker.receipts.ReceiptScanner
+import dev.djabari.growingexpensetracker.receipts.TextReader
 import dev.djabari.growingexpensetracker.reminders.BillNotifier
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.reminders.ReminderSettings
@@ -140,6 +145,7 @@ import dev.djabari.growingexpensetracker.transfer.SqliteFile
 import dev.djabari.growingexpensetracker.transfer.Written
 import dev.djabari.growingexpensetracker.transfer.fetch
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
+import dev.djabari.growingexpensetracker.ui.form.ReceiptTools
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
@@ -188,6 +194,8 @@ class ExpenseTrackerScreenTest {
     private val attachmentFolder = File(ApplicationProvider.getApplicationContext<Context>().filesDir, "test_attachments").apply { deleteRecursively() }
     private val attachments = AttachmentStore(attachmentFolder)
     private val picker = FakePicker()
+    private val receiptReader = FakeTextReader()
+    private val receipts = Originals(File(attachmentFolder, "originals")).let { ReceiptTools(ReceiptScanner(attachments, receiptReader, it), it) }
     private val backup = AutoBackup(
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test_backup", Context.MODE_PRIVATE), NoFolder,
     )
@@ -258,7 +266,7 @@ class ExpenseTrackerScreenTest {
             val saved by interfaces.saved.collectAsState()
             val haptics = remember { object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { felt += hapticFeedbackType } } }
             CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalSpeech provides Speech { onHeard -> { onHeard(spoken) } }) {
-                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess, attachmentPicker = picker) } }
+                ExpenseTrackerTheme { key(shown.value) { ExpenseTracker(book!!, store, saved!!, interfaces, chat, ConnectedLineAssistant(provider), nano, vault, backup, cloud, payments, reminders, quickEntry, attachments, today, showingBudget = tappedBudget.value, onBudgetShown = { tappedBudget.value = null }, documents = documents, access = access, reminderAccess = reminderAccess, cloudAccess = cloudAccess, attachmentPicker = picker, receipts = receipts) } }
             }
         }
     }
@@ -2041,7 +2049,9 @@ class ExpenseTrackerScreenTest {
         screen.onNodeWithText(button).performScrollTo().performClick()
     }
 
-    private fun picture() = ByteArrayOutputStream().also { createBitmap(300, 400).apply { eraseColor(android.graphics.Color.YELLOW) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    /** Another size is another picture. */
+    private var receiptSize = 300
+    private fun picture() = ByteArrayOutputStream().also { createBitmap(receiptSize, 400).apply { eraseColor(android.graphics.Color.YELLOW) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     private fun page(): ByteArray = PdfDocument().run {
         repeat(2) { finishPage(startPage(PdfDocument.PageInfo.Builder(300, 400, it + 1).create())) }
         ByteArrayOutputStream().also { writeTo(it) }.toByteArray().also { close() }
@@ -2157,6 +2167,111 @@ class ExpenseTrackerScreenTest {
     }
 
     /** What the app made of it. */
+    /** Filled in from a photo, corrected with a tap, and with one that was recorded before. */
+    @Test
+    fun aReceiptFillsInTheForm() {
+        start {
+            store.addSource("Cash", 100_000)
+            store.addSource("Visa", 100_000)
+            store.addCategory("Groceries")
+        }
+        tab("History").performClick()
+        fun take(vararg rows: String) {
+            screen.onNodeWithContentDescription("Add transaction").performClick()
+            receiptReader.rows = rows.toList()
+            picker.next = listOf(Picked("Receipt.png") { picture().inputStream() })
+            screen.onNodeWithContentDescription("From a receipt").performClick()
+            // In the menu, and not the chip for attachments below.
+            screen.onNode(hasText("Take a photo") and !isSelectable()).performClick()
+        }
+        take("CORNER MARKET", "01/02/2027 6:41 PM", "MILK 4.29", "TOTAL $10.61", "VISA $10.61")
+        waitFor("Read on this phone. Check the amount.")
+        save()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 1 }
+        val first = book.ledger.transactions.single()
+        assertEquals(listOf(1061L, LocalDate.of(2027, 1, 2), "Visa", "Groceries"), listOf(first.amount, first.date, book.sourceNames[first.sourceId], book.categoryNames[first.categoryId]))
+        book.details.getValue(first.id).run { assertEquals(listOf("Corner Market", "18:41", 1), listOf(notes, time.toString(), attachments.size)) }
+
+        // The same receipt again.
+        take("CORNER MARKET", "01/02/2027 6:41 PM", "TOTAL $10.61")
+        waitFor("This receipt is already there")
+        pressBack()
+
+        // A payment that was recorded without its receipt. The amount is found with a tap on another one.
+        runBlocking { store.addTransaction(Transaction(0, 2500, Direction.EXPENSE, first.sourceId, LocalDate.of(2027, 1, 2)), Details(notes = "Lunch")) }
+        receiptSize = 310
+        take("WARUNG", "01/02/2027", "Nasi 25.00", "Parkir 99.00")
+        waitFor("Or was it one of these?")
+        chip("$25.00")
+        waitFor("Recorded already?")
+        screen.onNodeWithText("Add the receipt to it").performScrollTo().performClick()
+        screen.waitUntil(30_000) { book.details.values.count { it.attachments.isNotEmpty() } == 2 }
+        assertEquals(2, book.ledger.transactions.size)
+        assertEquals("Lunch", book.details.values.single { it.attachments.isNotEmpty() && it.notes != "Corner Market" }.notes)
+        // The form closes. If the test ended before that, its clock would stop in the middle, and its cleanup would wait forever.
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Add the receipt to it").fetchSemanticsNodes().isEmpty() }
+        screen.waitForIdle()
+    }
+
+    /** Without the form: read, corrected in words, and added to a payment that is there already. */
+    @Test
+    fun aReceiptIsAddedInTheQuickEntry() {
+        start {
+            store.addSource("Cash", 100_000)
+            store.addSource("Visa", 100_000)
+            store.addCategory("Groceries")
+        }
+        fun take(vararg rows: String) {
+            screen.onNodeWithContentDescription("Add transaction").performTouchInput { longClick() }
+            waitFor(BOX)
+            receiptReader.rows = rows.toList()
+            picker.next = listOf(Picked("Receipt.png") { picture().inputStream() })
+            screen.onNodeWithContentDescription("From a receipt").performClick()
+            screen.onNodeWithText("Picture").performClick()
+        }
+        fun write(text: String) {
+            screen.onNodeWithText(CORRECTION).performTextInput(text)
+            screen.onNodeWithContentDescription("Send").performClick()
+        }
+        tab("History").performClick()
+        take("CORNER MARKET", "01/02/2027 6:41 PM", "MILK 4.29", "TOTAL $10.61", "VISA $10.61")
+        waitFor("Read on this phone. Check the amount.")
+        screen.onNodeWithText("Groceries").assertExists()
+        write("no, 12 from cash")
+        waitFor("$12.00")
+        write("split by 4")
+        waitFor("I can't work that out here. Write the amount, such as 45k.")
+        assertEquals(emptyList<Transaction>(), book.ledger.transactions)
+        screen.onNodeWithText("Add").performClick()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 1 }
+        val first = book.ledger.transactions.single()
+        assertEquals(listOf(1200L, LocalDate.of(2027, 1, 2), "Cash", "Groceries"), listOf(first.amount, first.date, book.sourceNames[first.sourceId], book.categoryNames[first.categoryId]))
+        book.details.getValue(first.id).run { assertEquals(listOf("Corner Market", 1), listOf(notes, attachments.size)) }
+
+        // One that was recorded without its receipt.
+        runBlocking { store.addTransaction(Transaction(0, 2500, Direction.EXPENSE, first.sourceId, LocalDate.of(2027, 1, 2)), Details(notes = "Lunch")) }
+        receiptSize = 310
+        take("WARUNG", "01/02/2027", "TOTAL 25.00")
+        waitFor("Recorded already?")
+        screen.onNodeWithText("Add the receipt to it").performScrollTo().performClick()
+        screen.waitUntil(30_000) { book.details.values.count { it.attachments.isNotEmpty() } == 2 }
+        assertEquals(2, book.ledger.transactions.size)
+
+        // The rest is in the form, where the receipt isn't read again.
+        receiptSize = 320
+        take("KIOSK", "01/02/2027", "TOTAL 7.00")
+        waitFor("$7.00")
+        receiptReader.rows = listOf("TOTAL 99.00")
+        screen.onNodeWithText("All fields").performClick()
+        waitFor("Save")
+        save()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 3 }
+        assertEquals(700L to 1, book.ledger.transactions.last().let { it.amount to book.details.getValue(it.id).attachments.size })
+        // See the test above.
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Save").fetchSemanticsNodes().isEmpty() }
+        screen.waitForIdle()
+    }
+
     private fun attachmentOf(picture: ByteArray): ByteArray {
         val other = AttachmentStore(File(attachmentFolder, "other"))
         val taken = AttachmentIntake(other, attachmentFolder).take("Receipt.png") { picture.inputStream() } as Taken.Done
@@ -2484,11 +2599,17 @@ private class FakeDocuments : Documents {
 }
 
 /** Always gives [next], whatever is tapped. */
+private class FakeTextReader : TextReader {
+    var rows = listOf<String>()
+    override suspend fun prepare(onDownload: () -> Unit) = ReaderState.READY
+    override suspend fun read(picture: Bitmap) = rows.mapIndexed { i, row -> Piece(row, 100f, 40f * i, 200f, 20f) }
+}
+
 private class FakePicker : AttachmentPicker {
     var next = listOf<Picked>()
     @Composable override fun camera(onPicked: (List<Picked>) -> Unit) = { onPicked(next) }
-    @Composable override fun pictures(onPicked: (List<Picked>) -> Unit) = { onPicked(next) }
-    @Composable override fun files(onPicked: (List<Picked>) -> Unit) = { onPicked(next) }
+    @Composable override fun pictures(one: Boolean, onPicked: (List<Picked>) -> Unit) = { onPicked(next) }
+    @Composable override fun files(one: Boolean, onPicked: (List<Picked>) -> Unit) = { onPicked(next) }
 }
 
 private class FakeVault : KeyVault {

@@ -9,6 +9,7 @@ import dev.djabari.growingexpensetracker.entry.ExactNumber
 import dev.djabari.growingexpensetracker.entry.NumberWords
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.entry.Topics
+import dev.djabari.growingexpensetracker.receipts.ReceiptWords
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -30,6 +31,74 @@ class NanoLineAssistant(private val nano: Nano, private val today: () -> LocalDa
                 else read?.let { together(line, rules, it) }?.let { Described.Done(it) } ?: Described.Failed(AiFailure.UNSURE)
             }
         }
+
+    override suspend fun readReceipt(text: String, currency: String?): Described = when (val answer = nano.ask(NanoReceipt.prompt(text))) {
+        is NanoAnswer.Failed -> Described.Failed(answer.reason)
+        is NanoAnswer.Text -> NanoReceipt.parse(answer.text)?.let { Described.Done(listOf(it)) } ?: Described.Failed(AiFailure.UNSURE)
+    }
+}
+
+/** What Nano is told about a receipt. The day isn't asked for, because the rules find it, and a small model counts badly. */
+internal object NanoReceipt {
+    @Serializable
+    private class Receipt(
+        @Serializable(ExactNumber::class) val total: String = "",
+        val shop: String? = null,
+        val about: String? = null,
+        @SerialName("paid_with") val paidWith: String? = null,
+    )
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+
+    fun prompt(text: String) = "$RULES## Now\nReceipt:\n${ReceiptWords.shortened(text, LONGEST)}\nJSON:"
+
+    /** Null if it isn't what was asked for. */
+    fun parse(answer: String): SpokenTransaction? {
+        val start = answer.indexOf('{')
+        val end = answer.lastIndexOf('}')
+        if (start < 0 || end < start) return null
+        val receipt = try {
+            json.decodeFromString(Receipt.serializer(), answer.substring(start, end + 1))
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return SpokenTransaction(
+            receipt.total, Direction.EXPENSE, categoryGuesses = Topics.guesses(receipt.about.orEmpty()), sourceGuesses = listOfNotNull(receipt.paidWith), notes = receipt.shop.orEmpty(),
+        )
+    }
+
+    /** In letters. What goes in and what comes out have to fit into about 4,000 tokens, and digits take one each. */
+    private const val LONGEST = 2400
+
+    private val RULES = """
+## Task
+Read the text of a receipt, an invoice or a payment in an app. It is Indonesian or English, and some letters can be wrong. Answer only with one JSON object, starting with {.
+
+## Fields
+total: what was paid in the end, with tax and after discounts. Copy it from the text as a full number, "45.300" is 45300. Not the cash, the change, a balance or the number of items. Leave it out if there is none.
+shop: the name of the shop, or of who was paid.
+about: one or two words for what was bought, such as groceries, lunch, coffee, fuel, medicine, clothes or electricity.
+paid_with: the card, bank or app, if the text says so.
+
+## Examples
+Receipt:
+TOKO SEHAT JAYA
+Jl. Melati 5
+Paracetamol  2  12.000
+Vitamin C  1  35.000
+Total  47.000
+Tunai  50.000
+Kembali  3.000
+JSON: {"total":47000,"shop":"Toko Sehat Jaya","about":"medicine","paid_with":"tunai"}
+Receipt:
+Payment successful
+Rp25.500
+To  Kopi Senja
+From  OVO
+Balance  Rp310.000
+JSON: {"total":25500,"shop":"Kopi Senja","about":"coffee","paid_with":"OVO"}
+
+""".trimStart()
 }
 
 /**

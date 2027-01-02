@@ -43,6 +43,10 @@ class EntryTest {
             asked += line
             return answer.await()
         }
+        override suspend fun readReceipt(text: String, currency: String?): Described {
+            asked += text
+            return answer.await()
+        }
     }
 
     private fun done(amount: String) = Described.Done(listOf(SpokenTransaction(amount, Direction.EXPENSE, notes = "makan malam")))

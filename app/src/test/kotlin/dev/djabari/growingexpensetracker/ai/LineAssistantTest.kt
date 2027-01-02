@@ -42,6 +42,21 @@ class LineAssistantTest {
     }
 
     @Test
+    fun `of a receipt, only the text is sent, without numbers that say nothing about the payment`() = runTest {
+        val provider = FakeProvider(transactions(spoken("45300", notes = "Toko Maju")))
+        val text = "TOKO MAJU\nTelp 0812-3456-7890\nTotal  45.300\nKartu 4567 12XX XXXX 3456\n30-12-2026 18:05\nRef 20261230180512\nkasir@tokomaju.id\nRp 1.250.000.000"
+        val answer = ConnectedLineAssistant(provider) { LocalDate.parse("2027-01-02") }.readReceipt(text, "IDR")
+        assertEquals("45300", (answer as Described.Done).transactions.single().amount)
+        assertEquals(
+            "# Today\nSaturday 2027-01-02. The currency is IDR\n\n# The text of the receipt\nTOKO MAJU\nTelp …\nTotal  45.300\nKartu …\n30-12-2026 18:05\nRef …\n…\nRp 1.250.000.000",
+            provider.requests.single().message,
+        )
+        // One receipt is one payment.
+        val two = transactions(spoken("45300"), spoken("10000"))
+        assertEquals(Described.Failed(AiFailure.INVALID_ANSWER), ConnectedLineAssistant(FakeProvider(two, two)).readReceipt(text, "IDR"))
+    }
+
+    @Test
     fun `a failure keeps its reason`() = runTest {
         assertEquals(Described.Failed(AiFailure.OFFLINE), describe(FakeProvider(AiResult.Failure(AiFailure.OFFLINE))))
     }

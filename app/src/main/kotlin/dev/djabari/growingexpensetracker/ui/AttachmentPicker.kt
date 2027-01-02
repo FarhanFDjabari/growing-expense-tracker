@@ -21,6 +21,7 @@ import androidx.core.content.FileProvider
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Attachment
 import dev.djabari.growingexpensetracker.data.AttachmentStore
+import dev.djabari.growingexpensetracker.receipts.Originals
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -45,12 +46,13 @@ interface AttachmentPicker {
     @Composable
     fun camera(onPicked: (List<Picked>) -> Unit): (() -> Unit)?
 
+    /** As many as fit, or only [one]. */
     @Composable
-    fun pictures(onPicked: (List<Picked>) -> Unit): () -> Unit
+    fun pictures(one: Boolean, onPicked: (List<Picked>) -> Unit): () -> Unit
 
     /** PDFs, and pictures that aren't in the gallery. */
     @Composable
-    fun files(onPicked: (List<Picked>) -> Unit): () -> Unit
+    fun files(one: Boolean, onPicked: (List<Picked>) -> Unit): () -> Unit
 }
 
 /** With the camera app and Android's own pickers, which only hand over what the user chose. So the app needs no permission for any of it. */
@@ -73,17 +75,19 @@ object AndroidAttachmentPicker : AttachmentPicker {
     }
 
     @Composable
-    override fun pictures(onPicked: (List<Picked>) -> Unit): () -> Unit {
+    override fun pictures(one: Boolean, onPicked: (List<Picked>) -> Unit): () -> Unit {
         val context = LocalContext.current
-        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Attachment.MOST)) { onPicked(it.map(context::picked)) }
-        return { launcher.start(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        val single = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> onPicked(listOfNotNull(uri?.let(context::picked))) }
+        val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Attachment.MOST)) { onPicked(it.map(context::picked)) }
+        return { (if (one) single else several).start(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     }
 
     @Composable
-    override fun files(onPicked: (List<Picked>) -> Unit): () -> Unit {
+    override fun files(one: Boolean, onPicked: (List<Picked>) -> Unit): () -> Unit {
         val context = LocalContext.current
-        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onPicked(it.map(context::picked)) }
-        return { launcher.start(context, arrayOf(Attachment.PDF, "image/*")) }
+        val single = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> onPicked(listOfNotNull(uri?.let(context::picked))) }
+        val several = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onPicked(it.map(context::picked)) }
+        return { (if (one) single else several).start(context, arrayOf(Attachment.PDF, "image/*")) }
     }
 
     private fun <T> ManagedActivityResultLauncher<T, *>.start(context: Context, input: T) = try {
@@ -93,7 +97,7 @@ object AndroidAttachmentPicker : AttachmentPicker {
     }
 }
 
-private fun Context.picked(uri: Uri) = Picked(nameOf(uri)) { contentResolver.openInputStream(uri) }
+internal fun Context.picked(uri: Uri) = Picked(nameOf(uri)) { contentResolver.openInputStream(uri) }
 
 private fun Context.nameOf(uri: Uri): String = try {
     contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
@@ -135,6 +139,7 @@ object SharedFiles {
     /** At the start of the app. Nobody reads them any more by then. A photo that is being taken stays. */
     fun clear(context: Context) {
         File(context.cacheDir, SHARED).deleteRecursively()
+        Originals(context).clear()
         clearOpened(context)
     }
 

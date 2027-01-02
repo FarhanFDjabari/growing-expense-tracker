@@ -52,6 +52,7 @@ import dev.djabari.growingexpensetracker.data.timeNow
 import dev.djabari.growingexpensetracker.spec.fits
 import dev.djabari.growingexpensetracker.ui.LocalAttachments
 import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.Picked
 import dev.djabari.growingexpensetracker.ui.RateLine
 import dev.djabari.growingexpensetracker.ui.SectionHeader
 import dev.djabari.growingexpensetracker.ui.SkipDialog
@@ -155,12 +156,22 @@ fun TransactionForm(
     /** A file is being copied for an attachment. */
     var taking by remember { mutableStateOf(false) }
     val own = money.of(book.currencyOf(draft.sourceId))
-    // With an amount already there, the rest is what someone comes for.
-    var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty()) }
+    // With an amount already there, or a receipt that has it, the rest is what someone comes for.
+    var typing by rememberSaveable { mutableStateOf(draft.amount.isEmpty() && entry.receipt?.isRead != false) }
     LaunchedEffect(Unit) {
         if (startLine.isEmpty() || entry.line.isNotEmpty() || !canWrite) return@LaunchedEffect
         entry.write(startLine)
         typing = draft.amount.isEmpty()
+    }
+    val attachmentTools = LocalAttachments.current
+    val assistant = LocalLineAssistant.current
+    val currency = book.settings?.currency
+    val intake = rememberReceiptIntake(entry, currency, today) { typing = draft.amount.isEmpty() }.takeIf { direction == null || direction == Direction.EXPENSE }
+
+    fun takeReceipt(picked: Picked) {
+        // The receipt has the amount.
+        typing = false
+        intake?.take(picked)
     }
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress) typing = false }
@@ -171,8 +182,31 @@ fun TransactionForm(
             onOpen = if (typing) null else ({ typing = true }),
         )
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp), Arrangement.spacedBy(Space.gap)) {
-            if (canWrite) {
-                val assistant = LocalLineAssistant.current
+            val receipt = entry.receipt
+            if (receipt != null && attachmentTools != null && receipt.attachment in draft.attachments) {
+                ReceiptPanel(
+                    entry, receipt, attachmentTools, own, onAmount = { draft = draft.copy(amount = it.typedIn(money)) },
+                    onAsk = assistant?.takeIf { !it.isOnPhone }?.let {
+                        {
+                            scope.launch {
+                                entry.askAboutReceipt(it, currency, today)
+                                typing = draft.amount.isEmpty()
+                            }
+                        }
+                    },
+                    onPicked = ::takeReceipt, onRemove = { draft = draft.copy(attachments = draft.attachments - receipt.attachment) },
+                )
+                intake?.trouble()?.let { Text(it, Modifier.padding(horizontal = Space.edge + 4.dp), palette.danger.content, style = MaterialTheme.typography.bodySmall) }
+                rememberRecorded(book, money, finished, receipt)?.let { recorded ->
+                    RecordedPanel(recorded, book, money, enabled = !saver.saving) {
+                        scope.launch {
+                            val result = store.attach(receipt.attachment, recorded)
+                            touch(if (result is SaveResult.Saved) Touch.DONE else Touch.REFUSED)
+                            if (result is SaveResult.Saved) onSaved()
+                        }
+                    }
+                }
+            } else if (canWrite && receipt == null) {
                 // Once there is an amount, the keypad has nothing to add.
                 fun written() {
                     typing = draft.amount.isEmpty()
@@ -187,19 +221,20 @@ fun TransactionForm(
                         entry.hear(it)
                         written()
                         scope.launch {
-                            entry.readHeard(assistant, book.settings?.currency)
+                            entry.readHeard(assistant, currency)
                             written()
                         }
                     },
                     onAsk = assistant?.let {
                         {
                             scope.launch {
-                                entry.ask(it, book.settings?.currency)
+                                entry.ask(it, currency)
                                 written()
                             }
                         }
                     },
-                    entry.asking, entry.trouble(), hint = lineHint, readBy = entry.reader(),
+                    entry.asking || intake?.isTaking == true, intake?.trouble() ?: entry.trouble(), hint = lineHint, readBy = entry.reader(),
+                    receiptButton = intake?.let { { ReceiptButton(it.tools, ::takeReceipt) } },
                 )
             }
             // What was skipped counts in no budget, so there is nothing to choose.
@@ -218,7 +253,7 @@ fun TransactionForm(
                     }
                 }
             }
-            LocalAttachments.current?.let { tools ->
+            attachmentTools?.let { tools ->
                 Labelled(stringResource(R.string.attachments)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Attachments(draft.attachments, tools, onBusy = { taking = it }) { change -> draft = draft.copy(attachments = change(draft.attachments)) }
@@ -242,7 +277,7 @@ fun TransactionForm(
                     }
                 }
             }
-            MainButton(stringResource(R.string.save), enabled = !saver.saving && !taking) {
+            MainButton(stringResource(R.string.save), enabled = !saver.saving && !taking && intake?.isTaking != true) {
                 saver.submit()
             }
         }

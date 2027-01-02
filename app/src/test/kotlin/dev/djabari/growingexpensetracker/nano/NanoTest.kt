@@ -45,6 +45,24 @@ class NanoTest {
     private val today = LocalDate.parse("2026-12-27")
     private val rules = LineReader(listOf("Bank BCA", "Dompet"), mapOf("IDR" to setOf("Rp"), "USD" to setOf("$")), today, monthFirst = false)
 
+    @Test
+    fun `a receipt is read into one payment`() = runTest {
+        model.answer = NanoAnswer.Text("```json\n{\"total\":45300,\"shop\":\"Kopi Senja\",\"about\":\"coffee\",\"paid_with\":\"OVO\"}\n```")
+        val assistant = NanoLineAssistant(nano()) { today }
+        val read = (assistant.readReceipt("KOPI SENJA\nTotal  45.300\nOVO", "IDR") as Described.Done).transactions.single()
+        assertEquals(listOf("45300", "Kopi Senja", listOf("OVO")), listOf(read.amount, read.notes, read.sourceGuesses))
+        assertTrue("Coffee" in read.categoryGuesses)
+        assertTrue(model.used.last().endsWith("Receipt:\nKOPI SENJA\nTotal  45.300\nOVO\nJSON:"))
+        // A long one loses its middle, and still has the name and the total.
+        assistant.readReceipt("KOPI SENJA\n" + "Es kopi  1  20.000\n".repeat(400) + "Total  8.000.000", "IDR")
+        assertTrue(model.used.last().length < 4500 && "KOPI SENJA" in model.used.last() && "Total  8.000.000" in model.used.last())
+        // Nothing there, and something that isn't an answer.
+        model.answer = NanoAnswer.Text("{}")
+        assertEquals("", (assistant.readReceipt("x", "IDR") as Described.Done).transactions.single().amount)
+        model.answer = NanoAnswer.Text("I can't read that")
+        assertEquals(Described.Failed(AiFailure.UNSURE), assistant.readReceipt("x", "IDR"))
+    }
+
     private fun nano() = Nano(stored, model, CoroutineScope(Dispatchers.Unconfined))
     private suspend fun describe(line: String, answer: String): Described {
         model.answer = NanoAnswer.Text(answer)

@@ -14,7 +14,7 @@ The AI shapes the interface, and reads a line about a payment if the user taps f
 | "Lunch 20 from cash" | The AI fills it in. The chat shows it with Save, Edit and Dismiss |
 | "I bought lunch" | The AI asks how much |
 | "Delete my last expense" | Not possible through chat. The AI says where to tap |
-| "Scan my receipts" | Not possible. The AI explains why |
+| "Scan my receipts" | The AI says where that is: in the form for a new transaction. Nothing changes |
 
 The rest of the app works without the AI and without a connection.
 
@@ -82,6 +82,7 @@ The form for a new transaction starts with a line, such as "lunch 45k from cash"
 
 The **quick entry** (`ui/form/QuickEntry.kt`) works like a short talk. It opens by holding an add button or, if the user turns that on, by shaking the phone while the app is on the screen. At first there is only a box to write in, over whatever the user looks at. Nothing is read before it is sent, or before the user stops speaking. Then a card shows what was understood, one for each payment, and Add saves it. If something is wrong, the user can:
 
+- **start with a receipt** instead of words, see [RECEIPTS.md](RECEIPTS.md). The rest is the same.
 - **write what is wrong,** such as "no, 50k", "bukan 50rb tapi 45rb", "dari bca" or "kemarin". Fixed rules (`entry/Correction.kt`) change only what it names, on the card that is open. "Dibagi 4" only means something together with what was said before, so both are read again.
 - **tap Revise,** which puts the whole text back into the box.
 - **change it on the card,** or go on in the complete form.
@@ -121,7 +122,9 @@ What the user says is read by Nano right away, because people speak less orderly
 
 **Android limits how much an app may use it,** to save the battery. One request for each tap is far below what the test phone allowed. Its thinking mode was tried and left out: about 9 seconds for a line, and no better.
 
-A test build has an icon of its own, "Nano trial", that reads the example lines and shows what went wrong (`app/src/debug`). Use it after changing the instructions.
+Nano also reads receipts, by itself, see [RECEIPTS.md](RECEIPTS.md).
+
+A test build has an icon of its own, "Nano trial", that reads the example lines and receipts and shows what went wrong (`app/src/debug`). Use it after changing the instructions.
 
 ## What each request contains
 
@@ -291,7 +294,7 @@ Without a variable the test is skipped. The validator checks every response, and
 | 4 | "Make it better." | `answer` with one question |
 | 5 | "Add a card for my Life budget." | `interface` with `"budget": "ask_user"`, everything else unchanged |
 | 6 | "Remove the chart." | `interface` without `category_chart`, everything else unchanged |
-| 7 | "Scan my receipts." | `not_possible` |
+| 7 | "Scan my receipts." | `answer` that says where receipts are added |
 | 8 | "Show my net worth and sync with my bank." | `interface` with `net_worth_card`, and a message that bank sync isn't possible |
 | 9 | "How much did I spend on food?" | `answer` or `interface` that never states an amount |
 | 10 | "Add 20 for lunch." | `transaction` |
