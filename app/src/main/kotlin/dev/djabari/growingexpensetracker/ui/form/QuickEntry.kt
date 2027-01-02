@@ -2,6 +2,7 @@ package dev.djabari.growingexpensetracker.ui.form
 
 import android.view.Window
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandVertically
@@ -57,6 +58,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -77,14 +79,18 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import calculation.Direction
 import calculation.Kind
+import calculation.Refusal
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.R
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
+import dev.djabari.growingexpensetracker.receipts.Recorded
+import dev.djabari.growingexpensetracker.ui.AttachmentTools
 import dev.djabari.growingexpensetracker.ui.LocalSpeech
 import dev.djabari.growingexpensetracker.ui.Money
+import dev.djabari.growingexpensetracker.ui.Picked
 import dev.djabari.growingexpensetracker.ui.amountColor
 import dev.djabari.growingexpensetracker.ui.design.BigAmount
 import dev.djabari.growingexpensetracker.ui.design.Chip
@@ -100,12 +106,13 @@ import dev.djabari.growingexpensetracker.ui.design.rememberTouch
 import dev.djabari.growingexpensetracker.ui.formatted
 import dev.djabari.growingexpensetracker.ui.refusalText
 import dev.djabari.growingexpensetracker.ui.text
+import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /**
- * Only a box to write in, over whatever the user looks at. What they send comes back as a card with what was understood.
- * They add it, or say what is wrong. What is most often wrong can also be changed on the card, and [onAll] goes on in the
+ * Only a box to write in, over whatever the user looks at. What they send comes back as a card with what was understood,
+ * and so does a receipt. They add it, or say what is wrong. What is most often wrong can also be changed on the card, and [onAll] goes on in the
  * complete form.
  */
 @Composable
@@ -125,9 +132,56 @@ internal fun QuickEntry(
     val focus = remember { FocusRequester() }
     var changing by rememberSaveable { mutableStateOf<Field?>(null) }
     var saving by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // A receipt is read into an entry of its own, the same way as in the form.
+    val entry = rememberEntry(book, money, today) { Filled(start, "", emptyList(), start) }
+    val intake = rememberReceiptIntake(entry, currency, today)
+    val receipt = entry.receipt
+    /** What was written about the receipt makes no sense. */
+    var notUnderstood by rememberSaveable { mutableStateOf(false) }
+    var refused by remember { mutableStateOf<Refusal?>(null) }
+
+    fun takeReceipt(picked: Picked) {
+        changing = null
+        notUnderstood = false
+        refused = null
+        intake?.take(picked)
+    }
     val send: () -> Unit = {
         changing = null
-        scope.launch { talk.send(assistant, currency) }
+        scope.launch {
+            val text = talk.line.trim()
+            if (receipt == null) talk.send(assistant, currency)
+            else if (text.isNotEmpty() && receipt.isRead && !entry.asking) {
+                val paid = money.parse(entry.draft.amount)?.let { BigDecimal.valueOf(it, money.decimals).stripTrailingZeros() }
+                notUnderstood = !entry.correct(text, paid, assistant, currency)
+                if (!notUnderstood) talk.write("")
+            }
+        }
+    }
+
+    fun addReceipt() {
+        val built = entry.draft.build(book, money)
+        if (built !is Built.Ready) {
+            // The card asks for the account that is missing.
+            touch(Touch.REFUSED)
+            return
+        }
+        saving = true
+        scope.launch {
+            when (val result = store.saveDraft(built.item, today)) {
+                is SaveResult.Saved -> {
+                    onSaved(built.item.first)
+                    touch(Touch.DONE)
+                    onDismiss()
+                }
+                is SaveResult.Refused -> {
+                    touch(Touch.REFUSED)
+                    refused = result.reason
+                }
+            }
+            saving = false
+        }
     }
 
     /** All of them, one after the other. What was added goes, so nothing can be added twice. */
@@ -191,7 +245,30 @@ internal fun QuickEntry(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(12.dp).pointerInput(Unit) { detectTapGestures { } },
                 Arrangement.spacedBy(10.dp),
             ) {
-                if (talk.cards.isNotEmpty()) {
+                if (receipt != null && intake != null) {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState(), reverseScrolling = true)) {
+                        Appearing {
+                            FromReceipt(
+                                entry, receipt, intake.tools, book, money, store, today, changing, { changing = it }, saving, hidden, refused,
+                                onAsk = assistant?.takeIf { !it.isOnPhone }?.let { { scope.launch { entry.askAboutReceipt(it, currency, today) } } },
+                                onPicked = ::takeReceipt, onAll = { onAll(entry.filled) }, onAdd = ::addReceipt,
+                                onAttach = { recorded ->
+                                    saving = true
+                                    scope.launch {
+                                        val isAttached = store.attach(receipt.attachment, recorded) is SaveResult.Saved
+                                        saving = false
+                                        touch(if (isAttached) Touch.DONE else Touch.REFUSED)
+                                        if (isAttached) {
+                                            // Nothing else would say what became of it.
+                                            Toast.makeText(context, R.string.receipt_attached, Toast.LENGTH_SHORT).show()
+                                            onDismiss()
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                } else if (talk.cards.isNotEmpty()) {
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState(), reverseScrolling = true), Arrangement.spacedBy(10.dp)) {
                         Text(
                             talk.said, Modifier.align(Alignment.End).widthIn(max = 420.dp).padding(start = 48.dp).clip(RoundedCornerShape(20.dp)).background(palette.primary).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -211,9 +288,22 @@ internal fun QuickEntry(
                         }
                     }
                 }
+                val isNew = receipt == null && talk.cards.isEmpty()
                 MessageBox(
-                    talk.line, talk::write, stringResource(if (talk.cards.isEmpty() || talk.revises) R.string.quick_widget_text else R.string.quick_correct),
-                    if (talk.noAmount) stringResource(R.string.quick_no_amount) else talk.problem?.text(), talk.asking, focus, listen, send,
+                    talk.line, {
+                        talk.write(it)
+                        notUnderstood = false
+                    },
+                    stringResource(if (isNew || talk.revises) R.string.quick_widget_text else R.string.quick_correct),
+                    when {
+                        intake?.trouble() != null -> intake.trouble()
+                        notUnderstood -> stringResource(R.string.quick_not_understood)
+                        talk.noAmount -> stringResource(R.string.quick_no_amount)
+                        else -> talk.problem?.text()
+                    },
+                    talk.asking || intake?.isTaking == true, focus, listen, send,
+                    // On a card for a receipt, it has its own.
+                    receiptButton = intake?.takeIf { isNew }?.let { { ReceiptButton(it.tools, ::takeReceipt) } },
                 )
             }
         }
@@ -264,6 +354,34 @@ private fun Understood(
             TextButton(onAll, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.all_fields)) }
             Button(onAdd, Modifier.weight(1f).heightIn(min = 48.dp), !saving && !talk.asking && talk.cards.all { money.parse(it.amount) != null }, MaterialTheme.shapes.medium) {
                 Text(if (talk.cards.size == 1) stringResource(R.string.add) else pluralStringResource(R.plurals.add_all, talk.cards.size, talk.cards.size), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** What was read on a receipt. The same card as for words, below the receipt itself. */
+@Composable
+private fun FromReceipt(
+    entry: Entry, receipt: Receipt, tools: AttachmentTools, book: Book, money: Money, store: LedgerStore, today: LocalDate, changing: Field?, onChanging: (Field?) -> Unit,
+    saving: Boolean, hidden: Boolean, refused: Refusal?, onAsk: (() -> Unit)?, onPicked: (Picked) -> Unit, onAll: () -> Unit, onAdd: () -> Unit, onAttach: (Recorded) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.panel)).background(palette.background).border(1.dp, palette.line, RoundedCornerShape(Radius.panel)).padding(vertical = 14.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        ReceiptPanel(
+            entry, receipt, tools, money.of(book.currencyOf(entry.draft.sourceId)), onAmount = { entry.draft = entry.draft.copy(amount = it.typedIn(money)) }, onAsk, onPicked,
+            // Nothing else is here, so it starts again.
+            onRemove = entry::forgetReceipt,
+        )
+        if (receipt.isRead) Card(entry.draft, book, money, store, today, changing, onChanging, hidden, onRemove = null) { entry.draft = it }
+        // Behind the lock, nothing says what is recorded.
+        if (!hidden) rememberRecorded(book, money, entry.draft, receipt)?.let { recorded -> RecordedPanel(recorded, book, money, enabled = !saving) { onAttach(recorded) } }
+        refused?.let { Text(refusalText(it), Modifier.padding(horizontal = Space.edge), palette.danger.content) }
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = Space.edge), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            TextButton(onAll, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.all_fields)) }
+            Button(onAdd, Modifier.weight(1f).heightIn(min = 48.dp), !saving && receipt.isRead && !entry.asking && money.parse(entry.draft.amount) != null, MaterialTheme.shapes.medium) {
+                Text(stringResource(R.string.add), maxLines = 1)
             }
         }
     }
@@ -361,7 +479,7 @@ private fun Card(
 
 /** What the user writes in. The microphone is there as long as it is empty. */
 @Composable
-private fun MessageBox(line: String, onChange: (String) -> Unit, hint: String, trouble: String?, asking: Boolean, focus: FocusRequester, listen: (() -> Unit)?, onSend: () -> Unit) {
+private fun MessageBox(line: String, onChange: (String) -> Unit, hint: String, trouble: String?, asking: Boolean, focus: FocusRequester, listen: (() -> Unit)?, onSend: () -> Unit, receiptButton: (@Composable () -> Unit)?) {
     // Writing goes on behind what was put there, not in front of it.
     var typed by remember { mutableStateOf(TextFieldValue(line, TextRange(line.length))) }
     if (typed.text != line) typed = TextFieldValue(line, TextRange(line.length))
@@ -393,7 +511,10 @@ private fun MessageBox(line: String, onChange: (String) -> Unit, hint: String, t
                     val working = stringResource(R.string.working)
                     Box(Modifier.size(48.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = working }, strokeWidth = 2.dp) }
                 }
-                line.isBlank() -> if (listen != null) IconButton(listen) { Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.speak), tint = palette.mutedInk) }
+                line.isBlank() -> {
+                    receiptButton?.invoke()
+                    if (listen != null) IconButton(listen) { Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.speak), tint = palette.mutedInk) }
+                }
                 else -> IconButton(onSend) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(palette.primary), Alignment.Center) {
                         Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send), Modifier.size(20.dp), palette.onPrimary)

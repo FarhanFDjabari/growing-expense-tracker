@@ -82,6 +82,7 @@ The form for a new transaction starts with a line, such as "lunch 45k from cash"
 
 The **quick entry** (`ui/form/QuickEntry.kt`) works like a short talk. It opens by holding an add button or, if the user turns that on, by shaking the phone while the app is on the screen. At first there is only a box to write in, over whatever the user looks at. Nothing is read before it is sent, or before the user stops speaking. Then a card shows what was understood, one for each payment, and Add saves it. If something is wrong, the user can:
 
+- **start with a receipt** instead of words, see [RECEIPTS.md](RECEIPTS.md). The rest is the same.
 - **write what is wrong,** such as "no, 50k", "bukan 50rb tapi 45rb", "dari bca" or "kemarin". Fixed rules (`entry/Correction.kt`) change only what it names, on the card that is open. "Dibagi 4" only means something together with what was said before, so both are read again.
 - **tap Revise,** which puts the whole text back into the box.
 - **change it on the card,** or go on in the complete form.

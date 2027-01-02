@@ -2210,6 +2210,62 @@ class ExpenseTrackerScreenTest {
         assertEquals("Lunch", book.details.values.single { it.attachments.isNotEmpty() && it.notes != "Corner Market" }.notes)
     }
 
+    /** Without the form: read, corrected in words, and added to a payment that is there already. */
+    @Test
+    fun aReceiptIsAddedInTheQuickEntry() {
+        start {
+            store.addSource("Cash", 100_000)
+            store.addSource("Visa", 100_000)
+            store.addCategory("Groceries")
+        }
+        fun take(vararg rows: String) {
+            screen.onNodeWithContentDescription("Add transaction").performTouchInput { longClick() }
+            waitFor(BOX)
+            receiptReader.rows = rows.toList()
+            picker.next = listOf(Picked("Receipt.png") { picture().inputStream() })
+            screen.onNodeWithContentDescription("From a receipt").performClick()
+            screen.onNodeWithText("Picture").performClick()
+        }
+        fun write(text: String) {
+            screen.onNodeWithText(CORRECTION).performTextInput(text)
+            screen.onNodeWithContentDescription("Send").performClick()
+        }
+        tab("History").performClick()
+        take("CORNER MARKET", "01/02/2027 6:41 PM", "MILK 4.29", "TOTAL $10.61", "VISA $10.61")
+        waitFor("Read on this phone. Check the amount.")
+        screen.onNodeWithText("Groceries").assertExists()
+        write("no, 12 from cash")
+        waitFor("$12.00")
+        write("split by 4")
+        waitFor("I can't work that out here. Write the amount, such as 45k.")
+        assertEquals(emptyList<Transaction>(), book.ledger.transactions)
+        screen.onNodeWithText("Add").performClick()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 1 }
+        val first = book.ledger.transactions.single()
+        assertEquals(listOf(1200L, LocalDate.of(2027, 1, 2), "Cash", "Groceries"), listOf(first.amount, first.date, book.sourceNames[first.sourceId], book.categoryNames[first.categoryId]))
+        book.details.getValue(first.id).run { assertEquals(listOf("Corner Market", 1), listOf(notes, attachments.size)) }
+
+        // One that was recorded without its receipt.
+        runBlocking { store.addTransaction(Transaction(0, 2500, Direction.EXPENSE, first.sourceId, LocalDate.of(2027, 1, 2)), Details(notes = "Lunch")) }
+        receiptSize = 310
+        take("WARUNG", "01/02/2027", "TOTAL 25.00")
+        waitFor("Recorded already?")
+        screen.onNodeWithText("Add the receipt to it").performScrollTo().performClick()
+        screen.waitUntil(30_000) { book.details.values.count { it.attachments.isNotEmpty() } == 2 }
+        assertEquals(2, book.ledger.transactions.size)
+
+        // The rest is in the form, where the receipt isn't read again.
+        receiptSize = 320
+        take("KIOSK", "01/02/2027", "TOTAL 7.00")
+        waitFor("$7.00")
+        receiptReader.rows = listOf("TOTAL 99.00")
+        screen.onNodeWithText("All fields").performClick()
+        waitFor("Save")
+        save()
+        screen.waitUntil(30_000) { book.ledger.transactions.size == 3 }
+        assertEquals(700L to 1, book.ledger.transactions.last().let { it.amount to book.details.getValue(it.id).attachments.size })
+    }
+
     private fun attachmentOf(picture: ByteArray): ByteArray {
         val other = AttachmentStore(File(attachmentFolder, "other"))
         val taken = AttachmentIntake(other, attachmentFolder).take("Receipt.png") { picture.inputStream() } as Taken.Done

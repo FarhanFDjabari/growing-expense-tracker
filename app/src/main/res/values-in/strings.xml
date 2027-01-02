@@ -630,6 +630,7 @@
     <string name="line_hint">Atau tulis: makan siang 45rb dari dompet</string>
     <string name="quick_correct">Ada yang salah? Tulis: bukan, 50rb</string>
     <string name="quick_no_amount">Jumlahnya tidak ditemukan. Tambahkan, misalnya 45rb.</string>
+    <string name="quick_not_understood">Saya tidak bisa menghitungnya di sini. Tulis jumlahnya, misalnya 45rb.</string>
     <string name="revise">Perbaiki</string>
     <string name="remove_card">Jangan masukkan yang ini</string>
     <plurals name="add_all">
@@ -797,6 +798,7 @@
     <string name="receipt_recorded">Sudah dicatat?</string>
     <string name="receipt_recorded_text">Jumlah dan harinya sama. Kalau disimpan lagi, akan terhitung dua kali.</string>
     <string name="receipt_attach">Lampirkan struk ke sana</string>
+    <string name="receipt_attached">Struk dilampirkan</string>
     <string name="receipt_known">Struk ini sudah ada</string>
     <string name="receipt_offline">Untuk membaca struk, HP perlu mengunduh sesuatu satu kali. Sambungkan ke internet lalu coba lagi. Struknya sudah terlampir.</string>
     <string name="receipt_not_yet">Yang diperlukan untuk membaca struk belum bisa diunduh. Coba lagi beberapa menit lagi. Struknya sudah terlampir.</string>

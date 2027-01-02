@@ -1,10 +1,12 @@
 package dev.djabari.growingexpensetracker.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -33,14 +36,24 @@ import androidx.test.core.app.ApplicationProvider
 import calculation.Direction
 import calculation.Transaction
 import dev.djabari.growingexpensetracker.data.AppDatabase
+import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.LedgerStore
 import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.lock.AppLock
 import dev.djabari.growingexpensetracker.lock.PhoneLock
+import dev.djabari.growingexpensetracker.receipts.Originals
+import dev.djabari.growingexpensetracker.receipts.Piece
+import dev.djabari.growingexpensetracker.receipts.ReaderState
+import dev.djabari.growingexpensetracker.receipts.ReceiptScanner
+import dev.djabari.growingexpensetracker.receipts.TextReader
 import dev.djabari.growingexpensetracker.ui.design.ExpenseTrackerTheme
+import dev.djabari.growingexpensetracker.ui.form.LocalReceipts
 import dev.djabari.growingexpensetracker.ui.form.QuickEntry
+import dev.djabari.growingexpensetracker.ui.form.ReceiptTools
 import dev.djabari.growingexpensetracker.ui.form.TransactionDraft
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -172,5 +185,49 @@ class LockScreenTest {
         val added = store.book.value!!.ledger.transactions.last()
         assertEquals(listOf(1_200L, "Secret bank", "Gifts"), listOf(added.amount, store.book.value!!.sourceNames[added.sourceId], store.book.value!!.categoryNames[added.categoryId]))
         database.close()
+    }
+
+    /** It is read and added, but a payment that was recorded before isn't mentioned. */
+    @Test
+    fun aReceiptBehindTheLockShowsNothingThatWasRecorded() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder<AppDatabase>(context).setDriver(AndroidSQLiteDriver()).build()
+        val store = LedgerStore(database)
+        val today = LocalDate.of(2027, 1, 3)
+        runBlocking {
+            store.load()
+            store.chooseCurrency("USD", 2)
+            val secret = store.addSource("Secret bank", 100_000)
+            check(secret is SaveResult.Saved)
+            store.addTransaction(Transaction(0, 900, Direction.EXPENSE, secret.id, today), Details("Private"))
+        }
+        val folder = File(context.filesDir, "test_locked").apply { deleteRecursively() }
+        val attachments = AttachmentStore(folder)
+        val photo = ByteArrayOutputStream().also { createBitmap(300, 400).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val picker = object : AttachmentPicker {
+            @Composable override fun camera(onPicked: (List<Picked>) -> Unit) = { onPicked(listOf(Picked("Receipt.png") { photo.inputStream() })) }
+            @Composable override fun pictures(one: Boolean, onPicked: (List<Picked>) -> Unit) = {}
+            @Composable override fun files(one: Boolean, onPicked: (List<Picked>) -> Unit) = {}
+        }
+        val reader = object : TextReader {
+            override suspend fun prepare(onDownload: () -> Unit) = ReaderState.READY
+            override suspend fun read(picture: Bitmap) = listOf("KIOSK", "01/03/2027", "TOTAL 9.00").mapIndexed { i, row -> Piece(row, 100f, 40f * i, 200f, 20f) }
+        }
+        val originals = Originals(File(folder, "originals"))
+        screen.setContent {
+            val book by store.book.collectAsState()
+            CompositionLocalProvider(LocalAttachments provides AttachmentTools(attachments, picker, true), LocalReceipts provides ReceiptTools(ReceiptScanner(attachments, reader, originals), originals)) {
+                ExpenseTrackerTheme { QuickEntry(book!!, Money.of(book!!), store, today, TransactionDraft.startingWith(book!!, today), onAll = {}, onDismiss = {}, hidden = true) }
+            }
+        }
+        screen.onNodeWithContentDescription("From a receipt").performClick()
+        screen.onNodeWithText("Take a photo").performClick()
+        screen.waitUntil(30_000) { !isGone("$9.00") }
+        listOf("Secret", "Private", "Recorded already?").forEach { assertEquals(it, true, isGone(it)) }
+        screen.onNodeWithText("Add").performClick()
+        screen.waitUntil(30_000) { store.book.value!!.ledger.transactions.size == 2 }
+        assertEquals(1, store.book.value!!.run { details.getValue(ledger.transactions.last().id).attachments.size })
+        database.close()
+        folder.deleteRecursively()
     }
 }

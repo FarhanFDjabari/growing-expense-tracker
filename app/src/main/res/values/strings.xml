@@ -636,6 +636,7 @@
     <string name="line_hint">Or write it: lunch 45k from cash</string>
     <string name="quick_correct">Wrong? Write what: no, 50k</string>
     <string name="quick_no_amount">I found no amount. Add one, such as 45k.</string>
+    <string name="quick_not_understood">I can\'t work that out here. Write the amount, such as 45k.</string>
     <string name="revise">Revise</string>
     <string name="remove_card">Leave this one out</string>
     <plurals name="add_all">
@@ -821,6 +822,7 @@
     <string name="receipt_recorded">Recorded already?</string>
     <string name="receipt_recorded_text">The amount and the day are the same. Saved again, it would count twice.</string>
     <string name="receipt_attach">Add the receipt to it</string>
+    <string name="receipt_attached">Receipt attached</string>
     <string name="receipt_known">This receipt is already there</string>
     <string name="receipt_offline">To read receipts, the phone has to download something once. Connect to the internet and try again. The receipt is attached already.</string>
     <string name="receipt_not_yet">What is needed to read receipts couldn\'t be downloaded yet. Try again in a few minutes. The receipt is attached already.</string>

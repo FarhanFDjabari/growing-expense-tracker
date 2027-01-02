@@ -17,6 +17,7 @@ import dev.djabari.growingexpensetracker.ai.Described
 import dev.djabari.growingexpensetracker.ai.LineAssistant
 import dev.djabari.growingexpensetracker.data.Attachment
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.entry.Correction
 import dev.djabari.growingexpensetracker.entry.LineReader
 import dev.djabari.growingexpensetracker.entry.NumberWords
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
@@ -30,6 +31,7 @@ import dev.djabari.growingexpensetracker.receipts.Scanned
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.text
 import java.io.Serializable
+import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -164,6 +166,40 @@ internal class Entry(filled: Filled) {
         problem = null
         nothingFound = false
         draft = draft.copy(attachments = (draft.attachments.filter { it != before } + new).distinctBy { it.hash })
+    }
+
+    /** Without the receipt, and without what was read on it. */
+    fun forgetReceipt() {
+        receipt = null
+        facts = null
+        readBy = null
+        problem = null
+        nothingFound = false
+        written = emptyList()
+        draft = empty
+    }
+
+    /**
+     * What the user writes if the receipt was read wrong, such as "no, 50k" or "dari bca". It changes only what it names.
+     * "Shared by 4" is about the [paid] amount, and needs the AI on the phone. False if nothing follows from it.
+     */
+    suspend fun correct(text: String, paid: BigDecimal?, assistant: LineAssistant?, currency: String?): Boolean {
+        val right = Correction.of(text)
+        if (!Correction.needsTheRest(right)) {
+            val spoken = reader.read(right).firstOrNull() ?: return false
+            draft = draft.corrected(spoken, toDraft(spoken))
+            return true
+        }
+        if (paid == null || assistant?.isOnPhone != true) return false
+        val line = "${paid.toPlainString()} $right"
+        asking = true
+        try {
+            val share = (assistant.describe(line, currency, reader.read(line)) as? Described.Done)?.transactions?.singleOrNull()?.takeIf { it.amount.isNotEmpty() } ?: return false
+            draft = draft.copy(amount = toDraft(share).amount)
+            return true
+        } finally {
+            asking = false
+        }
     }
 
     fun tryReceiptAgain() {
