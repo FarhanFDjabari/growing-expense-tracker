@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import dev.djabari.growingexpensetracker.R
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -53,5 +54,15 @@ class QuickEntryOutsideTest {
         assertNull(shared("content://${context.packageName}.files/shared/slip.pdf"))
         val offered = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("application/pdf").setPackage(context.packageName), 0)
         assertEquals(listOf("Add from receipt"), offered.map { it.loadLabel(context.packageManager).toString() })
+    }
+
+    /** Android can't put the package name into this file by itself. With a wrong one, holding the app icon offers what opens nothing. */
+    @Test
+    fun `the shortcuts of the app icon open this app`() {
+        val released = context.packageName.removeSuffix(".dev")
+        mapOf("main" to released, "debug" to "$released.dev").forEach { (build, name) ->
+            val targets = Regex("targetPackage=\"([^\"]*)\"").findAll(File("src/$build/res/xml/shortcuts.xml").readText()).map { it.groupValues[1] }.toList()
+            assertEquals(listOf(name, name), targets, build)
+        }
     }
 }

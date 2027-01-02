@@ -72,18 +72,18 @@ The switch is in the settings, below the app lock, and only there on phones with
 - The first image of Android 16 showed the switch, but never listed the functions, and has no `adb` command for them. Whether real phones with Android 16 do hasn't been tested.
 - The amount is a text such as "45000". As a number, 45000 without decimals was refused, and that is how most amounts in rupiah are said.
 
-To try it with `adb`, on Android 17, after turning on the switch (`dev.djabari.growingexpensetracker.dev` is the preview build, and without `.dev` it is the released app):
+To try it with `adb`, on Android 17, after turning on the switch (`dev.djabari.expensetracker.dev` is the preview build, and without `.dev` it is the released app):
 
 ```bash
-adb shell cmd app_function list-app-functions --package dev.djabari.growingexpensetracker.dev
+adb shell cmd app_function list-app-functions --package dev.djabari.expensetracker.dev
 ```
 
 ```bash
-adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#addTransaction' --parameters '{\"amount\":\"45000\",\"type\":\"expense\",\"note\":\"lunch\",\"account\":\"cash\"}'"
+adb shell "cmd app_function execute-app-function --package dev.djabari.expensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#addTransaction' --parameters '{\"amount\":\"45000\",\"type\":\"expense\",\"note\":\"lunch\",\"account\":\"cash\"}'"
 ```
 
 ```bash
-adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#undoLastChange' --parameters '{}'"
+adb shell "cmd app_function execute-app-function --package dev.djabari.expensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#undoLastChange' --parameters '{}'"
 ```
 
 ## Step 2
@@ -96,11 +96,11 @@ adb shell "cmd app_function execute-app-function --package dev.djabari.growingex
 - The lists of settings and screens are written once more for the assistant. A test compares them with what the app has.
 
 ```bash
-adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#changeSetting' --parameters '{\"setting\":\"reminder_time\",\"value\":\"20:00\"}'"
+adb shell "cmd app_function execute-app-function --package dev.djabari.expensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#changeSetting' --parameters '{\"setting\":\"reminder_time\",\"value\":\"20:00\"}'"
 ```
 
 ```bash
-adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#openScreen' --parameters '{\"screen\":\"budgets\"}' --pending-intent-path property/androidAppfunctionsReturnValue"
+adb shell "cmd app_function execute-app-function --package dev.djabari.expensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#openScreen' --parameters '{\"screen\":\"budgets\"}' --pending-intent-path property/androidAppfunctionsReturnValue"
 ```
 
 ## Step 3
@@ -114,7 +114,7 @@ adb shell "cmd app_function execute-app-function --package dev.djabari.growingex
 - What it can't do: single budgets or accounts, periods, titles, forms, pages of a budget or account, and currencies. The chat in the app can.
 
 ```bash
-adb shell "cmd app_function execute-app-function --package dev.djabari.growingexpensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#showPart' --parameters '{\"part\":\"budgets\",\"screen\":\"start\",\"position\":\"top\"}'"
+adb shell "cmd app_function execute-app-function --package dev.djabari.expensetracker.dev --function 'dev.djabari.growingexpensetracker.assistant.AssistantFunctions#showPart' --parameters '{\"part\":\"budgets\",\"screen\":\"start\",\"position\":\"top\"}'"
 ```
 
 ## Open
