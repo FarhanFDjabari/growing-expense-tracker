@@ -8,6 +8,7 @@ import dev.djabari.growingexpensetracker.data.MEANINGLESS
 import dev.djabari.growingexpensetracker.data.simplified
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.ui.Money
+import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
@@ -23,13 +24,11 @@ fun TransactionDraft.Companion.of(
     val inCurrency = book.sourceNames.filterKeys { spoken.currency == null || book.currencyOf(it) == spoken.currency }
     val source = bestMatch(spoken.sourceGuesses, inCurrency)
     val target = bestMatch(spoken.toSourceGuesses, book.sourceNames).takeIf { it != source }
-    val amount = spoken.amountOrNull()?.setScale(money.decimals, RoundingMode.HALF_UP)
     return start.copy(
         // A bill is entered today and has to be paid on that day.
         date = if (spoken.kind == Kind.UPCOMING || spoken.kind == Kind.SUBSCRIPTION) today else date,
         dueDate = date,
-        amount = amount?.movePointRight(money.decimals)?.toBigInteger()?.takeIf { it.bitLength() < Long.SIZE_BITS }
-            ?.let { money.toInput(it.toLong()) }.orEmpty(),
+        amount = spoken.amountOrNull()?.typedIn(money).orEmpty(),
         // Only what the user said decides. A guess that fits nothing must not look like an answer.
         sourceId = source ?: (start.sourceId?.takeIf { it in inCurrency } ?: inCurrency.keys.singleOrNull().takeIf { spoken.currency != null }).takeIf { spoken.sourceGuesses.isEmpty() && (it == null || it != target) },
         toSourceId = target,
@@ -39,6 +38,10 @@ fun TransactionDraft.Companion.of(
     ).withDirection(spoken.direction).withKind(spoken.kind, book)
         .let { it.copy(categoryId = categoryFor(spoken, book) ?: it.categoryId) }
 }
+
+/** The way the user would type it. Empty if it is more than the app can count. */
+internal fun BigDecimal.typedIn(money: Money): String = setScale(money.decimals, RoundingMode.HALF_UP).movePointRight(money.decimals).toBigInteger()
+    .takeIf { it.bitLength() < Long.SIZE_BITS }?.let { money.toInput(it.toLong()) }.orEmpty()
 
 /**
  * Takes over what changed from [before] to [after], while the user writes on. What they chose themselves in the form stays,
@@ -50,6 +53,18 @@ fun TransactionDraft.following(before: TransactionDraft, after: TransactionDraft
         date = pick { it.date }, amount = pick { it.amount }, direction = pick { it.direction }, kind = pick { it.kind },
         categoryId = pick { it.categoryId }, sourceId = pick { it.sourceId }, toSourceId = pick { it.toSourceId },
         dueDate = pick { it.dueDate }, person = pick { it.person }, notes = pick { it.notes }, time = pick { it.time },
+    )
+}
+
+/** Takes over what changed from [before] to [after], but only where the user hasn't chosen something else since. */
+fun TransactionDraft.completedFrom(before: TransactionDraft, after: TransactionDraft): TransactionDraft {
+    fun <T> pick(of: (TransactionDraft) -> T): T = if (of(this) == of(before)) of(after) else of(this)
+    val direction = pick { it.direction }
+    return copy(
+        date = pick { it.date }, amount = pick { it.amount }, direction = direction, kind = pick { it.kind },
+        // A category fits one direction.
+        categoryId = if (direction == after.direction) pick { it.categoryId } else categoryId, sourceId = pick { it.sourceId },
+        dueDate = pick { it.dueDate }, notes = pick { it.notes }, time = pick { it.time },
     )
 }
 

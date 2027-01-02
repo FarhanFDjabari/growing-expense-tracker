@@ -34,6 +34,10 @@ import dev.djabari.growingexpensetracker.lock.AppLock
 import dev.djabari.growingexpensetracker.nano.GeminiNano
 import dev.djabari.growingexpensetracker.nano.Nano
 import dev.djabari.growingexpensetracker.payments.PaymentInbox
+import dev.djabari.growingexpensetracker.receipts.Originals
+import dev.djabari.growingexpensetracker.receipts.PlayTextReader
+import dev.djabari.growingexpensetracker.receipts.ReceiptScanner
+import dev.djabari.growingexpensetracker.receipts.TextReader
 import dev.djabari.growingexpensetracker.reminders.BillReminders
 import dev.djabari.growingexpensetracker.reminders.PhoneAlarm
 import dev.djabari.growingexpensetracker.reminders.PhoneNotifier
@@ -45,6 +49,7 @@ import dev.djabari.growingexpensetracker.transfer.ChosenFolder
 import dev.djabari.growingexpensetracker.transfer.CloudBackup
 import dev.djabari.growingexpensetracker.transfer.GoogleDrive
 import dev.djabari.growingexpensetracker.transfer.PlayDriveKey
+import dev.djabari.growingexpensetracker.ui.form.ReceiptTools
 import dev.djabari.growingexpensetracker.ui.read
 import java.io.File
 import javax.inject.Qualifier
@@ -82,6 +87,18 @@ object AppModule {
     @Provides
     @Singleton
     fun attachments(@ApplicationContext context: Context) = AttachmentStore(File(context.filesDir, AttachmentStore.FOLDER))
+
+    @Provides
+    @Singleton
+    fun originals(@ApplicationContext context: Context) = Originals(context)
+
+    @Provides
+    @Singleton
+    fun textReader(@ApplicationContext context: Context): TextReader = PlayTextReader(context)
+
+    @Provides
+    @Singleton
+    fun receipts(attachments: AttachmentStore, reader: TextReader, originals: Originals) = ReceiptTools(ReceiptScanner(attachments, reader, originals), originals)
 
     @Provides
     @Singleton

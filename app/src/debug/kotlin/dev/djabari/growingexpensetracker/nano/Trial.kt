@@ -4,6 +4,7 @@ import calculation.Direction
 import calculation.Kind
 import dev.djabari.growingexpensetracker.entry.LineReader
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
+import dev.djabari.growingexpensetracker.receipts.ReceiptReader
 import java.time.LocalDate
 
 /** What has to be understood in a line. Everything else is a matter of taste. */
@@ -14,6 +15,11 @@ internal class TrialLine(val text: String, vararg val expected: Expected) {
         one.amountOrNull()?.compareTo(right.amount.toBigDecimal()) == 0 && one.direction == right.direction && one.kind == right.kind &&
             (one.dateOrNull() ?: today) == today.minusDays(right.daysAgo)
     }
+}
+
+/** The text of a receipt as the phone could recognize it, and what was paid. All of them are made up. */
+internal class TrialReceipt(val total: Long, val shop: String, val text: String) {
+    fun isRight(read: SpokenTransaction?): Boolean = read?.amountOrNull()?.compareTo(total.toBigDecimal()) == 0 && shop.lowercase() in read.notes.lowercase()
 }
 
 /** The same lines for the rules in [LineReader] and for Gemini Nano. None of them is in [NanoInstructions]. */
@@ -71,6 +77,17 @@ internal object Trial {
         TrialLine("iuran gym 350rb tiap bulan", Expected(350_000, kind = Kind.SUBSCRIPTION)),
         TrialLine("tip driver sepuluh ribu", Expected(10_000)),
     )
+
+    /** From one that is easy to some that the rules can't read. */
+    val receipts = listOf(
+        TrialReceipt(50_900, "Indomaret", "PT INDOMARCO PRISMATAMA\nJL. ANCOL 1\nSUSU UHT 1L  2  18,500  37,000\nROTI TAWAR  1  15,900  15,900\nDISKON  (2,000)\nTOTAL  50,900\nTUNAI  100,000\nKEMBALI  49,100"),
+        TrialReceipt(87_500, "Kopi Tuku", "Pembayaran berhasil\nRp87.500\nKopi Tuku Cipete\nGoPay\nSaldo kamu Rp1.212.500\nPromo cashback s.d. Rp150.000"),
+        TrialReceipt(210_000, "Salon Cantika", "salon cantika\njl. anggrek 7\ncreambath  95.000\npotong rambut  115.000\nyg dibayarkan pelanggan  210.000\nkartu hadiah senilai  500.000 utk kunjungan berikut"),
+        TrialReceipt(64_000, "Apotek Sehat", "No antrian 12\nApotek Sehat Selalu\nParacetamol 500mg  12.000\nVitamin C 1000  52.000\nJml  64.000\nUang  70.000\nKmbl  6.000"),
+        TrialReceipt(325_000, "Bengkel Maju", "NOTA\nTuan/Toko  ......\nBengkel Maju\nganti oli  125.000\nkampas rem  200.000\n325.000\nDP kemarin 400.000 lunas"),
+    )
+
+    fun receiptRules(today: LocalDate) = ReceiptReader(listOf("Bank BCA", "GoPay", "Dompet"), mapOf("IDR" to setOf("Rp", "IDR")), today, monthFirst = false)
 
     fun rules(today: LocalDate) = LineReader(
         listOf("Bank BCA", "GoPay", "Dompet"), mapOf("IDR" to setOf("Rp", "IDR")), today, monthFirst = false,

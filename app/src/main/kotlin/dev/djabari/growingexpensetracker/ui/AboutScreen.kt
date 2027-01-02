@@ -52,8 +52,8 @@ internal val THIRD_PARTIES = listOf(
     ThirdParty("J2ObjC annotations", "The J2ObjC Authors", License.APACHE, listOf("com.google.j2objc")),
     ThirdParty("Checker Framework annotations", "The Checker Framework developers", License.CHECKER, listOf("org.checkerframework")),
     ThirdParty("JSpecify", "The JSpecify Authors", License.APACHE, listOf("org.jspecify")),
-    ThirdParty("Google Play services client libraries", "Google LLC", License.PLAY_SERVICES, listOf("com.google.android.gms")),
-    ThirdParty("ML Kit GenAI", "Google LLC", License.ML_KIT, listOf("com.google.mlkit")),
+    ThirdParty("Google Play services client libraries", "Google LLC", License.PLAY_SERVICES, listOf("com.google.android.gms", "com.google.android.odml")),
+    ThirdParty("ML Kit", "Google LLC", License.ML_KIT, listOf("com.google.mlkit")),
     ThirdParty("Firebase Components and Google Data Transport", "Google LLC", License.APACHE, listOf("com.google.firebase", "com.google.android.datatransport")),
     ThirdParty("Material Icons", "Google", License.APACHE),
     ThirdParty("IBM Plex Sans", "IBM Corp.", License.OPEN_FONT),
@@ -71,7 +71,7 @@ fun AboutScreen(onBack: () -> Unit) {
             if (shown != null) LicenseText(shown)
             else {
                 Panel(stringResource(R.string.app_name)) { Paragraphs(stringResource(R.string.about_version, remember { context.versionName() }), stringResource(R.string.about_app)) }
-                Section(R.string.privacy, R.string.privacy_records, R.string.privacy_ai, R.string.privacy_report, R.string.privacy_nano, R.string.privacy_notifications, R.string.privacy_copies, R.string.privacy_delete)
+                Section(R.string.privacy, R.string.privacy_records, R.string.privacy_ai, R.string.privacy_report, R.string.privacy_nano, R.string.privacy_receipts, R.string.privacy_notifications, R.string.privacy_copies, R.string.privacy_delete)
                 Section(R.string.terms, R.string.terms_as_is, R.string.terms_advice, R.string.terms_ai, R.string.terms_names)
                 Panel(stringResource(R.string.licenses)) {
                     Paragraphs(stringResource(R.string.licenses_text))

@@ -1,9 +1,11 @@
 package dev.djabari.growingexpensetracker.quick
 
 import android.content.Context
+import android.content.Intent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import dev.djabari.growingexpensetracker.R
 import kotlin.test.Test
@@ -37,5 +39,19 @@ class QuickEntryOutsideTest {
         HandedOver.entry = dev.djabari.growingexpensetracker.ui.form.Filled(draft, "lunch", listOf(draft), draft)
         assertEquals("lunch", HandedOver.take()?.line)
         assertNull(HandedOver.take())
+    }
+
+    @Test
+    fun `only a file of another app can be shared with it`() {
+        fun shared(uri: String?, action: String = Intent.ACTION_SEND) =
+            SharedReceiptActivity.sharedFile(Intent(action).setType("image/jpeg").apply { if (uri != null) putExtra(Intent.EXTRA_STREAM, uri.toUri()) }, context.packageName)?.toString()
+        assertEquals("content://media/external/images/1", shared("content://media/external/images/1"))
+        assertNull(shared(null))
+        assertNull(shared("content://media/external/images/1", Intent.ACTION_VIEW))
+        // Another app could name a file that only this one may read.
+        assertNull(shared("file://${context.filesDir}/datastore/key"))
+        assertNull(shared("content://${context.packageName}.files/shared/slip.pdf"))
+        val offered = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("application/pdf").setPackage(context.packageName), 0)
+        assertEquals(listOf("Add from receipt"), offered.map { it.loadLabel(context.packageManager).toString() })
     }
 }

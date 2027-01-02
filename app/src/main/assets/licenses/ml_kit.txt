@@ -1,9 +1,9 @@
-ML Kit GenAI APIs
+ML Kit
 
 Copyright Google LLC. All rights reserved.
 
-These libraries let the app use Gemini Nano on this phone. They are not open source. Google provides them under the ML Kit
-Terms of Service, which include additional terms for GenAI:
+These libraries let the app use Gemini Nano on this phone, and read the text of a receipt. They are not open source. Google
+provides them under the ML Kit Terms of Service, which include additional terms for GenAI:
 
 https://developers.google.com/ml-kit/terms
 

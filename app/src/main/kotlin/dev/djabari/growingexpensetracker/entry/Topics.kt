@@ -57,8 +57,20 @@ internal object Topics {
 
     /** The most likely first: a category named like something in the [notes], then what the notes are about. */
     fun guesses(notes: String): List<String> {
-        val words = notes.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
+        val words = wordsOf(notes)
         if (words.isEmpty()) return emptyList()
         return listOf(notes) + words + words.flatMap { word -> all.filter { word in it.words }.flatMap { it.names } }.distinct()
     }
+
+    /** How many of the [guesses] are only the words of the [notes] themselves. */
+    fun ownWords(notes: String): Int = wordsOf(notes).let { if (it.isEmpty()) 0 else it.size + 1 }
+
+    /** What people call what most of a longer [text] is about, such as the items on a receipt. Empty if one word is all there is. */
+    fun mostly(text: String): List<String> {
+        val words = wordsOf(text)
+        val (topic, count) = all.associateWith { topic -> words.count { it in topic.words } }.maxBy { it.value }
+        return if (count > 1) topic.names else emptyList()
+    }
+
+    private fun wordsOf(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
 }

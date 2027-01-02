@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import androidx.core.content.edit
-import com.google.mlkit.common.MlKit
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
@@ -13,7 +12,7 @@ import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.TextPart
 import dev.djabari.growingexpensetracker.ai.AiFailure
-import java.util.concurrent.atomic.AtomicBoolean
+import dev.djabari.growingexpensetracker.receipts.GoogleLibraries
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -127,8 +126,7 @@ class Nano(private val stored: SharedPreferences, private val model: NanoModel, 
 /** Through Google's library, which asks a part of Android called AICore. */
 class GeminiNano(private val context: Context) : NanoModel {
     private val model: GenerativeModel by lazy {
-        // The manifest takes away what would start it together with the app.
-        if (started.compareAndSet(false, true)) MlKit.initialize(context)
+        GoogleLibraries.start(context)
         Generation.getClient()
     }
 
@@ -195,7 +193,5 @@ class GeminiNano(private val context: Context) : NanoModel {
 
     private companion object {
         const val LONGEST_WAIT = 4_000L
-        /** For the whole app, because the library can't be started twice. */
-        val started = AtomicBoolean()
     }
 }
