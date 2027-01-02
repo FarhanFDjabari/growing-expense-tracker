@@ -16,6 +16,7 @@ import dev.djabari.growingexpensetracker.data.AttachmentStore
 import dev.djabari.growingexpensetracker.data.Book
 import dev.djabari.growingexpensetracker.data.Details
 import dev.djabari.growingexpensetracker.data.Settings
+import dev.djabari.growingexpensetracker.entry.LineReader
 import dev.djabari.growingexpensetracker.entry.SpokenTransaction
 import dev.djabari.growingexpensetracker.receipts.Originals
 import dev.djabari.growingexpensetracker.receipts.Piece
@@ -30,6 +31,7 @@ import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.Taken
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.test.AfterTest
@@ -78,7 +80,10 @@ class ReceiptEntryTest {
     private class FakeAssistant(override val isOnPhone: Boolean) : LineAssistant {
         val asked = mutableListOf<String>()
         val answer = CompletableDeferred<Described>()
-        override suspend fun describe(line: String, currency: String?, rules: List<SpokenTransaction>): Described = error("Not a line")
+        override suspend fun describe(line: String, currency: String?, rules: List<SpokenTransaction>): Described {
+            asked += line
+            return answer.await()
+        }
         override suspend fun readReceipt(text: String, currency: String?): Described {
             asked += text
             return answer.await()
@@ -94,6 +99,7 @@ class ReceiptEntryTest {
     private fun entry(book: Book = this.book): Entry {
         val empty = TransactionDraft.startingWith(book, today).copy(sourceId = 2)
         return Entry(Filled(empty, "", emptyList(), empty)).also { entry ->
+            entry.reader = LineReader.of(book, today, Locale.forLanguageTag("id-ID"))
             entry.receiptReader = ReceiptReader.of(book, today, Locale.forLanguageTag("id-ID"))
             entry.toDraft = { TransactionDraft.of(it, book, money, today, entry.empty) }
         }
@@ -217,6 +223,29 @@ class ReceiptEntryTest {
         entry.tryReceiptAgain()
         entry.read()
         assertEquals(listOf<Any?>(4_530_000L, null), listOf(entry.amount(), entry.receipt!!.problem))
+    }
+
+    @Test
+    fun `in the quick entry, a correction changes only what it names`() = runTest {
+        val entry = entry()
+        entry.take(taken())
+        entry.read()
+        suspend fun write(text: String, assistant: LineAssistant? = null) = entry.correct(text, BigDecimal(50_900), assistant, "IDR")
+        assertTrue(write("bukan 50rb tapi 45rb"))
+        assertEquals(listOf<Any?>(4_500_000L, "Indomaret", LocalDate.parse("2026-12-30"), 1L), entry.draft.run { listOf(entry.amount(), notes, date, sourceId) })
+        assertTrue(write("dari bca"))
+        assertEquals(listOf<Any?>(4_500_000L, 2L), listOf(entry.amount(), entry.draft.sourceId))
+        // A 4 in "shared by 4" isn't an amount. Without the AI on the phone, nobody works it out.
+        assertFalse(write("dibagi 4"))
+        assertFalse(write("dibagi 4", FakeAssistant(isOnPhone = false)))
+        assertEquals(4_500_000L, entry.amount())
+        val nano = FakeAssistant(isOnPhone = true).also { it.answer.complete(found("12725")) }
+        assertTrue(write("dibagi 4", nano))
+        assertEquals(listOf<Any?>(listOf("50900 dibagi 4"), 1_272_500L, "Indomaret", false), listOf(nano.asked, entry.amount(), entry.draft.notes, entry.asking))
+        assertEquals(1, entry.draft.attachments.size)
+        // Taken away, nothing of it is left.
+        entry.forgetReceipt()
+        assertEquals(listOf<Any?>(null, entry.empty), listOf(entry.receipt, entry.draft))
     }
 
     @Test

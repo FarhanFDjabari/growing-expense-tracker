@@ -1,12 +1,13 @@
 # Receipts
 
-Status: built for version 3.6, 2027-01-02. The code is in `receipts/`, `ui/form/ReceiptEntry.kt`, `ui/form/Entry.kt` and `quick/SharedReceiptActivity.kt`. Rule 53 in [PLAN.md](PLAN.md) says what holds for it.
+Status: built for version 3.6, 2027-01-02. The code is in `receipts/`, `ui/form/ReceiptEntry.kt`, `ui/form/Entry.kt`, `ui/form/QuickEntry.kt` and `quick/SharedReceiptActivity.kt`. Rule 53 in [PLAN.md](PLAN.md) says what holds for it.
 
 A receipt, an invoice or the screenshot of a payment fills in the form for a transaction and is attached to it. The app calls all of them receipts, because a bill is something that still has to be paid.
 
 ## What the user can do
 
 - **In the form for a new transaction,** tap the receipt next to the microphone: take a photo, or choose a picture or a PDF.
+- **In the quick entry,** also over another app, tap the same icon. What was read is a card below the receipt. A correction such as "no, 50k" or "dari bca" changes only what it names. "Split by 4" needs Gemini Nano.
 - **From another app,** share a picture or PDF with this one. The form opens with it.
 - Check what was filled in and save it. Nothing is recorded before that, and what the user already changed by hand stays.
 - If the amount isn't sure, tap one of the other amounts on the receipt.
@@ -37,7 +38,7 @@ A receipt, an invoice or the screenshot of a payment fills in the form for a tra
 
 ## Payments that are there already
 
-Many payments are recorded before their receipt, such as from a notification. If one has the same amount, currency and direction, a day before or after at most, the app shows it and offers to attach the receipt there. If the same file is attached somewhere already, it says so. A payment from a notification that still waits to be checked isn't compared.
+Many payments are recorded before their receipt, such as from a notification. If one has the same amount, currency and direction, a day before or after at most, the app shows it and offers to attach the receipt there. If the same file is attached somewhere already, it says so. A payment from a notification that still waits to be checked isn't compared. Neither is anything while the app is locked, because the quick entry then shows nothing that was recorded, so the same payment could be added twice.
 
 ## What it needs
 

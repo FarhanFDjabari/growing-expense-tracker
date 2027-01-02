@@ -16,14 +16,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -33,15 +37,24 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.djabari.growingexpensetracker.R
+import dev.djabari.growingexpensetracker.ai.LineAssistant
+import dev.djabari.growingexpensetracker.data.Attachment
 import dev.djabari.growingexpensetracker.data.Book
+import dev.djabari.growingexpensetracker.data.Details
+import dev.djabari.growingexpensetracker.data.LedgerStore
+import dev.djabari.growingexpensetracker.data.SaveResult
 import dev.djabari.growingexpensetracker.receipts.Originals
 import dev.djabari.growingexpensetracker.receipts.ReceiptProblem
 import dev.djabari.growingexpensetracker.receipts.ReceiptScanner
 import dev.djabari.growingexpensetracker.receipts.Recorded
+import dev.djabari.growingexpensetracker.receipts.recorded
+import dev.djabari.growingexpensetracker.ui.AttachmentIntake
 import dev.djabari.growingexpensetracker.ui.AttachmentTools
 import dev.djabari.growingexpensetracker.ui.AttachmentViewer
+import dev.djabari.growingexpensetracker.ui.LocalAttachments
 import dev.djabari.growingexpensetracker.ui.Money
 import dev.djabari.growingexpensetracker.ui.Picked
+import dev.djabari.growingexpensetracker.ui.Taken
 import dev.djabari.growingexpensetracker.ui.design.Chip
 import dev.djabari.growingexpensetracker.ui.design.ChipRow
 import dev.djabari.growingexpensetracker.ui.design.ItemRow
@@ -50,13 +63,69 @@ import dev.djabari.growingexpensetracker.ui.design.Space
 import dev.djabari.growingexpensetracker.ui.design.palette
 import dev.djabari.growingexpensetracker.ui.formatted
 import dev.djabari.growingexpensetracker.ui.text
+import java.io.File
 import java.math.BigDecimal
+import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What a form needs to be filled in from a receipt. */
 class ReceiptTools(val scanner: ReceiptScanner, val originals: Originals)
 
 /** Null where nothing can be read, such as in a test of something else. */
 val LocalReceipts = staticCompositionLocalOf<ReceiptTools?> { null }
+
+/** Copies the receipt that was picked into the app, and hands it to the entry. */
+@Stable
+internal class ReceiptIntake(
+    private val entry: Entry, val tools: AttachmentTools, private val receipts: ReceiptTools, private val folder: File, private val scope: CoroutineScope,
+) {
+    var isTaking by mutableStateOf(false)
+        private set
+    private var problem by mutableStateOf<Int?>(null)
+
+    fun take(picked: Picked) {
+        scope.launch {
+            isTaking = true
+            problem = null
+            val taken = withContext(Dispatchers.IO) { AttachmentIntake(tools.store, folder, receipts.originals).take(picked.name, picked.open).also { picked.done() } }
+            isTaking = false
+            when (taken) {
+                is Taken.Done -> entry.take(taken.attachment)
+                Taken.Unreadable -> problem = R.string.attachment_not_taken
+                Taken.TooLarge -> problem = R.string.attachment_too_large
+                Taken.NoRoom -> problem = R.string.attachment_no_room
+            }
+        }
+    }
+
+    suspend fun read(assistant: LineAssistant?, currency: String?, today: LocalDate) = entry.readReceipt(receipts.scanner, assistant, currency, today)
+
+    /** Why the file couldn't be taken. */
+    @Composable
+    fun trouble(): String? = problem?.let { stringResource(it, AttachmentIntake.MOST_PDF_MB) }
+}
+
+/** Null where no receipt can be read. Reads a new one as soon as it is there, and then calls [onRead]. */
+@Composable
+internal fun rememberReceiptIntake(entry: Entry, currency: String?, today: LocalDate, onRead: () -> Unit = {}): ReceiptIntake? {
+    val tools = LocalAttachments.current ?: return null
+    val receipts = LocalReceipts.current ?: return null
+    val folder = LocalContext.current.cacheDir
+    val scope = rememberCoroutineScope()
+    val assistant = LocalLineAssistant.current
+    val intake = remember(entry, tools, receipts) { ReceiptIntake(entry, tools, receipts, folder, scope) }
+    // Not again when another AI is chosen in the meantime. One receipt is read once.
+    LaunchedEffect(entry.receipt?.attachment, entry.receipt?.isRead == false) {
+        if (entry.receipt?.isRead == false) scope.launch {
+            intake.read(assistant, currency, today)
+            onRead()
+        }
+    }
+    return intake
+}
 
 /** Takes one receipt, in one of three ways. */
 @Composable
@@ -95,6 +164,7 @@ internal fun ReceiptPanel(
     onAsk: (() -> Unit)?,
     /** Another one instead. */
     onPicked: (Picked) -> Unit,
+    onRemove: () -> Unit,
 ) {
     var viewing by rememberSaveable { mutableStateOf(false) }
     Panel(label = null, Modifier.padding(horizontal = Space.edge)) {
@@ -137,10 +207,26 @@ internal fun ReceiptPanel(
         receipt.attachment, tools.store,
         onRemove = {
             viewing = false
-            entry.draft = entry.draft.copy(attachments = entry.draft.attachments - receipt.attachment)
+            onRemove()
         },
         onClose = { viewing = false },
     )
+}
+
+/** The payment that was recorded before, if the receipt of this [draft] probably belongs to it. */
+@Composable
+internal fun rememberRecorded(book: Book, money: Money, draft: TransactionDraft, receipt: Receipt): Recorded? {
+    val amount = money.parse(draft.amount)
+    // Not asked again when the data changes, because that is when this one is saved.
+    return remember(receipt.attachment, amount, draft.sourceId, draft.direction, draft.date) {
+        book.recorded(receipt.attachment, amount, book.currencyOf(draft.sourceId), draft.direction, draft.date)
+    }.takeIf { receipt.isRead }
+}
+
+/** Adds the [receipt] to what was recorded before. */
+internal suspend fun LedgerStore.attach(receipt: Attachment, recorded: Recorded): SaveResult {
+    val details = book.value?.details?.get(recorded.transaction.id) ?: Details()
+    return updateTransaction(recorded.transaction, details.copy(attachments = details.attachments + receipt))
 }
 
 /** Says that the payment is there already, and offers to add the receipt to it instead. */

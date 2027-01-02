@@ -404,7 +404,7 @@ fun ExpenseTracker(
         quick = TransactionDraft.startingWith(book, today)
     }
     quick?.takeIf { book.settings != null }?.let { start ->
-        CompositionLocalProvider(LocalLineAssistant provides lineAssistant) {
+        CompositionLocalProvider(LocalLineAssistant provides lineAssistant, LocalAttachments provides tools, LocalReceipts provides receipts) {
             QuickEntry(
                 book, remember(book.settings, book.currencies) { Money.of(book) }, store, today, start,
                 onAll = {

@@ -87,7 +87,7 @@ internal class Talk(private val empty: TransactionDraft, kept: Kept = Kept()) {
         when {
             Correction.needsTheRest(right) -> understand("$said $right", onPhone, currency, fresh = false)
             spoken != null && (spoken.saysSomething() || Correction.contradicts(text)) -> {
-                change(cards[current].corrected(spoken))
+                change(cards[current].corrected(spoken, toDraft(spoken, empty)))
                 line = ""
                 problem = null
             }
@@ -171,22 +171,21 @@ internal class Talk(private val empty: TransactionDraft, kept: Kept = Kept()) {
 
     private fun SpokenTransaction.saysSomething() = amount.isNotEmpty() || sourceGuesses.isNotEmpty() || date != null || time != null ||
         direction != Direction.EXPENSE || kind != Kind.DEFAULT
+}
 
-    /** Only what the correction names. */
-    private fun TransactionDraft.corrected(spoken: SpokenTransaction): TransactionDraft {
-        val new = toDraft(spoken, empty)
-        var card = this
-        if (spoken.direction != Direction.EXPENSE || spoken.kind != Kind.DEFAULT) {
-            card = card.copy(direction = new.direction, kind = new.kind, toSourceId = new.toSourceId, person = new.person, dueDate = new.dueDate)
-                .let { if (new.direction == Direction.TRANSFER) it.copy(categoryId = null) else it }
-        }
-        if (spoken.amount.isNotEmpty()) card = card.copy(amount = new.amount)
-        if (spoken.sourceGuesses.isNotEmpty()) card = card.copy(sourceId = new.sourceId)
-        if (spoken.date != null) card = card.copy(date = new.date, dueDate = new.dueDate)
-        if (spoken.time != null) card = card.copy(time = new.time)
-        if (spoken.notes.isNotBlank()) card = card.copy(notes = new.notes, categoryId = new.categoryId ?: card.categoryId)
-        return card
+/** Only what the correction names. [new] is what it would be on its own. */
+internal fun TransactionDraft.corrected(spoken: SpokenTransaction, new: TransactionDraft): TransactionDraft {
+    var card = this
+    if (spoken.direction != Direction.EXPENSE || spoken.kind != Kind.DEFAULT) {
+        card = card.copy(direction = new.direction, kind = new.kind, toSourceId = new.toSourceId, person = new.person, dueDate = new.dueDate)
+            .let { if (new.direction == Direction.TRANSFER) it.copy(categoryId = null) else it }
     }
+    if (spoken.amount.isNotEmpty()) card = card.copy(amount = new.amount)
+    if (spoken.sourceGuesses.isNotEmpty()) card = card.copy(sourceId = new.sourceId)
+    if (spoken.date != null) card = card.copy(date = new.date, dueDate = new.dueDate)
+    if (spoken.time != null) card = card.copy(time = new.time)
+    if (spoken.notes.isNotBlank()) card = card.copy(notes = new.notes, categoryId = new.categoryId ?: card.categoryId)
+    return card
 }
 
 @Composable
